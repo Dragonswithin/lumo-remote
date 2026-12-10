@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Lumo Remote</string>
+    <string name="shortcut_devices">Paired devices</string>
+    <string name="shortcut_apps">Apps</string>
+</resources>

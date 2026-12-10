@@ -1,0 +1,8 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="devices" android:shortcutShortLabel="@string/shortcut_devices" android:icon="@drawable/remote_icon">
+        <intent android:action="app.lumoremote.shortcut.devices" android:targetPackage="app.lumoremote" android:targetClass="app.lumoremote.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="apps" android:shortcutShortLabel="@string/shortcut_apps" android:icon="@drawable/remote_icon">
+        <intent android:action="app.lumoremote.shortcut.apps" android:targetPackage="app.lumoremote" android:targetClass="app.lumoremote.MainActivity"/>
+    </shortcut>
+</shortcuts>

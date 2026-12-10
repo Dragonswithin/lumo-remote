@@ -1,0 +1,6 @@
+<lint>
+    <!-- Keep the verified wrapper pinned. Toolchain updates have their own compatibility review. -->
+    <issue id="AndroidGradlePluginVersion">
+        <ignore path="../gradle/wrapper/gradle-wrapper.properties" />
+    </issue>
+</lint>

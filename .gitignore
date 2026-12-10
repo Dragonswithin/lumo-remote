@@ -1,0 +1,14 @@
+# Gradle and IDE output; local.properties holds this machine's SDK path.
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+__pycache__/
+*.pyc
+dist/
+*.jks
+*.keystore
+*.apk
+*.aab

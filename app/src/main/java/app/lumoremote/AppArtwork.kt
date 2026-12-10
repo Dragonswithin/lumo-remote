@@ -1,0 +1,74 @@
+/**
+ * Loads artwork for visible Compose rows. The ViewModel decodes bounded catalog images on the
+ * artwork pool and serves a small in-memory cache. Catalog owns disk persistence. Failed loads
+ * leave the text button usable. Leaving a row cancels delivery to that row.
+ */
+package app.lumoremote
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+internal class ArtworkModel(app: Application) : AndroidViewModel(app) {
+    private val main = Handler(Looper.getMainLooper())
+    private val images =
+        object : LruCache<Pair<String, Any?>, Bitmap>(2 * 1024 * 1024) {
+            override fun sizeOf(key: Pair<String, Any?>, value: Bitmap) = value.allocationByteCount
+        }
+
+    fun load(id: String, version: Any?, receive: (Bitmap) -> Unit): () -> Unit {
+        val key = id to version
+        images.get(key)?.let {
+            receive(it)
+            return {}
+        }
+        var active = true
+        val request =
+            RemoteWorker.ARTWORK.executor.submit {
+                val result =
+                    runCatching {
+                            val bytes =
+                                RemoteBackend.get(getApplication()).icon(id)?.first ?: return@submit
+                            val options =
+                                BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                            options.inSampleSize = 1
+                            while (
+                                maxOf(options.outWidth, options.outHeight) / options.inSampleSize >
+                                    128
+                            ) options.inSampleSize *= 2
+                            options.inJustDecodeBounds = false
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                        }
+                        .getOrNull() ?: return@submit
+                main.post {
+                    if (active) {
+                        images.put(key, result)
+                        receive(result)
+                    }
+                }
+            }
+        return {
+            active = false
+            request.cancel(false)
+        }
+    }
+}
+
+@Composable
+internal fun AppIcon(id: String, version: Any?, model: ArtworkModel = viewModel()) {
+    var bitmap by remember(id, version) { mutableStateOf<Bitmap?>(null) }
+    DisposableEffect(id, version) { onDispose(model.load(id, version) { bitmap = it }) }
+    bitmap?.let { Image(it.asImageBitmap(), null, Modifier.size(24.dp)) }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <!-- XML domain rules cannot express user-selected IP ranges. JellyfinTransport validates
+         and connects directly to a resolved LAN address on each HTTP request. -->
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">scfs.vizio.com</domain>
+        <domain includeSubdomains="true">image-api-prod.smartcasttv.com</domain>
+    </domain-config>
+</network-security-config>
