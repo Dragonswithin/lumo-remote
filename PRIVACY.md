@@ -10,6 +10,7 @@ The app contacts the following destinations for the features you use.
 - **scfs.vizio.com** — after you pair a TV, the app downloads the U.S. app catalog and periodically checks for updates. You can also request an update.
 - **image-api-prod.smartcasttv.com** — the app downloads and caches catalog artwork as you view it.
 - **Your Jellyfin server** — entering your server and API key enables testing the connection, reading active playback sessions and controlling playback. HTTPS encrypts the connection. If you choose HTTP on a trusted LAN, your API key travels unencrypted. HTTP is limited to private IPv4 (RFC 1918), IPv6 unique-local or link-local addresses, and .local names resolving only to those addresses. The app checks each connection and refuses redirects. Disconnecting removes the saved connection. You can revoke the key in the server dashboard.
+- **GitHub** — tapping the optional TV helper guide opens a fixed documentation link in your browser or GitHub app. The link contains no Jellyfin settings or credentials.
 - **Sites you save as custom shortcuts** — the phone can request the page and its icon from the saved site. Opening a shortcut loads the address in your browser or on your TV, according to your selection.
 
 Those destinations receive ordinary network information, including the connecting IP address. Their operators have their own privacy practices. Pairing tokens are sent only to the pinned TV that issued them. The Jellyfin API key is sent only to the server you configured.

@@ -50,6 +50,8 @@ Catalog and icon downloads require HTTPS. Jellyfin also supports HTTP for RFC 19
 
 For Jellyfin playback, create a key for the remote under **Dashboard → API Keys** on your own server. HTTP sends your API key unencrypted, so use it only on a trusted LAN. Internet servers require HTTPS. Enter your server address and key under **Settings → Jellyfin playback**, use **Test connection**, then save. The playback timeline works with an existing TV session. The optional SmartCast Home automation also requires a TV-compatible web player hosted on your server. Add its address in Apps as a TV shortcut named **Jellyfin**, then enable the automation.
 
+Tap **TV helper setup guide on GitHub** on the Jellyfin screen for the optional server-side file and installation steps. The link opens in your phone’s browser or GitHub app and contains no server address or API key. [Jellyfin TV helper setup guide](docs/jellyfin-tv-helper.md)
+
 The emulator smoke test starts a read-only Android Virtual Device and uses loopback SmartCast HTTPS and Jellyfin HTTP fixtures. It checks TV pairing, privacy readback, soundbar setup, swipe navigation, individual keys, and group power and volume. Pass an APK signed for testing to exercise live typing, creating and launching a pinned shortcut offline, picture adjustments, privacy changes, authenticated Jellyfin access and background preferences. The test restricts the app’s connections to the fixtures. Omitting the APK runs the device-control checks against the app already installed on the test AVD.
 
 ```sh

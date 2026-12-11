@@ -117,6 +117,7 @@ No behaviour changes during the refactor unless Ken approves them.
   - paired TVs and soundbars on the LAN
   - `scfs.vizio.com` for the app catalog
   - `image-api-prod.smartcasttv.com` for catalog icons
+  - the optional TV helper guide on GitHub, opened in an external handler only when tapped
   - the Jellyfin server the user configured
   - sites the user added as custom shortcuts (icon fetch, and opening the link
     on request)

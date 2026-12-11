@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jellyfin for SmartCast</title>
+  <style>
+    html, body, iframe { width: 100%; height: 100%; margin: 0; border: 0; background: #101010; }
+    iframe { display: block; }
+  </style>
+</head>
+<body>
+  <iframe id="jellyfin" title="Jellyfin" allowfullscreen></iframe>
+  <script>
+    var player = document.getElementById('jellyfin');
+    // Jellyfin reads layout at startup. Playback can still open if the browser disables storage.
+    try { localStorage.setItem('layout', 'tv'); } catch (ignored) {}
+    player.addEventListener('load', function () {
+      player.contentWindow.focus();
+    });
+    player.src = './#/home';
+    var attempts = 0;
+    var timer = window.setInterval(function () {
+      attempts++;
+      if (attempts >= 240) window.clearInterval(timer);
+      var page = player.contentDocument;
+      var button = page && page.querySelector('.btnQuick:not(.hide)');
+      if (button && !button.disabled && button.getClientRects().length) {
+        window.clearInterval(timer);
+        player.contentWindow.focus();
+        button.click();
+      }
+    }, 250);
+  </script>
+</body>
+</html>

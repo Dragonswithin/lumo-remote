@@ -31,11 +31,13 @@ internal fun JellyfinSettingsScreen(
     model: JellyfinSettingsModel,
     showApps: Boolean,
     navigate: (String) -> Unit,
+    openHelperGuide: () -> Unit,
 ) {
     LaunchedEffect(model.saved) { if (model.saved) navigate("settings") }
     NativeSettingsPage("Jellyfin playback", showApps, navigate) {
         Text("Playback timeline", style = MaterialTheme.typography.titleLarge)
         Text("Connect your Jellyfin server to see what’s playing on this TV and seek through it.")
+        TextButton(onClick = openHelperGuide) { Text("TV helper setup guide on GitHub") }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("1. Open the Dashboard on your Jellyfin server.")
             Text("2. Open API Keys and create a key named for this remote.")

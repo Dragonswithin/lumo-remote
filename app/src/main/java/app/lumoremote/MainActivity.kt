@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "Install a browser to open this shortcut.", Toast.LENGTH_SHORT)
+            Toast.makeText(this, "Install a browser to open this link.", Toast.LENGTH_SHORT)
                 .show()
         }
     }
@@ -253,7 +253,9 @@ class MainActivity : ComponentActivity() {
                     jellyfin.enter()
                     onDispose { jellyfin.leave() }
                 }
-                JellyfinSettingsScreen(jellyfin, tv, ::navigate)
+                JellyfinSettingsScreen(jellyfin, tv, ::navigate) {
+                    openPhone("https://github.com/Dragonswithin/lumo-remote/blob/main/docs/jellyfin-tv-helper.md")
+                }
             }
             page == "monitor" -> {
                 DisposableEffect(inForeground) {
