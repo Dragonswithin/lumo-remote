@@ -173,10 +173,8 @@ No behaviour changes during the refactor unless Ken approves them.
   repository. They never use the local debug key.
 - **Required documents:** an open-source license and a privacy policy stating
   that the app collects nothing, plus the network destinations from section 6.
-  `PRIVACY.md` is the source of truth. `site/privacy/index.html` publishes it at
-  <https://lumoremote.app/privacy/>, and changes to one go into the other in the same change.
-  The site loads no scripts, fonts or third-party resources, and claims no release
-  until a build is published.
+  `PRIVACY.md` is the source of truth. It is published at
+  <https://lumoremote.app/privacy/> (see section 10).
 
 ## 8. Testing and verification
 
@@ -202,8 +200,59 @@ No behaviour changes during the refactor unless Ken approves them.
   pushed is public and permanent. Push only when Ken asks, and never rewrite
   pushed history. Commits use the GitHub no-reply author address set in this
   repository's git config.
-- Deploy the website in `site/` only when Ken asks, and only with
-  `tools/deploy-site.sh --apply`. Never run `wrangler` directly in the repo.
+- Deploy the website only when Ken asks. Follow section 10.
 - Keep changes in scope, and preserve unrelated work in the tree.
 - Never deploy, install to a device, or change a real TV's settings unless Ken
   asks for that specific action.
+
+## 10. Website and publishing
+
+`site/` is the static source of <https://lumoremote.app>, served by the Cloudflare
+Pages project `lumo-remote`. It holds `index.html` (the landing page),
+`privacy/index.html` (the public privacy policy), `style.css` and `_headers`
+(the CSP and security headers). `www.lumoremote.app`, `lumoremote.com` and
+`www.lumoremote.com` redirect to it through Cloudflare redirect rules. The
+Pages project is not connected to GitHub: a push alone never changes the
+live site.
+
+**Content rules**
+- `PRIVACY.md` is the source of truth for the privacy policy. Change
+  `site/privacy/index.html` in the same commit, and update its "Last updated"
+  date.
+- No scripts, fonts, images or third-party resources. The CSP in `_headers`
+  blocks them anyway.
+- The site must match the app's real status. Until Ken publishes a build, it
+  says "in development" and offers no download or store link.
+- It must not imply that Vizio made or endorses the app (section 7a).
+
+**Deploying, only when Ken asks:**
+1. Commit the `site/` change and push it to `origin/main`, with Ken's approval
+   for the push (section 9). The script deploys only commits that are already
+   on `origin/main`, never the working tree.
+2. Run `tools/deploy-site.sh`. This is a read-only dry run: it checks the
+   token and the Pages project, then lists the files it would deploy.
+3. Run `tools/deploy-site.sh --apply`. It deploys with a pinned `wrangler`
+   from a temporary folder, then fetches `https://lumoremote.app/` and
+   `/privacy/` and compares them with the committed files. Expect two
+   `verified:` lines. A `MISMATCH` usually means Cloudflare is still
+   updating: re-run the dry run, wait a minute and check the URL. Report a
+   mismatch that persists instead of retrying in a loop.
+4. Report the commit deployed and the verified URLs.
+
+**Requirements:** `git`, `curl`, `python3`, Node.js with `npx`, and `sudo`.
+The Cloudflare token is in `/root/.cloudflare-lumoremote.ini` (root only).
+The script reads it with sudo and never prints it. Another machine can set
+`CLOUDFLARE_API_TOKEN` (and optionally `CLOUDFLARE_ACCOUNT_ID`) or
+`LUMO_CF_TOKEN_FILE` instead. The token covers only the two lumoremote zones
+plus Cloudflare Pages: Edit on the account. It cannot manage Workers.
+
+**Never:**
+- Run `wrangler` inside the repo. A failed run writes `wrangler.jsonc`, a
+  `.gitignore` block and `.wrangler/` into the current folder.
+- Run `wrangler pages project create`. Wrangler 4 sends it to Workers, which
+  the token cannot do, so it fails with 403. The project already exists. If a
+  new one is ever needed, create it through the Pages REST API, with Ken's
+  approval.
+- Change DNS, redirect rules or zone settings unless Ken asks.
+  `AIControl/docs/setup/network.md` records the live Cloudflare setup, and
+  any change to it is recorded there as well.
