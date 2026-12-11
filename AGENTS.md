@@ -198,6 +198,12 @@ No behaviour changes during the refactor unless Ken approves them.
 ## 9. Working rules
 
 - Work on `main` in small, buildable steps. Commit only when Ken asks.
+- `origin` is the public GitHub repository `Dragonswithin/lumo-remote`. Everything
+  pushed is public and permanent. Push only when Ken asks, and never rewrite
+  pushed history. Commits use the GitHub no-reply author address set in this
+  repository's git config.
+- The website in `site/` is deployed to Cloudflare Pages by hand, only when Ken
+  asks. See `README.md`, Website.
 - Keep changes in scope, and preserve unrelated work in the tree.
 - Never deploy, install to a device, or change a real TV's settings unless Ken
   asks for that specific action.
