@@ -62,3 +62,7 @@ node tools/smoke/emulator.mjs TEST_AVD_NAME app/build/outputs/apk/debug/app-debu
 `site/` is the static source of <https://lumoremote.app>, hosted on Cloudflare Pages: the landing page,
 the public privacy policy (`site/privacy/index.html`, kept in step with `PRIVACY.md`) and response
 headers (`site/_headers`). It loads no scripts or third-party resources. `lumoremote.com` redirects to it.
+
+Deploy with `tools/deploy-site.sh`. Without arguments it is a dry run that checks credentials and lists the
+files. `--apply` deploys `site/` exactly as committed, after it has been pushed to `origin/main`, then checks
+the live pages against it. The script needs a Cloudflare API token that can edit Pages on the owning account.

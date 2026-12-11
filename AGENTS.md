@@ -202,8 +202,8 @@ No behaviour changes during the refactor unless Ken approves them.
   pushed is public and permanent. Push only when Ken asks, and never rewrite
   pushed history. Commits use the GitHub no-reply author address set in this
   repository's git config.
-- The website in `site/` is deployed to Cloudflare Pages by hand, only when Ken
-  asks. See `README.md`, Website.
+- Deploy the website in `site/` only when Ken asks, and only with
+  `tools/deploy-site.sh --apply`. Never run `wrangler` directly in the repo.
 - Keep changes in scope, and preserve unrelated work in the tree.
 - Never deploy, install to a device, or change a real TV's settings unless Ken
   asks for that specific action.
