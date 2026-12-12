@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
         if (lanAllowed) {
             RemoteMonitor.attach(this)
             MonitorPreferences.worker.execute {
-                if (MonitorPreferences(applicationContext).read().background)
+                if (MonitorPreferences(applicationContext).backgroundEnabled())
                     runOnUiThread {
                         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
                             startForegroundService(Intent(this, MonitorService::class.java))
@@ -182,8 +182,7 @@ class MainActivity : ComponentActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "Install a browser to open this link.", Toast.LENGTH_SHORT)
-                .show()
+            Toast.makeText(this, "Install a browser to open this link.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -199,13 +198,7 @@ class MainActivity : ComponentActivity() {
     private fun Screens() {
         val roster = shell.roster
         if (!ready || roster == null) {
-            NativeSettingsPage(
-                "Lumo Remote",
-                false,
-                {},
-                showBack = false,
-                showTabs = false,
-            ) {
+            NativeSettingsPage("Lumo Remote", false, {}, showBack = false, showTabs = false) {
                 Text(shell.message.ifEmpty { "Loading remotes…" })
                 if (shell.message.isNotEmpty()) Button(onClick = ::load) { Text("Try again") }
             }
@@ -215,8 +208,25 @@ class MainActivity : ComponentActivity() {
         val id = roster.selected.orEmpty()
         val tv = row?.kind == "tv"
         val page = route.substringBefore('/')
+        val fullRemote = page == "remote" || page == "audio"
+        val observePower =
+            fullRemote || tv && (page == "apps" || page == "settings" || page in tvSettingsPages)
+        LaunchedEffect(id, row?.kind, inForeground, fullRemote, observePower) {
+            if (inForeground && observePower)
+                remote.enter(id, row?.kind.orEmpty(), powerOnly = !fullRemote)
+            else remote.leave()
+        }
+        val power = if (remote.target == id) remote.power else DevicePower.UNKNOWN
+        val tvNotice = if (tv) power.tvControlsNotice else null
         BackHandler(enabled = page != "remote" && page !in setupPages) {
-            navigate(if (page in listOf("settings", "apps")) "remote" else "settings")
+            navigate(
+                when (page) {
+                    "settings",
+                    "apps" -> "remote"
+                    "jellyfin" -> "apps"
+                    else -> "settings"
+                }
+            )
         }
         when {
             page in setupPages -> {
@@ -228,6 +238,7 @@ class MainActivity : ComponentActivity() {
                 SetupScreen(
                     setup,
                     lanAllowed,
+                    inForeground,
                     ::askForLan,
                     { startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) },
                     ::navigate,
@@ -239,7 +250,13 @@ class MainActivity : ComponentActivity() {
                     if (inForeground) apps.enter(id)
                     onDispose { apps.leave() }
                 }
-                AppsScreen(apps, ::navigate, ::openPhone)
+                AppsScreen(apps, tvNotice, ::navigate, ::openPhone)
+            }
+            tvNotice != null && page in tvSettingsPages -> {
+                NativeSettingsPage(tvSettingsPages.getValue(page), true, ::navigate, card = true) {
+                    SettingsNote(tvNotice)
+                    SettingsButton("Go to Remote", { navigate("remote") })
+                }
             }
             page == "privacy" && tv -> {
                 DisposableEffect(id) {
@@ -248,15 +265,20 @@ class MainActivity : ComponentActivity() {
                 }
                 PrivacySettingsScreen(privacy, ::navigate)
             }
-            page == "jellyfin" -> {
-                DisposableEffect(Unit) {
-                    jellyfin.enter()
-                    onDispose { jellyfin.leave() }
+            page == "jellyfin" && tv ->
+                key(route) {
+                    val profile =
+                        route.substringAfter("jellyfin/edit/", "").takeIf(String::isNotEmpty)
+                    DisposableEffect(Unit) {
+                        jellyfin.enter(profile, route == "jellyfin/pin")
+                        onDispose { jellyfin.leave() }
+                    }
+                    JellyfinSettingsScreen(jellyfin, ::navigate, editingServer = profile != null) {
+                        openPhone(
+                            "https://github.com/Dragonswithin/lumo-remote/blob/main/docs/jellyfin-tv-helper.md"
+                        )
+                    }
                 }
-                JellyfinSettingsScreen(jellyfin, tv, ::navigate) {
-                    openPhone("https://github.com/Dragonswithin/lumo-remote/blob/main/docs/jellyfin-tv-helper.md")
-                }
-            }
             page == "monitor" -> {
                 DisposableEffect(inForeground) {
                     if (inForeground) monitor.enter()
@@ -277,73 +299,24 @@ class MainActivity : ComponentActivity() {
                     menu.enter(id, row.kind, route)
                     onDispose { menu.leave() }
                 }
-                DisposableEffect(page, id, inForeground) {
-                    if (inForeground && page == "audio") remote.enter(id, row.kind)
-                    onDispose { if (page == "audio") remote.leave() }
-                }
                 MenuSettingsScreen(menu, remote, ::navigate)
             }
-            page == "settings" -> {
-                var off by remember(id) { mutableStateOf(false) }
-                DisposableEffect(id, inForeground) {
-                    var active = true
-                    if (tv && inForeground)
-                        RemoteWorker.READ.executor.execute {
-                            val standby =
-                                runCatching {
-                                        RemoteBackend.get(applicationContext)
-                                            .device(id, "tv")
-                                            .power() == "off"
-                                    }
-                                    .getOrDefault(false)
-                            runOnUiThread { if (active) off = standby }
-                        }
-                    onDispose { active = false }
-                }
-                NativeSettingsPage("Settings", tv, ::navigate, showBack = false) {
-                    if (off)
-                        Text(
-                            "The TV is off. Turn it on from the Remote tab to change its settings."
-                        )
-                    for ((path, name) in
-                        listOf(
-                            "picture" to "Picture",
-                            "audio" to "Audio",
-                            "privacy" to "Privacy",
-                            "tv-menu" to "TV settings",
-                            "bar-menu" to "Soundbar settings",
-                            "monitor" to "Background controls",
-                            "jellyfin" to "Jellyfin playback",
-                            "welcome" to "Paired devices",
-                        )) {
-                        if (
-                            (path in listOf("picture", "privacy", "tv-menu") && !tv) ||
-                                (path == "bar-menu" && row?.kind != "soundbar") ||
-                                (path == "audio" && row == null)
-                        )
-                            continue
-                        OutlinedButton(
-                            onClick = { navigate(path) },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled =
-                                !off || path !in listOf("picture", "audio", "privacy", "tv-menu"),
-                        ) {
-                            Text(name)
-                        }
-                    }
-                }
-            }
+            page == "settings" -> SettingsDirectory(row?.kind, tvNotice, ::navigate)
             else -> {
-                DisposableEffect(id, inForeground) {
-                    if (inForeground) remote.enter(id, row?.kind.orEmpty())
-                    onDispose { remote.leave() }
-                }
                 DeviceRemoteScreen(roster, remote, shell, ::navigate, ::openPhone)
             }
         }
     }
 
     companion object {
+        private val tvSettingsPages =
+            mapOf(
+                "picture" to "Picture",
+                "privacy" to "Privacy",
+                "tv-menu" to "TV settings",
+                "audio" to "Audio",
+                "tv-tuning" to "TV tuning",
+            )
         private val setupPages = setOf("welcome", "tv-setup", "setup")
     }
 }

@@ -69,7 +69,7 @@ internal fun Menus.privacy(apply: Boolean = false): List<PrivacyReading> {
 }
 
 internal fun Device.privacyDefaults(): JSONObject {
-    val standby = runCatching { power() == "off" }.getOrDefault(false)
+    val standby = runCatching { power() == DevicePower.OFF }.getOrDefault(false)
     return JSONObject().apply {
         if (standby) privacyControls.forEach { put(it.label, "unverified") }
         else

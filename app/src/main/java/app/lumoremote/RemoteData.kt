@@ -55,13 +55,13 @@ internal fun serial(info: JSONObject) =
         .trim()
 
 internal data class RemoteDevice(
-    val id: String,
-    val kind: String,
+    override val id: String,
+    override val kind: String,
     val host: String,
     val model: String,
     val needsModel: Boolean,
     val privacy: Map<String, String>?,
-)
+) : DeviceIdentity
 
 internal data class DeviceRoster(
     val devices: List<RemoteDevice>,

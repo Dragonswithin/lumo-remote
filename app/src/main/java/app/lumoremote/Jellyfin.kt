@@ -94,25 +94,39 @@ internal object Jellyfin {
 
     private fun session(c: JellyfinServer, host: String): JSONObject? {
         val addresses = c.addresses.ifEmpty { listOf(host) }.mapNotNull(::numeric)
-        return JSONArray(request(c, "GET", "/Sessions?activeWithinSeconds=900")).rows().find {
-            session ->
+        val sessions = JSONArray(request(c, "GET", "/Sessions?activeWithinSeconds=900")).rows()
+        return selectSession(sessions, c.agent) { numeric(it) in addresses }
+    }
+
+    internal fun selectSession(
+        sessions: List<JSONObject>,
+        agent: String,
+        matchesAddress: (String) -> Boolean,
+    ): JSONObject? {
+        val active = sessions.filter { (it.optJSONObject("NowPlayingItem")?.length() ?: 0) > 0 }
+        val matches =
+            active.filter {
+                val endpoint = it.string("RemoteEndPoint").trim()
+                val address =
+                    when {
+                        endpoint.startsWith("[") ->
+                            endpoint.substringAfter('[').substringBefore(']')
+                        endpoint.count { ch -> ch == ':' } == 1 -> endpoint.substringBefore(':')
+                        else -> endpoint
+                    }
+                matchesAddress(address)
+            }
+        if (matches.isNotEmpty()) return matches.singleOrNull()
+        return active.singleOrNull {
             val userAgent =
                 runCatching {
                         Base64.getDecoder()
-                            .decode(session.string("DeviceId"))
+                            .decode(it.string("DeviceId"))
                             .toString(Charsets.UTF_8)
                             .substringBeforeLast('|')
                     }
                     .getOrDefault("")
-            val endpoint = session.string("RemoteEndPoint").trim()
-            val address =
-                when {
-                    endpoint.startsWith("[") -> endpoint.substringAfter('[').substringBefore(']')
-                    endpoint.count { it == ':' } == 1 -> endpoint.substringBefore(':')
-                    else -> endpoint
-                }
-            session.optJSONObject("NowPlayingItem")?.length()?.let { it > 0 } == true &&
-                (c.agent in userAgent || numeric(address) in addresses)
+            agent in userAgent
         }
     }
 
@@ -146,6 +160,7 @@ internal object Jellyfin {
         host: String,
         action: String,
         position: Double?,
+        expectedSession: String,
     ): PlayingSession {
         val c = config(state) ?: error("Jellyfin playback control is not set up.")
         val command =
@@ -158,6 +173,7 @@ internal object Jellyfin {
         val playing =
             session(c, host)?.let(::summarize)
                 ?: error("Jellyfin is not playing anything on the TV.")
+        require(playing.id == expectedSession) { "The playback session changed. Try again." }
         var path = "/Sessions/${Uri.encode(playing.id)}/Playing/$command"
         if (command == "Seek") {
             requireNotNull(position) { "Seek needs a position in seconds." }
@@ -181,4 +197,5 @@ internal data class PlayingSession(
     val duration: Double,
     val paused: Boolean,
     val canSeek: Boolean,
+    val profileId: String = "",
 )

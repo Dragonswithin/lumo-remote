@@ -1,6 +1,9 @@
 /**
- * Renders first-run setup and device management on the main thread. PINs and Wi-Fi passwords live
- * only in the open form. The ViewModel manages sessions and displays verification failures.
+ * Renders first-run setup and device management on the main thread: the paired-device list,
+ * choosing a TV or soundbar on the home network, and TV PIN entry, which submits as soon as four
+ * digits are typed. The steps that move a device onto home Wi-Fi live in `SetupWifiSteps.kt`. PINs
+ * and Wi-Fi passwords live only in the open form. [SetupModel] manages sessions and reports
+ * verification failures through its status.
  */
 package app.lumoremote
 
@@ -11,13 +14,13 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 
@@ -25,12 +28,15 @@ import androidx.compose.ui.text.input.KeyboardType
 internal fun SetupScreen(
     model: SetupModel,
     access: Boolean,
+    visible: Boolean,
     ask: () -> Unit,
     wifi: () -> Unit,
     navigate: (String) -> Unit,
     exit: () -> Unit,
 ) {
     val step = model.step
+    val tvWifi = step == SetupStep.TV_HOTSPOT || model.tv?.hotspot == true
+    val deviceName = if (tvWifi) "TV" else "soundbar"
     val roster = model.roster
     val enabled = !model.busy && roster != null
     val back = {
@@ -45,30 +51,40 @@ internal fun SetupScreen(
                 else "Paired devices"
             SetupStep.TV,
             SetupStep.PIN -> "Set up a TV"
-            else -> "Set up a soundbar"
+            else -> "Set up a $deviceName"
         }
     NativeSettingsPage(
         title,
         roster?.devices?.any { it.id == roster.selected && it.kind == "tv" } == true,
         navigate,
         back = back,
+        backLabel = if (step == SetupStep.DEVICES) "Settings" else "Devices",
+        card = true,
         showBack = step != SetupStep.DEVICES || roster?.complete == true,
         showTabs = roster?.complete == true,
     ) {
         if (!access) {
             Text("Allow Nearby devices so your phone can find devices on your network.")
-            Button(onClick = ask) { Text("Allow nearby devices") }
+            SetupButton("Allow nearby devices", true, ask)
         }
         if (model.busy)
             Text(
                 when (step) {
-                    SetupStep.PIN -> "Pairing and checking privacy settings…"
-                    SetupStep.TV,
-                    SetupStep.FIND_BAR -> "Connecting…"
+                    SetupStep.PIN ->
+                        if (tvWifi) "Pairing with the TV…"
+                        else "Pairing and checking privacy settings…"
+                    SetupStep.BAR_HOTSPOT,
+                    SetupStep.TV_HOTSPOT ->
+                        "Waiting for the $deviceName to answer on its setup Wi-Fi…"
+                    SetupStep.RECONNECT -> "Looking for the $deviceName on home Wi-Fi…"
+                    SetupStep.TV -> if (model.found == null) "Searching for TVs…" else "Connecting…"
+                    SetupStep.BAR ->
+                        if (model.found == null) "Searching for soundbars…" else "Connecting…"
                     else -> "Working…"
                 }
             )
         if (model.status.isNotEmpty()) Text(model.status)
+        SetupProgress(step, tvWifi)
         key(step) {
             when (step) {
                 SetupStep.DEVICES -> {
@@ -125,7 +141,7 @@ internal fun SetupScreen(
                             },
                         )
                     }
-                    SetupButton("Add a TV", enabled) { model.find(true) }
+                    SetupButton("Add a TV", enabled) { model.move(SetupStep.TV) }
                     SetupButton("Add a soundbar", enabled) { model.move(SetupStep.BAR) }
                     val count = roster?.devices?.size ?: 0
                     SetupButton(
@@ -140,149 +156,127 @@ internal fun SetupScreen(
                     }
                 }
                 SetupStep.TV,
-                SetupStep.FIND_BAR -> {
+                SetupStep.BAR -> {
                     val tv = step == SetupStep.TV
-                    var address by remember { mutableStateOf("") }
-                    Text(
-                        if (tv)
-                            "In the TV’s network setup, select your home Wi-Fi or connect by Ethernet. " +
-                                "Keep your phone on home Wi-Fi."
-                        else
-                            "Power on the soundbar and connect it to your router by Ethernet or Wi-Fi."
+                    LaunchedEffect(access) { if (access) model.find() }
+                    var address by rememberSaveable { mutableStateOf("") }
+                    var showAddress by rememberSaveable { mutableStateOf(false) }
+                    val devices = model.found
+                    val name = if (tv) "TV" else "soundbar"
+                    val paired = roster?.devices.orEmpty().map { it.host }.toSet()
+                    if (!devices.isNullOrEmpty()) Text("Tap your $name.")
+                    for (device in devices.orEmpty()) SettingsLink(
+                        device.name,
+                        {
+                            if (tv) model.startTv(device.host)
+                            else model.openBar(device.host, false)
+                        },
+                        detail = device.host + if (device.host in paired) " · Already added" else "",
+                        enabled = enabled,
                     )
-                    for (device in model.found) SetupButton(
-                        "${device.name} · ${device.host}",
-                        enabled,
-                    ) {
-                        address = device.host
+                    if (devices?.isEmpty() == true && access) {
+                        Text("No ${name}s found on your network.")
                     }
-                    if (model.found.isEmpty() && enabled) Text("None found · enter its IP below")
-                    SetupField(
-                        if (tv) "TV IP address" else "Soundbar IP address",
-                        address,
-                        { address = it },
-                        enabled,
-                        KeyboardType.Decimal,
+                    SettingsLink(
+                        if (tv) "New TV, or no remote?" else "New soundbar?",
+                        { model.move(if (tv) SetupStep.TV_HOTSPOT else SetupStep.BAR_HOTSPOT) },
+                        detail = "Lumo connects to the $name’s setup Wi-Fi and puts it on your home Wi-Fi.",
+                        enabled = enabled,
                     )
-                    SetupButton(
-                        if (tv) "Show PIN on TV" else "Connect by address",
-                        enabled && address.isNotBlank(),
-                    ) {
-                        if (tv) model.startTv(address.trim())
-                        else model.openBar(address.trim(), false)
+                    SetupButton("Search again", enabled && access, model::find)
+                    if (showAddress) {
+                        SetupField(
+                            if (tv) "TV IP address" else "Soundbar IP address",
+                            address,
+                            { address = it },
+                            enabled,
+                            KeyboardType.Decimal,
+                        )
+                        SetupButton(
+                            if (tv) "Show PIN on TV" else "Connect by address",
+                            enabled && access && address.isNotBlank(),
+                        ) {
+                            if (tv) model.startTv(address.trim())
+                            else model.openBar(address.trim(), false)
+                        }
+                    } else {
+                        SetupButton("Enter IP address", enabled && access) { showAddress = true }
                     }
-                    SetupButton("Search again", enabled) { model.find(tv) }
                 }
                 SetupStep.PIN -> {
-                    val code = remember { TextFieldState() }
+                    val code = remember(model.tv?.session) { TextFieldState() }
+                    val pin = code.text.toString()
+                    var showHelp by rememberSaveable { mutableStateOf(false) }
+                    // Submit as soon as four digits are in; a wrong PIN clears the field for retry.
+                    LaunchedEffect(pin, model.busy) {
+                        if (!model.busy && SmartCastProtocol.isValidPin(pin)) {
+                            code.clearText()
+                            model.saveTv(pin)
+                        }
+                    }
                     Text("${model.tv?.model} · ${model.tv?.host}")
                     Text(
-                        "Enter the four digits shown on this TV. " +
-                            "For a new TV, setup turns off Viewing Data and Ad Replacement " +
-                            "and turns on Limit Ad Tracking where supported."
+                        "Enter the four-digit PIN shown on the TV." +
+                            if (tvWifi) ""
+                            else
+                                " For a new TV, setup turns off Viewing Data and Ad Replacement " +
+                                    "and turns on Limit Ad Tracking where supported."
                     )
                     SecretField("TV pairing PIN", code, enabled, KeyboardType.NumberPassword)
-                    SetupButton(
-                        "Save TV remote",
-                        enabled && SmartCastProtocol.isValidPin(code.text.toString()),
-                    ) {
-                        model.saveTv(code.text.toString())
-                        code.clearText()
+                    if (!showHelp) {
+                        SetupButton("No PIN on the TV?", enabled) { showHelp = true }
+                    } else {
+                        SettingsNote(
+                            if (tvWifi)
+                                "If the store demo is playing and your TV has a rear INPUT button, " +
+                                    "hold it until the demo exits."
+                            else "Keep the TV on and your phone on the same home network."
+                        )
+                        SettingsNote(
+                            "$TV_LANGUAGE_SCREEN_HELP The TV can accept a PIN request while the " +
+                                "language screen stays in front, so leave that screen first."
+                        )
+                        SetupButton("Request a new PIN", enabled, model::retryPin)
+                        if (tvWifi)
+                            SettingsNote(
+                                "If the TV’s setup Wi-Fi disappears, connect the TV to your router with " +
+                                    "Ethernet and choose another TV to find it on your home network."
+                            )
                     }
                     SetupButton("Choose another TV", enabled) { model.reset(SetupStep.TV) }
                 }
-                SetupStep.BAR -> {
-                    Text("Keep your phone on home Wi-Fi.")
-                    SetupButton("On my home network", enabled) { model.find(false) }
-                    SetupButton("New soundbar hotspot", enabled) { model.move(SetupStep.HOTSPOT) }
-                }
-                SetupStep.HOTSPOT -> {
-                    Text(
-                        "Put the soundbar in Wi-Fi setup mode. " +
-                            "In Android Wi-Fi settings, join its open network and stay connected " +
-                            "if Android reports no internet. Then return here."
-                    )
-                    SetupButton("Open Wi-Fi settings", enabled, wifi)
-                    SetupButton("Connect to soundbar", enabled) { model.openBar("", true) }
-                }
-                SetupStep.BAR_DETAILS -> {
-                    val verified = model.verified
+                SetupStep.BAR_HOTSPOT,
+                SetupStep.TV_HOTSPOT -> SetupJoinDeviceWifi(model, tvWifi, access, enabled, wifi)
+                SetupStep.DEVICE_DETAILS -> {
                     val bar = model.bar
-                    val link = verified?.connection ?: bar?.connection
-                    Text(verified?.name ?: bar?.name.orEmpty())
+                    val link = bar?.connection
+                    Text(bar?.name.orEmpty())
                     Text(
-                        listOfNotNull(
-                                link?.link ?: "Setup hotspot",
-                                link?.ssid?.takeIf(String::isNotEmpty),
-                                verified?.host ?: bar?.host,
-                            )
+                        listOfNotNull(link?.link, link?.ssid?.takeIf(String::isNotEmpty), bar?.host)
                             .joinToString(" · ")
                     )
-                    if (bar?.hotspot == false || verified != null)
-                        SetupButton("Save soundbar remote", enabled, model::saveBar)
-                    if (verified == null) SetupButton("Join home Wi-Fi", enabled, model::scan)
+                    SetupButton("Save soundbar remote", enabled) { model.finishOnHomeWifi() }
+                    SetupButton("Move to another Wi-Fi network", enabled, model::scan)
                 }
-                SetupStep.NETWORK -> {
-                    var ssid by remember { mutableStateOf("") }
-                    val password = remember { TextFieldState() }
-                    Text("Network visible to the soundbar")
-                    for (name in model.networks) SetupButton(name, enabled) {
-                        ssid = name
-                        password.clearText()
-                    }
-                    Text(
-                        ssid.ifEmpty {
-                            if (model.networks.isEmpty()) "No networks found"
-                            else "Choose your network"
-                        }
-                    )
-                    SecretField("Wi-Fi password", password, enabled, KeyboardType.Password)
-                    Text("Leave blank for an open network.")
-                    SetupButton("Join network", enabled && ssid.isNotEmpty()) {
-                        model.join(ssid, password.text.toString())
-                        password.clearText()
-                    }
-                    SetupButton("Scan again", enabled, model::scan)
-                }
-                SetupStep.RECONNECT -> {
-                    var address by remember { mutableStateOf("") }
-                    Text(
-                        "Allow a moment for the soundbar to join “${model.joined}”, " +
-                            "reconnect your phone to your home Wi-Fi, then check its connection."
-                    )
-                    SetupField(
-                        "LAN IP address (optional)",
-                        address,
-                        { address = it },
-                        enabled,
-                        KeyboardType.Decimal,
-                    )
-                    SetupButton("Open Wi-Fi settings", enabled, wifi)
-                    SetupButton("Check connection", enabled) { model.verify(address.trim()) }
-                }
+                SetupStep.NETWORK -> SetupChooseHomeWifi(model, deviceName, enabled)
+                SetupStep.RECONNECT ->
+                    SetupFinishOnHomeWifi(model, deviceName, tvWifi, visible, enabled, wifi)
             }
-            if (
-                step in
-                    listOf(
-                        SetupStep.HOTSPOT,
-                        SetupStep.FIND_BAR,
-                        SetupStep.BAR_DETAILS,
-                        SetupStep.NETWORK,
-                        SetupStep.RECONNECT,
-                    )
-            )
-                SetupButton("Start over", enabled) { model.reset(SetupStep.BAR) }
+            if (step in listOf(SetupStep.NETWORK, SetupStep.RECONNECT))
+                SetupButton("Start over", enabled) {
+                    model.reset(if (tvWifi) SetupStep.TV else SetupStep.BAR)
+                }
         }
     }
 }
 
 @Composable
-private fun SetupButton(label: String, enabled: Boolean, click: () -> Unit) {
-    Button(onClick = click, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(label) }
+internal fun SetupButton(label: String, enabled: Boolean, click: () -> Unit) {
+    SettingsButton(label, click, Modifier.fillMaxWidth(), enabled)
 }
 
 @Composable
-private fun SetupField(
+internal fun SetupField(
     label: String,
     value: String,
     change: (String) -> Unit,
@@ -301,7 +295,7 @@ private fun SetupField(
 }
 
 @Composable
-private fun SecretField(
+internal fun SecretField(
     label: String,
     state: TextFieldState,
     enabled: Boolean,

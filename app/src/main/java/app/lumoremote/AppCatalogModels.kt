@@ -46,6 +46,7 @@ internal data class CustomShortcut(
     val name: String,
     val url: String,
     val opens: String,
+    val jellyfin: Boolean = false,
 ) {
     fun toJson() = json("id" to id, "name" to name, "url" to url, "opens" to opens)
 }
@@ -54,9 +55,25 @@ internal data class PinnedShortcut(val app: String, val label: String) {
     fun toJson() = json("type" to "app", "app" to app, "label" to label)
 }
 
-internal data class ShortcutList(val pins: List<PinnedShortcut>, val custom: List<CustomShortcut>)
+internal data class ShortcutList(val pins: List<PinnedShortcut>, val custom: List<CustomShortcut>) {
+    fun phoneUrl(id: String): String? =
+        custom.firstOrNull { it.id == id && it.opens == "phone" }?.url
+
+    fun buttonLabel(id: String, label: String) = if (phoneUrl(id) != null) "$label ↗" else label
+}
+
+internal data class HomeApp(val id: String, val label: String, val playerUrl: String = "")
+
+internal data class HomeChoices(val selected: String, val apps: List<HomeApp>)
 
 internal data class ListedApp(val id: String, val name: String, val category: String)
+
+internal val jellyfinListing = ListedApp("local:jellyfin", "Jellyfin", "Streaming services")
+
+internal fun tvAppDirectory(apps: List<ListedApp>) =
+    (apps.filterNot { it.name.equals(jellyfinListing.name, true) } + jellyfinListing).sortedBy {
+        it.name.lowercase()
+    }
 
 internal data class CatalogListing(
     val source: String,

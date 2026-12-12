@@ -1,6 +1,6 @@
 /**
- * Checks the wire codes, pairing PIN rules, result errors and fingerprint format owned by TvKey and
- * SmartCastProtocol. These JVM assertions use no network or persisted state.
+ * Checks SmartCast wire codes, pairing PINs, bounded HTTP responses and certificate fingerprints.
+ * These JVM assertions use in-memory streams with no network or persisted state.
  */
 package app.lumoremote
 
@@ -31,6 +31,30 @@ class SmartCastProtocolTest {
         val missing =
             assertThrows(RemoteException::class.java) { SmartCastProtocol.requireSuccess(null) }
         assertEquals("Device returned an unknown result.", missing.message)
+    }
+
+    @Test
+    fun pairingRefusalsOnHttpErrorsKeepTheFirmwareResult() {
+        fun response(result: String) = """{"STATUS":{"RESULT":"$result"}}""".byteInputStream()
+        for (status in listOf(200, 403)) {
+            val refused =
+                assertThrows(RemoteException::class.java) {
+                    SmartCastClient.readReply(status, response("BLOCKED"))
+                }
+            assertEquals("BLOCKED", refused.result)
+        }
+        for (stream in listOf(null, "Bad gateway".byteInputStream(), response("SUCCESS"))) {
+            val refused =
+                assertThrows(RemoteException::class.java) { SmartCastClient.readReply(502, stream) }
+            assertEquals("Device returned HTTP 502.", refused.message)
+        }
+        assertThrows(RemoteException::class.java) { SmartCastClient.readReply(200, null) }
+        assertThrows(RemoteException::class.java) {
+            SmartCastClient.readReply(
+                403,
+                ByteArray(SmartCastClient.MAX_REPLY_BYTES + 1).inputStream(),
+            )
+        }
     }
 
     @Test

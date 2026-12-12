@@ -1,6 +1,6 @@
 /**
- * Owns remote.json, legacy single-device migration, and the phone pairing ID. Access on workers.
- * Edits are serialized and published only after an atomic write succeeds.
+ * Owns remote.json, legacy pairing and Jellyfin migration, and the phone pairing ID. Access on
+ * workers. Edits are serialized and published only after an atomic write succeeds.
  */
 package app.lumoremote
 
@@ -16,6 +16,7 @@ internal class DeviceStore(
     private val phoneId: () -> String,
     private val previousPairing: () -> JSONObject?,
     private val clearLegacy: () -> Unit,
+    private val legacyHome: () -> Boolean = { false },
 ) {
     private constructor(
         context: Context,
@@ -45,7 +46,9 @@ internal class DeviceStore(
                     remove(it)
                 }
             }
+            context.getSharedPreferences("monitor", Context.MODE_PRIVATE).edit { remove("home") }
         },
+        { context.getSharedPreferences("monitor", Context.MODE_PRIVATE).getBoolean("home", false) },
     )
 
     constructor(
@@ -101,6 +104,18 @@ internal class DeviceStore(
             }
         }
         if (state.rows("shortcuts").any { it.string("type") == "link" }) update(::migratePhoneLinks)
+        val homeEnabled = legacyHome()
+        if (state.has("jellyfin") || (homeEnabled && !state.has("home_app")))
+            update { saved ->
+                val id = legacyJellyfinShortcut(customApps(saved))
+                if (homeEnabled && !saved.has("home_app")) saved.put("home_app", id.orEmpty())
+                val connection = saved.remove("jellyfin") as? JSONObject
+                if (connection != null) {
+                    val row = saved.rows("custom_apps").find { it.string("id") == id }
+                    if (row != null) row.put("jellyfin", connection)
+                    else saved.put("pending_jellyfin", connection)
+                }
+            }
         clearLegacy()
     }
 

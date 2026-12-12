@@ -62,7 +62,8 @@ object SmartCastProtocol {
     fun requireSuccess(result: String?) {
         if (result != "SUCCESS") {
             throw RemoteException(
-                "Device returned ${result?.takeIf { it.isNotEmpty() } ?: "an unknown result"}."
+                "Device returned ${result?.takeIf { it.isNotEmpty() } ?: "an unknown result"}.",
+                result,
             )
         }
     }

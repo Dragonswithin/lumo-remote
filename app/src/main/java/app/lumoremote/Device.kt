@@ -19,6 +19,8 @@ internal fun interface DeviceTransport {
     fun exchange(device: Endpoint, method: String, path: String, body: JSONObject?): DeviceReply
 }
 
+internal enum class DevicePower { ON, OFF, UNKNOWN }
+
 internal class Device(private val network: DeviceTransport, val peer: Endpoint) {
     fun get(path: String) = network.exchange(peer, "GET", path, null).data
 
@@ -32,8 +34,10 @@ internal class Device(private val network: DeviceTransport, val peer: Endpoint) 
         put(path, json("REQUEST" to request, "HASHVAL" to item.get("HASHVAL"), "VALUE" to value))
 
     fun requirePower() {
-        require(!runCatching { power() == "off" }.getOrDefault(false)) {
-            "The TV is off. Turn it on first."
+        when (power()) {
+            DevicePower.ON -> Unit
+            DevicePower.OFF -> error("The TV is off. Turn it on first.")
+            DevicePower.UNKNOWN -> error("Could not confirm that the TV is on.")
         }
     }
 
@@ -44,18 +48,23 @@ internal class Device(private val network: DeviceTransport, val peer: Endpoint) 
                 .find { it.string("CNAME") == "power_mode" }
                 ?.string("VALUE")
         ) {
-            "0" -> "off"
-            "1" -> "on"
-            else -> "unknown"
+            "0" -> DevicePower.OFF
+            "1" -> DevicePower.ON
+            else -> DevicePower.UNKNOWN
         }
 }
 
+internal interface DeviceIdentity {
+    val id: String
+    val kind: String
+}
+
 internal data class PairedDevice(
-    val id: String,
-    val kind: String,
+    override val id: String,
+    override val kind: String,
     val model: String,
     val endpoint: Endpoint,
-) {
+) : DeviceIdentity {
     fun connect(transport: DeviceTransport): Device {
         require(!endpoint.pin.isNullOrBlank() && (kind != "tv" || !endpoint.auth.isNullOrBlank())) {
             "Pair this device before sending a command."

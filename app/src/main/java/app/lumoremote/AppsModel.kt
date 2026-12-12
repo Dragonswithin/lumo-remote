@@ -17,27 +17,33 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     var active by mutableStateOf<String?>(null)
         private set
 
+    var loaded by mutableStateOf(false)
+        private set
+
     var saving by mutableStateOf(false)
         private set
 
     var refreshing by mutableStateOf(false)
         private set
 
-    var standby by mutableStateOf(false)
-        private set
-
     private var target = ""
 
     fun enter(id: String) {
         if (target == id) return
+        target = id
+        reload()
+    }
+
+    fun reload() {
+        val id = target
         leave()
         target = id
         run(RemoteWorker.READ, { shortcuts() to catalog.list() }) { (saved, cached) ->
             buttons = saved
+            loaded = true
             listing = cached
             refresh(false)
         }
-        run(RemoteWorker.READ, { device(id, "tv").power() }, {}) { standby = it == "off" }
         foreground()
     }
 
@@ -87,17 +93,17 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
 
     fun open(id: String, phone: (String) -> Unit) {
         val remote = target
-        if (buttons.custom.any { it.id == id && it.opens == "phone" })
-            run(RemoteWorker.READ, { phoneShortcut(id) }) { it?.let(phone) }
+        val url = buttons.phoneUrl(id)
+        if (url != null) phone(url)
         else run(RemoteWorker.LAUNCH, { launch(remote, id) }) { foreground() }
     }
 
     override fun leave() {
         super.leave()
         target = ""
+        loaded = false
         saving = false
         refreshing = false
-        standby = false
         active = null
     }
 }

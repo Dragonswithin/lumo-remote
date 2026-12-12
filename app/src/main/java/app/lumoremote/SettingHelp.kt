@@ -114,9 +114,9 @@ private val explanations =
             "How a picture that does not fill the screen is shown: Normal keeps its shape; the " +
                 "others fill the screen by stretching or cropping it.",
         "power_mode" to
-            "Quick Start keeps the TV on the network in standby, so it wakes in about 9 seconds and " +
-                "this remote can turn it on. Eco Mode saves power, but then only the physical remote " +
-                "can wake it (seen on this TV).",
+            "Keep Quick Start on to wake the TV with Lumo. Eco Mode can disconnect the TV from " +
+                "your network when it turns off. If it disconnects, Lumo can’t turn it on. " +
+                "Use the power button on the TV.",
         "power_indicator" to "The small light on the front of the TV while it is on.",
         "cec_function" to
             "HDMI-CEC lets connected devices control each other over HDMI, such as turning on " +

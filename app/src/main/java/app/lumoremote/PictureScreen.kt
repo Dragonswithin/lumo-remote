@@ -6,13 +6,23 @@
 package app.lumoremote
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun PictureScreen(model: PictureScreenModel, navigate: (String) -> Unit) {
     BackHandler { model.back(navigate) }
-    NativeSettingsPage(model.page, true, navigate, back = { model.back(navigate) }) {
+    NativeSettingsPage(
+        model.page,
+        true,
+        navigate,
+        back = { model.back(navigate) },
+        backLabel = if (model.page == "Picture") "Settings" else "Back",
+        card = model.page != "Picture",
+    ) {
         val enabled = !model.busy
         if (!enabled) Text("Reading picture settings…")
         if (model.status.isNotEmpty()) {
@@ -24,45 +34,56 @@ internal fun PictureScreen(model: PictureScreenModel, navigate: (String) -> Unit
         val form = model.draft
         when (model.page) {
             "Picture" -> {
-                ChoiceButton(
-                    "Picture mode",
-                    mode?.choices.orEmpty(),
-                    mode?.value,
-                    enabled && mode?.enabled == true,
-                    select = model::selectMode,
-                )
-                if (
-                    data?.tools?.any { it.name == "save_picture_mode" } == true &&
-                        data.presets.isNotEmpty()
-                )
-                    OutlinedButton(
-                        onClick = {
-                            model.go(
-                                if (form?.name.isNullOrEmpty()) "New custom mode"
-                                else "Adjust custom mode"
-                            )
-                        },
-                        enabled = enabled,
+                SettingsPanel {
+                    ChoiceButton(
+                        "Picture mode",
+                        mode?.choices.orEmpty(),
+                        mode?.value,
+                        enabled && mode?.enabled == true,
+                        select = model::selectMode,
+                    )
+                    if (
+                        data?.tools?.any { it.name == "save_picture_mode" } == true &&
+                            data.presets.isNotEmpty()
+                    )
+                        SettingsButton(
+                            if (form == null) "+ New custom mode" else "Continue custom mode",
+                            click = {
+                                model.go(
+                                    if (form?.name.isNullOrEmpty()) "New custom mode"
+                                    else "Adjust custom mode"
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = enabled,
+                            active = true,
+                        )
+                    for (tool in
+                        data?.tools.orEmpty().filter {
+                            it.name in listOf("delete_picture_mode", "reset_picture_mode")
+                        }) SettingControl(
+                        "tv",
+                        EDIT_MODES,
+                        tool,
+                        enabled,
+                        {},
+                        { _, _ -> model.modeAction(tool.name) },
+                        {},
+                    )
+                }
+                for (pair in (pictureGroups.keys + basePages).chunked(2)) {
+                    Row(
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        Text(if (form == null) "New custom mode" else "Continue custom mode")
+                        for (name in pair) SettingsLink(
+                            name,
+                            { model.go(name) },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
-                for (tool in
-                    data?.tools.orEmpty().filter {
-                        it.name in listOf("delete_picture_mode", "reset_picture_mode")
-                    }) SettingControl(
-                    "tv",
-                    EDIT_MODES,
-                    tool,
-                    enabled,
-                    {},
-                    { _, _ -> model.modeAction(tool.name) },
-                    {},
-                )
-                for (name in pictureGroups.keys + basePages) OutlinedButton(
-                    onClick = { model.go(name) },
-                    enabled = enabled,
-                ) {
-                    Text(name)
                 }
             }
             "New custom mode" ->
@@ -128,9 +149,7 @@ internal fun PictureScreen(model: PictureScreenModel, navigate: (String) -> Unit
                             model.pick(it.name, geometry)
                         }
                 }
-                for (label in model.links) OutlinedButton(onClick = { model.go(label) }) {
-                    Text(label)
-                }
+                for (label in model.links) SettingsLink(label, { model.go(label) })
                 for (row in model.rows) {
                     val entry = row.entry
                     if (editing && entry.kind !in listOf(ControlKind.CHOICE, ControlKind.RANGE))

@@ -11,6 +11,7 @@ internal const val TV_AUDIO = "/menu_native/dynamic/tv_settings/audio/"
 internal const val BAR_AUDIO = "/menu_native/dynamic/audio_settings/"
 internal const val INPUT = "/menu_native/dynamic/tv_settings/devices/current_input"
 internal const val BAR_INPUT = BAR_AUDIO + "input/current_input"
+internal const val MOBILE_DEVICES = "system/mobile_devices"
 internal val barSettings =
     listOf("volume", "mute", "eq", "bass", "treble", "subwoofer", "trusurround", "truvolume")
 internal val editable = setOf("T_LIST_V1", "T_LIST_X_V1", "T_VALUE_V1", "T_VALUE_ABS_V1")
@@ -183,6 +184,27 @@ internal class Menus(val device: Device, private val kind: String) {
     }
 
     fun browse(path: String) = items(path).mapNotNull { (name, item) -> describe(path, name, item) }
+
+    fun mobileDevices(phoneId: String): List<MenuEntry> {
+        val list =
+            device
+                .get("/menu_native/dynamic/tv_settings/$MOBILE_DEVICES")
+                .items()
+                .find { it.string("TYPE") == "T_LIST_PAIRED_DEVICES_V1" }
+                ?.optJSONArray("VALUE") ?: error("The TV did not report its paired mobile devices.")
+        return (0 until list.length()).map { index ->
+            val record = list.optJSONObject(index)
+            val label = (record?.opt("DEVICE NAME") as? String)?.trim().orEmpty()
+            val current = phoneId.isNotBlank() && record?.opt("DEVICE ID") == phoneId
+            MenuEntry(
+                "mobile_$index",
+                label.ifEmpty { "Unnamed device" },
+                false,
+                ControlKind.INFO,
+                if (current) "This phone" else "Paired",
+            )
+        }
+    }
 
     fun change(path: String, name: String, value: Any, known: AdvertisedSetting? = null): Any {
         require(!fixed(path) && Regex("[a-z0-9_]+").matches(name)) {

@@ -69,7 +69,7 @@ class RemoteQueueTest {
         fun submit(worker: RemoteWorker, action: () -> Unit) =
             CompletableFuture.runAsync(action, worker.executor)
         val launch = submit(RemoteWorker.LAUNCH) { assertTrue(tv.launch("1", apps).confirmed) }
-        val scan = submit(RemoteWorker.SETUP) { Soundbar(bar).scan() }
+        val scan = submit(RemoteWorker.SETUP) { DeviceWifi(bar, WifiDevice.SOUNDBAR).scan() }
         val catalog =
             submit(RemoteWorker.CATALOG) {
                 started.countDown()

@@ -30,12 +30,11 @@ object RemoteMonitor {
         owners.add(owner)
         if (poll != null) return
         val app = owner.applicationContext
-        val preferences = MonitorPreferences(app)
         poll =
             executor.scheduleWithFixedDelay(
                 {
                     try {
-                        RemoteBackend.get(app).monitor(preferences.read().home)
+                        RemoteBackend.get(app).monitor()
                     } catch (e: Exception) {
                         Log.w("LumoRemote", "Device monitor paused")
                     }
@@ -101,7 +100,7 @@ class MonitorService : Service() {
                 .build()
         startForeground(1, notification)
         MonitorPreferences.worker.execute {
-            val enabled = preferences.read().background
+            val enabled = preferences.backgroundEnabled()
             main.post {
                 if (latestStart == startId) {
                     if (enabled) RemoteMonitor.attach(this) else stopSelfResult(startId)

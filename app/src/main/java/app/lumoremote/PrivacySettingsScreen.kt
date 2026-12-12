@@ -5,10 +5,9 @@
 package app.lumoremote
 
 import android.app.Application
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,7 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -27,9 +28,6 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
         private set
 
     var results by mutableStateOf(emptyMap<String, String>())
-        private set
-
-    var standby by mutableStateOf(false)
         private set
 
     private var deviceId = ""
@@ -58,49 +56,61 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
                         }
                     }
                     .mapKeys { it.key.name }
-            val off = runCatching { menu.device.power() == "off" }.getOrDefault(false)
-            Triple(menu.privacy(), messages, off)
-        }) { (updated, messages, off) ->
+            menu.privacy() to messages
+        }) { (updated, messages) ->
             readings = updated
             results = messages
-            standby = off
         }
     }
 
     override fun clearDraft() {
         readings = emptyList()
         results = emptyMap()
-        standby = false
     }
 }
 
 @Composable
 internal fun PrivacySettingsScreen(model: PrivacySettingsModel, navigate: (String) -> Unit) {
-    NativeSettingsPage("Privacy", true, navigate) {
+    NativeSettingsPage("Privacy", true, navigate, card = true) {
         val fixable = model.readings.filter { it.canMakePrivate }
-        Button(
-            onClick = { model.change(fixable.associate { it.control to it.control.privateValue }) },
-            enabled = !model.standby && !model.busy && fixable.isNotEmpty(),
-        ) {
-            Text("Make all private")
-        }
-        if (model.standby)
-            Text("The TV is off. Turn it on with the power button on the Remote tab first.")
+        SettingsButton(
+            "Make all private",
+            { model.change(fixable.associate { it.control to it.control.privateValue }) },
+            Modifier.fillMaxWidth(),
+            !model.busy && fixable.isNotEmpty(),
+        )
         if (model.busy) Text("Reading privacy settings…")
         if (model.status.isNotEmpty()) Text(model.status)
         for (reading in model.readings) {
             val control = reading.control
             HorizontalDivider()
-            Text(control.label, style = MaterialTheme.typography.titleMedium)
-            Text(
-                when (reading.state) {
-                    "private" -> "Private"
-                    "shared" -> "Not private"
-                    "unavailable" -> "Unavailable"
-                    else -> "Unconfirmed"
-                }
-            )
-            Text(
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    control.label,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    when (reading.state) {
+                        "private" -> "Private"
+                        "shared" -> "Not private"
+                        "unavailable" -> "Unavailable"
+                        else -> "Unconfirmed"
+                    },
+                    color =
+                        when (reading.state) {
+                            "private" -> Color(0xFF9EE0AE)
+                            "shared" -> Color(0xFFFFA398)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            SettingsNote(
                 when (control.name) {
                     "smart_interactivity" ->
                         "Off stops the TV from reporting what is on its screen to Vizio."
@@ -109,20 +119,13 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, navigate: (Strin
                     else -> "Off stops Vizio from swapping ads on live TV for targeted ones."
                 }
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (choice in reading.choices) FilterChip(
-                    selected = choice == reading.value,
-                    enabled = !model.busy && !model.standby && reading.enabled,
-                    onClick = {
-                        if (choice != reading.value) model.change(mapOf(control to choice))
-                    },
-                    label = { Text(choice) },
-                )
+            SettingsChoices(reading.choices, reading.value, !model.busy && reading.enabled) {
+                model.change(mapOf(control to it))
             }
             model.results[control.name]?.let {
                 Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
-        Button(onClick = model::refresh, enabled = !model.busy) { Text("Refresh") }
+        SettingsButton("Refresh", model::refresh, enabled = !model.busy)
     }
 }

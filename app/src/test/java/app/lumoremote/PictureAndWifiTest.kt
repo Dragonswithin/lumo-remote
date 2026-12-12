@@ -164,7 +164,7 @@ class PictureAndWifiTest {
             }
             DeviceReply(listing(leaf), "pin")
         }
-        val bar = Soundbar(Device(fake, Endpoint("bar", 9000, "pin")))
+        val bar = DeviceWifi(Device(fake, Endpoint("bar", 9000, "pin")), WifiDevice.SOUNDBAR)
         bar.join("LAN", "example-only")
         assertEquals(
             listOf(

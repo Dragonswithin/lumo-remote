@@ -4,26 +4,25 @@
  */
 package app.lumoremote
 
-import android.os.Handler
-import android.os.Looper
+import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import java.util.Locale
+import androidx.compose.ui.unit.sp
 import kotlin.math.abs
-import kotlin.math.roundToLong
 
 @Composable
 internal fun DeviceRemoteScreen(
@@ -60,125 +59,175 @@ internal fun DeviceRemoteScreen(
                 event.consume()
             }
         }
-    NativeSettingsPage(
-        selected?.let { "${it.model} Remote" }
-            ?: if (all) "All devices" else "Lumo Remote",
-        selected?.kind == "tv",
-        navigate,
-        showBack = false,
-        modifier = swipe,
-    ) {
-        if (multiple) {
-            val names =
-                roster.devices.map { row ->
-                    (if (row.kind == "tv") "TV" else "Soundbar") +
-                        " · " +
-                        row.model +
-                        if (
-                            roster.devices.count { it.kind == row.kind && it.model == row.model } >
-                                1
-                        )
-                            " · " + row.host
-                        else ""
-                } + "All devices"
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RemoteKey("‹", "Previous remote", !shell.switching) { cycle(-1) }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    ChoiceButton(
-                        "Remote",
-                        names,
-                        names.getOrNull(ids.indexOf(roster.selected)),
-                        !shell.switching,
-                    ) {
-                        shell.selectDevice(ids[names.indexOf(it)])
-                    }
-                }
-                RemoteKey("›", "Next remote", !shell.switching) { cycle(1) }
-            }
-        }
-        if (shell.message.isNotEmpty()) Text(shell.message)
-        if (model.message.isNotEmpty()) Text(model.message)
-        when {
-            shell.switching -> Text("Switching remote…")
-            all -> {
-                Row {
-                    for ((id, label) in
-                        listOf(
-                            "power-on" to "Power on all",
-                            "power-off" to "Power off all",
-                        )) RemoteKey(label, enabled = !model.groupBusy) { model.group(id) }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    RemoteKey("−", "Volume down on all devices", !model.groupBusy) {
-                        model.group("volume-down")
-                    }
-                    Text("Volume")
-                    RemoteKey("+", "Volume up on all devices", !model.groupBusy) {
-                        model.group("volume-up")
-                    }
-                }
-                for (device in roster.devices) {
-                    Text(device.model)
-                    Text(device.host)
-                    model.deliveries
-                        .find { it.id == device.id }
-                        ?.let { Text(it.error ?: "Received") }
-                }
-                if (roster.devices.map { it.kind }.sorted() == listOf("soundbar", "tv")) {
+    val title = selected?.let { "${it.model} Remote" } ?: if (all) "All devices" else "Lumo Remote"
+    PageFrame("remote", selected?.kind == "tv", true, navigate) {
+        Column(
+            Modifier.fillMaxSize()
+                .then(swipe)
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp, 10.dp)
+        ) {
+            val shape = RoundedCornerShape(28.dp)
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(shape)
+                    .background(Brush.linearGradient(listOf(Color(0xFF343B38), Color(0xFF232926))))
+                    .border(
+                        1.dp,
+                        Brush.verticalGradient(listOf(Color(0xFF59605B), Color(0xFF171D19))),
+                        shape,
+                    )
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (multiple) {
+                    val labels =
+                        roster.devices.associate { row ->
+                            row.id to
+                                ((if (row.kind == "tv") "TV" else "Soundbar") +
+                                    " · " +
+                                    row.model +
+                                    if (
+                                        roster.devices.count {
+                                            it.kind == row.kind && it.model == row.model
+                                        } > 1
+                                    )
+                                        " · " + row.host
+                                    else "")
+                        } + ("all" to "All devices")
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(roster.linkedVolume, shell::link)
-                        Text("Maintain TV volume share")
-                    }
-                    if (roster.linkedVolume)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RemoteKey(
-                                "−",
-                                "Decrease TV volume share",
-                                model.speakers == "On" && model.share > 0,
-                            ) {
-                                model.changeShare(model.share - 10)
-                            }
-                            Text("TV volume share · ${model.share}%")
-                            RemoteKey(
-                                "+",
-                                "Increase TV volume share",
-                                model.speakers == "On" && model.share < 100,
-                            ) {
-                                model.changeShare(model.share + 10)
+                        HeaderArrow("Previous remote", -90f, !shell.switching) { cycle(-1) }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            RemoteMenu(
+                                ids,
+                                roster.selected,
+                                shell::selectDevice,
+                                labels::getValue,
+                            ) { open ->
+                                Text(
+                                    title,
+                                    Modifier.clickable(
+                                            enabled = !shell.switching,
+                                            role = Role.Button,
+                                            onClick = open,
+                                        )
+                                        .semantics { heading() }
+                                        .padding(4.dp),
+                                    color = Color(0xFFC9D3CB),
+                                    fontSize = 14.sp,
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
+                        HeaderArrow("Next remote", 90f, !shell.switching) { cycle(1) }
+                    }
+                } else
+                    Text(
+                        title,
+                        Modifier.fillMaxWidth().semantics { heading() },
+                        color = Color(0xFFC9D3CB),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                if (shell.message.isNotEmpty()) Text(shell.message)
+                if (model.message.isNotEmpty()) Text(model.message)
+                when {
+                    shell.switching -> Text("Switching remote…")
+                    all -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for ((id, label) in
+                                listOf(
+                                    "power-on" to "Power on all",
+                                    "power-off" to "Power off all",
+                                )) RemoteKey(
+                                label,
+                                enabled = !model.groupBusy,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                model.group(id)
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            RemoteKey(
+                                "−",
+                                description = "Volume down on all devices",
+                                enabled = !model.groupBusy,
+                            ) {
+                                model.group("volume-down")
+                            }
+                            Text("Volume")
+                            RemoteKey(
+                                "+",
+                                description = "Volume up on all devices",
+                                enabled = !model.groupBusy,
+                            ) {
+                                model.group("volume-up")
+                            }
+                        }
+                        for (device in roster.devices) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(device.model, style = MaterialTheme.typography.titleMedium)
+                            Text(device.host, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            model.deliveries
+                                .find { it.id == device.id }
+                                ?.let { Text(it.error ?: "Received") }
+                        }
+                        if (roster.devices.map { it.kind }.sorted() == listOf("soundbar", "tv")) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(roster.linkedVolume, shell::link)
+                                Text("Maintain TV volume share")
+                            }
+                            if (roster.linkedVolume)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    RemoteKey(
+                                        "−",
+                                        description = "Decrease TV volume share",
+                                        enabled = model.speakers == "On" && model.share > 0,
+                                    ) {
+                                        model.changeShare(model.share - 10)
+                                    }
+                                    Text("TV volume share · ${model.share}%")
+                                    RemoteKey(
+                                        "+",
+                                        description = "Increase TV volume share",
+                                        enabled = model.speakers == "On" && model.share < 100,
+                                    ) {
+                                        model.changeShare(model.share + 10)
+                                    }
+                                }
+                        }
+                    }
+                    selected == null ->
+                        Button(onClick = { navigate("welcome") }) { Text("Set up a remote") }
+                    model.target != selected.id -> Text("Loading remote…")
+                    selected.kind == "tv" ->
+                        TvRemoteControls(
+                            model,
+                            roster.devices.soundbarForTv(selected.id) != null,
+                            shell.artworkVersion,
+                            phone,
+                            navigate,
+                        )
+                    else -> SoundbarControls(model, navigate)
                 }
-            }
-            selected == null ->
-                Button(onClick = { navigate("welcome") }) { Text("Set up a remote") }
-            selected.kind == "tv" -> TvRemoteControls(model, shell.artworkVersion, phone, navigate)
-            else -> {
-                Text(selected.model, style = MaterialTheme.typography.titleLarge)
-                PowerKey(model, "Soundbar")
-                SoundbarControls(model, navigate)
             }
         }
     }
 }
 
 @Composable
-private fun RemoteKey(
-    label: String,
-    description: String = label,
-    enabled: Boolean = true,
-    click: () -> Unit,
-) {
-    FilledTonalButton(
-        onClick = click,
-        enabled = enabled,
-        modifier = Modifier.semantics { contentDescription = description },
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+private fun HeaderArrow(description: String, rotation: Float, enabled: Boolean, click: () -> Unit) {
+    Box(
+        Modifier.size(48.dp, 32.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = click)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
     ) {
-        Text(label)
+        RemoteIcon(R.drawable.remote_chevron, Color(0xFFADBAB1), 18.dp, rotation)
     }
 }
 
@@ -186,17 +235,43 @@ private fun RemoteKey(
 internal fun PowerKey(model: DeviceRemoteModel, device: String) {
     val label =
         when (model.power) {
-            "on" -> "Turn off"
-            "off" -> "Turn on"
-            else -> "Check power"
+            DevicePower.ON -> "Turn off"
+            DevicePower.OFF -> "Turn on"
+            DevicePower.UNKNOWN -> if (device == "TV") "Try power on" else "Check power"
         }
-    RemoteKey(label, "$device power · $label", !model.changingPower, model::togglePower)
+    val tint =
+        when (model.power) {
+            DevicePower.ON -> litInk
+            DevicePower.OFF -> Color(0xFFFFA398)
+            DevicePower.UNKNOWN -> Color(0xFFADBAB1)
+        }
+    RoundKey("$device power · $label", !model.changingPower, model::togglePower, 44.dp) {
+        RemoteIcon(R.drawable.remote_power, tint)
+    }
 }
 
 @Composable
-internal fun SoundbarControls(model: DeviceRemoteModel, navigate: (String) -> Unit) {
+internal fun SoundbarControls(
+    model: DeviceRemoteModel,
+    navigate: (String) -> Unit,
+    settings: Boolean = false,
+) {
     val bar = model.bar
     val enabled = bar != null && !model.barOffline
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f).padding(end = 10.dp)) {
+            if (settings) Text("Soundbar", style = MaterialTheme.typography.titleMedium)
+            else
+                RemoteMenu(bar?.inputs.orEmpty(), bar?.input, model::selectInput) { open ->
+                    InputDisplay(bar?.input, enabled && !bar?.inputs.isNullOrEmpty(), open)
+                }
+        }
+        PowerKey(model, "Soundbar")
+    }
     if (model.barOffline) {
         Text("Soundbar offline. Its controls return when it answers again.")
         TextButton(onClick = model::refresh) { Text("Retry") }
@@ -208,15 +283,37 @@ internal fun SoundbarControls(model: DeviceRemoteModel, navigate: (String) -> Un
                 if (bar.controls["mute"]?.value == "On") " · muted" else ""
         )
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        RemoteKey("Vol −", enabled = enabled) { model.key("volume-down") }
-        RemoteKey("Mute", enabled = enabled) {
-            model.changeSetting(
-                "audio",
-                "mute",
-                if (bar?.controls?.get("mute")?.value == "On") "Off" else "On",
-            )
+        for ((label, action, icon) in
+            listOf(
+                Triple("Vol −", "volume-down", R.drawable.remote_quieter),
+                Triple("Mute", "mute", R.drawable.remote_mute),
+                Triple("Vol +", "volume-up", R.drawable.remote_louder),
+            )) {
+            val muted = bar?.controls?.get("mute")?.value == "On"
+            val press = {
+                if (action == "mute")
+                    model.changeSetting("audio", "mute", if (muted) "Off" else "On")
+                else model.key(action)
+            }
+            if (settings)
+                SettingsButton(
+                    label,
+                    press,
+                    Modifier.weight(1f),
+                    enabled,
+                    action == "mute" && muted,
+                )
+            else
+                ConsoleButton(
+                    press,
+                    Modifier.weight(1f).height(48.dp),
+                    enabled,
+                    label,
+                    fill = if (action == "mute" && muted) litFill else keyFill,
+                ) {
+                    RemoteIcon(icon)
+                }
         }
-        RemoteKey("Vol +", enabled = enabled) { model.key("volume-up") }
     }
     if (bar != null) {
         Row {
@@ -232,247 +329,21 @@ internal fun SoundbarControls(model: DeviceRemoteModel, navigate: (String) -> Un
                 )
             }
         }
-        ChoiceButton("Input", bar.inputs, bar.input, enabled, select = model::selectInput)
     }
-    OutlinedButton(onClick = { navigate("bar-tuning") }) { Text("Soundbar tuning") }
+    if (settings) {
+        ChoiceButton(
+            "Input",
+            bar?.inputs.orEmpty(),
+            bar?.input,
+            enabled,
+            select = model::selectInput,
+        )
+        SettingsLink("Soundbar tuning", { navigate("bar-tuning") })
+    } else
+        RemoteKey("Soundbar tuning", modifier = Modifier.fillMaxWidth()) { navigate("bar-tuning") }
     model.sleep?.let { timer ->
         ChoiceButton("Sleep timer", timer.choices, timer.value, enabled && timer.enabled) {
             model.changeSetting("system", "sleep_timer", it)
-        }
-    }
-}
-
-@Composable
-private fun TvRemoteControls(
-    model: DeviceRemoteModel,
-    artworkVersion: Double?,
-    phone: (String) -> Unit,
-    navigate: (String) -> Unit,
-) {
-    val enabled = model.power != "off"
-    val state = model.tv
-    val input = state?.inputs?.find { it.id == state.selected }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            ChoiceButton(
-                "Current input",
-                state?.inputs.orEmpty(),
-                if (input?.id == "cast") state?.appName else input?.label,
-                enabled,
-                optionLabel = { choice ->
-                    if (state?.inputs.orEmpty().count { it.label == choice.label } > 1)
-                        "${choice.label} (${choice.id})"
-                    else choice.label
-                },
-            ) {
-                model.selectInput(it.id)
-            }
-        }
-        PowerKey(model, "TV")
-    }
-    val pins = model.buttons.pins
-    if (pins.isEmpty())
-        TextButton(onClick = { navigate("apps") }, enabled = enabled) {
-            Text("Pin apps on the Apps tab")
-        }
-    for (row in pins.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (pin in row) FilterChip(
-            selected = state?.app == pin.app,
-            enabled = enabled,
-            onClick = { model.openApp(pin.app, phone) },
-            label = { Text(pin.label, maxLines = 2) },
-            leadingIcon = {
-                AppIcon(
-                    pin.app,
-                    model.buttons.custom.find { it.id == pin.app }?.url ?: artworkVersion,
-                )
-            },
-        )
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (key in listOf("menu", "exit", "info")) RemoteKey(
-            key.replaceFirstChar(Char::uppercase),
-            enabled = enabled,
-        ) {
-            model.key(key)
-        }
-    }
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            RemoteKey("+", "Volume up") { model.volume("up") }
-            RemoteKey("Mute") { model.volume("mute") }
-            RemoteKey("−", "Volume down") { model.volume("down") }
-            model.audio.find { it.name == "volume" }?.value?.let { Text(it.toString()) }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            RemoteKey("▲", "Up", enabled) { model.key("up") }
-            Row {
-                RemoteKey("◀", "Left", enabled) { model.key("left") }
-                RemoteKey("OK", enabled = enabled) { model.key("ok") }
-                RemoteKey("▶", "Right", enabled) { model.key("right") }
-            }
-            RemoteKey("▼", "Down", enabled) { model.key("down") }
-        }
-        Column {
-            RemoteKey("Back", enabled = enabled) { model.key("back") }
-            RemoteKey("Home", enabled = enabled) { model.key("home") }
-        }
-    }
-    model.mode?.let { mode ->
-        ChoiceButton(
-            "Picture mode",
-            mode.choices,
-            mode.value,
-            enabled && mode.enabled,
-            select = model::selectMode,
-        )
-    }
-    Row {
-        model.sleep?.let { item ->
-            ChoiceButton("Sleep timer", item.choices, item.value, enabled && item.enabled) {
-                model.changeSetting("timers", "sleep_timer", it)
-            }
-        }
-        RemoteKey(
-            if (model.blank) "Screen on" else "Screen off",
-            enabled = enabled,
-            click = model::screen,
-        )
-    }
-    var focused by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            model.text,
-            model::edit,
-            Modifier.weight(1f)
-                .onFocusChanged {
-                    if (focused && !it.isFocused) model.finishTyping()
-                    focused = it.isFocused
-                }
-                .onPreviewKeyEvent {
-                    if (
-                        it.key == Key.Backspace &&
-                            it.type == KeyEventType.KeyDown &&
-                            model.text.isEmpty()
-                    ) {
-                        model.erase()
-                        true
-                    } else false
-                },
-            enabled = enabled,
-            singleLine = true,
-            label = { Text("Keyboard") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        )
-        RemoteKey("⌫", "Backspace on the TV", enabled, model::erase)
-    }
-    PlaybackControls(model, enabled)
-}
-
-@Composable
-private fun PlaybackControls(model: DeviceRemoteModel, enabled: Boolean) {
-    val playing = model.playing
-    if (playing != null) {
-        Text(playing.title)
-        Text(playing.subtitle)
-        var tick by remember { mutableLongStateOf(0) }
-        DisposableEffect(playing, model.observedAt) {
-            val handler = Handler(Looper.getMainLooper())
-            val repaint =
-                object : Runnable {
-                    override fun run() {
-                        tick++
-                        handler.postDelayed(this, 1000)
-                    }
-                }
-            if (!playing.paused) handler.postDelayed(repaint, 1000)
-            onDispose { handler.removeCallbacks(repaint) }
-        }
-        val pos = remember(playing, model.observedAt, tick) { model.position() }
-        if (playing.duration > 0) {
-            var dragging by remember(playing.id) { mutableStateOf(false) }
-            val slider =
-                remember(playing.id, playing.duration) {
-                    SliderState(pos.toFloat(), 0, 0f..playing.duration.toFloat())
-                }
-            SideEffect { if (!dragging) slider.value = pos.toFloat() }
-            Slider(
-                slider,
-                {
-                    dragging = true
-                    slider.value = it
-                },
-                enabled = enabled && playing.canSeek,
-                onValueChangeFinished = {
-                    model.play("seek", slider.value.toDouble())
-                    dragging = false
-                },
-            )
-            fun time(value: Double): String {
-                val sec = value.coerceAtLeast(0.0).roundToLong()
-                return if (sec >= 3600)
-                    String.format(Locale.ROOT, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
-                else String.format(Locale.ROOT, "%d:%02d", sec / 60, sec % 60)
-            }
-            val shown = if (dragging) slider.value.toDouble() else pos
-            Text(time(shown) + " · −" + time(playing.duration - shown))
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for ((name, label) in
-            listOf(
-                "back" to "Rewind",
-                "play" to "Play",
-                "pause" to "Pause",
-                "forward" to "Fast forward",
-            )) {
-            if (name == "back" || name == "forward") {
-                val handler = remember { Handler(Looper.getMainLooper()) }
-                DisposableEffect(model.target) {
-                    onDispose { handler.removeCallbacksAndMessages(null) }
-                }
-                Box(
-                    Modifier.pointerInput(enabled, model.target) {
-                            if (enabled)
-                                detectTapGestures(
-                                    onPress = {
-                                        var held = false
-                                        val repeat =
-                                            object : Runnable {
-                                                override fun run() {
-                                                    held = true
-                                                    model.play(name)
-                                                    handler.postDelayed(this, 450)
-                                                }
-                                            }
-                                        handler.postDelayed(repeat, 450)
-                                        try {
-                                            if (tryAwaitRelease() && !held) model.play(name)
-                                        } finally {
-                                            handler.removeCallbacks(repeat)
-                                        }
-                                    }
-                                )
-                        }
-                        .semantics {
-                            contentDescription = label
-                            androidx.compose.ui.semantics.SemanticsActions.OnClick.let { action ->
-                                this[action] =
-                                    androidx.compose.ui.semantics.AccessibilityAction(label) {
-                                        if (enabled) model.play(name)
-                                        enabled
-                                    }
-                            }
-                        }
-                        .padding(10.dp)
-                ) {
-                    Text(if (name == "back") "◀◀" else "▶▶")
-                }
-            } else RemoteKey(label, enabled = enabled) { model.play(name) }
         }
     }
 }

@@ -36,10 +36,9 @@ internal class RemoteBackend(context: Context) {
 
     private inner class Selection(val state: JSONObject) {
         val selected = state.string("selected")
-        val members =
-            state.rows("devices").map(PairedDevice::read).filter {
-                selected == "all" || it.id == selected
-            }
+        private val paired = state.rows("devices").map(PairedDevice::read)
+        val members = paired.filter { selected == "all" || it.id == selected }
+        val volumeBar = paired.soundbarForTv(selected)
 
         fun row(kind: String) =
             members.singleOrNull { it.kind == kind }
@@ -79,7 +78,12 @@ internal class RemoteBackend(context: Context) {
         }
 
     fun browse(target: String, kind: String, folder: String): List<MenuEntry> {
-        val menu = Menus(device(target, kind), kind)
+        val selection = selection(target)
+        val menu = Menus(selection.device(kind), kind)
+        if (kind == "tv" && folder == MOBILE_DEVICES) {
+            val pairing = selection.state.rows("devices").first { it.string("id") == target }
+            return menu.mobileDevices(pairing.string("device_id").ifEmpty { store.deviceId() })
+        }
         return if (kind == "tv" && folder.substringBefore('/') == "picture")
             synchronized(pictureLock) { menu.browse(folder) }
         else menu.browse(folder)
@@ -151,7 +155,7 @@ internal class RemoteBackend(context: Context) {
             val s = selection(target)
             val tv = s.tv
             tv.requirePower()
-            tv.launch(id, s.apps())
+            launchOnTv(tv, id, s.apps())
         }
 
     fun foregroundApp(target: String) =
@@ -173,10 +177,13 @@ internal class RemoteBackend(context: Context) {
 
     fun newSetup() = DeviceSetup(net, store)
 
+    fun watchForSetupWifi(ready: (SetupHotspot) -> Unit) = net.watchForSetupWifi(ready)
+
+    fun requestSetupWifi(ready: (SetupHotspot) -> Unit, failed: () -> Unit) =
+        net.requestSetupWifi(ready, failed)
+
     fun finishTv(setup: DeviceSetup, token: String, code: String) =
         synchronized(pictureLock) { setup.finishTv(token, code) }
-
-    fun phoneShortcut(id: String) = phoneShortcut(store.snapshot(), id)
 
     fun icon(id: String) =
         catalog.icon(
@@ -230,9 +237,16 @@ internal class RemoteBackend(context: Context) {
         else d.key(key, kind)
     }
 
-    fun volume(target: String, action: String) {
+    fun tvRemoteVolume(target: String, tvLocked: Boolean): VolumeReading? {
         val s = selection(target)
-        volume.adjust(action, { s.tv }, { s.bar })
+        val source = s.volumeBar ?: if (tvLocked) return null else s.row("tv")
+        return source.readVolume(net)
+    }
+
+    fun volume(target: String, action: String, tvLocked: Boolean): VolumeResult {
+        val s = selection(target)
+        val tv = s.row("tv")
+        return volume.adjust(action, tv.connect(net), s.volumeBar?.connect(net), tvLocked)
     }
 
     fun balance() = store.snapshot().optInt("tv_balance", 50)
@@ -257,29 +271,90 @@ internal class RemoteBackend(context: Context) {
                 else -> apps[app]?.name ?: "App"
             }
         return TvState(
-            inputs.filter { it.enabled && it.id !in listOf("airplay", "watchfree") },
+            inputs.filter { it.availableOnRemote },
             inputs.firstOrNull { it.selected }?.id,
             app,
             name,
         )
     }
 
-    fun input(target: String, id: String) =
+    fun input(target: String, id: String, uhd: UhdColor?) =
         synchronized(pictureLock) {
             val tv = device(target, "tv")
             tv.requirePower()
-            tv.selectInput(id)
+            tv.selectInput(id, uhd)
         }
 
-    fun playing(target: String) =
-        selection(target).let { s -> Jellyfin.playing(s.state) { s.row("tv").endpoint.host } }
+    private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): LaunchResult {
+        val result = tv.launch(id, apps)
+        if (
+            result.confirmed &&
+                apps[id]?.payload?.webPage == true &&
+                customApps(store.snapshot()).any { it.id == id && it.jellyfin }
+        ) {
+            store.update { state ->
+                state
+                    .rows("devices")
+                    .find { it.string("kind") == "tv" && PairedDevice.read(it).endpoint == tv.peer }
+                    ?.put("last_jellyfin", id)
+            }
+        }
+        return result
+    }
 
-    fun playback(target: String, action: String, position: Double?) =
-        selection(target).let { s ->
-            Jellyfin.control(s.state, s.row("tv").endpoint.host, action, position)
+    private fun Selection.playbackSource(): JSONObject? {
+        val row = row("tv")
+        val paired = state.rows("devices").first { it.string("id") == row.id }
+        return playbackProfile(state, paired.string("last_jellyfin")) { tv.currentApp() }
+    }
+
+    fun playing(target: String): PlayingSession? {
+        val s = selection(target)
+        val profile = s.playbackSource() ?: return null
+        return Jellyfin.playing(profile) { s.row("tv").endpoint.host }
+            ?.copy(profileId = profile.string("id"))
+    }
+
+    fun playback(
+        target: String,
+        action: String,
+        position: Double?,
+        expected: PlayingSession,
+    ): PlayingSession {
+        val s = selection(target)
+        val profile = s.playbackSource()
+        require(profile != null && profile.string("id") == expected.profileId) {
+            "The active Jellyfin server changed."
+        }
+        return Jellyfin.control(profile, s.row("tv").endpoint.host, action, position, expected.id)
+            .copy(profileId = expected.profileId)
+    }
+
+    fun homeChoices(): HomeChoices {
+        val s = Selection(store.snapshot())
+        val options =
+            s.apps()
+                .map { (id, app) ->
+                    HomeApp(
+                        id,
+                        app.name,
+                        app.payload.message.takeIf { app.payload.webPage }.orEmpty(),
+                    )
+                }
+                .sortedBy { it.label.lowercase() }
+        return HomeChoices(s.state.string("home_app"), options)
+    }
+
+    fun chooseHome(id: String) =
+        store.update { state ->
+            require(id.isEmpty() || id in launchable(catalog.apps(), state)) {
+                "Choose an available TV app."
+            }
+            state.put("home_app", id)
+            Unit
         }
 
-    fun monitor(autoHome: Boolean) {
+    fun monitor() {
         val s = Selection(store.snapshot())
         if (s.linked())
             volume.monitor(s.tv, s.bar) {
@@ -287,11 +362,12 @@ internal class RemoteBackend(context: Context) {
                 latest.linked() && latest.members == s.members
             }
         else volume.monitor(null, null) { false }
-        if (!autoHome || SystemClock.elapsedRealtime() < nextHome) return
+        val shortcut = s.state.string("home_app")
+        if (shortcut.isEmpty() || SystemClock.elapsedRealtime() < nextHome) return
         nextHome = SystemClock.elapsedRealtime() + 4000
         val tv = runCatching { s.tv }.getOrNull() ?: return
         val apps = s.apps()
-        val shortcut = jellyfinShortcut(customApps(s.state)) ?: return
+        if (shortcut !in apps) return
         synchronized(launchLock) {
             val app = tv.currentApp()
             val page = app.string("MESSAGE").toUri()
@@ -304,7 +380,10 @@ internal class RemoteBackend(context: Context) {
             )
                 return
             if (tv.inputs().any { it.id == "cast" && it.selected }) {
-                val confirmed = tv.launch(shortcut, apps).confirmed
+                val latest = Selection(store.snapshot())
+                if (latest.state.string("home_app") != shortcut || latest.members != s.members)
+                    return
+                val confirmed = launchOnTv(tv, shortcut, latest.apps()).confirmed
                 nextHome = SystemClock.elapsedRealtime() + if (confirmed) 4000 else 30000
             }
         }

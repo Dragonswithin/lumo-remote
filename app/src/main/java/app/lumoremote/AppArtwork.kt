@@ -67,8 +67,13 @@ internal class ArtworkModel(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-internal fun AppIcon(id: String, version: Any?, model: ArtworkModel = viewModel()) {
+internal fun AppIcon(
+    id: String,
+    version: Any?,
+    modifier: Modifier = Modifier,
+    model: ArtworkModel = viewModel(),
+) {
     var bitmap by remember(id, version) { mutableStateOf<Bitmap?>(null) }
     DisposableEffect(id, version) { onDispose(model.load(id, version) { bitmap = it }) }
-    bitmap?.let { Image(it.asImageBitmap(), null, Modifier.size(24.dp)) }
+    bitmap?.let { Image(it.asImageBitmap(), null, modifier.size(24.dp)) }
 }

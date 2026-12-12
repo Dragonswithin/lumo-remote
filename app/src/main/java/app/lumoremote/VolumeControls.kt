@@ -1,6 +1,7 @@
 /**
- * Serializes linked-volume changes on workers and reports partial device failures. DeviceStore
- * saves the volume share.
+ * Routes TV remote volume to an unambiguous paired soundbar and reads the active output on workers.
+ * Serializes adjustments, reports device failures and uses DeviceStore for the saved TV volume
+ * share.
  */
 package app.lumoremote
 
@@ -11,6 +12,28 @@ import kotlin.math.round
 import org.json.JSONArray
 
 internal val groupKeys = setOf("volume-up", "volume-down", "power-on", "power-off")
+
+private const val BAR_VOLUME_MAX = 35
+
+internal fun <T : DeviceIdentity> List<T>.soundbarForTv(target: String): T? {
+    if (size != 2 || none { it.id == target && it.kind == "tv" }) return null
+    return singleOrNull { it.kind == "soundbar" }
+}
+
+internal data class VolumeReading(val level: Int?, val maximum: Int, val muted: Boolean)
+
+internal fun PairedDevice.readVolume(transport: DeviceTransport): VolumeReading {
+    val items = Menus(connect(transport), kind).items("audio")
+    val volume = items["volume"]
+    // Some bars advertise a signed tone-control range for their unsigned volume level.
+    val range = volume?.wire?.takeUnless { kind == "soundbar" && it.optInt("MINIMUM") < 0 }
+    val maximum = range?.optInt("MAXIMUM")?.takeIf { it > 0 }
+    return VolumeReading(
+        volume?.live?.string("VALUE")?.toIntOrNull(),
+        maximum ?: if (kind == "soundbar") BAR_VOLUME_MAX else 100,
+        items["mute"]?.live?.string("VALUE").equals("On", true),
+    )
+}
 
 internal fun Device.presses(keys: List<Pair<Int, Int>>) {
     put(
@@ -49,7 +72,7 @@ private fun Device.speakers() = value(TV_AUDIO + "tv_speakers") == "On"
 private fun Device.barLevel() = leaf(BAR_AUDIO + "audio/volume").getInt("VALUE")
 
 internal fun volumeTarget(bar: Int, balance: Int) =
-    round(bar.coerceIn(0, 35) * balance / 35.0).toInt()
+    round(bar.coerceIn(0, BAR_VOLUME_MAX) * balance / BAR_VOLUME_MAX.toDouble()).toInt()
 
 private fun Device.setVolume(target: Int): Int {
     var current = level()
@@ -112,34 +135,38 @@ internal class VolumeControls(private val store: DeviceStore) {
         }
     }
 
-    fun adjust(action: String, tv: () -> Device, bar: () -> Device) = exclusive {
+    fun adjust(action: String, tv: Device, bar: Device?, tvLocked: Boolean) = exclusive {
         require(action in listOf("up", "down", "mute")) { "Use up, down or mute." }
+        val key = if (action == "mute") action else "volume-$action"
+        if (bar == null) {
+            require(!tvLocked) { "Turn on the TV to adjust its volume." }
+            tv.key(key, "tv")
+            return@exclusive VolumeResult(null, null)
+        }
         var level: Int? = null
         var barMute: String? = null
         val barResult = attempt {
-            val device = bar()
             if (action == "mute") {
-                val menu = Menus(device, "soundbar")
-                val current = menu.items("audio").getValue("mute").wire.string("VALUE")
-                barMute =
-                    menu.change("audio", "mute", if (current == "On") "Off" else "On").toString()
+                val menu = Menus(bar, "soundbar")
+                val mute = menu.items("audio")["mute"] ?: error("Soundbar did not advertise mute.")
+                val next =
+                    when (mute.live?.string("VALUE")) {
+                        "On" -> "Off"
+                        "Off" -> "On"
+                        else -> error("Could not read soundbar mute.")
+                    }
+                barMute = menu.change("audio", "mute", next, mute).toString()
             } else {
-                device.key("volume-$action", "soundbar")
-                level = device.barLevel()
+                bar.key(key, "soundbar")
+                level = bar.barLevel()
             }
         }
+        if (tvLocked) return@exclusive VolumeResult(null, barResult)
         val tvResult = attempt {
-            val device = tv()
-            if (action == "mute" && !device.speakers()) return@attempt
-            else if (action != "mute" && level != null) follow(device, level!!)
-            else {
-                if (
-                    action != "mute" ||
-                        barMute == null ||
-                        device.value(TV_AUDIO + "mute") != barMute
-                )
-                    device.key(if (action == "mute") action else "volume-$action", "tv")
-            }
+            val barLevel = level
+            if (barLevel != null) follow(tv, barLevel)
+            else if (tv.speakers() && (barMute == null || tv.value(TV_AUDIO + "mute") != barMute))
+                tv.key(key, "tv")
         }
         require(tvResult == null || barResult == null) { "Device request failed." }
         VolumeResult(tvResult, barResult)

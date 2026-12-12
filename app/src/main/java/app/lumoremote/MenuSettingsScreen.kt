@@ -7,8 +7,11 @@ package app.lumoremote
 
 import android.app.Application
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 internal data class LocatedControl(val folder: String, val entry: MenuEntry)
 
@@ -213,24 +216,70 @@ internal fun MenuSettingsScreen(
     navigate: (String) -> Unit,
 ) {
     BackHandler { model.back(navigate) }
-    NativeSettingsPage(model.title, model.kind == "tv", navigate, back = { model.back(navigate) }) {
+    NativeSettingsPage(
+        model.title,
+        model.kind == "tv",
+        navigate,
+        back = { model.back(navigate) },
+        backLabel =
+            if ('/' in model.route || model.route in listOf("bar-tuning", "tv-tuning", "bar-wifi"))
+                "Back"
+            else "Settings",
+        card = true,
+    ) {
         if (model.busy) Text("Reading settings…")
         if (model.status.isNotEmpty()) Text(model.status)
         if (model.route == "audio" && model.kind == "soundbar") {
-            PowerKey(remote, "Soundbar")
-            SoundbarControls(remote, navigate)
+            SoundbarControls(remote, navigate, settings = true)
         }
         if (model.route == "audio" && model.kind == "tv") {
-            val level = model.rows.find { it.entry.name == "volume" }?.entry?.value
-            val muted = model.rows.any { it.entry.name == "mute" && it.entry.value == "On" }
-            if (level != null) Text("Vol $level" + if (muted) " · muted" else "")
-            androidx.compose.foundation.layout.Row {
+            val speakers = model.rows.find { it.entry.name == "tv_speakers" }
+            val tuning = model.rows.find { it.entry.name == "equalizer" }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Text(
+                    "TV speakers",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (speakers != null)
+                    settingHelp("tv", "audio", "tv_speakers")?.let {
+                        SettingHelpButton("TV speakers", it)
+                    }
+                if (tuning != null)
+                    SettingsButton(
+                        "Tuning ›",
+                        { navigate("tv-tuning") },
+                        enabled =
+                            !model.busy && tuning.entry.enabled && speakers?.entry?.value != "Off",
+                    )
+            }
+            if (remote.message.isNotEmpty()) Text(remote.message)
+            val reading = remote.audio
+            if (reading?.level != null)
+                SettingsNote("Volume ${reading.level}" + if (reading.muted) " · muted" else "")
+            if (speakers != null) {
+                val entry = speakers.entry
+                if (entry.choices.isNotEmpty())
+                    SettingsChoices(
+                        entry.choices,
+                        entry.value,
+                        !model.busy && entry.enabled && !entry.fixed,
+                    ) {
+                        model.set(speakers, it)
+                    }
+                else SettingsNote(entry.value ?: "Unavailable")
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((key, label) in
-                    listOf("down" to "Vol −", "mute" to "Mute", "up" to "Vol +")) TextButton(
-                    onClick = { remote.volume(key) { model.refresh() } }
-                ) {
-                    Text(label)
-                }
+                    listOf("down" to "Vol −", "mute" to "Mute", "up" to "Vol +")) SettingsButton(
+                    label,
+                    { remote.volume(key) },
+                    Modifier.weight(1f),
+                    active = key == "mute" && reading?.muted == true,
+                )
             }
         }
         model.soundbar?.let { bar ->
@@ -262,19 +311,30 @@ internal fun MenuSettingsScreen(
                     Text("Setup hotspot · " + state.hotspot)
                 }
             }
-            OutlinedButton(onClick = { navigate("bar-menu/network") }) { Text("Network details") }
-            OutlinedButton(onClick = { navigate("setup") }) { Text("Change Wi-Fi network") }
+            SettingsLink("Network details", { navigate("bar-menu/network") })
+            SettingsLink("Change Wi-Fi network", { navigate("setup") })
         }
         val off =
             model.route == "audio" &&
                 model.rows.any { it.entry.name == "tv_speakers" && it.entry.value == "Off" }
         if (off)
-            Text(
+            SettingsNote(
                 "Surround, leveling, balance and the equalizer shape the TV speakers, which are Off."
             )
+        if (
+            model.route == "tv-menu/$MOBILE_DEVICES" &&
+                model.rows.isEmpty() &&
+                !model.busy &&
+                model.status.isEmpty()
+        )
+            SettingsNote("The TV reports no paired mobile devices.")
         for (item in model.rows) {
             val entry = item.entry
-            if (model.route == "audio" && entry.name in listOf("mute", "volume")) continue
+            if (
+                model.route == "audio" &&
+                    entry.name in listOf("mute", "volume", "tv_speakers", "equalizer")
+            )
+                continue
             val enabled =
                 !model.busy &&
                     (!off ||
@@ -289,13 +349,17 @@ internal fun MenuSettingsScreen(
                 { confirm, name -> model.act(item, confirm, name) },
                 {
                     when {
-                        model.route == "audio" && entry.name == "equalizer" -> navigate("tv-tuning")
                         model.route == "bar-menu" && entry.name == "network" -> navigate("bar-wifi")
                         else -> model.open(entry)
                     }
                 },
             )
         }
-        OutlinedButton(onClick = model::refresh, enabled = !model.busy) { Text("Refresh") }
+        SettingsButton(
+            "Refresh",
+            if (model.route == "audio" && model.kind == "soundbar") remote::refresh
+            else model::refresh,
+            enabled = !model.busy,
+        )
     }
 }

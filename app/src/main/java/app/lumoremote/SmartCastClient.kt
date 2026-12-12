@@ -8,6 +8,7 @@ package app.lumoremote
 
 import android.annotation.SuppressLint
 import android.net.Network
+import java.io.InputStream
 import java.net.Proxy
 import java.net.URL
 import java.security.MessageDigest
@@ -19,7 +20,7 @@ import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 import org.json.JSONObject
 
-class RemoteException(message: String) : Exception(message)
+class RemoteException(message: String, val result: String? = null) : Exception(message)
 
 class SmartCastClient(
     private val host: String,
@@ -35,7 +36,13 @@ class SmartCastClient(
     val seenFingerprint: String?
         get() = trust.seen
 
-    fun call(method: String, path: String, auth: String?, payload: JSONObject?): JSONObject {
+    fun call(
+        method: String,
+        path: String,
+        auth: String?,
+        payload: JSONObject?,
+        timeoutMs: Int,
+    ): JSONObject {
         // No disconnect(): on Android it closes the socket instead of returning
         // it to the pool. Fully reading and closing the body keeps it reusable;
         // any failure (including a pin mismatch) leaves nothing reusable open.
@@ -44,8 +51,8 @@ class SmartCastClient(
         connection.instanceFollowRedirects = false
         connection.sslSocketFactory = socketFactory
         connection.hostnameVerifier = PinnedHostnameVerifier
-        connection.connectTimeout = TIMEOUT_MS
-        connection.readTimeout = TIMEOUT_MS
+        connection.connectTimeout = timeoutMs
+        connection.readTimeout = timeoutMs
         connection.requestMethod = method
         connection.setRequestProperty("Accept", "application/json")
         auth?.let { connection.setRequestProperty("AUTH", it) }
@@ -55,22 +62,8 @@ class SmartCastClient(
             connection.outputStream.use { it.write(payload.toString().toByteArray()) }
         }
         val status = connection.responseCode
-        if (status != 200) {
-            connection.errorStream?.close()
-            throw RemoteException("Device returned HTTP $status.")
-        }
-        val reply =
-            JSONObject(
-                connection.inputStream.use { stream ->
-                    stream
-                        .limited(MAX_REPLY_BYTES) {
-                            RemoteException("Device reply exceeded expected size.")
-                        }
-                        .toString(Charsets.UTF_8)
-                }
-            )
-        SmartCastProtocol.requireSuccess(reply.optJSONObject("STATUS")?.optString("RESULT"))
-        return reply
+        val stream = if (status == 200) connection.inputStream else connection.errorStream
+        return readReply(status, stream)
     }
 
     /**
@@ -109,6 +102,33 @@ class SmartCastClient(
     }
 
     companion object {
+        internal fun readReply(status: Int, stream: InputStream?): JSONObject {
+            val body =
+                stream?.use {
+                    it.limited(MAX_REPLY_BYTES) {
+                        RemoteException("Device reply exceeded expected size.")
+                    }
+                }
+            val reply =
+                body?.let {
+                    try {
+                        JSONObject(it.toString(Charsets.UTF_8))
+                    } catch (_: org.json.JSONException) {
+                        null
+                    }
+                }
+            val result = reply?.optJSONObject("STATUS")?.optString("RESULT")
+            if (status != 200) {
+                // Pairing refusals often include a firmware result alongside HTTP 4xx.
+                if (result != "SUCCESS" && result != null && RESULT_CODE.matches(result))
+                    SmartCastProtocol.requireSuccess(result)
+                throw RemoteException("Device returned HTTP $status.")
+            }
+            SmartCastProtocol.requireSuccess(result)
+            return requireNotNull(reply)
+        }
+
+        private val RESULT_CODE = Regex("[A-Z][A-Z0-9_]{0,63}")
         const val TIMEOUT_MS = 6000
         const val MAX_REPLY_BYTES = 1024 * 1024
     }

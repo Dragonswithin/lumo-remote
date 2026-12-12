@@ -24,6 +24,52 @@ class RemoteControlsTest {
     private fun listing(vararg items: JSONObject) = json("ITEMS" to JSONArray(items.toList()))
 
     @Test
+    fun tvWritesRequireAnExplicitOnReply() {
+        var reply = listing(json("CNAME" to "power_mode", "VALUE" to 1))
+        val tv = mock { method, path, _ ->
+            assertEquals("GET", method)
+            assertEquals("/state/device/power_mode", path)
+            reply
+        }
+        tv.requirePower()
+        reply = listing(json("CNAME" to "power_mode", "VALUE" to 0))
+        assertThrows(IllegalStateException::class.java) { tv.requirePower() }
+        for (invalid in listOf(listing(), listing(json("CNAME" to "power_mode", "VALUE" to 7)))) {
+            reply = invalid
+            assertThrows(IllegalStateException::class.java) { tv.requirePower() }
+        }
+        val unreachable = mock { _, _, _ -> throw java.net.SocketTimeoutException() }
+        assertThrows(java.net.SocketTimeoutException::class.java) { unreachable.requirePower() }
+    }
+
+    @Test
+    fun mobileDevicesUseFirmwareNamesAndMarkOnlyTheMatchingPhone() {
+        val records =
+            JSONArray()
+                .put(json("DEVICE ID" to "other", "DEVICE NAME" to "Lumo Remote"))
+                .put(json("DEVICE ID" to "current", "DEVICE NAME" to "Lumo Remote"))
+        val menu =
+            Menus(
+                mock { method, path, _ ->
+                    assertEquals("GET", method)
+                    assertEquals("/menu_native/dynamic/tv_settings/system/mobile_devices", path)
+                    listing(
+                        json("TYPE" to "T_LIST_PAIRED_DEVICES_V1", "VALUE" to records),
+                        json("TYPE" to "T_ACTION_V1"),
+                    )
+                },
+                "tv",
+            )
+        val phones = menu.mobileDevices("current")
+        assertEquals(listOf("Lumo Remote", "Lumo Remote"), phones.map { it.label })
+        assertEquals(listOf("Paired", "This phone"), phones.map { it.value })
+        assertTrue(phones.all { it.kind == ControlKind.INFO && !it.enabled })
+        records.remove(1)
+        records.remove(0)
+        assertTrue(menu.mobileDevices("current").isEmpty())
+    }
+
+    @Test
     fun inputChangesUseTheFirmwareNameAndRequireSelectionOnReadback() {
         var selected = false
         var accept = false

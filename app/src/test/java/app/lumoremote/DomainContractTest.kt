@@ -1,6 +1,6 @@
 /**
- * Checks menu, volume, shortcut, catalog and Jellyfin contracts synchronously on the JVM.
- * In-memory requests and state isolate test failures from physical devices and saved data.
+ * Checks menu, volume, shortcut, catalog and Jellyfin contracts synchronously on the JVM. In-memory
+ * requests and state isolate test failures from physical devices and saved data.
  */
 package app.lumoremote
 
@@ -110,16 +110,16 @@ class DomainContractTest {
     }
 
     @Test
-    fun automationRequiresAnUnambiguousTvPlayer() {
+    fun migrationRecognizesAnUnambiguousLegacyJellyfinShortcut() {
         fun shortcut(id: String, name: String = "Jellyfin", opens: String = "tv") =
             CustomShortcut(id, name, "", opens)
-        assertNull(jellyfinShortcut(emptyList()))
-        assertNull(jellyfinShortcut(listOf(shortcut("browser", opens = "phone"))))
-        assertEquals("player", jellyfinShortcut(listOf(shortcut("player", "jellyfin"))))
-        assertNull(jellyfinShortcut(listOf(shortcut("player"), shortcut("second-player"))))
+        assertNull(legacyJellyfinShortcut(emptyList()))
+        assertNull(legacyJellyfinShortcut(listOf(shortcut("browser", opens = "phone"))))
+        assertEquals("player", legacyJellyfinShortcut(listOf(shortcut("player", "jellyfin"))))
+        assertNull(legacyJellyfinShortcut(listOf(shortcut("player"), shortcut("second-player"))))
         assertEquals(
             "jellyfin",
-            jellyfinShortcut(listOf(shortcut("jellyfin", "Custom name"), shortcut("player"))),
+            legacyJellyfinShortcut(listOf(shortcut("jellyfin", "Custom name"), shortcut("player"))),
         )
     }
 
@@ -139,9 +139,34 @@ class DomainContractTest {
                             )
                         )
             )
-        assertEquals(url, phoneShortcut(state, "web"))
-        assertNull(phoneShortcut(state, "player"))
-        assertNull(phoneShortcut(state, url))
+        val saved = shortcuts(state)
+        assertEquals(url, saved.phoneUrl("web"))
+        assertNull(saved.phoneUrl("player"))
+        assertNull(saved.phoneUrl(url))
+        assertEquals("Requests ↗", saved.buttonLabel("web", "Requests"))
+        assertEquals("Player", saved.buttonLabel("player", "Player"))
+        assertEquals("Catalog", saved.buttonLabel("44", "Catalog"))
+    }
+
+    @Test
+    fun changingAnExistingTvPinToPhonePreservesItsLabelAndAddress() {
+        val site =
+            CustomShortcut("requests", "Requests", "https://requests.example/watchlist", "tv")
+        val pin = PinnedShortcut(site.id, "Watch later")
+        val state = json()
+        saveShortcuts(state, ShortcutList(listOf(pin), listOf(site)), emptySet())
+        assertTrue(site.id in launchable(emptyMap(), state))
+
+        saveShortcuts(
+            state,
+            ShortcutList(listOf(pin), listOf(site.copy(opens = "phone"))),
+            emptySet(),
+        )
+        val saved = shortcuts(state.copyJson())
+        assertEquals(pin, saved.pins.single())
+        assertEquals(site.url, saved.phoneUrl(pin.app))
+        assertEquals("Watch later ↗", saved.buttonLabel(pin.app, pin.label))
+        assertFalse(site.id in launchable(emptyMap(), state))
     }
 
     @Test

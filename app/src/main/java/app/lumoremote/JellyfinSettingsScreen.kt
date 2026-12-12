@@ -29,20 +29,52 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun JellyfinSettingsScreen(
     model: JellyfinSettingsModel,
-    showApps: Boolean,
     navigate: (String) -> Unit,
+    editingServer: Boolean,
     openHelperGuide: () -> Unit,
 ) {
-    LaunchedEffect(model.saved) { if (model.saved) navigate("settings") }
-    NativeSettingsPage("Jellyfin playback", showApps, navigate) {
-        Text("Playback timeline", style = MaterialTheme.typography.titleLarge)
-        Text("Connect your Jellyfin server to see what’s playing on this TV and seek through it.")
+    LaunchedEffect(model.saved) { if (model.saved) navigate("apps") }
+    NativeSettingsPage(
+        "Jellyfin playback",
+        true,
+        navigate,
+        back = { navigate("apps") },
+        backLabel = "Apps",
+        card = true,
+        tab = "apps",
+    ) {
+        Text("Server shortcut", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(
+            model.name,
+            { model.name = it },
+            Modifier.fillMaxWidth(),
+            enabled = !model.busy,
+            singleLine = true,
+            label = { Text("Shortcut name") },
+        )
+        OutlinedTextField(
+            model.player,
+            { model.player = it },
+            Modifier.fillMaxWidth(),
+            enabled = !model.busy,
+            singleLine = true,
+            label = { Text("TV player URL") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        SettingsNote(
+            "The TV opens this web page. It can have a different host or path from the API server below."
+        )
+        SettingsNote(
+            "If you host the optional smartcast-remote.html beside Jellyfin Web’s index page, enter its URL here. " +
+                "It selects TV layout, focuses the player for remote keys, and opens Quick Connect at sign-in."
+        )
         TextButton(onClick = openHelperGuide) { Text("TV helper setup guide on GitHub") }
+        Text("Playback connection", style = MaterialTheme.typography.titleMedium)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("1. Open the Dashboard on your Jellyfin server.")
             Text("2. Open API Keys and create a key named for this remote.")
             Text(
-                "3. Enter your server’s HTTPS address, or use HTTP with a private IP or .local name on your LAN."
+                "3. Enter the API address your phone can reach. Use HTTPS, or a private IP or .local name for LAN HTTP."
             )
             Text(
                 "4. Paste the key, test the connection, then save. You can revoke the key in the Dashboard."
@@ -57,7 +89,7 @@ internal fun JellyfinSettingsScreen(
             enabled = !model.busy,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Server address") },
+            label = { Text("API server address") },
             placeholder = { Text("http://jellyfin.local:8096") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         )
@@ -69,7 +101,13 @@ internal fun JellyfinSettingsScreen(
             enabled = !model.busy,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("API key") },
-            placeholder = { Text(if (model.enabled) "Saved key" else "Server API key") },
+            placeholder = {
+                Text(if (model.enabled) "Saved key · enter a replacement" else "Server API key")
+            },
+            supportingText =
+                if (model.enabled) {
+                    { Text("Leave blank to keep the saved key for this API address.") }
+                } else null,
             textObfuscationMode = TextObfuscationMode.Hidden,
         )
         OutlinedTextField(
@@ -85,6 +123,10 @@ internal fun JellyfinSettingsScreen(
             Button(onClick = model::save, enabled = !model.busy) { Text("Save") }
             OutlinedButton(onClick = model::test, enabled = !model.busy) { Text("Test connection") }
         }
+        if (editingServer)
+            OutlinedButton(onClick = { navigate("jellyfin") }, enabled = !model.busy) {
+                Text("Add Jellyfin server")
+            }
         if (model.enabled)
             TextButton(onClick = model::disconnect, enabled = !model.busy) { Text("Disconnect") }
         val message = if (model.busy) "Working…" else model.status

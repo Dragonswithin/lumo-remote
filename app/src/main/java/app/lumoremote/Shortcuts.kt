@@ -13,13 +13,16 @@ private val defaultPins =
 
 internal fun customApps(state: JSONObject) =
     state.rows("custom_apps").map {
-        CustomShortcut(it.string("id"), it.string("name"), it.string("url"), it.string("opens"))
+        CustomShortcut(
+            it.string("id"),
+            it.string("name"),
+            it.string("url"),
+            it.string("opens"),
+            it.optJSONObject("jellyfin") != null,
+        )
     }
 
-internal fun phoneShortcut(state: JSONObject, id: String): String? =
-    customApps(state).firstOrNull { it.opens == "phone" && it.id == id }?.url
-
-internal fun jellyfinShortcut(custom: List<CustomShortcut>): String? {
+internal fun legacyJellyfinShortcut(custom: List<CustomShortcut>): String? {
     val tv = custom.filter { it.opens == "tv" }
     return tv.find { it.id == "jellyfin" }?.id
         ?: tv.singleOrNull { it.name.equals("Jellyfin", true) }?.id
@@ -44,6 +47,7 @@ internal fun saveShortcuts(
         text.trim().replace(Regex("""\s+"""), " ").also {
             require(it.length in 1..30) { "Shortcut names must be 1 to 30 characters." }
         }
+    val original = state.rows("custom_apps").associateBy { it.string("id") }
     val custom = draft.custom
     require(custom.size <= 50) { "At most 50 custom shortcuts." }
     val apps =
@@ -79,9 +83,19 @@ internal fun saveShortcuts(
             }
             PinnedShortcut(id, label(row.label))
         }
-    state.put("custom_apps", JSONArray(apps.map { it.toJson() }))
+    val saved =
+        apps.map { app ->
+            app.toJson().apply {
+                if (app.opens == "tv")
+                    original[app.id]?.optJSONObject("jellyfin")?.let { put("jellyfin", it) }
+            }
+        }
+    val home = state.string("home_app")
+    if (home in original && apps.none { it.id == home && it.opens == "tv" })
+        state.put("home_app", "")
+    state.put("custom_apps", JSONArray(saved))
     state.put("shortcuts", JSONArray(normalized.map { it.toJson() }))
-    return ShortcutList(normalized, apps)
+    return ShortcutList(normalized, customApps(state))
 }
 
 internal fun launchable(
@@ -93,16 +107,34 @@ internal fun launchable(
             .filter { it.opens == "tv" }
             .associate { it.id to CatalogApp(it.name, AppPayload(4, "17", it.url)) }
 
+/**
+ * Prefer the exact launch URL, then the most specific directory after a player navigates within its
+ * site.
+ */
+internal fun <T> matchPlayer(pageUrl: String, rows: List<T>, url: (T) -> String): List<T> {
+    val exact = rows.filter { url(it) == pageUrl }
+    if (exact.isNotEmpty()) return exact
+    val page = runCatching { URI(pageUrl) }.getOrNull() ?: return emptyList()
+    if (page.host == null) return emptyList()
+    val matches =
+        rows.mapNotNull { row ->
+            val directory =
+                runCatching { URI(url(row)).resolve(".") }.getOrNull() ?: return@mapNotNull null
+            if (!directory.relativize(page).isAbsolute) row to directory.rawPath.length else null
+        }
+    val longest = matches.maxOfOrNull { it.second }
+    return matches.filter { it.second == longest }.map { it.first }
+}
+
 internal fun identifyApp(observed: JSONObject, apps: Map<String, CatalogApp>): String? {
     fun space(value: String) = if (value == "4") "2" else value
     if (observed.string("NAME_SPACE") == "4" && observed.string("APP_ID") == "17") {
-        val page = observed.string("MESSAGE")
-        for ((id, app) in apps) {
-            val wanted = app.payload
-            if (!wanted.webPage) continue
-            val url = runCatching { URI(wanted.message) }.getOrNull() ?: continue
-            if (url.host != null && page.startsWith(url.resolve(".").toString())) return id
-        }
+        val webApps = apps.entries.filter { it.value.payload.webPage }
+        return matchPlayer(observed.string("MESSAGE"), webApps) {
+                it.value.payload.message.orEmpty()
+            }
+            .singleOrNull()
+            ?.key
     }
     return apps.entries
         .find { (_, app) ->
