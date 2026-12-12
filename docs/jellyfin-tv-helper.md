@@ -1,27 +1,63 @@
-# Use Jellyfin Web with your TV remote
+# Use Jellyfin Web with Lumo Remote
 
-If Jellyfin Web already works well with your TV remote, use its usual web address as your TV player URL. The optional `smartcast-remote.html` page helps when the arrow keys lose focus, the TV shows the desktop layout, or you want Quick Connect at sign-in. You need permission to add one file to the server that hosts Jellyfin Web. If someone else manages it, send them this guide.
+Try your usual Jellyfin Web address on the TV first. If it works well, skip the installation below.
 
-## 1. Put the helper beside Jellyfin Web
+The optional `lumo-remote.html` page requests Jellyfin’s TV layout, gives the player keyboard focus and opens Quick Connect when the sign-in screen offers it. It runs on the TV. It needs **no API key**, and you still sign in to Jellyfin yourself. The TV layout preference can also affect other visits to the same Jellyfin site in that browser.
 
-On the machine that hosts Jellyfin Web, open [smartcast-remote.html on GitHub](./smartcast-remote.html) and choose **Download raw file**. Keep the filename `smartcast-remote.html`. Choose the instructions for your installation.
+## Choose the controls you want
 
-- **Linux package.** Open the Jellyfin Web directory, usually `/usr/share/jellyfin/web/`. Check that it contains `index.html` and `config.json`. From the folder where you downloaded the helper, run `sudo install -m 0644 smartcast-remote.html /usr/share/jellyfin/web/smartcast-remote.html`. Adjust the destination if your web directory is elsewhere.
-- **Official Docker image (`jellyfin/jellyfin`) with Compose.** Save the file beside your Compose file. Add the following line to the Jellyfin service’s existing `volumes` list. Keep your existing media and configuration mounts. From that directory, run `docker compose up -d jellyfin`, using your service name if it differs. The read-only mount keeps the helper available when you replace the container.
+- **Just open Jellyfin.** In Lumo, choose **Apps → Shortcuts → Add shortcut → TV web page** and enter your Jellyfin Web address. Use the TV’s navigation keys. No API key is needed.
+- **Show what’s playing, pause and seek from Lumo.** Choose **Apps → Streaming services → Jellyfin**. Follow [Jellyfin setup](../README.md#jellyfin-setup) to add an API key on the phone. This works with either the regular web player or the helper.
 
-  ```yaml
-  - ./smartcast-remote.html:/jellyfin/jellyfin-web/smartcast-remote.html:ro
-  ```
+## Install the optional helper
 
-- **Windows, another container image, or a separate web host.** Find the directory serving your existing Jellyfin Web `index.html`. Copy the helper into that directory, or mount that single file there using your container manager. If the server uses a custom web directory, check its `--webdir` setting. [Jellyfin Web locations](https://jellyfin.org/docs/general/clients/web-config/) · [Jellyfin server configuration](https://jellyfin.org/docs/general/administration/configuration/)
+You need permission to add one file to the server that hosts Jellyfin Web. If someone else manages it, send them this guide.
 
-## 2. Check the address and open it on the TV
+1. Open [lumo-remote.html](./lumo-remote.html) and choose **Download raw file**. Keep that filename. Never put a key, password or server address in the file.
+2. Place the file next to Jellyfin Web’s `index.html`. Choose the method below for your installation. Keep your existing web files, media and configuration mounts.
+3. Verify the page in a private browser window before changing your TV shortcut.
 
-Open your usual Jellyfin Web address. Replace everything after its `/web/` directory with `smartcast-remote.html`. Keep the same scheme, hostname, port, and any server prefix. For example, a player at `https://media.example.org/jellyfin/web/#/home` uses `https://media.example.org/jellyfin/web/smartcast-remote.html`.
+### Linux package
 
-1. Open that new address in a private browser window on your network. You should see Jellyfin’s sign-in or server selection screen inside the page. A 404 usually means the file is missing from the directory serving that URL. If the player is blank, confirm the ordinary web player works and that your reverse proxy allows same-origin framing.
-2. In Lumo Remote, open **Apps → TV apps → Streaming services → Jellyfin**, or choose **Edit** on a saved Jellyfin shortcut. Set **TV player URL** to the helper address **on your server**. The TV must be able to reach it. On versions with a separate web-shortcut form, use that address for a custom shortcut that opens on the TV.
-3. For the phone’s playback timeline and seeking, use **API server address** for the server base URL the phone can reach, such as `http://jellyfin.local:8096`. Create a key under **Jellyfin Dashboard → API Keys** and enter it only in Lumo Remote’s **API key** field. Use HTTP only on a trusted LAN because it sends the key unencrypted. **Test connection** checks the API. Save and launch the TV shortcut to check the player.
-4. If the TV displays a Quick Connect code, open **Settings → Quick Connect** in a Jellyfin client where you’re already signed in and enter the code shown on the TV. You can also sign in normally. Use the remote’s arrows and OK to select something to play. [Jellyfin Quick Connect instructions](https://jellyfin.org/docs/general/server/quick-connect/)
+Find the web directory containing Jellyfin’s `index.html` and `config.json`. From the download directory, run the following command, adjusting the destination if needed.
 
-The helper runs on the TV and loads Jellyfin Web from the same directory. GitHub is only used to read this guide and obtain the file. To switch back, set the TV player URL to your usual Jellyfin Web address. If you copied the helper into a package installation, check that its URL still opens after server upgrades.
+```sh
+sudo install -m 0644 lumo-remote.html /usr/share/jellyfin/web/lumo-remote.html
+```
+
+### Docker Compose
+
+Save the downloaded file beside your Compose file. Confirm it exists before starting the container. Add **one** line to the Jellyfin service’s existing `volumes` list using the web directory in your image.
+
+For the official `jellyfin/jellyfin` image, use
+
+```yaml
+- ./lumo-remote.html:/jellyfin/jellyfin-web/lumo-remote.html:ro
+```
+
+For the LinuxServer image with Jellyfin Web in `/usr/share/jellyfin/web`, use
+
+```yaml
+- ./lumo-remote.html:/usr/share/jellyfin/web/lumo-remote.html:ro
+```
+
+When nobody is watching, run `docker compose up -d jellyfin` from that directory. Substitute your service name if needed. The read-only file mount survives container replacements.
+
+### Other installations
+
+Find the directory serving your Jellyfin Web `index.html` and copy the file there. If you use a separate web host, put the helper on that host. Check the server’s `--webdir` setting if you use a custom directory. See [Jellyfin Web locations](https://jellyfin.org/docs/general/clients/web-config/) and [server configuration](https://jellyfin.org/docs/general/administration/configuration/).
+
+## Check the page and update the TV shortcut
+
+Keep the scheme, hostname, port and any prefix before `/web/`. Replace everything after `/web/` with `lumo-remote.html`.
+
+| Address | Example |
+| --- | --- |
+| Regular web player | `https://media.example.org/jellyfin/web/#/home` |
+| Helper page the TV opens | `https://media.example.org/jellyfin/web/lumo-remote.html` |
+| Optional API address for the phone | `https://media.example.org/jellyfin` |
+
+1. Open **your server’s helper address** in a private window. Expect Jellyfin’s sign-in or server selection screen. A 404 usually means the file is in the wrong directory. For a blank page, check the regular player and whether the reverse proxy permits it to load in a frame on the same site.
+2. In Lumo, open **Apps → Shortcuts → Edit** for the shortcut. Replace the TV web address with the helper address on your server. Leave the phone’s API address unchanged. Save and open the shortcut on the TV.
+3. If the TV shows a code, open **Settings → Quick Connect** in a Jellyfin client where you’re already signed in. Enter the TV’s code there. If Quick Connect is unavailable, sign in normally. See [Jellyfin Quick Connect](https://jellyfin.org/docs/general/server/quick-connect/).
+4. Use the arrows and **OK** to navigate. If you want to switch back, restore your normal Jellyfin Web address in the shortcut. If you copied the file into the web directory, check the helper address again after upgrades.

@@ -45,18 +45,26 @@ Each device has a separate remote labeled with its model. Swipe left or right on
 - **Apps** includes the searchable catalog, custom TV and phone shortcuts, and editable pinned buttons. Pairing the first TV starts a background download of the current U.S. catalog from Vizio. The app checks for changes daily while in use and caches icons as they are displayed. **Update app list** checks immediately. With no internet, the remote works over the LAN and Apps uses the last successful download. A soundbar-only setup skips the catalog. Streaming apps and web shortcuts need access to their own destinations.
 - To open a website on your phone, use **Apps → Custom shortcuts**, choose **Phone browser**, and leave **Pin to the Remote tab** checked. A pinned phone link shows ↗ and works while the TV is off. To change an existing shortcut’s destination, choose **Edit**.
 - **Settings** includes picture presets, custom modes, calibration, TV and soundbar audio, equalizers, privacy, and device menus. When exactly one TV and one soundbar are paired, **All devices → Maintain TV volume share** can keep the TV at a chosen share of the bar’s normalized level while the group is selected.
-- **Jellyfin** appears under **Apps → TV apps → Streaming services**. Tap it to set up your first server. Each server gets a custom TV shortcut you can launch, pin, edit or remove. With several servers, tapping the catalog entry opens a chooser.
+- **Jellyfin** appears under **Apps → Streaming services**. Tap it to set up your first server. Each server gets a custom TV shortcut you can launch, pin, edit or remove. With several servers, tapping the catalog entry opens a chooser.
 - **Settings → Background controls → When SmartCast Home opens** lets you choose a catalog app or any custom shortcut that opens on the TV. The default is **Use SmartCast Home**. Enable **Keep controls active in the background** if you want the phone to keep watching for Home after you leave Lumo Remote. You can stop background controls from the notification.
 - Long-press the launcher icon for **Paired devices** or **Apps**. New installations have no custom sites or servers.
 
 ## Jellyfin setup
 
-1. Open **Apps → TV apps → Streaming services → Jellyfin**. Give the shortcut a name you’ll recognize on the remote.
-2. In **TV player URL**, enter the complete Jellyfin web page your TV should open, including its path. In **API server address**, enter the server base URL that your **phone** can reach. For example, the TV could open `https://player.example.org/web/` while the phone calls `http://jellyfin.local:8096`. A server's own `localhost` address points back to the phone when entered on Android.
-3. On that Jellyfin server, open **Dashboard → API Keys** and create a key named **Lumo Remote**. Enter it in **API key**. HTTP sends the key unencrypted, so use HTTP only on a trusted LAN. Internet servers require HTTPS. **Test connection** checks the phone’s API access. Tap **Save**, then open the shortcut to sign in on the TV.
-4. Under **Apps → Custom shortcuts**, choose **Edit** on a saved Jellyfin shortcut. Choose **Add Jellyfin server** there to set up another server. The editor shows the shortcut’s two addresses and lets you replace its key. Leave the key field blank to keep the saved key for the same API address. **Disconnect** removes that shortcut and its saved connection. You can revoke the key on the server.
+**Just want to open Jellyfin?** Choose **Apps → Shortcuts → Add shortcut → TV web page** and enter the full Jellyfin Web address. You can navigate with the TV keys without an API key.
 
-Tap **TV helper setup guide on GitHub** on the Jellyfin screen for the optional server-side file and installation steps. The link opens in your phone’s browser or GitHub app and contains no server address or API key. [Jellyfin TV helper setup guide](docs/jellyfin-tv-helper.md)
+**For a playback timeline, pause and seeking from Lumo**, use the Jellyfin shortcut. It requires a Jellyfin API key. The TV and phone can use different addresses for the same server.
+
+1. Choose **Apps → Streaming services → Jellyfin**. Give the shortcut a name you’ll recognize on the remote.
+2. In **Web address the TV opens**, enter the player page the TV can reach, such as `https://media.example.org/web/`. If the TV shows the desktop layout or loses focus, try the [optional lumo-remote.html helper](docs/jellyfin-tv-helper.md). The helper is independent of the API key.
+3. In Jellyfin’s **Dashboard → API Keys**, create a key named **Lumo Remote**. The key grants server access. Lumo uses it to identify playback on this TV and send controls. Keep the key private.
+4. In **Server address the phone uses**, enter the server’s base address without `/web/`. Keep any server prefix. For example, `https://media.example.org/jellyfin/web/` becomes `https://media.example.org/jellyfin`. The phone can also use a local address such as `http://jellyfin.local:8096`. On a phone, `localhost` means the phone itself.
+5. Paste the key only into **API key**. HTTP sends it unencrypted. Use HTTP only on a trusted private network. Internet addresses require HTTPS. Tap **Test API connection** to check the phone’s access, choose **Pin to Remote** if desired and tap **Save**.
+6. Open the shortcut and sign in on the TV. Start a video to check the timeline. If Lumo loses the player, tap **Check player** or choose **Use TV keys**. Under **Advanced options**, add only other addresses that Jellyfin sees for this same TV. Lumo already checks the paired TV address.
+
+To change a server, choose **Apps → Shortcuts → Edit**. Leave the key blank to keep it for the same server address. Use **Add Jellyfin server** there to create a separate shortcut for another server. **Remove server from this phone** removes its shortcut and saved key. Revoke the key in Jellyfin to invalidate it.
+
+**Advanced options → TV helper setup guide on GitHub** opens the [installation guide](docs/jellyfin-tv-helper.md) in an external app without sending server details or keys.
 
 ## Build and verify
 
