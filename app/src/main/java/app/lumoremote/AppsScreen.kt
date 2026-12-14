@@ -94,10 +94,6 @@ internal fun AppsScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusMessage(model.message, Modifier.weight(1f))
-                if (model.undo != null)
-                    TextButton(onClick = model::undoPins, enabled = !model.saving) {
-                        Text(stringResource(R.string.label_undo))
-                    }
                 TextButton(onClick = model::dismiss) {
                     Text(stringResource(R.string.label_dismiss))
                 }

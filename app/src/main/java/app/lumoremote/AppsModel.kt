@@ -1,7 +1,8 @@
 /**
  * Owns app browsing, shortcut edits, pin order and server selection on the main thread. Drafts stay
- * in memory for this TV. DeviceStore commits validated edits on a worker. Failed saves leave the
- * editor open. Catalog and launch checks run independently of remote commands.
+ * in memory for this TV. DeviceStore commits validated edits on a worker. A saved edit or pin
+ * change shows no confirmation. Failed saves leave the editor open and report why. Catalog and
+ * launch checks run independently of remote commands.
  */
 package app.lumoremote
 
@@ -75,9 +76,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         private set
 
     var removing by mutableStateOf<CustomShortcut?>(null)
-        private set
-
-    var undo by mutableStateOf<List<PinnedShortcut>?>(null)
         private set
 
     var scrollTo by mutableStateOf<Int?>(null)
@@ -178,14 +176,13 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         reorder = !reorder
     }
 
-    private fun save(updated: ShortcutList, reversible: Boolean = false, done: () -> Unit = {}) {
+    private fun save(updated: ShortcutList, done: () -> Unit = {}) {
         if (saving || !loaded) return
         updated.limitError()?.let {
             message = display(it)
             return
         }
         val id = target
-        val before = buttons.pins
         saving = true
         dismiss()
         run(
@@ -198,7 +195,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         ) {
             buttons = it
             saving = false
-            undo = if (reversible) before else null
             if (it.pins.size < 2) reorder = false
             if (
                 home.any(Char::isLetter) &&
@@ -209,15 +205,10 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         }
     }
 
-    fun undoPins() {
-        val previous = undo ?: return
-        save(buttons.copy(pins = previous))
-    }
-
     fun move(from: Int, to: Int) {
         val updated = buttons.moved(from, to)
         if (updated == buttons) return
-        save(updated, true) { message = uiString(R.string.pin_moved, to + 1) }
+        save(updated)
     }
 
     fun toggle(id: String, name: String) {
@@ -226,12 +217,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
             message = uiString(R.string.pin_name_too_long)
             return
         }
-        save(buttons.toggled(id, name), true) {
-            message =
-                if (adding) uiString(R.string.pinned_name, name)
-                else uiString(R.string.unpinned_name, name)
-            serverPicker = null
-        }
+        save(buttons.toggled(id, name)) { serverPicker = null }
     }
 
     fun rename(index: Int) {
@@ -254,10 +240,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
             buttons.pins.mapIndexed { i, pin ->
                 if (i == index) pin.copy(label = shortcutName(label)) else pin
             }
-        save(buttons.copy(pins = pins), true) {
-            closeEditor()
-            message = uiString(R.string.label_pin_renamed)
-        }
+        save(buttons.copy(pins = pins)) { closeEditor() }
     }
 
     fun begin(row: CustomShortcut? = null) {
@@ -308,7 +291,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         save(updated) {
             closeEditor()
             scrollTo = index + 1
-            message = uiString(R.string.label_shortcut_saved)
         }
     }
 
@@ -323,7 +305,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         save(buttons.withoutShortcut(row.id)) {
             closeEditor()
             savedId = ""
-            message = uiString(R.string.shortcut_removed, row.name)
         }
     }
 
@@ -344,9 +325,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
 
     fun serverSaved(id: String) {
         savedId = id
-        message =
-            if (id.isEmpty()) uiString(R.string.label_server_removed)
-            else uiString(R.string.label_server_saved)
+        dismiss()
     }
 
     fun open(id: String, name: String, web: WebsiteActions) {
@@ -360,7 +339,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         saving = false
         refreshing = false
         active = null
-        undo = null
         savedId = ""
         removing = null
     }

@@ -79,8 +79,8 @@ export async function checkApps(context) {
   await capture('pins','Reorder pins');
   await tap('Reorder pins');
   await tap('Move YouTube down');
-  await capture('moved','Moved to position 2.');
-  await tap('Undo');
+  await tap('Move YouTube up');
+  await capture('moved','Move YouTube down');
   await tap('Done');
   devices.requireTerms();
   await context.goRemote();
@@ -139,7 +139,7 @@ export async function checkPlayers(context) {
     await capture('tested-'+name);
     await reveal('Save',true);
     await tap('Save');
-    await capture('server-'+name,'Server saved.');
+    await capture('server-'+name,'Open on TV');
     assert(!(await ui()).some(n => n.text === 'Add Jellyfin server'), 'Add server belongs in the editor.');
   }
   await catalog();
