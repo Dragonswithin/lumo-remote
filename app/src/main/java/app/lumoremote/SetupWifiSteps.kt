@@ -1,5 +1,5 @@
 /**
- * Renders the setup wizard steps that move a TV or soundbar from its setup Wi-Fi onto home Wi-Fi:
+ * Renders the Wi-Fi wizard for new devices and network changes on paired devices, including
  * joining the device's setup Wi-Fi, choosing home Wi-Fi, and finishing on home Wi-Fi. Runs on the
  * main thread without I/O. [SetupModel] owns the held setup network, sessions and verification. The
  * wizard holds password drafts only in memory. While [SetupStep.RECONNECT] is visible the screen
@@ -93,6 +93,7 @@ internal fun SetupJoinDeviceWifi(model: SetupModel, enabled: Boolean) {
 @Composable
 internal fun SetupChooseHomeWifi(model: SetupModel, enabled: Boolean) {
     val current = model.homeNetwork
+    if (model.changingTvWifi) SettingsNote(stringResource(R.string.tv_wifi_change))
     Text(stringResource(R.string.select_home_network, model.deviceName))
     Column(Modifier.fillMaxWidth().selectableGroup()) {
         for (network in model.networks) {
@@ -147,15 +148,27 @@ internal fun SetupChooseHomeWifi(model: SetupModel, enabled: Boolean) {
                     LaunchedEffect(enabled) { if (enabled) focus.requestFocus() }
                 }
             }
+            var confirm by remember(current) { mutableStateOf(false) }
             SetupButton(
                 stringResource(R.string.label_join_network),
                 enabled && (current.security != WifiSecurity.SECURED || password.text.isNotEmpty()),
             ) {
-                model.join()
+                if (model.changingTvWifi) confirm = true else model.join()
             }
+            if (confirm)
+                ConfirmAction(
+                    stringResource(R.string.confirm_tv_network, current.name),
+                    stringResource(R.string.tv_wifi_disconnect),
+                    stringResource(R.string.label_join_network),
+                    { confirm = false },
+                    {
+                        confirm = false
+                        model.join()
+                    },
+                )
         }
     SetupButton(stringResource(R.string.label_scan_again), enabled, model::scan)
-    if (model.status.isNotEmpty())
+    if (model.status.isNotEmpty() && !model.changingTvWifi)
         TextButton(onClick = model::back, enabled = enabled) {
             Text(stringResource(R.string.wifi_reconnect, model.deviceName))
         }
@@ -177,8 +190,11 @@ internal fun SetupFinishOnHomeWifi(
         onDispose(model::stopHomeWifiChecks)
     }
     Text(stringResource(R.string.joining_network, device, model.joined))
-    if (switchBack) {
-        SettingsNote(stringResource(R.string.return_home_network))
+    if (switchBack || model.changingTvWifi) {
+        SettingsNote(
+            if (model.changingTvWifi) stringResource(R.string.tv_wifi_switch_phone, model.joined)
+            else stringResource(R.string.return_home_network)
+        )
         SetupButton(stringResource(R.string.label_open_wifi_settings), true, wifi)
     } else if (model.releasedWifi) SettingsNote(stringResource(R.string.automatic_return))
     if (model.homeStopped) StatusMessage(stringResource(R.string.reconnect_expired, device))

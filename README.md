@@ -50,6 +50,14 @@ Check **TV privacy** again after accepting the terms. Some TVs change their view
 
 When the TV confirms acceptance and offers a reset, **Factory reset options** opens **Reset & admin**. Opening the page makes no changes. The tested TV offers no separate command to clear its saved choice. A factory reset brought back the terms screen and erased TV settings and pairings. Lumo requires a separate confirmation before sending a reset.
 
+### Change Wi-Fi on a paired TV
+
+1. Select the TV and turn it on. While Lumo can still reach it, open **Settings → Change Wi-Fi network**.
+2. Pick a network the TV can see, enter its password if needed, and tap **Join network**. Confirm the switch. The remote may disconnect immediately.
+3. Join the same network on your phone and return to Lumo. Lumo checks the TV’s identity and the connected network before updating its saved address. If discovery misses the TV, enter its new IP address.
+
+Lumo keeps the pairing and never saves the Wi-Fi password. If the TV fails to join, you may need its physical remote or an Ethernet connection to get back online.
+
 ### Connect a device using its setup Wi-Fi
 
 1. On the **Add a TV** or **Add a soundbar** screen, choose **Connect using the TV’s setup Wi-Fi** or **Connect using the soundbar’s setup Wi-Fi**. You can do this while Lumo is searching your home network.

@@ -333,6 +333,16 @@ private fun DimLevelSlider(
 }
 
 @Composable
+internal fun TvWifiLink(navigate: (String) -> Unit, enabled: Boolean) {
+    SettingsLink(
+        stringResource(R.string.label_change_wifi_network),
+        { navigate(CHANGE_TV_WIFI) },
+        detail = stringResource(R.string.tv_wifi_change),
+        enabled = enabled,
+    )
+}
+
+@Composable
 internal fun SettingsDirectory(
     roster: DeviceRoster,
     shell: RemoteShellModel,
@@ -354,6 +364,7 @@ internal fun SettingsDirectory(
                     detail = stringResource(R.string.tv_privacy_summary),
                     enabled = tvNotice == null,
                 )
+                TvWifiLink(navigate, tvNotice == null && !shell.switching)
                 PreferenceSwitch(
                     stringResource(R.string.show_channel_controls),
                     stringResource(R.string.channel_controls_detail),

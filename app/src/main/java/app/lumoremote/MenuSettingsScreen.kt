@@ -290,6 +290,7 @@ internal fun MenuSettingsScreen(
             return@NativeSettingsPage
         }
         StatusMessage(model.status)
+        if (model.route == "tv-menu/network") TvWifiLink(navigate, !model.busy)
         if (model.route == "audio" && model.kind == "soundbar") {
             SoundbarControls(remote, navigate, settings = true)
         }
@@ -439,7 +440,7 @@ internal fun MenuSettingsScreen(
             model.rows.isEmpty() &&
                 !model.busy &&
                 model.status.isEmpty() &&
-                model.route !in listOf("audio", "bar-tuning", "bar-wifi", "tv-menu/$MOBILE_DEVICES")
+                model.route !in listOf("audio", "bar-tuning", "bar-wifi", "tv-menu/$MOBILE_DEVICES", "tv-menu/network")
         ) {
             SettingsNote(stringResource(R.string.no_menu_options))
         }

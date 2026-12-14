@@ -38,6 +38,10 @@
     <string name="label_hide_setup_help">Hide setup help</string>
     <string name="label_im_on_the_soundbars_wifi">I’m on the soundbar’s Wi-Fi</string>
     <string name="label_join_network">Join network</string>
+    <string name="tv_wifi_change">Choose a new network for this TV. The remote will disconnect while the TV switches.</string>
+    <string name="confirm_tv_network">Move the TV to “%1$s”?</string>
+    <string name="tv_wifi_disconnect">You’ll lose control until your phone and TV are on the same network again. If the TV can’t connect, you may need its physical remote or an Ethernet cable to get back online.</string>
+    <string name="tv_wifi_switch_phone">Connect this phone to “%1$s”, then return to Lumo. We’ll check for the paired TV at its new address.</string>
     <string name="label_keep_setting_up">Keep setting up</string>
     <string name="label_looking_for_wifi">Looking for Wi-Fi…</string>
     <string name="label_change_network">Move to another Wi-Fi network</string>

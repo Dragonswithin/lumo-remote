@@ -1,5 +1,5 @@
 /**
- * Guides one wizard through TV pairing or soundbar adoption. Each wizard owns its expiring sessions
+ * Guides TV pairing, soundbar adoption and paired Wi-Fi changes. Each wizard owns expiring sessions
  * on a serial worker. The domain stores pairings and refreshes terms status. Failures leave the
  * current step available for retry and closing the wizard releases pending sessions. The selected
  * network and password draft live only in memory across rotations. A change of network, submission
@@ -102,24 +102,30 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     var joined by mutableStateOf("")
         private set
 
+    private var savedTvToken: String? = null
+    private var savedTvId by mutableStateOf<String?>(null)
+
+    val changingTvWifi
+        get() = savedTvId != null
+
     val tvWifi
         get() = tv?.hotspot == true || step == SetupStep.TV_HOTSPOT
 
     val isTv
-        get() = tvWifi || step == SetupStep.TV || step == SetupStep.PIN
+        get() = changingTvWifi || tvWifi || step == SetupStep.TV || step == SetupStep.PIN
 
     val deviceName
         get() = uiString(if (isTv) R.string.device_tv else R.string.nearby_soundbar)
 
     val previous
-        get() = step.previous(tvWifi, bar?.hotspot == true)
+        get() = if (changingTvWifi) SetupStep.DEVICES else step.previous(tvWifi, bar?.hotspot == true)
 
     val confirmExit
         get() =
             connection.handoff ||
                 step == SetupStep.PIN ||
                 step == SetupStep.RECONNECT ||
-                step == SetupStep.NETWORK && previous != SetupStep.DEVICE_DETAILS
+                step == SetupStep.NETWORK && !changingTvWifi && previous != SetupStep.DEVICE_DETAILS
 
     fun enter(route: String, resume: String?, interrupted: Boolean) =
         enterPage("setup") {
@@ -135,6 +141,14 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
                             else -> SetupStep.DEVICES
                         }
                 )
+                if (route == CHANGE_TV_WIFI && restored == null) {
+                    val target = it.current
+                    if (target?.kind == "tv") {
+                        savedTvId = target.id
+                        move(SetupStep.NETWORK)
+                        scan()
+                    } else status = uiString(R.string.issue_active_pairing_changed)
+                }
                 if (route == "setup/change" && restored == null) {
                     val soundbar = it.current?.takeIf { row -> row.kind == "soundbar" }
                     if (soundbar != null) openBar(soundbar.host, false, expectedId = soundbar.id)
@@ -286,9 +300,17 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     }
 
     private val wifiToken
-        get() = tv?.takeIf { it.hotspot }?.session ?: bar?.session
+        get() = savedTvToken ?: tv?.takeIf { it.hotspot }?.session ?: bar?.session
 
     fun scan() {
+        val id = savedTvId
+        if (id != null && savedTvToken == null) {
+            work({ domain().openSavedTvWifi(id) }) { token ->
+                savedTvToken = token
+                scan()
+            }
+            return
+        }
         val token = wifiToken ?: return
         passwordRetry = false
         work(
@@ -418,7 +440,8 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         }
     }
 
-    fun resumedStep() = step.resumeStep(tvWifi, bar?.hotspot == true)
+    fun resumedStep() =
+        if (changingTvWifi) SetupStep.DEVICES else step.resumeStep(tvWifi, bar?.hotspot == true)
 
     fun reset(next: SetupStep) {
         leave()
@@ -440,6 +463,8 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         }
         tv = null
         bar = null
+        savedTvToken = null
+        savedTvId = null
         releasedWifi = false
         found = null
         joined = ""

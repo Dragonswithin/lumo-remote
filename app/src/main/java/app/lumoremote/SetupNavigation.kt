@@ -4,6 +4,8 @@
  */
 package app.lumoremote
 
+internal const val CHANGE_TV_WIFI = "tv-setup/change"
+
 internal enum class SetupStep {
     DEVICES,
     TV,

@@ -81,7 +81,7 @@
     <string name="issue_key_in_player_url">Remove the API key from the TV player URL.</string>
     <string name="issue_discovery_failed">Search failed. Try again or enter the device’s IP address.</string>
     <string name="issue_seek_position">Seek needs a position in seconds.</string>
-    <string name="issue_setup_open">Setup is already open. Return to the device list and choose the soundbar again.</string>
+    <string name="issue_setup_open">Setup is already open. Return to the device list and choose the device again.</string>
     <string name="issue_setup_wifi_lost">Setup Wi-Fi disconnected. Connect again to continue.</string>
     <string name="issue_missing_mute">Soundbar did not advertise mute.</string>
     <string name="issue_address_conflict">That address belongs to a different saved remote. Remove it before adding this device.</string>

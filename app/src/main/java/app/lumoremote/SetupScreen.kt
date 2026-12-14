@@ -80,6 +80,9 @@ internal fun SetupScreen(
             SetupStep.CONNECTED ->
                 if (active?.kind == "tv") stringResource(R.string.label_tv_connected)
                 else stringResource(R.string.label_soundbar_connected)
+            SetupStep.NETWORK, SetupStep.RECONNECT ->
+                if (model.changingTvWifi) stringResource(R.string.label_change_wifi_network)
+                else stringResource(R.string.setup_title, device)
             else -> stringResource(R.string.setup_title, device)
         }
     key(step) {
@@ -101,7 +104,9 @@ internal fun SetupScreen(
                 TextButton(onClick = back) { Text(stringResource(R.string.label_back_to_devices)) }
                 return@NativeSettingsPage
             }
-            SetupProgress(step, model.tvWifi)
+            if (model.changingTvWifi && roster != null && active != null)
+                SettingsNote(roster.label(active))
+            else SetupProgress(step, model.tvWifi)
             if (model.busy && step != SetupStep.RECONNECT)
                 StatusMessage(
                     when (step) {

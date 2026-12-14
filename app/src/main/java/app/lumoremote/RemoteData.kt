@@ -165,6 +165,23 @@ internal fun matching(state: JSONObject, kind: String, details: JSONObject): JSO
     return old
 }
 
+internal fun selectedTvRecord(state: JSONObject, id: String): JSONObject =
+    requireInputValue(
+        state.rows("devices").singleOrNull {
+            it.string("id") == id && it.string("kind") == "tv" && state.string("selected") == id
+        }
+    ) { Guidance(R.string.issue_active_pairing_changed) }
+
+/** Update only the verified TV's address, retaining its identity, credentials and preferences. */
+internal fun moveTvAddress(state: JSONObject, row: JSONObject, host: String) {
+    requireInput(
+        state.rows("devices").none {
+            it !== row && it.string("kind") == "tv" && it.string("host") == host
+        }
+    ) { Guidance(R.string.issue_address_conflict) }
+    row.put("host", host)
+}
+
 internal fun selectDevice(state: JSONObject, id: String) {
     val rows = state.rows("devices")
     val row = rows.find { it.string("id") == id }
