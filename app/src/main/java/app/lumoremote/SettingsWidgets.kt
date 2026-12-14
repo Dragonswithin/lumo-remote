@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -26,11 +27,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 internal val panelFill = Color(0xFF1B221E)
 internal val controlFill = Color(0xFF29312D)
@@ -274,12 +277,68 @@ internal fun PreferenceSwitch(
     }
 }
 
+/** Dragging previews the level on this screen. Releasing saves it and ends the preview. */
+@Composable
+private fun DimLevelSlider(
+    saved: Int,
+    enabled: Boolean,
+    show: (Int, Boolean) -> Unit,
+    save: (Int) -> Unit,
+) {
+    val slider =
+        remember(saved) {
+            SliderState(
+                saved.toFloat(),
+                DarkRoom.LEVELS.count() - 2,
+                DarkRoom.LEVELS.first.toFloat()..DarkRoom.LEVELS.last.toFloat(),
+            )
+        }
+    val title = stringResource(R.string.auto_dim_level)
+    val value = stringResource(R.string.auto_dim_level_value, slider.value.roundToInt())
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(keyShape)
+            .background(panelFill)
+            .border(1.dp, MaterialTheme.colorScheme.outline, keyShape)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                title,
+                Modifier.weight(1f).clearAndSetSemantics {},
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(value, Modifier.clearAndSetSemantics {})
+        }
+        Slider(
+            slider,
+            onValueChange = {
+                slider.value = it.roundToInt().toFloat()
+                show(it.roundToInt(), true)
+            },
+            modifier =
+                Modifier.fillMaxWidth().semantics {
+                    contentDescription = title
+                    stateDescription = value
+                },
+            enabled = enabled,
+            onValueChangeFinished = {
+                val chosen = slider.value.roundToInt()
+                show(chosen, false)
+                save(chosen)
+            },
+        )
+        SettingsNote(stringResource(R.string.auto_dim_level_detail))
+    }
+}
+
 @Composable
 internal fun SettingsDirectory(
     roster: DeviceRoster,
     shell: RemoteShellModel,
     tvNotice: String?,
     lightSensorAvailable: Boolean,
+    showDimLevel: (Int, Boolean) -> Unit,
     navigate: (String) -> Unit,
 ) {
     val current = roster.current
@@ -333,6 +392,13 @@ internal fun SettingsDirectory(
                 !shell.switching,
                 shell::setAutoDim,
             )
+            if (roster.autoDim)
+                DimLevelSlider(
+                    roster.autoDimLevel,
+                    lightSensorAvailable && !shell.switching,
+                    showDimLevel,
+                    shell::setAutoDimLevel,
+                )
             PreferenceSwitch(
                 stringResource(R.string.full_screen),
                 stringResource(R.string.full_screen_detail),

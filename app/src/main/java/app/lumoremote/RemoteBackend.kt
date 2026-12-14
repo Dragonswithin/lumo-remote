@@ -198,6 +198,8 @@ internal class RemoteBackend(context: Context) {
 
     fun autoDim(enabled: Boolean) = store.saveAutoDim(enabled)
 
+    fun autoDimLevel(level: Int) = store.saveAutoDimLevel(level)
+
     fun fullScreen(enabled: Boolean) = store.saveFullScreen(enabled)
 
     fun remove(id: String) =

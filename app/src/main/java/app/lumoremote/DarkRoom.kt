@@ -1,21 +1,29 @@
 /**
- * Selects a dark-room brightness cap for Lumo's window. Pure calculations on the caller's thread.
- * Invalid light or brightness values keep the original window policy. No I/O or persistent state.
+ * Selects a dark-room brightness cap for Lumo's window from the user's dim level. Pure calculations
+ * on the caller's thread. Invalid light or brightness values keep the original window policy, and
+ * an out-of-range level falls back to the nearest allowed one. No I/O or persistent state.
  */
 package app.lumoremote
 
 internal object DarkRoom {
+    /** Saved with the app preferences as a whole percentage of full window brightness. */
+    const val LEVEL = "auto_dim_level"
+    const val DEFAULT_LEVEL = 3
+    val LEVELS = 1..30
+
     // Trigger without a timer, but require more light to leave so a flickering scene stays dim.
     fun detect(lux: Float, wasDark: Boolean): Boolean =
         lux.isFinite() && lux >= 0f && if (wasDark) lux < 25f else lux <= 10f
 
     // Window brightness is linear, independent of the perceived position of the system slider.
-    private const val CAP = 0.03f
+    private fun cap(level: Int) = level.coerceIn(LEVELS) / 100f
 
-    fun brightness(setting: Int, original: Float): Float {
-        if (original >= 0f) return minOf(original, CAP)
+    /** Dimming never brightens: a window or system setting already at or below the cap stays. */
+    fun brightness(setting: Int, original: Float, level: Int = DEFAULT_LEVEL): Float {
+        val cap = cap(level)
+        if (original >= 0f) return minOf(original, cap)
         // Android's legacy setting is 1–255. Leave a very low or unknown setting alone.
-        if (setting !in 1..255 || (setting - 1) / 254f <= CAP) return original
-        return CAP
+        if (setting !in 1..255 || (setting - 1) / 254f <= cap) return original
+        return cap
     }
 }

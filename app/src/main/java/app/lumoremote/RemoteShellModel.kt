@@ -125,6 +125,12 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         if (current.autoDim != enabled) updateRoster { autoDim(enabled) }
     }
 
+    fun setAutoDimLevel(level: Int) {
+        val current = roster ?: return
+        if (level in DarkRoom.LEVELS && current.autoDimLevel != level)
+            updateRoster { autoDimLevel(level) }
+    }
+
     fun setFullScreen(enabled: Boolean) {
         val current = roster ?: return
         if (current.fullScreen != enabled) updateRoster { fullScreen(enabled) }

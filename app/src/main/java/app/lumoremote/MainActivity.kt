@@ -246,11 +246,19 @@ class MainActivity : ComponentActivity() {
             return
         }
         var lightSensorAvailable by remember { mutableStateOf(true) }
+        var dimmer by remember { mutableStateOf<AutoDimSession?>(null) }
+        // The resume effect outlives the roster it was composed with.
+        val dimLevel by rememberUpdatedState(roster.autoDimLevel)
         if (roster.autoDim)
             LifecycleResumeEffect(window) {
-                val dimmer = AutoDimSession(window, platformWorker) { lightSensorAvailable = it }
-                dimmer.start()
-                onPauseOrDispose { dimmer.stop() }
+                val session =
+                    AutoDimSession(window, platformWorker, dimLevel) { lightSensorAvailable = it }
+                session.start()
+                dimmer = session
+                onPauseOrDispose {
+                    if (dimmer === session) dimmer = null
+                    session.stop()
+                }
             }
         val row = roster.current
         val id = roster.selected.orEmpty()
@@ -481,7 +489,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
             page == "settings" ->
-                SettingsDirectory(roster, shell, tvNotice, lightSensorAvailable, ::navigate)
+                SettingsDirectory(
+                    roster,
+                    shell,
+                    tvNotice,
+                    lightSensorAvailable,
+                    { level, preview -> dimmer?.show(level, preview) },
+                    ::navigate,
+                )
             else -> DeviceRemoteScreen(roster, remote, shell, ::navigate, web, website)
         }
     }

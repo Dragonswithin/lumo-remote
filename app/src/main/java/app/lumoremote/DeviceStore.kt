@@ -195,6 +195,11 @@ internal class DeviceStore(
 
     fun saveFullScreen(enabled: Boolean) = saveDisplaySwitch("full_screen", enabled)
 
+    fun saveAutoDimLevel(level: Int) = update {
+        it.put(DarkRoom.LEVEL, level.coerceIn(DarkRoom.LEVELS))
+        publicDevices(it)
+    }
+
     private fun saveDisplaySwitch(key: String, enabled: Boolean) = update {
         it.put(key, enabled)
         publicDevices(it)

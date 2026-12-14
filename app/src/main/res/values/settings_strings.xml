@@ -57,6 +57,9 @@
     <string name="label_app_settings">App settings</string>
     <string name="auto_dim">Auto dim</string>
     <string name="auto_dim_detail">Dim Lumo in dark rooms. Your phone’s normal brightness returns in brighter light or when you leave the app.</string>
+    <string name="auto_dim_level">Dark-room brightness</string>
+    <string name="auto_dim_level_value">%1$d%%</string>
+    <string name="auto_dim_level_detail">How bright Lumo stays in a dark room. Drag to preview it here. A phone already set dimmer than this keeps its own brightness.</string>
     <string name="auto_dim_unavailable">Lumo can’t use a light sensor on this phone. Your normal brightness stays in effect.</string>
     <string name="full_screen">Full screen</string>
     <string name="full_screen_detail">Hide Android’s status and navigation bars in Lumo. Swipe in from the top or bottom to show them briefly.</string>

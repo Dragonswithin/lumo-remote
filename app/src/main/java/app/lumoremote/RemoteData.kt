@@ -86,6 +86,7 @@ internal data class DeviceRoster(
     val lastTv: String?,
     val autoDim: Boolean = true,
     val fullScreen: Boolean = true,
+    val autoDimLevel: Int = DarkRoom.DEFAULT_LEVEL,
 ) {
     val current
         get() = devices.find { it.id == selected }
@@ -140,6 +141,8 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
         state.opt("last_tv") as? String,
         autoDim = state.optBoolean("auto_dim", true),
         fullScreen = state.optBoolean("full_screen", true),
+        autoDimLevel =
+            state.optInt(DarkRoom.LEVEL, DarkRoom.DEFAULT_LEVEL).coerceIn(DarkRoom.LEVELS),
     )
 }
 

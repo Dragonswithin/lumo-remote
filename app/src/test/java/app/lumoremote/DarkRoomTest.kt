@@ -1,6 +1,7 @@
 /**
- * Checks the handset's light thresholds, brightness cap and saved switch on the JVM. Synthetic
- * readings and memory files require no sensors or disk. JUnit reports all failed expectations.
+ * Checks the handset's light thresholds, adjustable brightness cap and saved switch and level on
+ * the JVM. Synthetic readings and memory files require no sensors or disk. JUnit reports all
+ * failed expectations.
  */
 package app.lumoremote
 
@@ -40,6 +41,39 @@ class DarkRoomTest {
         assertEquals(0.03f, DarkRoom.brightness(102, -1f), 0f)
         assertEquals(0.01f, DarkRoom.brightness(255, 0.01f), 0f)
         assertEquals(0.03f, DarkRoom.brightness(255, 0.5f), 0f)
+    }
+
+    @Test
+    fun chosenLevelSetsTheCapAndNeverBrightensADimmerPhone() {
+        assertEquals(0.01f, DarkRoom.brightness(255, -1f, 1), 0f)
+        assertEquals(0.12f, DarkRoom.brightness(255, -1f, 12), 0f)
+        assertEquals(0.3f, DarkRoom.brightness(255, 0.9f, 30), 0f)
+        assertEquals(0.05f, DarkRoom.brightness(255, 0.05f, 30), 0f)
+        // System setting 26 is about 9.8% of full brightness.
+        assertEquals(-1f, DarkRoom.brightness(26, -1f, 12), 0f)
+        assertEquals(0.05f, DarkRoom.brightness(26, -1f, 5), 0f)
+        assertEquals(0.01f, DarkRoom.brightness(255, -1f, -4), 0f)
+        assertEquals(0.3f, DarkRoom.brightness(255, -1f, 500), 0f)
+    }
+
+    @Test
+    fun levelStartsAtThreePercentAndIsSavedWithinItsRange() {
+        val file = MemoryFile()
+        fun open() = DeviceStore(file, { "fixture" }, { null }, {})
+        val store = open()
+        assertEquals(3, publicDevices(store.snapshot()).autoDimLevel)
+        assertEquals(12, store.saveAutoDimLevel(12).autoDimLevel)
+        assertEquals(12, publicDevices(open().snapshot()).autoDimLevel)
+        assertFalse(store.saveAutoDim(false).autoDim)
+        assertEquals(12, publicDevices(open().snapshot()).autoDimLevel)
+        assertEquals(30, store.saveAutoDimLevel(99).autoDimLevel)
+        assertEquals(1, store.saveAutoDimLevel(0).autoDimLevel)
+        file.fail = true
+        assertThrows(IOException::class.java) { store.saveAutoDimLevel(20) }
+        assertEquals(1, publicDevices(store.snapshot()).autoDimLevel)
+        file.fail = false
+        file.replace("""{"devices":[],"auto_dim_level":77}""".toByteArray())
+        assertEquals(30, publicDevices(open().snapshot()).autoDimLevel)
     }
 
     @Test

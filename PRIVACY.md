@@ -10,7 +10,7 @@ Pairing sends commands directly between your phone and the device you choose on 
 
 If a TV reports that its SmartCast terms are pending, Lumo remembers this with the pairing so it can disable TV app launches. It clears the reminder when the TV confirms acceptance. You review the terms and make your choices on the TV. Lumo stores the TV app switch and Home input on your phone for each TV.
 
-Auto dim uses the phone’s light sensor while you use Lumo. The app saves your on or off preference. It never stores or sends light readings or changes your phone’s system brightness setting. You can turn Auto dim off in Settings → App settings.
+Auto dim uses the phone’s light sensor while you use Lumo. The app saves your on or off preference and the dark-room brightness you choose. It never stores or sends light readings or changes your phone’s system brightness setting. You can turn Auto dim off in Settings → App settings.
 
 ## Network destinations
 
