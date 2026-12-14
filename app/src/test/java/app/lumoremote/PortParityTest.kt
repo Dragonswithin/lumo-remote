@@ -1,31 +1,15 @@
 /**
- * Exercises pairing, private state, linked volume and simultaneous commands against in-memory
- * devices. Test threads are bounded and shut down after use. No network or Android storage is used.
+ * Exercises pairing, Wi-Fi retry, privacy defaults and device identity with in-memory devices. JVM
+ * test threads may wait for a scan. No network or persistent storage. Failures are assertions.
  */
 package app.lumoremote
 
-import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.SocketTimeoutException
-import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
-
-internal class MemoryFile : SavedFile {
-    private var bytes: ByteArray? = null
-    var fail = false
-
-    override fun read() = bytes?.copyOf() ?: throw FileNotFoundException()
-
-    override fun replace(bytes: ByteArray) {
-        if (fail) throw IOException("Write failed")
-        this.bytes = bytes.copyOf()
-    }
-}
 
 class PortParityTest {
     private val file = MemoryFile()
@@ -33,115 +17,28 @@ class PortParityTest {
     private fun store(previous: () -> JSONObject? = { null }) =
         DeviceStore(file, { "phone" }, previous, {})
 
-    private class Display : SetupNetwork {
-        var pin = "fixture-cert"
-        var authenticate = true
-        var writes = 0
-        var powerMode = "Eco Mode"
-        var modeWrites = 0
-        var offerQuickStart = true
-        var ignoreFirstModeWrite = false
-        var viewing = "On"
-        var challenge = json("CHALLENGE_TYPE" to 1, "PAIRING_REQ_TOKEN" to 7)
-        var refusal: String? = null
-        val paths = mutableListOf<String>()
-
-        override fun deviceName() = "Test phone"
-
-        override fun discover(type: String) = emptyList<DiscoveredDevice>()
-
-        override fun lanAddress(input: String) = input
-
-        var hotspot: SetupHotspot? = null
-
-        override fun setupHotspot() = checkNotNull(hotspot)
-
-        override fun exchange(
-            device: Endpoint,
-            method: String,
-            path: String,
-            body: JSONObject?,
-        ): DeviceReply {
-            paths.add(path)
-            if (path != INFO) assertEquals(pin, device.pin)
-            fun listing(vararg items: JSONObject) = json("ITEMS" to JSONArray(items.toList()))
-            val r =
-                when (path) {
-                    INFO ->
-                        listing(
-                            json(
-                                "VALUE" to
-                                    json(
-                                        "SETTINGS_ROOT" to "tv_settings",
-                                        "MODEL_NAME" to "Display",
-                                        "SERIAL_NUMBER" to "fixture",
-                                    )
-                            )
-                        )
-                    "/pairing/start" -> {
-                        refusal?.let { SmartCastProtocol.requireSuccess(it) }
-                        json("ITEM" to challenge)
-                    }
-                    "/pairing/cancel" -> JSONObject()
-                    "/pairing/pair" -> {
-                        assertEquals(
-                            challenge.getInt("PAIRING_REQ_TOKEN"),
-                            body!!.getInt("PAIRING_REQ_TOKEN"),
-                        )
-                        if (body.string("RESPONSE_VALUE") != "0123")
-                            throw RemoteException("Wrong PIN")
-                        json("ITEM" to json("AUTH_TOKEN" to "fixture-token"))
-                    }
-                    "/menu_native/static/tv_settings/system",
-                    "/menu_native/dynamic/tv_settings/system",
-                    "/menu_native/dynamic/tv_settings/system/power_mode" -> {
-                        assertEquals("fixture-token", device.auth)
-                        if (method == "PUT") {
-                            assertTrue(offerQuickStart)
-                            assertEquals(71, body!!.getInt("HASHVAL"))
-                            modeWrites++
-                            if (modeWrites != 1 || !ignoreFirstModeWrite) powerMode = body.getString("VALUE")
-                        }
-                        listing(json(
-                            "CNAME" to "power_mode", "TYPE" to "T_LIST_V1", "HASHVAL" to 71,
-                            "VALUE" to powerMode, "ELEMENTS" to JSONArray(
-                                if (offerQuickStart) listOf("Eco Mode", "Quick Start") else listOf("Eco Mode")
-                            ),
-                        ))
-                    }
-                    INPUT + "s" -> {
-                        assertEquals("fixture-token", device.auth)
-                        if (!authenticate) throw RemoteException("Unauthorized")
-                        listing(json("VALUE" to JSONArray()))
-                    }
-                    "/state/device/power_mode" ->
-                        listing(json("CNAME" to "power_mode", "VALUE" to 1))
-                    else -> {
-                        if ("advertising" in path) listing()
-                        else {
-                            if (method == "PUT") {
-                                writes++
-                                viewing = body!!.getString("VALUE")
-                            }
-                            listing(
-                                json(
-                                    "CNAME" to "smart_interactivity",
-                                    "TYPE" to "T_LIST_V1",
-                                    "HASHVAL" to 4,
-                                    "VALUE" to viewing,
-                                    "ELEMENTS" to JSONArray(listOf("Off", "On")),
-                                )
-                            )
-                        }
-                    }
-                }
-            return DeviceReply(r, pin)
-        }
+    @Test
+    fun verifyDiscoveryWithKindSerialAndPinBeforeOfferingOpenRemote() {
+        val tv = SetupDisplay()
+        val address = "10.0.2.2"
+        tv.discovered = listOf(DiscoveredDevice(address, "Display"))
+        val state = store()
+        val wizard = DeviceSetup(tv, state) { 10L }
+        val prompt = wizard.startTv(address, "Display")
+        assertEquals(90_010L, prompt.expiresAt)
+        val id = wizard.finishTv(prompt.session, "0123")
+        assertEquals(id, tv.nearby("tv", state.snapshot()).single().pairedId)
+        assertNull(tv.nearby("soundbar", state.snapshot()).single().pairedId)
+        tv.pin = "changed"
+        assertNull(tv.nearby("tv", state.snapshot()).single().pairedId)
+        tv.pin = "fixture-cert"
+        state.update { it.rows("devices").single().put("serial", "other") }
+        assertNull(tv.nearby("tv", state.snapshot()).single().pairedId)
     }
 
     @Test
     fun hotspotCanRetryAfterTimeoutAndKeepsSetupOnTheSamePinnedConnection() {
-        val lan = Display()
+        val lan = SetupDisplay()
         val state = store()
         val setup = DeviceSetup(lan, state) { 0 }
         val host = "192.0.2.1"
@@ -149,14 +46,20 @@ class PortParityTest {
         lan.hotspot = SetupHotspot(host, { true }) { _, _, _, _ -> throw timeout }
         val error = assertThrows(IOException::class.java) { setup.openBar("", "", true) }
         assertSame(timeout, error.cause)
-        val directions = error.message.orEmpty()
+        assertEquals(R.string.soundbar_setup_unresponsive, error.userMessage().id)
+        val guidance =
+            java.io
+                .File("src/main/res/values/guidance.xml")
+                .readText()
+                .substringAfter("name=\"soundbar_setup_unresponsive\">")
+                .substringBefore("</string>")
         assertTrue(
-            directions.contains(
+            guidance.contains(
                 "Unplug the soundbar’s power cord. Wait 30 seconds, then plug it back in."
             )
         )
-        assertTrue(directions.contains("reconnect your phone"))
-        assertTrue(directions.contains("tap Connect to soundbar"))
+        assertTrue(guidance.contains("reconnect your phone"))
+        assertTrue(guidance.contains("tap Connect to soundbar"))
         val cert = javax.net.ssl.SSLHandshakeException("Certificate changed")
         lan.hotspot = SetupHotspot(host, { true }) { _, _, _, _ -> throw cert }
         assertSame(cert, assertThrows(IOException::class.java) { setup.openBar("", "", true) })
@@ -186,8 +89,56 @@ class PortParityTest {
     }
 
     @Test
+    fun failedSoundbarScanCanRetryWithTheSamePinnedSetupSession() {
+        val lan = SetupDisplay()
+        val state = store()
+        val setup = DeviceSetup(lan, state) { 0 }
+        var inspections = 0
+        var scans = 0
+        val wifi =
+            SetupHotspot("192.0.2.1", { true }) { peer, method, path, _ ->
+                val name = path.substringAfterLast('/')
+                val value =
+                    when {
+                        path == INFO -> {
+                            inspections++
+                            assertNull(peer.pin)
+                            json("SETTINGS_ROOT" to "audio_settings")
+                        }
+                        else -> {
+                            assertEquals("fixture-pin", peer.pin)
+                            when (name) {
+                                "start_ap_search" -> {
+                                    if (method == "PUT" && ++scans == 1)
+                                        throw SocketTimeoutException()
+                                    1
+                                }
+                                "stop_ap_search" -> 1
+                                "wireless_access_points" ->
+                                    JSONArray().put(json("NAME" to "Home", "EM" to "WPA2"))
+                                else -> error("Unexpected setup command")
+                            }
+                        }
+                    }
+                val item =
+                    json("CNAME" to name, "VALUE" to value, "HASHVAL" to 3, "TYPE" to "T_ACTION_V1")
+                DeviceReply(json("ITEMS" to JSONArray().put(item)), "fixture-pin")
+            }
+        val prompt = setup.openBar("", "", true, wifi)
+        assertThrows(SocketTimeoutException::class.java) { setup.scanNetworks(prompt.session) }
+        assertEquals(
+            listOf(HomeNetwork("Home", WifiSecurity.SECURED)),
+            setup.scanNetworks(prompt.session),
+        )
+        assertEquals(1, inspections)
+        assertEquals(2, scans)
+        assertTrue(state.snapshot().rows("devices").isEmpty())
+        assertTrue(lan.paths.isEmpty())
+    }
+
+    @Test
     fun soundbarSetupUsesTheWifiLumoJoinedInsteadOfSearchingForOne() {
-        val lan = Display() // No hotspot: searching for one would fail.
+        val lan = SetupDisplay() // No hotspot: searching for one would fail.
         val setup = DeviceSetup(lan, store()) { 0 }
         val host = "192.0.2.1"
         val joined =
@@ -205,7 +156,7 @@ class PortParityTest {
 
     @Test
     fun tvHotspotRequiresPinAndVerifiesTheSameTvOnHomeWifiBeforeSaving() {
-        val display = Display()
+        val display = SetupDisplay()
         val state = store()
         val gateway = "192.0.2.1"
         val home = "192.0.2.8"
@@ -220,7 +171,8 @@ class PortParityTest {
                     SetupHotspot(gateway, { onHotspot }) { peer, method, path, body ->
                         assertEquals(gateway, peer.host)
                         if ("/network/" !in path) {
-                            if ("/tv_settings/system" in path) assertEquals("fixture-token", peer.auth)
+                            if ("/tv_settings/system" in path)
+                                assertEquals("fixture-token", peer.auth)
                             else assertNull(peer.auth)
                             display.exchange(peer, method, path, body)
                         } else {
@@ -303,7 +255,10 @@ class PortParityTest {
         setup.pairTvForWifi(start.session, "0123")
         assertEquals("Quick Start", display.powerMode)
         time += 95_000
-        assertEquals(listOf("Home"), setup.scanNetworks(start.session))
+        assertEquals(
+            listOf(HomeNetwork("Home", WifiSecurity.SECURED)),
+            setup.scanNetworks(start.session),
+        )
         setup.joinNetwork(start.session, "Home", "example-only")
         assertEquals(
             listOf(
@@ -336,18 +291,25 @@ class PortParityTest {
 
     @Test
     fun pairingChecksQuickStartFirstAndRetriesUnconfirmedWrites() {
-        for ((initial, offered, retry) in listOf(
-            Triple("Eco Mode", true, true), Triple("Quick Start", true, false), Triple("Eco Mode", false, false),
-        )) {
-            val tv = Display().apply {
-                powerMode = initial
-                offerQuickStart = offered
-                ignoreFirstModeWrite = retry
-            }
+        for ((initial, offered, retry) in
+            listOf(
+                Triple("Eco Mode", true, true),
+                Triple("Quick Start", true, false),
+                Triple("Eco Mode", false, false),
+            )) {
+            val tv =
+                SetupDisplay().apply {
+                    powerMode = initial
+                    offerQuickStart = offered
+                    ignoreFirstModeWrite = retry
+                }
             val setup = DeviceSetup(tv, store()) { 1000 }
             val prompt = setup.startTv("192.0.2.8", "")
             setup.finishTv(prompt.session, "0123")
-            assertEquals("/menu_native/static/tv_settings/system", tv.paths[tv.paths.indexOf("/pairing/pair") + 1])
+            assertEquals(
+                "/menu_native/static/tv_settings/system",
+                tv.paths[tv.paths.indexOf("/pairing/pair") + 1],
+            )
             assertEquals(if (offered) "Quick Start" else initial, tv.powerMode)
             assertEquals(if (retry) 2 else 0, tv.modeWrites)
             setup.finishTv(prompt.session, "0123")
@@ -358,7 +320,7 @@ class PortParityTest {
     @Test
     fun pinAndAuthenticatedReadAreRequiredAndRetryIsIdempotent() {
         val store = store()
-        val tv = Display()
+        val tv = SetupDisplay()
         val setup = DeviceSetup(tv, store) { 1000 }
         val start = setup.startTv("192.0.2.8", "")
         val token = start.session
@@ -381,7 +343,7 @@ class PortParityTest {
     @Test
     fun expiredOrCancelledPinCannotSaveOrCancelAnotherPairing() {
         val store = store()
-        val tv = Display()
+        val tv = SetupDisplay()
         var time = 1000L
         val setup = DeviceSetup(tv, store) { time }
         val host = "192.0.2.8"
@@ -402,7 +364,7 @@ class PortParityTest {
     fun missingPinCanBeRequestedAgainOnThePinnedTvAfterBusyOrExpiry() {
         var time = 1L
         var connected = true
-        val tv = Display()
+        val tv = SetupDisplay()
         val host = "192.0.2.1"
         tv.hotspot = SetupHotspot(host, { connected }, tv)
         val state = store()
@@ -412,7 +374,7 @@ class PortParityTest {
         tv.refusal = "BLOCKED"
         val busy =
             assertThrows(IllegalStateException::class.java) { setup.requestNewPin(first.session) }
-        assertTrue(busy.message.orEmpty().contains("expire"))
+        assertEquals(R.string.pin_request_blocked, busy.userMessage().id)
         assertThrows(IllegalStateException::class.java) {
             setup.pairTvForWifi(first.session, "0123")
         }
@@ -438,7 +400,7 @@ class PortParityTest {
 
     @Test
     fun aMissingOrUnsupportedChallengeNeverAsksForFourDigits() {
-        val tv = Display()
+        val tv = SetupDisplay()
         val state = store()
         val setup = DeviceSetup(tv, state) { 1L }
         for (challenge in
@@ -449,7 +411,7 @@ class PortParityTest {
             tv.challenge = challenge
             val error =
                 assertThrows(IllegalStateException::class.java) { setup.startTv("192.0.2.8", "") }
-            assertTrue(error.message.orEmpty().contains("did not offer four-digit PIN pairing"))
+            assertEquals(R.string.unsupported_pairing_type, error.userMessage().id)
         }
         assertFalse("/pairing/pair" in tv.paths)
         assertTrue(state.snapshot().rows("devices").isEmpty())
@@ -461,7 +423,7 @@ class PortParityTest {
             json("host" to "192.0.2.8", "pin" to "previous-cert", "auth" to "saved-token")
         val store = store { previous }
         assertTrue(store.snapshot().optBoolean("setup_complete"))
-        val tv = Display()
+        val tv = SetupDisplay()
         val setup = DeviceSetup(tv, store) { 0 }
         assertThrows(IllegalArgumentException::class.java) { setup.startTv("192.0.2.8", "") }
         assertEquals(listOf(INFO), tv.paths)
@@ -483,167 +445,5 @@ class PortParityTest {
         file.fail = false
         store.update { it.put("setup_complete", true) }
         assertTrue(store().snapshot().optBoolean("setup_complete"))
-    }
-
-    @Test
-    fun groupRunsConcurrentlyAndReportsEveryMemberIncludingOffline() {
-        val rows =
-            (1..4).map {
-                val tv = it % 2 == 1
-                PairedDevice(
-                    it.toString(),
-                    if (tv) "tv" else "soundbar",
-                    "Fixture",
-                    Endpoint(
-                        "192.0.2." + it,
-                        if (tv) 7345 else 9000,
-                        "pin",
-                        if (tv) "test" else null,
-                    ),
-                )
-            }
-        val barrier = CyclicBarrier(rows.size)
-        val transport = DeviceTransport { peer, method, path, body ->
-            assertEquals("PUT", method)
-            assertEquals("/key_command/", path)
-            assertEquals(11, body!!.rows("KEYLIST").single().getInt("CODESET"))
-            assertEquals(if (peer.port == 7345) "test" else null, peer.auth)
-            barrier.await(3, TimeUnit.SECONDS)
-            if (peer == rows.last().endpoint) throw IOException("Offline")
-            DeviceReply(json(), "pin")
-        }
-        val pool = Executors.newFixedThreadPool(4)
-        try {
-            val group = GroupRemote(transport, pool)
-            assertEquals(
-                listOf(null, null, null, "Offline"),
-                group.send(rows, "power-on").map { it.error },
-            )
-            assertThrows(IllegalArgumentException::class.java) {
-                group.send(rows.take(1), "power-on")
-            }
-        } finally {
-            pool.shutdownNow()
-        }
-    }
-
-    @Test
-    fun tvRemoteUsesASoundbarOnlyWhenThePairIsUnambiguous() {
-        val tv = PairedDevice("display", "tv", "", Endpoint("display", 7345, "pin", "token"))
-        val bar = PairedDevice("speaker", "soundbar", "", Endpoint("speaker", 9000, "pin"))
-        assertEquals(bar, listOf(bar, tv).soundbarForTv(tv.id))
-        assertNull(listOf(tv).soundbarForTv(tv.id))
-        assertNull(listOf(tv, bar, bar.copy(id = "speaker2")).soundbarForTv(tv.id))
-        assertNull(listOf(tv, bar, tv.copy(id = "display2")).soundbarForTv(tv.id))
-        assertNull(listOf(tv, bar).soundbarForTv("all"))
-        assertNull(listOf(tv, bar).soundbarForTv(bar.id))
-    }
-
-    @Test
-    fun volumeMeterUsesLiveValuesAndTheOutputRange() {
-        val bar = PairedDevice("speaker", "soundbar", "", Endpoint("speaker", 9000, "pin"))
-        val tv = PairedDevice("display", "tv", "", Endpoint("display", 7345, "pin", "token"))
-        var maximum: Int? = 48
-        var minimum = 0
-        val transport = DeviceTransport { _, _, path, _ ->
-            val items = JSONArray()
-            if (path.contains("/static/")) {
-                items.put(
-                    json(
-                        "CNAME" to "volume",
-                        "MINIMUM" to minimum,
-                        "MAXIMUM" to maximum,
-                        "VALUE" to 0,
-                    )
-                )
-            } else {
-                items.put(json("CNAME" to "volume", "VALUE" to 12))
-                items.put(json("CNAME" to "mute", "VALUE" to "On"))
-            }
-            DeviceReply(json("ITEMS" to items), "pin")
-        }
-        assertEquals(VolumeReading(12, 48, true), bar.readVolume(transport))
-        minimum = -12
-        maximum = 12
-        assertEquals(VolumeReading(12, 35, true), bar.readVolume(transport))
-        maximum = null
-        assertEquals(VolumeReading(12, 35, true), bar.readVolume(transport))
-        assertEquals(VolumeReading(12, 100, true), tv.readVolume(transport))
-    }
-
-    @Test
-    fun tvOnlyRemoteSendsAllThreeVolumeKeysToTheTv() {
-        val codes = mutableListOf<Int>()
-        val tv =
-            Device(
-                DeviceTransport { _, _, path, body ->
-                    assertEquals("/key_command/", path)
-                    codes.add(body!!.rows("KEYLIST").single().getInt("CODE"))
-                    DeviceReply(json(), "pin")
-                },
-                Endpoint("display", 7345, "pin", "token"),
-            )
-        val volume = VolumeControls(store())
-        for (action in listOf("up", "down", "mute")) volume.adjust(action, tv, null, tvLocked = false)
-        assertEquals(listOf(1, 0, 4), codes)
-    }
-
-    @Test
-    fun standbyVolumeOnlyTouchesThePairedSoundbar() {
-        val tv =
-            Device(
-                { _, _, _, _ -> throw AssertionError("TV request in standby") },
-                Endpoint("display", 7345, "pin", "token"),
-            )
-        val keys = mutableListOf<Int>()
-        val bar =
-            Device(
-                { _, _, path, body ->
-                    if (path == "/key_command/")
-                        keys += body!!.rows("KEYLIST").single().getInt("CODE")
-                    DeviceReply(json("ITEMS" to JSONArray().put(json("VALUE" to 12))), "pin")
-                },
-                Endpoint("speaker", 9000, "pin"),
-            )
-        val volume = VolumeControls(store())
-        for (action in listOf("up", "down", "mute")) {
-            assertThrows(IllegalArgumentException::class.java) {
-                volume.adjust(action, tv, null, tvLocked = true)
-            }
-        }
-        assertNull(volume.adjust("up", tv, bar, tvLocked = true).soundbarError)
-        assertEquals(listOf(1), keys)
-        // Even a failed bar mute must never fall back to a key on the sleeping TV.
-        assertNotNull(volume.adjust("mute", tv, bar, tvLocked = true).soundbarError)
-    }
-
-    @Test
-    fun volumeFallsBackToTvAndPlaybackWorksWithoutJellyfin() {
-        val seen = mutableListOf<JSONObject>()
-        val tv =
-            Device(
-                DeviceTransport { _, _, path, body ->
-                    if (path == TV_AUDIO + "tv_speakers")
-                        DeviceReply(json("ITEMS" to JSONArray().put(json("VALUE" to "On"))), "pin")
-                    else {
-                        seen.add(body!!)
-                        DeviceReply(json(), "pin")
-                    }
-                },
-                Endpoint("fixture", 7345, "pin", "token"),
-            )
-        val bar =
-            Device(
-                DeviceTransport { _, _, _, _ -> error("Soundbar offline") },
-                Endpoint("fixture", 9000, "pin"),
-            )
-        val result = VolumeControls(store()).adjust("down", tv, bar, tvLocked = false)
-        assertNull(result.televisionError)
-        assertEquals("Soundbar offline", result.soundbarError)
-        assertEquals(0, seen.single().rows("KEYLIST").single().getInt("CODE"))
-        val state = json()
-        assertNull(Jellyfin.playing(state) { error("TV should not be queried") })
-        tv.key("play", "tv")
-        assertEquals(2, seen.last().rows("KEYLIST").single().getInt("CODESET"))
     }
 }

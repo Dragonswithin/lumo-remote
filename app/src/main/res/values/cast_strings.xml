@@ -1,0 +1,31 @@
+<resources>
+    <string name="cast_mode">TV mode via Cast</string>
+    <string name="cast_name">Cast %1$s in TV mode</string>
+    <string name="cast_page">Cast TV page</string>
+    <string name="cast_title">TV page</string>
+    <string name="cast_hint">Use an HTTPS page that supports TV navigation. Lumo runs it on your phone and shows it on the Cast display. Leave out passwords and API keys.</string>
+    <string name="cast_https">TV mode via Cast requires an https:// address.</string>
+    <string name="cast_invalid">Choose a saved HTTPS TV page in Shortcuts.</string>
+    <string name="cast_settings">Cast settings</string>
+    <string name="cast_checking">Checking TV access…</string>
+    <string name="cast_privacy">Only open sites you trust. The site can load other resources and save cookies and sign-ins on this phone. People watching the TV can see what you enter.</string>
+    <string name="cast_pick">Choose Lumo Remote in the app picker</string>
+    <string name="cast_instructions">1. Open Cast settings and choose the TV display for %1$s.\n\n2. Select Cast one app, tap Next, then choose Lumo Remote. Choosing a browser puts the website on your phone.</string>
+    <string name="cast_return">3. If Google Cast says Connected, use Back to return to Lumo. Leave Cast connected. Sharing your entire screen can show other apps and notifications.</string>
+    <string name="cast_missing">Open Cast in Android Quick Settings. If your phone only supports mirroring, this feature is unavailable.</string>
+    <string name="cast_ambiguous">Android found more than one external display. Disconnect the others in Cast settings and try again.</string>
+    <string name="cast_disconnect">The page is closed. Disconnect in Cast settings to stop casting to the TV.</string>
+    <string name="cast_unsupported">Android didn’t offer a separate TV display. Disconnect in Cast settings and try again.</string>
+    <string name="cast_ready_tv">Lumo Remote\nReady for a TV page</string>
+    <string name="cast_confirm">Connected to %1$s. Check that your TV says “Ready for a TV page” before opening the site.</string>
+    <string name="cast_show">Show page on TV</string>
+    <string name="cast_connected">Casting to %1$s. You can switch apps to sign in. Close page opens Cast settings to disconnect.</string>
+    <string name="cast_loading">Opening the website on the TV…</string>
+    <string name="cast_timeout">The page took too long to load. Check the connection and try again.</string>
+    <string name="cast_browser_failed">Android System WebView is unavailable or stopped. Check for updates and try again.</string>
+    <string name="cast_load_failed">The website could not open securely. Check its address and your connection.</string>
+    <string name="cast_download">This page requested a download. Downloads are disabled.</string>
+    <string name="cast_other_site">The page tried to leave its saved website. Open that site separately.</string>
+    <string name="cast_back">Back on website</string>
+    <string name="cast_close">Close page</string>
+</resources>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -16,12 +17,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -42,6 +49,32 @@ internal fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+internal fun ConfirmAction(
+    title: String,
+    detail: String,
+    action: String,
+    dismiss: () -> Unit,
+    confirm: () -> Unit,
+    dismissText: String = stringResource(R.string.label_cancel),
+) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(title) },
+        text = { Text(detail, Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { TextButton(onClick = confirm) { Text(action) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(dismissText) } },
+    )
+}
+
+@Composable
+internal fun Guidance.text(): String = resolve(androidx.compose.ui.platform.LocalResources.current)
+
+@Composable
+internal fun StatusMessage(text: String, modifier: Modifier = Modifier) {
+    if (text.isNotBlank()) Text(text, modifier.semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+@Composable
 internal fun SettingsNote(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
@@ -52,17 +85,39 @@ internal fun SettingsNote(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun SingleChoice(label: String, checked: Boolean, enabled: Boolean, select: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(checked, enabled, Role.RadioButton, onClick = select),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        RadioButton(selected = checked, onClick = null, enabled = enabled)
+        Text(label)
+    }
+}
+
+@Composable
 internal fun SettingsButton(
     text: String,
     click: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     active: Boolean = false,
+    description: String? = null,
 ) {
-    val color = if (active) Color(0xFF789881) else MaterialTheme.colorScheme.outlineVariant
+    val color = if (active) Color(0xFF789881) else MaterialTheme.colorScheme.outline
     Surface(
         onClick = click,
-        modifier = modifier.alpha(if (enabled) 1f else .35f),
+        modifier =
+            modifier
+                .focusRing()
+                .alpha(if (enabled) 1f else .6f)
+                .then(
+                    if (description == null) Modifier
+                    else Modifier.semantics { contentDescription = description }
+                ),
         enabled = enabled,
         shape = keyShape,
         color = if (active) litFill else controlFill,
@@ -70,11 +125,12 @@ internal fun SettingsButton(
         border = BorderStroke(1.dp, color),
     ) {
         Box(
-            Modifier.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 5.dp),
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text,
+                modifier = if (description == null) Modifier else Modifier.clearAndSetSemantics {},
                 fontSize = 15.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -100,7 +156,8 @@ internal fun SettingsLink(
             .alpha(if (enabled) 1f else .5f)
             .clip(shape)
             .background(panelFill)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .focusRing()
             .clickable(enabled = enabled, role = Role.Button, onClick = click)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -115,11 +172,11 @@ internal fun SettingsLink(
             )
             if (detail.isNotEmpty()) SettingsNote(detail)
         }
-        Text(
-            "›",
-            Modifier.clearAndSetSemantics {},
-            color = MaterialTheme.colorScheme.primary,
-            fontSize = 21.sp,
+        RemoteIcon(
+            R.drawable.remote_chevron,
+            MaterialTheme.colorScheme.primary,
+            18.dp,
+            if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f,
         )
     }
 }
@@ -141,15 +198,15 @@ internal fun SettingsChoices(
             Box(
                 Modifier.weight(1f)
                     .widthIn(min = 48.dp)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(keyShape)
                     .background(if (selected) litFill else controlFill)
                     .border(
                         1.dp,
-                        if (selected) Color(0xFF789881)
-                        else MaterialTheme.colorScheme.outlineVariant,
+                        if (selected) Color(0xFF789881) else MaterialTheme.colorScheme.outline,
                         keyShape,
                     )
+                    .focusRing()
                     .selectable(selected, enabled, Role.RadioButton) {
                         if (!selected) select(choice)
                     }
@@ -157,12 +214,18 @@ internal fun SettingsChoices(
                     .padding(6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    choice,
-                    textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (selected) litInk else MaterialTheme.colorScheme.onSurface,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (selected) SelectionCheck()
+                    Text(
+                        choice,
+                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) litInk else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
     }
@@ -184,73 +247,106 @@ private fun DirectoryGroup(label: String, content: @Composable ColumnScope.() ->
 }
 
 @Composable
-internal fun SettingsDirectory(kind: String?, tvNotice: String?, navigate: (String) -> Unit) {
-    val tv = kind == "tv"
-    NativeSettingsPage("Settings", tv, navigate, showBack = false) {
-        if (tvNotice != null) SettingsNote(tvNotice)
-        if (kind != null) {
-            DirectoryGroup("Everyday") {
-                if (tv)
-                    SettingsLink(
-                        "Picture",
-                        { navigate("picture") },
-                        detail = "Picture modes, levels and calibration",
-                        enabled = tvNotice == null,
-                    )
+internal fun PreferenceSwitch(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    enabled: Boolean,
+    change: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(keyShape)
+            .background(panelFill)
+            .border(1.dp, MaterialTheme.colorScheme.outline, keyShape)
+            .focusRing()
+            .toggleable(checked, enabled, Role.Switch, onValueChange = change)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            SettingsNote(detail)
+        }
+        Switch(checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+@Composable
+internal fun SettingsDirectory(
+    roster: DeviceRoster,
+    shell: RemoteShellModel,
+    tvNotice: String?,
+    lightSensorAvailable: Boolean,
+    navigate: (String) -> Unit,
+) {
+    val current = roster.current
+    NativeSettingsPage(stringResource(R.string.label_settings), back = { navigate("remote") }) {
+        if (roster.selected == "all") SettingsNote(stringResource(R.string.group_choose_one))
+        StatusMessage(shell.message)
+        if (current?.kind == "tv") {
+            DirectoryGroup(roster.label(current)) {
+                if (tvNotice != null) SettingsNote(tvNotice)
                 SettingsLink(
-                    "Audio",
-                    { navigate("audio") },
-                    detail =
-                        if (tv) "TV speakers and outputs" else "Soundbar volume, source and tuning",
+                    stringResource(R.string.label_tv_privacy),
+                    { navigate("privacy") },
+                    detail = stringResource(R.string.tv_privacy_summary),
                     enabled = tvNotice == null,
                 )
-                if (tv)
-                    SettingsLink(
-                        "Privacy",
-                        { navigate("privacy") },
-                        detail = "Viewing data and ad tracking",
-                        enabled = tvNotice == null,
-                    )
-            }
-            DirectoryGroup("Device menus") {
-                if (tv)
-                    SettingsLink(
-                        "TV settings",
-                        { navigate("tv-menu") },
-                        detail = "Inputs, network and system",
-                        enabled = tvNotice == null,
-                    )
-                else
-                    SettingsLink(
-                        "Soundbar settings",
-                        { navigate("bar-menu") },
-                        detail = "Wi-Fi, pairing and system",
-                    )
+                PreferenceSwitch(
+                    stringResource(R.string.show_channel_controls),
+                    stringResource(R.string.channel_controls_detail),
+                    current.showChannels,
+                    !shell.switching,
+                ) {
+                    shell.setChannels(current.id, it)
+                }
             }
         }
-        DirectoryGroup("Device setup") {
+        DirectoryGroup(stringResource(R.string.label_device_setup)) {
             SettingsLink(
-                "Set up a TV",
+                stringResource(R.string.label_add_a_tv),
                 { navigate("tv-setup") },
-                detail = "Pair with the PIN on your TV",
+                detail = stringResource(R.string.label_pair_tv_hint),
             )
             SettingsLink(
-                "Set up a soundbar",
+                stringResource(R.string.label_add_a_soundbar),
                 { navigate("setup") },
-                detail = "Connect a new bar to the remote",
+                detail = stringResource(R.string.label_connect_soundbar),
             )
             SettingsLink(
-                "Paired devices",
+                stringResource(R.string.shortcut_devices),
                 { navigate("welcome") },
-                detail = "Review or remove a saved remote",
+                detail = stringResource(R.string.label_manage_remotes),
             )
         }
-        DirectoryGroup("App settings") {
-            SettingsLink(
-                "Background controls",
-                { navigate("monitor") },
-                detail = "Keep remote controls active when you leave the app",
+        DirectoryGroup(stringResource(R.string.label_app_settings)) {
+            PreferenceSwitch(
+                stringResource(R.string.auto_dim),
+                stringResource(
+                    if (roster.autoDim && !lightSensorAvailable) R.string.auto_dim_unavailable
+                    else R.string.auto_dim_detail
+                ),
+                roster.autoDim,
+                !shell.switching,
+                shell::setAutoDim,
             )
+            PreferenceSwitch(
+                stringResource(R.string.full_screen),
+                stringResource(R.string.full_screen_detail),
+                roster.fullScreen,
+                !shell.switching,
+                shell::setFullScreen,
+            )
+            if (current?.kind != "tv")
+                SettingsLink(
+                    stringResource(R.string.label_background_controls),
+                    { navigate("monitor/settings") },
+                    detail = stringResource(R.string.background_summary),
+                )
+            AboutLink()
         }
     }
 }

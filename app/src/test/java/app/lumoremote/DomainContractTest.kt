@@ -143,9 +143,12 @@ class DomainContractTest {
         assertEquals(url, saved.phoneUrl("web"))
         assertNull(saved.phoneUrl("player"))
         assertNull(saved.phoneUrl(url))
-        assertEquals("Requests ↗", saved.buttonLabel("web", "Requests"))
-        assertEquals("Player", saved.buttonLabel("player", "Player"))
-        assertEquals("Catalog", saved.buttonLabel("44", "Catalog"))
+        assertEquals(
+            guidance(R.string.launch_on_phone, "Requests"),
+            saved.openLabel("web", "Requests"),
+        )
+        assertEquals(guidance(R.string.launch_on_tv, "Player"), saved.openLabel("player", "Player"))
+        assertEquals(guidance(R.string.launch_on_tv, "Catalog"), saved.openLabel("44", "Catalog"))
     }
 
     @Test
@@ -165,7 +168,10 @@ class DomainContractTest {
         val saved = shortcuts(state.copyJson())
         assertEquals(pin, saved.pins.single())
         assertEquals(site.url, saved.phoneUrl(pin.app))
-        assertEquals("Watch later ↗", saved.buttonLabel(pin.app, pin.label))
+        assertEquals(
+            guidance(R.string.launch_on_phone, "Watch later"),
+            saved.openLabel(pin.app, pin.label),
+        )
         assertFalse(site.id in launchable(emptyMap(), state))
     }
 

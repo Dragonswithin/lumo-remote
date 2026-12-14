@@ -1,12 +1,12 @@
 /**
- * Supplies device domains to native ViewModels and the monitor on workers. Rechecks the selected
- * target for each command. DeviceStore persists state. Firmware and validation errors propagate.
+ * Supplies device domains to native ViewModels and the monitor on workers. Rechecks the selected TV
+ * and reports the active input and app for launches, Home, seeking and player commands. DeviceStore
+ * persists state. Firmware and validation errors propagate.
  */
 package app.lumoremote
 
 import android.content.Context
 import android.os.SystemClock
-import androidx.core.net.toUri
 import java.util.concurrent.Executors
 import org.json.JSONObject
 
@@ -24,10 +24,11 @@ internal class RemoteBackend(context: Context) {
     }
 
     private val net = DeviceNetwork(context)
-    private val store = DeviceStore(context)
+    private val store = DeviceStore(context) { RemoteMonitor.changed() }
     val jellyfin = JellyfinPreferences(store)
-    private val setup = DeviceSetup(net, store)
-    private val volume = VolumeControls(store)
+    val tvApps = TvAppAccess(store, net)
+    val tvHome = TvHome(store, tvApps)
+    private val volume = VolumeControls()
     val catalog = Catalog(context.filesDir)
     private val group = GroupRemote(net, Executors.newFixedThreadPool(16))
     private val pictureLock = Any()
@@ -38,33 +39,48 @@ internal class RemoteBackend(context: Context) {
         val selected = state.string("selected")
         private val paired = state.rows("devices").map(PairedDevice::read)
         val members = paired.filter { selected == "all" || it.id == selected }
-        val volumeBar = paired.soundbarForTv(selected)
+        val route =
+            state
+                .rows("devices")
+                .find { it.string("kind") == "tv" && it.string("id") == selected }
+                ?.let { volumeRoute(state, it) }
+        val volumeBar =
+            route
+                ?.takeUnless { it.output == VolumeOutput.TV }
+                ?.let { choice -> paired.find { it.id == choice.barId && it.kind == "soundbar" } }
+
+        fun preview(barId: String): SyncPreview {
+            val soundbar =
+                paired.find { it.id == barId && it.kind == "soundbar" }
+                    ?: unavailable(Guidance(R.string.issue_select_soundbar))
+            tv.requirePower()
+            return syncPreview(tv, soundbar.connect(net))
+        }
 
         fun row(kind: String) =
             members.singleOrNull { it.kind == kind }
-                ?: error("Choose an individual ${if (kind == "tv") "TV" else "soundbar"} remote.")
+                ?: unavailable(
+                    guidance(
+                        R.string.choose_individual_device,
+                        if (kind == "tv") "TV" else "soundbar",
+                    )
+                )
+
+        fun playbackTarget() = JellyfinTarget(row("tv"), paired)
 
         fun device(kind: String) = row(kind).connect(net)
 
         val tv
             get() = device("tv")
 
-        val bar
-            get() = device("soundbar")
-
         fun apps() = launchable(catalog.apps(), state)
 
-        fun linked() =
-            selected == "all" &&
-                state.optBoolean("linked_volume") &&
-                members.map { it.kind }.sorted() == listOf("soundbar", "tv")
+        fun linked() = route?.sync == true && volumeBar != null
     }
 
     private fun selection(target: String): Selection {
         val selection = Selection(store.snapshot())
-        require(selection.selected == target) {
-            "The selected remote changed. Use the controls on its new page."
-        }
+        requireInput(selection.selected == target) { Guidance(R.string.issue_remote_changed) }
         return selection
     }
 
@@ -101,8 +117,8 @@ internal class RemoteBackend(context: Context) {
             val device = device(target, kind)
             if (kind == "tv") device.requirePower()
             if (context != null)
-                require(PictureModes(device).current().context == context) {
-                    "The input or picture mode changed. Check the page and try again."
+                requireInput(PictureModes(device).current().context == context) {
+                    Guidance(R.string.issue_picture_context)
                 }
             val menu = Menus(device, kind)
             if (
@@ -111,7 +127,8 @@ internal class RemoteBackend(context: Context) {
                         kind == "tv" && name == "tv_speakers")
             ) {
                 val known =
-                    menu.items(folder)[name] ?: error("The device did not advertise that setting.")
+                    menu.items(folder)[name]
+                        ?: unavailable(Guidance(R.string.issue_missing_setting))
                 if (kind == "soundbar") volume.exclusive { menu.change(folder, name, value, known) }
                 else menu.change(folder, name, value, known)
             } else menu.change(folder, name, value)
@@ -142,26 +159,46 @@ internal class RemoteBackend(context: Context) {
 
     fun shortcuts() = shortcuts(store.snapshot())
 
+    fun homeId() = store.snapshot().string("home_app")
+
     fun saveApps(target: String, draft: ShortcutList): ShortcutList =
         store.update { state ->
-            require(state.string("selected") == target) {
-                "The selected remote changed. Use the controls on its new page."
+            requireInput(state.string("selected") == target) {
+                Guidance(R.string.issue_remote_changed)
             }
             saveShortcuts(state, draft, catalog.apps().keys)
         }
 
-    fun launch(target: String, id: String): LaunchResult =
+    private fun checkedLaunch(target: String): Selection {
+        val before = selection(target)
+        before.tv.requirePower()
+        tvApps.launchBlock(before.row("tv").id)?.let(::invalidInput)
+        val latest = selection(target)
+        requireInput(
+            latest.members == before.members &&
+                publicDevices(latest.state).activeTv?.appsAllowed == true
+        ) {
+            Guidance(R.string.issue_remote_changed)
+        }
+        return latest
+    }
+
+    fun launch(target: String, id: String): Boolean =
         synchronized(launchLock) {
-            val s = selection(target)
-            val tv = s.tv
-            tv.requirePower()
-            launchOnTv(tv, id, s.apps())
+            val current = checkedLaunch(target)
+            launchOnTv(current.tv, id, current.apps())
         }
 
-    fun foregroundApp(target: String) =
-        selection(target).let { identifyApp(it.tv.currentApp(), it.apps()) }
+    fun tvPage(target: String, id: String): TvPage {
+        requireInput(target != "all") { Guidance(R.string.issue_remote_changed) }
+        return TvPage.from(shortcuts(checkedLaunch(target).state), id)
+    }
 
     fun roster() = publicDevices(store.snapshot())
+
+    fun autoDim(enabled: Boolean) = store.saveAutoDim(enabled)
+
+    fun fullScreen(enabled: Boolean) = store.saveFullScreen(enabled)
 
     fun remove(id: String) =
         store.update {
@@ -169,18 +206,19 @@ internal class RemoteBackend(context: Context) {
             publicDevices(it)
         }
 
-    fun finishSetup() =
+    fun finishSetup(id: String?) =
         store.update {
+            if (id != null) selectDevice(it, id)
             it.put("setup_complete", true)
-            Unit
+            publicDevices(it)
         }
+
+    fun nearby(kind: String) = net.nearby(kind, store.snapshot())
 
     fun newSetup() = DeviceSetup(net, store)
 
-    fun watchForSetupWifi(ready: (SetupHotspot) -> Unit) = net.watchForSetupWifi(ready)
-
-    fun requestSetupWifi(ready: (SetupHotspot) -> Unit, failed: () -> Unit) =
-        net.requestSetupWifi(ready, failed)
+    fun requestSetupWifi(manual: Boolean, state: (SetupWifiEvent) -> Unit) =
+        net.requestSetupWifi(manual, state)
 
     fun finishTv(setup: DeviceSetup, token: String, code: String) =
         synchronized(pictureLock) { setup.finishTv(token, code) }
@@ -199,7 +237,7 @@ internal class RemoteBackend(context: Context) {
         val info = PairedDevice.read(row).connect(net).value(INFO) as JSONObject
         val model =
             if (row.string("kind") == "tv") model(info)
-            else setup.barModel(info, row.getString("host"))
+            else net.barModel(info, row.getString("host"))
         return store.update { latest ->
             val saved = latest.rows("devices").find { it.string("id") == id }
             if (model.isNotEmpty() && saved?.toString() == row.toString()) saved.put("model", model)
@@ -213,18 +251,29 @@ internal class RemoteBackend(context: Context) {
             publicDevices(it)
         }
 
-    fun link(enabled: Boolean) =
-        store.update { state ->
-            require(
-                state.string("selected") == "all" &&
-                    state.rows("devices").map { it.string("kind") }.sorted() ==
-                        listOf("soundbar", "tv")
-            ) {
-                "Volume share needs one TV and one soundbar on the group remote."
+    fun channels(id: String, show: Boolean) =
+        store.update {
+            showChannelControls(it, id, show)
+            publicDevices(it)
+        }
+
+    fun previewVolume(id: String, barId: String) = selection(id).preview(barId)
+
+    fun chooseVolume(id: String, route: VolumeRoute, confirmed: SyncPreview?): DeviceRoster {
+        if (route.sync) {
+            val preview = selection(id).preview(route.barId.orEmpty())
+            requireInput(preview == confirmed && preview.target(route.share) != null) {
+                Guidance(R.string.issue_sync_levels_changed)
             }
-            state.put("linked_volume", enabled)
+        }
+        return store.update { state ->
+            requireInput(state.string("selected") == id) {
+                Guidance(R.string.issue_volume_tv_changed)
+            }
+            saveVolumeRoute(state, id, route)
             publicDevices(state)
         }
+    }
 
     fun sendGroup(key: String): List<Delivery> {
         val s = selection("all")
@@ -237,44 +286,50 @@ internal class RemoteBackend(context: Context) {
         else d.key(key, kind)
     }
 
-    fun tvRemoteVolume(target: String, tvLocked: Boolean): VolumeReading? {
+    fun readPower(target: String, kind: String) =
+        runCatching { device(target, kind).power() }.getOrDefault(DevicePower.UNKNOWN)
+
+    fun tvRemoteVolume(target: String, tvLocked: Boolean): DeviceVolume? {
         val s = selection(target)
         val source = s.volumeBar ?: if (tvLocked) return null else s.row("tv")
-        return source.readVolume(net)
+        return DeviceVolume(source.id, source.readVolume(net))
     }
 
     fun volume(target: String, action: String, tvLocked: Boolean): VolumeResult {
         val s = selection(target)
         val tv = s.row("tv")
-        return volume.adjust(action, tv.connect(net), s.volumeBar?.connect(net), tvLocked)
-    }
-
-    fun balance() = store.snapshot().optInt("tv_balance", 50)
-
-    fun balance(value: Int) {
-        val s = selection("all")
-        volume.setBalance(value, { s.tv }, { s.bar })
+        return volume.adjust(
+            action,
+            tv.connect(net),
+            s.volumeBar?.connect(net),
+            tvLocked,
+            checkNotNull(s.route),
+        )
     }
 
     fun tvState(target: String): TvState {
         val s = selection(target)
         val tv = s.tv
         val inputs = tv.inputs()
-        val observed = tv.currentApp()
-        val apps = s.apps()
+        val observed = tv.visibleApp(inputs)
+        val apps = if (observed.length() == 0) emptyMap() else s.apps()
         val app = identifyApp(observed, apps)
         val appId = observed.string("APP_ID")
+        val namespace = observed.string("NAME_SPACE")
+        val home = namespace == "4" && appId == "1"
         val name =
             when {
                 appId.startsWith("hdmi") -> appId.uppercase()
-                observed.string("NAME_SPACE") == "4" && appId == "1" -> "SmartCast"
+                home -> "SmartCast"
                 else -> apps[app]?.name ?: "App"
             }
         return TvState(
-            inputs.filter { it.availableOnRemote },
-            inputs.firstOrNull { it.selected }?.id,
+            inputs,
             app,
             name,
+            s.playbackSource { observed }?.string("id"),
+            if (home || namespace.isBlank() || appId.isBlank() || appId.startsWith("hdmi")) null
+            else "$namespace/$appId",
         )
     }
 
@@ -285,10 +340,10 @@ internal class RemoteBackend(context: Context) {
             tv.selectInput(id, uhd)
         }
 
-    private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): LaunchResult {
-        val result = tv.launch(id, apps)
+    private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): Boolean {
+        val confirmed = tv.launch(id, apps)
         if (
-            result.confirmed &&
+            confirmed &&
                 apps[id]?.payload?.webPage == true &&
                 customApps(store.snapshot()).any { it.id == id && it.jellyfin }
         ) {
@@ -299,35 +354,51 @@ internal class RemoteBackend(context: Context) {
                     ?.put("last_jellyfin", id)
             }
         }
-        return result
+        return confirmed
     }
 
-    private fun Selection.playbackSource(): JSONObject? {
+    private fun Selection.playbackSource(
+        foreground: () -> JSONObject = { tv.visibleApp() }
+    ): JSONObject? {
         val row = row("tv")
         val paired = state.rows("devices").first { it.string("id") == row.id }
-        return playbackProfile(state, paired.string("last_jellyfin")) { tv.currentApp() }
+        if (publicDevices(state).activeTv?.appsAllowed != true) return null
+        return playbackProfile(state, paired.string("last_jellyfin"), foreground)
     }
 
-    fun playing(target: String): PlayingSession? {
+    fun player(target: String, profileId: String): PlayerRead? {
         val s = selection(target)
-        val profile = s.playbackSource() ?: return null
-        return Jellyfin.playing(profile) { s.row("tv").endpoint.host }
-            ?.copy(profileId = profile.string("id"))
+        val profile = s.playbackSource()?.takeIf { it.string("id") == profileId } ?: return null
+        val name = profile.string("name")
+        return try {
+            val session =
+                Jellyfin.playing(profile, s::playbackTarget)
+                    ?.copy(profileId = profile.string("id"), serverName = name)
+            PlayerRead(name, session)
+        } catch (_: Exception) {
+            PlayerRead(name, null, failed = true)
+        }
     }
 
     fun playback(
         target: String,
-        action: String,
-        position: Double?,
+        command: PlayerCommand,
         expected: PlayingSession,
-    ): PlayingSession {
+    ): PlayingSession? {
         val s = selection(target)
         val profile = s.playbackSource()
-        require(profile != null && profile.string("id") == expected.profileId) {
-            "The active Jellyfin server changed."
+        requireInput(profile != null && profile.string("id") == expected.profileId) {
+            Guidance(R.string.issue_server_changed)
         }
-        return Jellyfin.control(profile, s.row("tv").endpoint.host, action, position, expected.id)
-            .copy(profileId = expected.profileId)
+        return Jellyfin.control(profile, s.playbackTarget(), command, expected)
+            ?.copy(profileId = expected.profileId, serverName = expected.serverName)
+    }
+
+    fun monitorPlan(allowed: Boolean): MonitorPlan {
+        val current = store.snapshot()
+        val id = current.string("home_app")
+        val available = id.isNotEmpty() && id in launchable(catalog.apps(), current)
+        return publicDevices(current).monitorPlan(available, allowed)
     }
 
     fun homeChoices(): HomeChoices {
@@ -338,30 +409,52 @@ internal class RemoteBackend(context: Context) {
                     HomeApp(
                         id,
                         app.name,
-                        app.payload.message.takeIf { app.payload.webPage }.orEmpty(),
+                        if (app.payload.webPage) safeWebsite(app.payload.message.orEmpty()) else "",
                     )
                 }
                 .sortedBy { it.label.lowercase() }
-        return HomeChoices(s.state.string("home_app"), options)
+        return HomeChoices(s.state.string("home_app"), options, publicDevices(s.state))
     }
 
-    fun chooseHome(id: String) =
+    fun chooseHome(target: String?, id: String) =
         store.update { state ->
-            require(id.isEmpty() || id in launchable(catalog.apps(), state)) {
-                "Choose an available TV app."
+            val tv = publicDevices(state).activeTv
+            requireInput(id.isEmpty() || tv != null && tv.id == target) {
+                Guidance(R.string.issue_single_tv)
+            }
+            requireInput(id.isEmpty() || tv?.appsEnabled != false) {
+                Guidance(R.string.tv_apps_paused)
+            }
+            requireInput(id.isEmpty() || tv?.termsPending != true) {
+                Guidance(R.string.tv_terms_required)
+            }
+            requireInput(id.isEmpty() || id in launchable(catalog.apps(), state)) {
+                Guidance(R.string.issue_select_app)
             }
             state.put("home_app", id)
-            Unit
+            if (tv != null && tv.id == target) state.releaseHomeInput(tv.id)
         }
 
-    fun monitor() {
+    fun monitor(active: () -> Boolean) {
         val s = Selection(store.snapshot())
         if (s.linked())
-            volume.monitor(s.tv, s.bar) {
+            volume.monitor(s.tv, checkNotNull(s.volumeBar).connect(net), s.route) {
                 val latest = Selection(store.snapshot())
-                latest.linked() && latest.members == s.members
+                active() &&
+                    latest.linked() &&
+                    latest.members == s.members &&
+                    latest.route == s.route &&
+                    latest.volumeBar == s.volumeBar
             }
-        else volume.monitor(null, null) { false }
+        else volume.monitor(null, null, null) { false }
+        val target = publicDevices(s.state).activeTv ?: return
+        if (HomePause.appliesTo(target.id)) return
+        if (target.returnInput != null) {
+            // A launch in progress must settle before SmartCast Home can send the TV to an input.
+            synchronized(launchLock) { tvHome.go(target, automatic = true, active) }
+            return
+        }
+        if (!target.appsAllowed) return
         val shortcut = s.state.string("home_app")
         if (shortcut.isEmpty() || SystemClock.elapsedRealtime() < nextHome) return
         nextHome = SystemClock.elapsedRealtime() + 4000
@@ -369,30 +462,31 @@ internal class RemoteBackend(context: Context) {
         val apps = s.apps()
         if (shortcut !in apps) return
         synchronized(launchLock) {
-            val app = tv.currentApp()
-            val page = app.string("MESSAGE").toUri()
+            if (!tv.visibleApp().isStockHome()) return
+            if (tvApps.launchBlock(target.id) != null) return
+            val latest = Selection(store.snapshot())
             if (
-                app.string("NAME_SPACE") != "4" ||
-                    app.string("APP_ID") != "1" ||
-                    page.encodedAuthority != "127.0.0.1:12345" ||
-                    page.path != "/scfs/sctv/main.html" ||
-                    page.fragment.orEmpty() !in listOf("", "/", "/home")
+                !active() ||
+                    HomePause.appliesTo(target.id) ||
+                    publicDevices(latest.state).activeTv?.appsAllowed != true ||
+                    latest.state.string("home_app") != shortcut ||
+                    latest.members != s.members
             )
                 return
-            if (tv.inputs().any { it.id == "cast" && it.selected }) {
-                val latest = Selection(store.snapshot())
-                if (latest.state.string("home_app") != shortcut || latest.members != s.members)
-                    return
-                val confirmed = launchOnTv(tv, shortcut, latest.apps()).confirmed
-                nextHome = SystemClock.elapsedRealtime() + if (confirmed) 4000 else 30000
-            }
+            val confirmed = launchOnTv(tv, shortcut, latest.apps())
+            nextHome = SystemClock.elapsedRealtime() + if (confirmed) 4000 else 30000
         }
     }
 }
 
 internal data class TvState(
     val inputs: List<TvInput>,
-    val selected: String?,
     val app: String?,
     val appName: String,
-)
+    val playbackProfileId: String?,
+    val foregroundApp: String?,
+) {
+    val selected = inputs.singleOrNull { it.selected }?.takeIf { it.availableOnRemote }
+    val smartCast = selected?.smartCast == true
+    val hasInputs = inputs.any { it.availableOnRemote }
+}

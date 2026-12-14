@@ -18,65 +18,147 @@ The app's source code is licensed under the [Apache License, Version 2.0](LICENS
 ## First use
 
 1. Install the APK on a phone running Android 10 or newer. Join your home Wi-Fi. The TV and soundbar can use Wi-Fi or Ethernet.
-2. The setup wizard opens on first use. On Android 17 or newer, tap **Allow nearby devices** and grant access.
-3. Choose **Add a TV** and tap your TV in the list. Type the four-digit PIN the TV shows; Lumo pairs as soon as the fourth digit is in. For each newly added TV, setup turns Viewing Data off, Limit Ad Tracking on, and Ad Replacement off. The setup summary reports what the TV verified. You can review or change the live values under **Settings → Privacy**. Choose **Add a soundbar**, tap your soundbar, then **Save soundbar remote**. Devices connected by Ethernet or Wi-Fi appear in the same lists. If yours is missing, tap **Search again** or **Enter IP address**.
-4. Add another device or tap **Open remote**. Later, open **Settings → Paired devices** to add or remove equipment. Installing over a previous version keeps saved devices, preferences, and downloaded artwork and apps.
+2. Choose **Add a TV** or **Add a soundbar**. If Android asks for Nearby devices access, allow it so Lumo can find and control your devices. If you denied access, tap **Open app settings** and grant the permission there.
+3. Select your device in the list. Wired and wireless devices appear together. If yours is missing, try **Search again** or **Enter IP address**. For a device still broadcasting setup Wi-Fi, follow the steps below.
+4. For a TV, enter the four-digit PIN shown on the screen. The fourth digit starts pairing. For a soundbar on your home network, tap **Save soundbar remote**.
+5. If **Review terms on TV** appears, you can review the SmartCast terms now or come back later. HDMI, volume and the regular remote keys work either way.
+6. Open the new remote or choose **Add another device**. Later, use **Settings → Paired devices** to review or remove a remote. Removing it from your phone leaves the TV’s own authorized-device list intact.
 
-### A TV or soundbar that is not on Wi-Fi yet
+On each newly paired TV, Lumo tries to disable Viewing Data and Ad Replacement and enable Limit Ad Tracking. The setup result counts verified values and lists unavailable or unconfirmed controls separately. Use **Settings → TV privacy** to check the current values. These controls cover what the TV reports and don’t govern individual apps.
 
-No physical remote is needed. Choose **Add a TV → New TV, or no remote?** (or **Add a soundbar → New soundbar?**), turn the device on, and tap **Connect to TV** (or **Connect to soundbar**). Android shows its own prompt listing the device's setup network, whose name starts with **VIZIO** (TVs often show **VIZIOCastDisplay…**). Pick it, and Lumo joins that network for itself, without changing your phone's Wi-Fi settings.
+### TV apps and the Home button
 
-1. **TV only:** type the four-digit PIN the TV shows.
-2. Choose your home Wi-Fi and enter its password, then tap **Join network**.
-3. Lumo lets go of the device's setup network, so Android puts the phone back on home Wi-Fi by itself. Lumo then finds the device on home Wi-Fi and saves it automatically. If SmartCast is updating, setup continues after the update. If Lumo cannot find it, tap **Enter the TV’s IP address** (or the soundbar's).
+In **Apps**, **Allow TV apps in Lumo** starts on for each TV. Turn it off to hide TV pins and stop launching TV apps and web pages on that TV. Your shortcuts and Home app stay saved. The switch leaves the TV’s own SmartCast settings and terms unchanged.
 
-If the TV is on the language screen and has rear **INPUT** and **VOL +** buttons, hold both together for about 10 seconds. Release them when the screen changes. If the TV shows no PIN, tap **No PIN on the TV?** for tips and **Request a new PIN**. If the store demo is playing, hold the TV’s rear INPUT button until the demo exits. If the TV blocks a fresh request, allow about a minute for the previous one to expire. If the TV’s setup Wi-Fi disappears, connect the TV to the router with Ethernet and choose **Choose another TV** to find it on the home network. A new soundbar can take several seconds to answer.
+When TV apps are off or the TV requires acceptance, **Apps → Home input** replaces **Home app**. Lumo starts with the current enabled input if it’s eligible. Tap the input to choose another one, then tap **Apply**. If the TV is already on SmartCast and no input is saved, choose one first. **Don’t switch inputs** turns the override off.
 
-If the device's network does not appear in Android's prompt, tap **Use Wi-Fi settings instead**. Join the device's network in Android Wi-Fi settings and choose to stay connected without internet. Lumo asks a TV for its PIN as soon as the phone joins; for a soundbar, return to Lumo and tap **I’m on the soundbar’s Wi-Fi**. On this path, switch the phone back to home Wi-Fi yourself after **Join network**.
+- Press **Home** to go straight to the chosen input. While Lumo is open, it returns to that input whenever SmartCast opens. It leaves other inputs and each port’s Full UHD Color setting alone.
+- Turn on **Keep controls active in the background** to keep the return active while using other apps. The same TV must remain selected, alone or as the only TV in **All devices**.
+- The return pauses while the SmartCast setup guide is open. Once TV apps are allowed and the TV confirms acceptance, your usual Home app setting applies again. An input you chose under **Home app** while TV apps were allowed stays your Home.
 
-Each device has a separate remote labeled with its model. Swipe left or right on the Remote tab, use the arrows, or choose a remote from the list. The list includes the IP address when two models have the same name. Select **All devices** to send power on, power off, volume up, or volume down to all paired devices concurrently. The group shows which devices received the command. Network wake requires the device to stay reachable in standby. During pairing, Lumo enables **Quick Start** on TVs that offer it and checks the result. You can change it later under **Settings → TV settings → System → Power Mode**. **Eco Mode** can disconnect the TV in standby. Once disconnected, use the power button on the TV to turn it on.
+### Review SmartCast terms on a TV
+
+When a TV reports that its terms are pending, Lumo disables launching TV apps and TV web pages, including Jellyfin. It also pauses a custom Home app on that TV. Unavailable pins stay in **Apps → On the Remote** and return to the remote in their saved order when the TV is ready. Phone links, editing shortcuts, managing pins, volume sync and your other TVs still work.
+
+1. Tap **Review terms on TV** in setup or **Apps**. For a saved TV, you can also open **Settings → Paired devices → Device details** and choose **Review terms on TV** or **Check SmartCast setup**.
+2. Tap **Show SmartCast** and wait for the TV to load. Tap **Menu** and use the arrows and **OK** to choose **Network**. Review the terms from Google and VIZIO and your privacy choices on the TV. Lumo never accepts them for you.
+3. Tap **Check again** to read the TV’s answer. If the TV confirms acceptance and **Allow TV apps in Lumo** is on, its app controls become available. You can close the guide at any time and use **Current input** to return to HDMI.
+
+**Settings → TV privacy** shows the selected TV’s current SmartCast terms status separately from the privacy settings. Tap **Refresh** to check again. If the TV doesn’t answer, this page shows **Couldn’t verify** and Lumo keeps the last known app restriction.
+
+Check **TV privacy** again after accepting the terms. Some TVs change their viewing or advertising settings during this step. If you want to restore the private choices, tap **Apply private settings** and check the results.
+
+When the TV confirms acceptance and offers a reset, **Factory reset options** opens **Reset & admin**. Opening the page makes no changes. The tested TV offers no separate command to clear its saved choice. A factory reset brought back the terms screen and erased TV settings and pairings. Lumo requires a separate confirmation before sending a reset.
+
+### Connect a device using its setup Wi-Fi
+
+1. On the **Add a TV** or **Add a soundbar** screen, choose **Connect using the TV’s setup Wi-Fi** or **Connect using the soundbar’s setup Wi-Fi**. You can do this while Lumo is searching your home network.
+2. Turn on the device. Tap **Connect to TV** or **Connect to soundbar** as soon as its setup screen or lights appear. Choose the matching VIZIO network in Android’s prompt. A TV may show a name starting with **VIZIOCastDisplay**. Enter the PIN for a TV.
+3. Pick your home network and enter its password if required. Tap **Join network**. Lumo sends the password directly to the device and never saves it.
+4. Lumo releases the setup network and looks for your device on the home network for up to three minutes. If SmartCast is updating, wait for the update to finish. Use **Check again** or **Enter IP address** if the search stops.
+
+If the device’s network doesn’t appear, try **Use Wi-Fi settings instead**. Join the setup network in Android settings and stay connected without internet. Lumo requests a TV PIN when you join. For a soundbar, return to Lumo and tap **I’m on the soundbar’s Wi-Fi**. After **Join network**, switch the phone back to your home Wi-Fi.
+
+- **TV shows no PIN.** Tap **No PIN on the TV?** for help. If the language screen is visible and the TV has rear **INPUT** and **VOL +** buttons, hold both for about ten seconds. Release when the screen changes. To leave store demo, hold the rear **INPUT** button. Then tap **Request new PIN**. If setup Wi-Fi disappears, restart the TV and connect promptly, or connect an Ethernet cable to the router and find the TV on your network.
+- **Soundbar doesn’t respond.** Press Power on the soundbar. Check for lights when you press Volume up. If there’s no response, unplug the soundbar for 30 seconds, plug it back in and turn it on.
 
 ## Controls
 
-- **TV remote** includes navigation, power, input and picture-mode selection, live typing, playback keys, sleep and screen controls. With one TV and one soundbar paired, the volume buttons and meter use the soundbar. When the TV speakers are off, only the bar changes. With the speakers on, the TV follows its saved volume share. In setups with multiple TVs or soundbars, each remote adjusts its own device.
-- **Soundbar remote** includes power, volume, mute, input selection and the tuning controls the bar reports.
-- Until the selected TV confirms it is on, its remote buttons, app launches and TV settings are disabled. If the TV does not report its power state, the power button sends a power-on command when tapped. Power and phone shortcuts stay available, as do volume and mute when routed to a paired soundbar. TV controls return automatically when the TV reports that it is on.
-- Tap **Current input** on the TV remote. HDMI ports that offer Full UHD Color have separate **UHD On** and **UHD Off** choices. Tap either to select the port and apply that setting. The picker highlights the active combination. Other inputs have a single entry.
-- **Apps** includes the searchable catalog, custom TV and phone shortcuts, and editable pinned buttons. Pairing the first TV starts a background download of the current U.S. catalog from Vizio. The app checks for changes daily while in use and caches icons as they are displayed. **Update app list** checks immediately. With no internet, the remote works over the LAN and Apps uses the last successful download. A soundbar-only setup skips the catalog. Streaming apps and web shortcuts need access to their own destinations.
-- To open a website on your phone, use **Apps → Custom shortcuts**, choose **Phone browser**, and leave **Pin to the Remote tab** checked. A pinned phone link shows ↗ and works while the TV is off. To change an existing shortcut’s destination, choose **Edit**.
-- **Settings** includes picture presets, custom modes, calibration, TV and soundbar audio, equalizers, privacy, and device menus. When exactly one TV and one soundbar are paired, **All devices → Maintain TV volume share** can keep the TV at a chosen share of the bar’s normalized level while the group is selected.
-- **Jellyfin** appears under **Apps → Streaming services**. Tap it to set up your first server. Each server gets a custom TV shortcut you can launch, pin, edit or remove. With several servers, tapping the catalog entry opens a chooser.
-- **Settings → Background controls → When SmartCast Home opens** lets you choose a catalog app or any custom shortcut that opens on the TV. The default is **Use SmartCast Home**. Enable **Keep controls active in the background** if you want the phone to keep watching for Home after you leave Lumo Remote. You can stop background controls from the notification.
-- Long-press the launcher icon for **Paired devices** or **Apps**. New installations have no custom sites or servers.
+The remote opens with **Apps** (the grid) at the top left and **Settings** (the gear) at the top right. Apps is available even when nothing is pinned. Tap the device name or swipe left or right to switch remotes. Wider screens also show arrows. The list distinguishes identical models by address. **All devices** sends power or volume commands to all paired devices concurrently and reports which devices responded. Use an individual remote for its settings.
+
+Tap a button to use it. Press and hold one of the buttons below to open its settings without sending the usual command. Use Back to return to the remote. Tap **?** for a guide to the icons and buttons.
+
+| Hold | On a TV | On a soundbar |
+|---|---|---|
+| Volume +, Volume − or Mute | Audio, including volume routing | Audio and tuning |
+| Current input | Input settings | Soundbar settings, including network and pairing |
+| Power | System, including Power Mode | System, including Eco Power |
+| PIC | Picture | — |
+| Menu | More TV settings | — |
+| Info | System information | — |
+| Home | Home app or Home input and background controls | — |
+| A pinned app | Manage pins | — |
+| Moon or screen button | Timers | — |
+
+The playback row appears only on **SmartCast**. Tap **Rewind** or **Fast forward** once for a single press. Hold to repeat and release to stop sending presses. The TV app controls the speed and whether playback resumes. If the video stays paused, tap **Play**. The TV doesn’t report playback status, so the **Play/Pause** icon follows your taps. **Stop** sends **Back**, which some apps use for navigation.
+
+During Jellyfin playback, the icon follows the player. **Stop** ends the video, and seeking leaves the player’s pause state alone.
+
+Available settings depend on the device.
+
+- **Power.** Lumo enables Quick Start during pairing on TVs that offer it. Hold **Power** and choose **Power Mode** to change it later. Eco Mode can disconnect the TV in standby. If that happens, use the power button on the TV. Until the TV confirms it is on, TV keys, TV launches and TV settings stay disabled. Power, phone links and volume routed to a reachable soundbar remain available.
+- **Channels and number pad.** These start hidden. For a TV with a tuner, select that TV and turn on **Settings → Show channel controls**. Return to **Remote** to use **CH−**, **Number pad** and **CH+** below the direction pad. Each digit goes straight to the TV. For a subchannel, tap **7**, **−**, **2**, then **OK**. **Previous channel** returns to the last station. The choice is saved separately on this phone for each TV. Soundbar and group remotes never show these keys.
+- **Inputs.** Open **Remote → Current input**. Each HDMI port that offers Full UHD Color has separate **UHD On** and **UHD Off** choices. Tap either to select the port and apply that setting. The picker marks the active combination. If the TV reports the current UHD value but disables editing, the picker shows that value as **read-only**. Tapping it selects the input and leaves UHD unchanged. Other inputs have one entry.
+- **Keyboard.** Select a text field on the TV, then tap **Keyboard**. Lumo sends edits live, up to 200 printable English letters, numbers, spaces or symbols at a time. Backspace also deletes on the TV when the phone field is empty. Dismiss the phone keyboard to return to the handset.
+- **Auto dim.** Lumo uses the phone’s light sensor to dim its own window in a dark room, even while you press buttons. Normal brightness returns in brighter light or when you leave Lumo. This starts on for all remotes. Turn it off under **Settings → App settings → Auto dim**. Phones without a light sensor keep their usual brightness.
+- **Full screen.** Lumo hides Android’s status and navigation bars by default, including in Apps, Settings and setup. Swipe in from the top or bottom edge to show the bars briefly. To keep them visible, turn off **Settings → App settings → Full screen**. Lumo remembers your choice on this phone.
+- **Soundbar.** Select its own remote for power, volume, mute, input and supported tuning controls.
+- **Picture and device menus.** Hold **PIC** for presets, custom modes, calibration and screen size. If the TV disables a picture setting, Lumo shows the value without letting you change it. See the [picture comparison](docs/picture-compatibility.md) for Game Low Latency, Color Space and steps to recover from green bars at 4K and 60 Hz. **More TV settings** and **Soundbar settings** show additional controls reported by that device.
+- **Help and privacy.** Open **Settings → About Lumo Remote** for connection help, version and the offline app privacy policy. The policy is also available before pairing.
+
+### Choose what the TV remote controls for volume
+
+With one soundbar paired, a TV without a saved volume preference defaults to that soundbar. On each TV, tap the label above the volume keys to select **TV**, **Soundbar** or **Both**. You can also hold **Mute** and open **Volume controls**. When the TV is off and the keys still control a soundbar, holding a volume key opens **Volume controls** directly.
+
+Select the intended soundbar if you have several. Removing that soundbar returns the affected TV to its own speakers for volume commands. Lumo won’t switch it to a different room’s soundbar.
+
+With **Both**, each volume press adjusts both devices by one step while the TV and its speakers are on. Otherwise only the soundbar changes. Proportional sync starts off. To use it, select **Both**, turn on **Keep TV volume in sync with soundbar**, adjust the percentage and review the proposed TV level before confirming **Start sync**. Sync follows the soundbar’s relative volume while that individual TV is selected. The **All devices** remote always uses group commands.
+
+### Apps, shortcuts and Home
+
+- Use **Apps** to search or browse TV apps. The first TV pairing starts the U.S. catalog download. Lumo checks for changes daily while in use and caches icons as they appear. **Update app list** checks immediately. Without internet the last downloaded catalog stays available. A soundbar-only setup skips the catalog.
+- Choose **Apps → Shortcuts → Add shortcut**. Select **TV web page**, **Phone browser** or **TV mode via Cast** and enter the name and web address. Phone links have an arrow and can open while the TV is off. Hold a pinned app or open **Apps → On the Remote**, then choose **Reorder pins** to change their order. New installs have no custom websites or servers.
+- **Apps → Home app** lets you replace SmartCast Home with a catalog app, a TV shortcut or one of the TV’s inputs. Select a choice and tap **Apply**. Choose **Use SmartCast Home** to restore the default. The choice follows the selected TV. With **All devices**, it runs only if the group includes exactly one TV.
+- The TV’s inputs are listed above the apps as **Input: name** while the TV is on. With an input chosen, **Home** switches straight to it, and while Lumo is open the TV also returns to it when it reaches SmartCast Home. TV apps keep working, because only the SmartCast Home screen triggers the return. The input is saved for that TV. Your Home app stays saved for your other TVs.
+- Hold **Home** on the TV remote or open **Apps → Home app** or **Home input** to keep Home or volume sync active after leaving Lumo. This is optional. Stop it with the switch or the notification’s **Stop** action. With notifications denied, use the switch. The service pauses without an eligible task.
+- Long-press the launcher icon for **Paired devices** or **Apps**.
+
+### TV mode via Cast (experimental)
+
+For a site the TV’s own browser can’t open, Lumo can run the page on your phone and show it on the TV through Android’s Cast. Lumo stays on the phone as the remote. This needs an Android version that offers **Cast one app**. Phones that only mirror the whole screen can’t use it. It has not been verified on a TV yet.
+
+1. Save the site under **Apps → Shortcuts → Add shortcut → TV mode via Cast**. The address must start with `https://`. A saved HTTPS **TV web page** shortcut also has a **Cast TV page** button.
+2. Tap the shortcut or its pin. In the **TV page** dialog, open **Cast settings**, choose the TV, select **Cast one app**, then choose **Lumo Remote**. Return to Lumo with Back and leave Cast connected.
+3. Check that the TV says “Ready for a TV page”, then tap **Show page on TV**.
+4. The arrows, **OK**, **Back** and the keyboard now drive the page, and the source display shows its name. The other keys still control the TV. Tap the page name or its highlighted pin for the page options. **Close page** closes it and opens Cast settings so you can disconnect.
+
+The page stays on its saved site, downloads are off, and it gets no pairing data, keys or file access from Lumo. Its cookies and sign-ins are saved on your phone, and people watching the TV can see what you enter. TV apps must be allowed for that TV, and the automatic Home return pauses while a page is cast.
 
 ## Jellyfin setup
 
 **Just want to open Jellyfin?** Choose **Apps → Shortcuts → Add shortcut → TV web page** and enter the full Jellyfin Web address. You can navigate with the TV keys without an API key.
 
-**For a playback timeline, pause and seeking from Lumo**, use the Jellyfin shortcut. It requires a Jellyfin API key. The TV and phone can use different addresses for the same server.
+**For a playback timeline, Play/Pause, Stop and seeking from Lumo**, use the Jellyfin shortcut. It requires a Jellyfin API key. The TV and phone can use different addresses for the same server.
 
 1. Choose **Apps → Streaming services → Jellyfin**. Give the shortcut a name you’ll recognize on the remote.
 2. In **Web address the TV opens**, enter the player page the TV can reach, such as `https://media.example.org/web/`. If the TV shows the desktop layout or loses focus, try the [optional lumo-remote.html helper](docs/jellyfin-tv-helper.md). The helper is independent of the API key.
 3. In Jellyfin’s **Dashboard → API Keys**, create a key named **Lumo Remote**. The key grants server access. Lumo uses it to identify playback on this TV and send controls. Keep the key private.
 4. In **Server address the phone uses**, enter the server’s base address without `/web/`. Keep any server prefix. For example, `https://media.example.org/jellyfin/web/` becomes `https://media.example.org/jellyfin`. The phone can also use a local address such as `http://jellyfin.local:8096`. On a phone, `localhost` means the phone itself.
 5. Paste the key only into **API key**. HTTP sends it unencrypted. Use HTTP only on a trusted private network. Internet addresses require HTTPS. Tap **Test API connection** to check the phone’s access, choose **Pin to Remote** if desired and tap **Save**.
-6. Open the shortcut and sign in on the TV. Start a video to check the timeline. If Lumo loses the player, tap **Check player** or choose **Use TV keys**. Under **Advanced options**, add only other addresses that Jellyfin sees for this same TV. Lumo already checks the paired TV address.
+6. Open the shortcut. Lumo may show **Jellyfin** while the TV is still loading. Wait for the sign-in screen or your library. If the TV shows a code, enter it under **Settings → Quick Connect** in a signed-in Jellyfin client.
+7. Start a video. The timeline appears automatically once Jellyfin reports playback on this TV. While you sign in or browse, the regular TV keys stay available. If Lumo loses the player, tap **Check player** or choose **Use TV keys**. Switching inputs clears the playback panel.
+
+Lumo checks the paired TV address first. If a proxy hides that address, Lumo can recognize the TV model reported by Jellyfin Web. That model must identify a single paired TV and a single browser session. Under **Advanced options**, add only addresses unique to this TV. Leave shared router and proxy addresses out.
 
 To change a server, choose **Apps → Shortcuts → Edit**. Leave the key blank to keep it for the same server address. Use **Add Jellyfin server** there to create a separate shortcut for another server. **Remove server from this phone** removes its shortcut and saved key. Revoke the key in Jellyfin to invalidate it.
 
 **Advanced options → TV helper setup guide on GitHub** opens the [installation guide](docs/jellyfin-tv-helper.md) in an external app without sending server details or keys.
 
+## SmartCast reference
+
+See the [local commands and menu reference](docs/smartcast.md) for keys, pairing, picture controls, inputs, audio and the TV and soundbar menu inventories. It explains how live device flags affect the controls Lumo offers.
+
 ## Roadmap
 
 - **Custom TV web player** — Explore using Lumo Remote to control the browser and media
   player being developed for older SmartCast TVs in the separate Lumo TV project.
-- **Phone-rendered websites** — For sites the TV can’t open, explore streaming just the selected
-  page from the Android phone to the paired TV over the home network. Lumo would stay on the
-  phone as the remote, with no PC required.
+- **Phone-rendered websites** — **TV mode via Cast** is a first, experimental version that
+  shows the selected page through Android’s Cast. Still to explore: verifying it on TVs and
+  streaming the page to the paired TV over the home network without Android’s Cast picker.
 
 ## Build and verify
 
-Use the Gradle wrapper, an Android SDK with platform 37.1, and a compatible JDK. The development build was verified with JDK 25. Set the SDK directory in your local Android Studio configuration or in an untracked local.properties file.
+Use the Gradle wrapper, an Android SDK with platform 37.1, and a compatible JDK. The build checks run with JDK 21. Set the SDK directory in your local Android Studio configuration or in an untracked local.properties file.
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleRelease
@@ -87,12 +169,12 @@ Local verification builds an unsigned release APK. To sign for distribution, sup
 
 The setup wizard, device remotes, app catalog and settings are native Jetpack Compose Material 3 screens. Kotlin ViewModels call the device domains on background workers. Navigation keys and live typing share an ordered worker independent of launches, Wi-Fi scans and downloads. Paired devices, saved shortcuts and cached artwork keep their existing on-disk formats. The release uses Android’s code and resource shrinker and supports every device architecture with one APK.
 
-Catalog and icon downloads require HTTPS. Jellyfin also supports HTTP for RFC 1918 IPv4 addresses, IPv6 unique-local or link-local addresses, and .local names that resolve only to those addresses. A user-saved phone shortcut opens in the user's browser. Catalog requests and redirects are restricted to the catalog host, artwork to the artwork host, and custom icon requests to the saved site's origin. See [the privacy policy](PRIVACY.md) for destinations and local data retention.
+Catalog and icon downloads require HTTPS. Jellyfin also supports HTTP for RFC 1918 IPv4 addresses, IPv6 unique-local or link-local addresses, and .local names that resolve only to those addresses. A user-saved phone shortcut opens in the user's browser. A TV mode via Cast page loads in Lumo’s own browser view over HTTPS only, and its documents stay on the saved site. Catalog requests and redirects are restricted to the catalog host, artwork to the artwork host, and custom icon requests to the saved site's origin. See [the privacy policy](PRIVACY.md) for destinations and local data retention.
 
-The emulator smoke test starts a read-only Android Virtual Device and uses loopback SmartCast HTTPS and Jellyfin HTTP fixtures. It checks TV pairing, privacy readback, soundbar setup, swipe navigation, soundbar volume and mute from the TV remote, individual keys, and group power and volume. Pass an APK signed for testing to exercise live typing, creating and launching a pinned shortcut offline, picture adjustments, privacy changes, two independent Jellyfin connections, separate TV player URLs and a catalog app replacing SmartCast Home. The test restricts the app’s connections to the fixtures. Omitting the APK runs the device-control checks against the app already installed on the test AVD.
+The smoke test uses an isolated, read-only Android Virtual Device and loopback SmartCast HTTPS and Jellyfin HTTP fixtures. A signed test APK runs the full flow, including pairing, private setup defaults, long-press shortcuts and the remote key guide, Full screen, Auto dim, group and per-TV audio, the optional antenna keys, delayed requests, offline shortcuts, playback, background controls and recovery from a damaged settings file. Use an API 37 test AVD with root shell support to exercise local network permission denial and recovery. Omitting the APK checks the device controls against the app already installed on the test AVD.
 
 ```sh
-node --test tools/smoke/devices.test.mjs
+node --test tools/smoke/*.test.mjs
 ./gradlew assembleDebug
 node tools/smoke/emulator.mjs TEST_AVD_NAME app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -106,7 +188,7 @@ Use a Linux desktop with Python 3, Tk and an API 34+ Google APIs test AVD that s
 node tools/smoke/emulator.mjs TEST_AVD_NAME app/build/outputs/apk/debug/app-debug.apk --interactive
 ```
 
-The emulator opens Lumo at first-time setup with two factory-reset devices, both powered on with Ethernet unplugged and Wi-Fi enabled. Allow nearby devices and select **Add a TV** or **Add a soundbar**. Each device has its own cable, Wi-Fi radio, and remembered password.
+The emulator opens Lumo at first-time setup with two factory-reset devices, both powered on with Ethernet unplugged and Wi-Fi enabled. Select **Add a TV** or **Add a soundbar** and allow nearby access if prompted. Each device has its own cable, Wi-Fi radio, and remembered password.
 
 | Simulated device configuration while powered on | What the device does |
 |---|---|
@@ -130,6 +212,10 @@ The three networks exist only inside the emulator. Android can join them without
 For hotspot setup, use **Connect to TV** or **Connect to soundbar** and choose the matching network in Android’s picker. You can also choose **Use Wi-Fi settings instead** and switch networks in Android settings or the desktop panel. Stay connected when Android reports no internet. A setup network appears while its device is broadcasting. Android may briefly cache older scan results.
 
 The TV shows the pairing PIN in its card. If its language screen hides the PIN, open **Button combinations…** and click **Input + Volume Up**. **Hold Input** exits store demo. Once the device joins home Wi-Fi, it closes its hotspot and the simulated phone reconnects to **Test Wi-Fi**.
+
+To try the terms guide on the simulated TV, open **Review terms on TV** in setup or **Apps**. Tap **Show SmartCast**, then **Menu**. Press **OK** twice to reach the simulated choice. The simulator starts on **Skip**. Use the arrows and **OK** to choose, then tap **Check again**. A simulated TV reset clears the choice.
+
+To try the simulated tuner, select **Antenna** in the TV input picker and enable **Settings → Show channel controls**. The desktop TV shows the channel and any digits you enter. Try **7‑2**, **OK** and **Previous channel**. The simulated channel list is for testing. Physical tuner behavior depends on the model and available stations.
 
 The power, input, volume, soundbar Bluetooth and **Button combinations…** controls work offline. **Factory reset TV** and **Factory reset soundbar** restore the selected device’s defaults, forget its home Wi-Fi, and keep its Ethernet cable in place. The physical button sequences and the factory-reset action in Lumo’s device settings perform the same reset. **Restart wizard** clears the emulator’s Lumo data and preserves both devices. Closing either main window ends the disposable session.
 

@@ -1,0 +1,500 @@
+// Exercises permission loss, slow replies, adaptive controls, window display options and saved state.
+// Only the smoke runner's network-isolated read-only AVD is modified.
+import assert from 'node:assert/strict';
+import {
+  checkLandscape, checkPad, dismissKeyboard, guideInstruction, hasPlayback, tvPlaybackKeys
+} from './navigation.mjs';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const localNetwork = 'android.permission.ACCESS_LOCAL_NETWORK';
+
+export async function checkAccess({shell, pkg, tap, capture, ui, until}) {
+  for (let i = 0; i < 2; i++) {
+    await tap('Allow nearby devices');
+    await tap('Don’t allow');
+  }
+  await capture('access-help','Open app settings');
+  await tap('Open app settings');
+  await until('app permissions', async () => (await ui()).some(n =>
+    n.package === 'com.android.settings' && n.text === 'Permissions'));
+  await shell('input','keyevent','BACK');
+  await tap('Open app settings');
+  await until('app settings reopened', async () => (await ui()).some(n => n.package === 'com.android.settings'));
+  await shell('pm','grant',pkg,localNetwork);
+  await shell('input','keyevent','BACK');
+  console.log('PASS: denied twice, returned without granting, then granted from app settings.');
+}
+
+async function timedKeys({devices, shell}, name, command, expected, hold) {
+  const count = devices.keys.length;
+  const elapsed = [];
+  const start = performance.now();
+  const receipt = (async () => {
+    while (elapsed.length < expected.length) {
+      const ms = Math.round(performance.now()-start);
+      assert(ms < 2000, name+' blocked the key queue.');
+      while (count + elapsed.length < devices.keys.length) elapsed.push(ms);
+      await delay(5);
+    }
+  })();
+  await Promise.all([shell(command),receipt]);
+  assert.deepEqual(devices.keys.slice(count),expected);
+  assert(hold.waiting, 'Slow response must still be outstanding when keys arrive');
+  console.log('PASS: %s — key arrivals in ms from ADB input start: %s.', name, elapsed.join(', '));
+}
+
+async function duringReply(context, kind, path, trigger, check) {
+  const gate = context.devices.holdReply(kind,path);
+  try {
+    await trigger();
+    await context.until('held '+path, () => gate.waiting, 12000);
+    await check(gate);
+  } finally { gate.release(); }
+}
+
+export async function checkKeys(context) {
+  const {devices, shell, ui, tap, until, center, labelMatches, capture} = context;
+  const right = ['tv',3,7];
+  const coords = (nodes,label) => {
+    const node = nodes.find(n => n.enabled === 'true' && labelMatches(n,label,true));
+    assert(node,'Missing '+label);
+    return 'input tap '+center(node).join(' ');
+  };
+  const nodes = await ui();
+  const arrow = coords(nodes,'Right');
+  const keyboard = coords(nodes,'Keyboard');
+  // Reproduce the network contention with the real Android HTTPS transport and an active socket.
+  await duringReply(context,'tv','/menu_native/dynamic/tv_settings/devices/current_inputs',() => {}, async gate => {
+    await timedKeys(context,'current input read',[arrow,arrow,arrow].join('; '),[right,right,right],gate);
+    await shell(keyboard);
+    await delay(400);
+    await timedKeys(context,'live typing during status read','input text xyz',
+      [['tv',0,120],['tv',0,121],['tv',0,122]],gate);
+  });
+  await dismissKeyboard(shell);
+  await capture('keys-responsive','Keyboard');
+  // Some TVs still report the last SmartCast app through /app/current after switching to HDMI.
+  const pinned = 'Open YouTube on TV';
+  await tap(pinned);
+  await until('active SmartCast app',async () => devices.panel().source === 'SmartCast' &&
+    (await ui()).some(n => n.text === 'Example app 44'));
+  devices.press('tv','input');
+  await until('HDMI after SmartCast',async () => (await ui()).some(n => n.text === 'HDMI-1'));
+  const launches = devices.launched.length;
+  const launch = coords(await ui(),pinned);
+  devices.ignoreNextLaunch();
+  await duringReply(context,'tv','/app/launch',() => shell(launch+'; '+launch), async gate => {
+    await timedKeys(context,'launch reply',arrow,[right],gate);
+    await capture('launching');
+  });
+  await until('unconfirmed launch result', async () => (await ui()).some(n => n.text.includes('Couldn’t confirm that')));
+  assert.equal(devices.panel().source,'HDMI-1','The TV should have ignored the launch');
+  assert.equal(devices.launched.length, launches+1, 'Repeated tap sent two launches');
+  await capture('unconfirmed');
+  await tap('Previous remote');
+  await capture('group-ready','Power on all');
+  const group = await ui();
+  const command = coords(group,'Power on all');
+  const next = coords(group,'Next remote');
+  await duringReply(context,'bar','/key_command/',() => shell(command),async gate => {
+    await shell(next);
+    await until('TV after group', async () => (await ui()).some(n =>
+      n.enabled === 'true' && labelMatches(n,'Right',true)));
+    await timedKeys(context,'slow group member',arrow,[right],gate);
+  });
+  await tap('Previous remote');
+  devices.setLink('bar','ethernet',false);
+  try {
+    await tap('Power on all');
+    await until('group reports partial result', async () => (await ui()).some(n => n.text.includes('1 of 2')));
+    await capture('group-partial');
+  } finally { devices.setLink('bar','ethernet',true); }
+  await tap('Next remote');
+}
+
+// Use only fixture credentials. Reselecting the same network or rotating keeps the entry in memory.
+export async function checkWifiRetry({tap,type,until,ui,shell,capture,devices}, network) {
+  const password = n => n.class === 'android.widget.EditText' && n.password === 'true';
+  const wrong = 'incorrect';
+  await tap(network);
+  await type('Wi-Fi password',wrong);
+  await tap(network);
+  const retained = async () => {
+    const nodes = await ui();
+    assert(!JSON.stringify(nodes).includes(wrong),'Wi-Fi password exposed to accessibility');
+    return nodes.some(n => password(n) && n.text.length === wrong.length);
+  };
+  await until('same network preserves password',retained);
+  try {
+    await shell('wm','user-rotation','lock','1');
+    await delay(1200);
+    await until('draft after rotation',retained);
+  } finally {
+    await shell('wm','user-rotation','lock','0');
+  }
+  await until('password in portrait',retained);
+  await tap('Join network');
+  await until('refocus empty password after rejection',async () =>
+    (await ui()).some(n => password(n) && n.focused === 'true' && !n.text));
+  assert.equal(devices.panel().links.tv.savedSsid,'');
+  await dismissKeyboard(shell);
+  await capture('wifi-retry','Enter the password again to retry.');
+  console.log('PASS: a masked entry survives reselect and rotation, then clears and refocuses on rejection.');
+}
+
+export async function checkFocus(context) {
+  const {shell,ui,tap,devices,capture,until,labelMatches,center} = context;
+  await until('HDMI without playback',async () => {
+    const rows = await ui();
+    return rows.some(n => n.text === 'HDMI-1') && !hasPlayback(rows);
+  });
+  devices.showSmartCastHome();
+  await capture('smartcast-controls','Rewind');
+  await checkLandscape(context,true);
+  const original = await shell('settings','get','secure','show_ime_with_hard_keyboard');
+  const count = devices.keys.length;
+  try {
+    await shell('settings','put','secure','show_ime_with_hard_keyboard','0');
+    await tap('Keyboard');
+    // Use Android's actual focus traversal, including hardware keyboard activation.
+    for (const label of ['Backspace on the TV', ...tvPlaybackKeys]) {
+      await shell('input','keyevent','KEYCODE_TAB');
+      const target = (await ui()).find(n => n.focused === 'true');
+      assert(target && labelMatches(target,label,true),'Tab did not reach '+label);
+      if (label === 'Rewind') await capture('keyboard-focus');
+      if (tvPlaybackKeys.includes(label)) await shell('input','keyevent','KEYCODE_ENTER');
+    }
+    await until('keyboard playback keys',() => devices.keys.length >= count+4);
+    assert.deepEqual(devices.keys.slice(count), [['tv',2,1],['tv',2,3],['tv',4,0],['tv',2,0]]);
+    await tap('Play');
+    await tap('Pause');
+    await tap('Play');
+    await tap('Stop (sends Back on TV)');
+    await until('Stop restores Play',async () => (await ui()).some(n => n['content-desc'] === 'Play'));
+    assert.deepEqual(devices.keys.slice(count+4), [['tv',2,3],['tv',2,2],['tv',2,3],['tv',4,0]]);
+    await tap('Open YouTube on TV');
+    await capture('seek-app','Example app 44');
+    const forward = ['tv',2,0], rewind = ['tv',2,1], play = ['tv',2,3], pause = ['tv',2,2];
+    const start = devices.keys.length;
+    await tap('Fast forward');
+    await tap('Play');
+    await tap('Rewind');
+    await tap('Pause');
+    await tap('Rewind');
+    await capture('seek-paused','Play');
+    assert.deepEqual(devices.keys.slice(start),[forward,play,rewind,pause,rewind]);
+    await tap('Open Prime Video on TV');
+    await capture('seek-second-app','Example app 33');
+    const longPress = Number(await shell('settings','get','secure','long_press_timeout')) || 500;
+    const holdKey = async label => {
+      const [x,y] = center((await ui()).find(n => n['content-desc'] === label));
+      await shell('input','swipe',x,y,x,y,String(longPress + 1650));
+    };
+    const held = devices.keys.length;
+    await holdKey('Fast forward');
+    const released = devices.keys.length;
+    assert(released >= held+2,'Holding Fast forward did not repeat');
+    await delay(700);
+    assert.deepEqual(devices.keys.slice(held),Array(released-held).fill(forward));
+    await duringReply(context,'tv','/key_command/',() => holdKey('Rewind'),async () => {
+      assert.deepEqual(devices.keys.slice(released),[rewind]);
+    });
+    await delay(700);
+    assert.deepEqual(devices.keys.slice(released),[rewind],'Late command after releasing Rewind');
+    await capture('seek-released','Play');
+    devices.press('tv','input');
+    await capture('no-hdmi-playback','HDMI-1');
+    assert(!hasPlayback(await ui()));
+    console.log('PASS: SmartCast tap, hold, slow reply, keyboard and HDMI exit without automatic Play.');
+  } finally {
+    if (original === 'null') await shell('settings','delete','secure','show_ime_with_hard_keyboard');
+    else await shell('settings','put','secure','show_ime_with_hard_keyboard',original);
+  }
+}
+
+// Match a preference to its enclosing switch even if another checked switch is on screen.
+function switchState(nodes, label) {
+  const text = nodes.find(n => n.text === label);
+  if (!text) return undefined;
+  const [x,y] = text.bounds.match(/\d+/g).map(Number);
+  return nodes.find(n => {
+    if (n.checkable !== 'true') return false;
+    const [l,t,r,b] = n.bounds.match(/\d+/g).map(Number);
+    return l <= x && x < r && t <= y && y < b;
+  })?.checked;
+}
+
+export async function checkChannels({shell, ui, tap, until, capture, devices, labelMatches, pkg, reveal}) {
+  const keys = ['Channel up', 'Channel down', 'Number pad'];
+  const visible = (nodes, enabled) => keys.every(label =>
+    nodes.some(n => labelMatches(n,label,true) && n.enabled === String(enabled)));
+  const toggle = 'Show channel controls';
+  const switchTo = async value => {
+    await tap('Settings');
+    await reveal(toggle,true);
+    if (value) await capture('channel-option',toggle);
+    await tap(toggle);
+    await until('channel preference saved', async () => switchState(await ui(),toggle) === String(value));
+    await tap('Back to Remote');
+  };
+  await capture('remote-default','TV power · Turn off');
+  const remote = await ui();
+  checkPad(remote,labelMatches);
+  assert(!remote.some(n => labelMatches(n,'Number pad',true)));
+  await switchTo(true);
+  await until('channel buttons', async () => visible(await ui(),true));
+  await tap('CURRENT INPUT:');
+  await tap('Antenna');
+  await until('tuner input', async () => devices.panel().channel === '5-1' &&
+    (await ui()).some(n => n.text === 'Antenna'));
+  await capture('channels');
+  assert(!hasPlayback(await ui()), 'Playback visible on the antenna input.');
+  const before = devices.keys.length;
+  await tap('Channel up');
+  await until('next channel', () => devices.panel().channel === '7-1');
+  await tap('Channel down');
+  await until('previous station in the list', () => devices.panel().channel === '5-1');
+  await tap('Number pad');
+  await capture('number-pad','Previous channel');
+  const pad = await ui();
+  for (const digit of '0123456789') assert.equal(pad.filter(n => n.text === digit).length,1);
+  const commands = pad.filter(n => n.clickable === 'true' && n.enabled === 'true');
+  assert(commands.length >= 14,'Missing channel pad actions');
+  const density = Number((await shell('wm','density')).match(/\d+/g).at(-1))/160;
+  for (const action of commands) {
+    const [l,t,r,b] = action.bounds.match(/\d+/g).map(Number);
+    assert(Math.min(r-l,b-t) >= 48*density,'A channel pad action is smaller than 48 dp.');
+  }
+  for (const k of ['7','Dash for subchannels','2','OK']) await tap(k);
+  await until('tuned subchannel', () => devices.panel().channel === '7-2');
+  await tap('Number pad');
+  await tap('Previous channel');
+  await until('previous channel restored', () => devices.panel().channel === '5-1');
+  await tap('Close');
+  assert.deepEqual(devices.keys.slice(before),[
+    ['tv',8,1], ['tv',8,0], ['tv',0,55], ['tv',0,45], ['tv',0,50], ['tv',3,2], ['tv',8,2]
+  ]);
+  await shell('am','force-stop',pkg);
+  await shell('am','start','-W','-n',pkg+'/.MainActivity');
+  await tap('Number pad');
+  await capture('number-pad-restored','Previous channel');
+  devices.setTvPower(false);
+  await until('pad closes and channels lock in standby', async () => visible(await ui(),false));
+  await tap('Next remote');
+  await capture('bar','Vol +');
+  assert(!(await ui()).some(n => labelMatches(n,'Number pad',true)));
+  await tap('Settings');
+  assert(!(await ui()).some(n => n.text === toggle));
+  await tap('Back to Remote');
+  await tap('Previous remote');
+  await switchTo(false);
+  devices.setTvPower(true);
+  await until('saved off',async () => (await ui()).some(n => n['content-desc'] === 'TV power · Turn off'));
+  assert(!(await ui()).some(n => labelMatches(n,'Number pad',true)));
+  console.log('PASS: optional TV channel pad, direct subchannel, previous channel, restart, standby and soundbar.');
+}
+
+// Check the disposable display regardless of cutout or density. InsetsSource names changed in Android 14.
+export async function systemBars({shell, until, sdk}, visible) {
+  if (sdk < 34) return;
+  await until('system bars visible: '+visible, async () => {
+    const sources = await shell("dumpsys window displays | grep -E 'InsetsSource .*type=(statusBars|navigationBars) '");
+    return ['statusBars','navigationBars'].every(type =>
+      sources.split('\n').some(line => line.includes('type='+type+' ') && line.includes('visible='+visible)));
+  });
+}
+
+// On a fresh emulator Android can show its one-time full-screen tip after the welcome screen has drawn.
+export async function dismissFullScreenTip(nodes, touch) {
+  if (!nodes.some(n => n['resource-id'] === 'com.android.systemui:id/immersive_cling_title')) return false;
+  const ok = nodes.find(n => n['resource-id'] === 'com.android.systemui:id/ok');
+  if (ok) await touch(ok);
+  return true;
+}
+
+export async function checkFullScreen(context) {
+  const {shell, ui, tap, until, pkg, devices, reveal, capture, sdk} = context;
+  const toggle = 'Full screen';
+  const keys = devices.keys.length;
+  const settings = async checked => {
+    await tap('Settings');
+    await reveal(toggle,true);
+    assert.equal(switchState(await ui(),toggle),String(checked));
+    await systemBars(context,!checked);
+  };
+  const change = async checked => {
+    await tap(toggle);
+    await until('full screen: '+checked,async () => switchState(await ui(),toggle) === String(checked));
+    await systemBars(context,!checked);
+  };
+  await settings(true);
+  await tap('Back to Remote');
+  await capture('full-screen','TV power · Turn off');
+  if (sdk >= 34) {
+    await systemBars(context,false);
+    const [width,height] = (await shell('wm','size')).match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
+    const x = String(width >> 1);
+    await shell('input','swipe',x,'0',x,String(height >> 2),'260');
+    await systemBars(context,true);
+    await systemBars(context,false);
+  }
+  await tap('Apps');
+  await capture('full-screen-apps','Search TV apps');
+  await systemBars(context,false);
+  await tap('Back to Remote');
+  await tap('Keyboard');
+  await until('keyboard shown in full screen',async () =>
+    Boolean(await shell("dumpsys input_method | grep -o 'mInputShown=true' | head -1")));
+  await dismissKeyboard(shell);
+  await until('keyboard closed in full screen',async () => (await ui()).some(n => n.text === 'Keyboard'));
+  await systemBars(context,false);
+  await settings(true);
+  await change(false);
+  await shell('am','force-stop',pkg);
+  await shell('am','start','-W','-n',pkg+'/.MainActivity');
+  await settings(false);
+  await change(true);
+  await tap('Back to Remote');
+  assert.equal(devices.keys.length,keys,'Full screen sent a device command');
+  console.log('PASS: full screen by default, app navigation, keyboard dismissal, saved opt-out and re-enabling.');
+}
+
+// Only the test AVD's virtual light sensor is changed. Check Android's window override directly.
+async function checkAutoDim({adb, shell, tap, ui, capture, reveal, until, pkg}) {
+  const toggle = 'Auto dim';
+  const brightness = () => shell('settings','get','system','screen_brightness');
+  const initial = await brightness();
+  const light = (await adb('emu','sensor','get','light').catch(() => '')).match(/light = ([\d.]+)/)?.[1];
+  const override = async () => {
+    const windows = (await shell('dumpsys','window','windows')).split(/Window #\d+/);
+    const app = windows.filter(w => w.includes(pkg+'/.MainActivity') || w.includes(pkg+'/'+pkg+'.MainActivity')).join('\n');
+    return app?.match(/sbrt=([\d.]+)/)?.[1];
+  };
+  const level = async dimmed => until('window dimmed: '+dimmed, async () =>
+    (await override()) === (dimmed ? '0.03' : undefined));
+  const illuminate = lux => adb('emu','sensor','set','light',String(lux));
+  const launch = () => shell('am','start','-W','-n',pkg+'/.MainActivity');
+  const settings = async checked => {
+    await tap('Settings');
+    await reveal(toggle,true);
+    assert.equal(switchState(await ui(),toggle),String(checked));
+  };
+  if (light == null || !(Number(initial) > 9 && Number(initial) <= 255)) {
+    console.log('SKIP: light sensor unavailable or test phone already dim.');
+    return;
+  }
+  try {
+    await illuminate(120);
+    await level(false);
+    await illuminate(5);
+    await level(true);
+    await illuminate(15);
+    await tap('Remote key guide');
+    await level(true);
+    await tap('Close');
+    await illuminate(30);
+    await level(false);
+    await illuminate(5);
+    await level(true);
+    await shell('input','keyevent','HOME');
+    await level(false);
+    await launch();
+    await level(true);
+    await settings(true);
+    await capture('auto-dim',toggle);
+    await tap(toggle);
+    await level(false);
+    await shell('am','force-stop',pkg);
+    await launch();
+    await settings(false);
+    assert.equal(await override(),undefined);
+    await tap(toggle);
+    await level(true);
+    await tap('Back to Remote');
+    assert.equal(await brightness(),initial,'Lumo changed system brightness');
+    console.log('PASS: dark room, interaction, bright room, pause, restart and saved Auto dim setting.');
+  } finally {
+    await illuminate(light);
+  }
+}
+
+export async function checkLayout(context) {
+  const {shell, tap, ui, capture, reveal, labelMatches, until, sdk, pkg, scrollList} = context;
+  await checkAutoDim(context);
+  const density = Number((await shell('wm','density')).match(/\d+/g).at(-1))/160;
+  const original = await shell('settings','get','system','font_scale');
+  try {
+    await shell('wm','size',Math.round(320*density)+'x'+Math.round(660*density));
+    await shell('settings','put','system','font_scale','2.0');
+    await delay(1400);
+    await scrollList(false);
+    await capture('large-type','Apps');
+    // Android clips accessibility bounds at the screen edge. Scroll to the row below the
+    // wheel before measuring all five touch targets, even when part of Down is already visible.
+    await reveal('Keyboard',true);
+    const nodes = await ui();
+    checkPad(nodes,labelMatches);
+    for (const label of ['Up','Left','Right','Down','OK']) {
+      const node = nodes.find(n => labelMatches(n,label,true));
+      assert(node,'No '+label+' at large text');
+      const [l,t,r,b] = node.bounds.match(/\d+/g).map(Number);
+      assert(Math.min(r-l,b-t) >= 48*density, label+' under 48 dp at large text.');
+    }
+    await capture('large-controls');
+    await shell('wm','user-rotation','lock','1');
+    await delay(1300);
+    await scrollList(false);
+    await capture('wide-large','Settings');
+    await tap('Remote key guide');
+    await capture('guide-wide-large',guideInstruction);
+    await tap('Close');
+  } finally {
+    await shell('wm','user-rotation','lock','0');
+    if (original === 'null') await shell('settings','delete','system','font_scale');
+    else await shell('settings','put','system','font_scale',original);
+    await shell('wm','size','reset');
+  }
+  await tap('Settings');
+  await reveal('About Lumo Remote',true);
+  await tap('About Lumo Remote');
+  await capture('about','App privacy policy');
+  await tap('App privacy policy');
+  await capture('privacy','Data stored on your phone');
+  await shell('input','keyevent','BACK','BACK');
+  await tap('Back to Remote');
+  if (sdk >= 37) {
+    await shell('am','force-stop',pkg);
+    await shell('pm','revoke',pkg,localNetwork);
+    await shell('am','start','-W','-n',pkg+'/.MainActivity');
+    await until('permission recovery on paired remote', async () =>
+      (await ui()).some(n => ['Allow nearby devices','Open app settings'].includes(n.text)));
+    await capture('access-revoked');
+    await shell('pm','grant',pkg,localNetwork);
+  }
+}
+
+// A damaged pairing file must not be replaced, displayed or copied to the Android logs.
+export async function checkDamagedFile({shell, adb, pkg, identity, temp, tap, capture, ui}) {
+  await shell('am','force-stop',pkg);
+  const target = '/data/data/'+pkg+'/files/remote.json';
+  const marker = 'synthetic-private-marker';
+  const broken = '{"auth":"'+marker+'",';
+  const source = join(temp,'broken.json');
+  await writeFile(source,broken);
+  await adb('push',source,'/data/local/tmp/broken.json');
+  const own = (...args) => shell('su',identity,...args);
+  await own('mv',target,target+'.saved');
+  try {
+    await own('cp','/data/local/tmp/broken.json',target);
+    await shell('am','start','-W','-n',pkg+'/.MainActivity');
+    await capture('safe-retry','Try again');
+    assert(!JSON.stringify(await ui()).includes(marker));
+    assert(!((await shell('logcat','-d','-t','500')).includes(marker)));
+    assert((await own('cat',target)) === broken,'Damaged data was replaced');
+  } finally { await own('mv',target+'.saved',target); }
+  await tap('Try again');
+  await capture('recovered','TV power · Turn off');
+  console.log('PASS: large text, narrow screen, offline policy, permission recovery and safe startup retry.');
+}

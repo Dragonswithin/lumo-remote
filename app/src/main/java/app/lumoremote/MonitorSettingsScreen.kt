@@ -1,152 +1,378 @@
 /**
- * Presents optional automation and foreground service controls. The ViewModel delegates all
- * preference access to the monitor worker and reports errors on the main thread.
+ * Presents Home app, input and background controls on the main thread. Workers check TV app access
+ * and save preferences. An allowed TV offers its inputs beside the apps. A restricted TV offers
+ * inputs only. The picker keeps unsaved state in memory on failure.
  */
 package app.lumoremote
 
 import android.app.Application
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 
 internal class MonitorSettingsModel(app: Application) :
     ScreenWorkerModel(app, MonitorPreferences.worker) {
     private val settings = MonitorPreferences(app)
-    var backgroundEnabled by mutableStateOf(false)
-        private set
-
-    var homeId by mutableStateOf("")
-        private set
-
-    var options by mutableStateOf(emptyList<HomeApp>())
-        private set
-
     private val backend
         get() = RemoteBackend.get(getApplication())
 
-    fun enter() =
-        enterPage("monitor") {
-            work({ settings.backgroundEnabled() to backend.homeChoices() }) { (background, home) ->
-                backgroundEnabled = background
-                homeId = home.selected
-                options = home.apps
-            }
+    var choices by mutableStateOf<HomeChoices?>(null)
+        private set
+
+    var notifications by mutableStateOf(false)
+        private set
+
+    var picking by mutableStateOf(false)
+        private set
+
+    var selected by mutableStateOf<HomeTarget?>(null)
+        private set
+
+    var search by mutableStateOf("")
+        private set
+
+    fun enter() {
+        if (attached) {
+            notificationsChanged()
+            return
         }
+        enterPage("monitor") { refresh() }
+    }
 
-    fun home(id: String) = work({ backend.chooseHome(id) }) { homeId = id }
+    private fun readChoices(): HomeChoices {
+        if (!getApplication<Application>().localAccess()) return backend.homeChoices()
+        val tv = backend.roster().activeTv ?: return backend.homeChoices()
+        backend.tvApps.check(tv.id)
+        val inputs = runCatching { backend.tvHome.inputs(tv.id) }.getOrDefault(emptyList())
+        return backend.homeChoices().copy(inputs = inputs)
+    }
 
-    fun background(enable: Boolean, localAccess: Boolean, configured: () -> Unit) =
+    fun refresh() {
+        work({ readChoices() to MonitorService.notificationsAvailable(getApplication()) }) {
+            choices = it.first
+            notifications = it.second
+        }
+    }
+
+    fun notificationsChanged() {
+        if (attached) refresh()
+    }
+
+    fun pick(value: Boolean) {
+        if (busy) return
+        selected = choices?.choice
+        picking = value
+        search = ""
+        status = ""
+    }
+
+    fun select(target: HomeTarget) {
+        if (!busy && choices?.canChoose(target) == true) selected = target
+    }
+
+    fun query(text: String) {
+        search = text.take(128)
+    }
+
+    fun apply() {
+        val choice = selected ?: return
+        val data = choices ?: return
+        if (!data.canChoose(choice)) return
+        val target = data.roster.activeTv?.id
         work({
-            require(!enable || localAccess) { "Allow Nearby devices in Android settings first." }
-            settings.background(enable)
-            settings.backgroundEnabled()
+            if (choice.input) backend.tvHome.choose(checkNotNull(target), choice.id)
+            else backend.chooseHome(target, choice.id)
+            readChoices()
         }) {
-            backgroundEnabled = it
-            if (it) configured()
+            choices = it
+            pick(false)
         }
+    }
+
+    fun background(enable: Boolean, configured: () -> Unit) {
+        work({
+            if (enable)
+                requireInput(
+                    backend.monitorPlan(getApplication<Application>().localAccess()).active
+                ) {
+                    Guidance(R.string.issue_background_task)
+                }
+            settings.background(enable)
+        }) {
+            if (enable && !notifications) configured()
+        }
+    }
+
+    override fun clearDraft() {
+        choices = null
+        picking = false
+        search = ""
+    }
 }
 
 @Composable
 internal fun MonitorSettingsScreen(
     model: MonitorSettingsModel,
-    showApps: Boolean,
-    localAccess: () -> Boolean,
+    localAccess: Boolean,
     requestNotifications: () -> Unit,
+    notificationSettings: () -> Unit,
     navigate: (String) -> Unit,
+    origin: String,
 ) {
-    NativeSettingsPage("Background controls", showApps, navigate, card = true) {
-        val stock = HomeApp("", "Use SmartCast Home")
-        val choices = listOf(stock) + model.options
-        var picking by remember { mutableStateOf(false) }
-        Text("When SmartCast Home opens", style = MaterialTheme.typography.titleMedium)
-        SettingsButton(
-            choices.find { it.id == model.homeId }?.label ?: "App unavailable",
-            { picking = true },
-            Modifier.fillMaxWidth(),
-            enabled = !model.busy,
-        )
-        SettingsNote(
-            "When the selected TV returns to SmartCast Home, open this app. The phone must be on the same network."
-        )
-        if (picking) {
-            var search by remember { mutableStateOf("") }
-            AlertDialog(
-                onDismissRequest = { picking = false },
-                title = { Text("Choose a Home app") },
-                text = {
-                    Column {
-                        OutlinedTextField(
-                            search,
-                            { search = it },
-                            singleLine = true,
-                            label = { Text("Search TV apps") },
-                        )
-                        LazyColumn {
-                            items(
-                                choices.filter { it.label.contains(search.trim(), true) },
-                                key = { it.id },
-                            ) { app ->
-                                SettingsLink(
-                                    app.label,
-                                    {
-                                        picking = false
-                                        model.home(app.id)
-                                    },
-                                    detail = app.playerUrl,
-                                )
-                            }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
-            )
+    NativeSettingsPage(
+        stringResource(R.string.label_background_controls),
+        back = { navigate(origin) },
+        backLabel =
+            stringResource(
+                when (origin) {
+                    "apps" -> R.string.shortcut_apps
+                    "settings" -> R.string.label_settings
+                    else -> R.string.label_remote
+                }
+            ),
+    ) {
+        val data = model.choices
+        if (data == null) {
+            if (model.busy) StatusMessage(stringResource(R.string.label_reading_controls))
+            else {
+                StatusMessage(model.status)
+                SettingsButton(stringResource(R.string.label_reload), model::refresh)
+            }
+            return@NativeSettingsPage
         }
-        MonitorSwitch(
-            "Keep controls active in the background",
-            "Keep linked volume and your SmartCast Home preference active when you leave the app. " +
-                "You can stop background controls here or from the notification.",
-            model.backgroundEnabled,
-            !model.busy,
-        ) {
-            model.background(it, localAccess(), requestNotifications)
+        val app = data.apps.find { it.id == data.selected }
+        val plan = data.roster.monitorPlan(app != null, localAccess)
+        if (data.useInput) HomeInputPanel(model, data, plan)
+        else
+            SettingsPanel {
+                Text(
+                    stringResource(R.string.label_home_app),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (plan.target.isEmpty()) {
+                    SettingsNote(stringResource(R.string.select_home_tv))
+                    SettingsButton(
+                        stringResource(R.string.label_go_to_remote),
+                        { navigate("remote") },
+                    )
+                } else SettingsNote(stringResource(R.string.selected_tv, plan.target))
+                val input = data.choice?.takeIf { it.input }
+                SettingsButton(
+                    when {
+                        input != null ->
+                            data.inputs.firstOrNull { it.id == input.id }?.label
+                                ?: stringResource(R.string.home_input_unavailable)
+                        data.selected.isEmpty() -> stringResource(R.string.label_use_smartcast_home)
+                        else -> app?.displayName ?: stringResource(R.string.app_missing)
+                    },
+                    { model.pick(true) },
+                    Modifier.fillMaxWidth(),
+                    enabled =
+                        !model.busy && (plan.target.isNotEmpty() || data.selected.isNotEmpty()),
+                )
+                if (input != null) {
+                    SettingsNote(stringResource(R.string.home_input_active, plan.target))
+                    if (data.inputs.isEmpty())
+                        SettingsNote(stringResource(R.string.home_input_retry))
+                } else if (app != null && plan.target.isNotEmpty())
+                    SettingsNote(stringResource(R.string.home_app_active, plan.target, app.label))
+                else if (data.selected.isNotEmpty() && app == null)
+                    SettingsNote(stringResource(R.string.home_app_missing))
+                SettingsNote(stringResource(R.string.home_app_follows_tv))
+            }
+        SettingsPanel {
+            val preferred = RemoteMonitor.preferred
+            val running = RemoteMonitor.running
+            val tasks =
+                when {
+                    plan.input && plan.sync -> stringResource(R.string.input_and_volume_sync)
+                    plan.input -> stringResource(R.string.home_input)
+                    plan.home && plan.sync ->
+                        stringResource(R.string.label_home_app_and_volume_sync)
+                    plan.home -> stringResource(R.string.label_home_app)
+                    plan.sync -> stringResource(R.string.label_volume_sync)
+                    else -> ""
+                }
+            if (plan.active) Text("$tasks · ${plan.target}")
+            else if (!localAccess)
+                SettingsNote(stringResource(R.string.background_needs_permission))
+            else if (data.useInput) SettingsNote(stringResource(R.string.home_input_needed))
+            else SettingsNote(stringResource(R.string.background_needs_task))
+            Row(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(
+                        value = preferred,
+                        enabled = !model.busy && (preferred || plan.active),
+                        role = Role.Switch,
+                        onValueChange = { model.background(it, requestNotifications) },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(stringResource(R.string.background_switch), Modifier.weight(1f))
+                Switch(preferred, onCheckedChange = null, enabled = preferred || plan.active)
+            }
+            SettingsNote(stringResource(R.string.background_network))
+            if (RemoteMonitor.startFailed) {
+                StatusMessage(stringResource(R.string.background_start_failed))
+            } else if (preferred && !running && !plan.active) {
+                SettingsNote(stringResource(R.string.background_paused))
+            } else if (preferred && running) {
+                StatusMessage(stringResource(R.string.label_background_enabled))
+            }
+            if (preferred && !model.notifications) {
+                SettingsNote(stringResource(R.string.background_notifications_denied))
+                SettingsButton(
+                    stringResource(R.string.label_notification_settings),
+                    notificationSettings,
+                )
+            }
         }
-        if (model.status.isNotEmpty()) Text(model.status)
+        if (!model.picking) StatusMessage(model.status)
     }
+    if (model.picking) HomePicker(model)
 }
 
 @Composable
-private fun MonitorSwitch(
-    label: String,
-    description: String,
-    checked: Boolean,
-    enabled: Boolean,
-    change: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = change,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.titleMedium)
-            Text(description)
+private fun HomeInputPanel(model: MonitorSettingsModel, data: HomeChoices, plan: MonitorPlan) {
+    SettingsPanel {
+        Text(stringResource(R.string.home_input), style = MaterialTheme.typography.titleMedium)
+        SettingsNote(stringResource(R.string.selected_tv, plan.target))
+        val label = data.inputs.firstOrNull { it.id == data.choice?.id }?.label
+        SettingsButton(
+            label
+                ?: stringResource(
+                    when (data.roster.activeTv?.homeInput) {
+                        null -> R.string.choose_home_input
+                        "" -> R.string.home_input_none
+                        else -> R.string.home_input_unavailable
+                    }
+                ),
+            { model.pick(true) },
+            Modifier.fillMaxWidth(),
+            enabled = !model.busy && (data.inputs.isNotEmpty() || !data.choice?.id.isNullOrEmpty()),
+        )
+        SettingsNote(stringResource(R.string.home_input_detail))
+        if (data.inputs.isEmpty()) {
+            SettingsNote(stringResource(R.string.home_input_retry))
+            SettingsButton(
+                stringResource(R.string.label_retry),
+                model::refresh,
+                enabled = !model.busy,
+            )
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
+}
+
+private val HomeApp.displayName
+    get() = if (host.isEmpty()) label else "$label · $host"
+
+@Composable
+private fun HomePicker(model: MonitorSettingsModel) {
+    val choices = model.choices ?: return
+    val query = model.search.trim()
+    val results = choices.apps.filter { it.displayName.contains(query, true) }
+    val inputs = choices.inputs.filter { it.label.contains(query, true) }
+    AlertDialog(
+        onDismissRequest = { model.pick(false) },
+        title = {
+            Text(
+                stringResource(
+                    if (choices.useInput) R.string.choose_home_input
+                    else R.string.choose_home_app_or_input
+                )
+            )
+        },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                if (model.status.isNotEmpty()) StatusMessage(model.status)
+                LazyColumn(Modifier.selectableGroup()) {
+                    if (choices.useInput) {
+                        item("off") {
+                            val off = HomeTarget("", input = true)
+                            SingleChoice(
+                                stringResource(R.string.home_input_none),
+                                model.selected == off,
+                                !model.busy,
+                            ) {
+                                model.select(off)
+                            }
+                        }
+                    } else {
+                        item("search") {
+                            OutlinedTextField(
+                                model.search,
+                                model::query,
+                                singleLine = true,
+                                label = { Text(stringResource(R.string.label_search_tv_apps)) },
+                            )
+                            if (model.search.isNotEmpty())
+                                TextButton(onClick = { model.query("") }) {
+                                    Text(stringResource(R.string.label_clear_search))
+                                }
+                        }
+                        item("stock") {
+                            val stock = HomeTarget("")
+                            SingleChoice(
+                                stringResource(R.string.label_use_smartcast_home),
+                                model.selected == stock,
+                                !model.busy,
+                            ) {
+                                model.select(stock)
+                            }
+                        }
+                    }
+                    items(inputs, key = { "input:" + it.id }) { input ->
+                        val target = HomeTarget(input.id, input = true)
+                        SingleChoice(
+                            if (choices.useInput) input.label
+                            else stringResource(R.string.home_input_choice, input.label),
+                            model.selected == target,
+                            !model.busy,
+                        ) {
+                            model.select(target)
+                        }
+                    }
+                    if (!choices.useInput) {
+                        if (results.isEmpty())
+                            item("none") {
+                                SettingsNote(stringResource(R.string.label_no_tv_apps_match))
+                            }
+                        items(results, key = { "home:" + it.id }) { app ->
+                            val target = HomeTarget(app.id)
+                            SingleChoice(
+                                app.displayName,
+                                model.selected == target,
+                                !model.busy && choices.roster.activeTv?.appsAllowed == true,
+                            ) {
+                                model.select(target)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = model::apply,
+                enabled = !model.busy && model.selected != null && model.selected != choices.choice,
+            ) {
+                Text(stringResource(R.string.label_apply))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { model.pick(false) }, enabled = !model.busy) {
+                Text(stringResource(R.string.label_cancel))
+            }
+        },
+    )
 }

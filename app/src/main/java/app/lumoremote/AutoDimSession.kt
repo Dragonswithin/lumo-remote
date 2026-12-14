@@ -1,0 +1,125 @@
+/**
+ * Listens for room light while Lumo is resumed. A serial worker owns sensor registration and reads
+ * Android's brightness preference. Only the UI thread changes this window. Missing sensors, invalid
+ * readings and permission failures leave Android in control. No readings or brightness are saved.
+ */
+package app.lumoremote
+
+import android.database.ContentObserver
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Window
+import java.util.concurrent.Executor
+
+internal class AutoDimSession(
+    private val window: Window,
+    private val worker: Executor,
+    private val available: (Boolean) -> Unit,
+) : SensorEventListener {
+    private val app = window.context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val original = window.attributes.screenBrightness
+    private var active = false
+    private var dark = false
+    // Only the serial worker accesses registrations, including when pause races startup.
+    private var sensors: SensorManager? = null
+    private var observing = false
+    private val brightnessChanges =
+        object : ContentObserver(main) {
+            override fun onChange(selfChange: Boolean) {
+                if (active && dark) refreshBrightness()
+            }
+        }
+
+    fun start() {
+        active = true
+        worker.execute {
+            try {
+                val manager = app.getSystemService(SensorManager::class.java)
+                val light = manager?.getDefaultSensor(Sensor.TYPE_LIGHT)
+                if (light != null) {
+                    val uri = Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS)
+                    app.contentResolver.registerContentObserver(uri, false, brightnessChanges)
+                    observing = true
+                    if (
+                        manager.registerListener(
+                            this,
+                            light,
+                            SensorManager.SENSOR_DELAY_NORMAL,
+                            main,
+                        )
+                    )
+                        sensors = manager
+                }
+            } catch (_: RuntimeException) {
+                // Sensor and settings services may be restricted by the device.
+            }
+            val supported = sensors != null
+            if (!supported) unregister()
+            main.post { if (active) available(supported) }
+        }
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        if (!active) return
+        val next = DarkRoom.detect(event.values.firstOrNull() ?: Float.NaN, dark)
+        if (next == dark) return
+        dark = next
+        if (dark) refreshBrightness() else applyBrightness(original)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+
+    private fun refreshBrightness() {
+        worker.execute {
+            val setting =
+                try {
+                    Settings.System.getInt(
+                        app.contentResolver,
+                        Settings.System.SCREEN_BRIGHTNESS,
+                        -1,
+                    )
+                } catch (_: RuntimeException) {
+                    -1
+                }
+            main.post {
+                if (active && dark) applyBrightness(DarkRoom.brightness(setting, original))
+            }
+        }
+    }
+
+    private fun applyBrightness(brightness: Float) {
+        val attributes = window.attributes
+        if (attributes.screenBrightness == brightness) return
+        attributes.screenBrightness = brightness
+        window.attributes = attributes
+    }
+
+    fun stop() {
+        active = false
+        applyBrightness(original)
+        worker.execute { unregister() }
+    }
+
+    private fun unregister() {
+        try {
+            sensors?.unregisterListener(this)
+        } catch (_: RuntimeException) {
+            // The sensor service may have gone away since registration.
+        }
+        sensors = null
+        if (observing) {
+            try {
+                app.contentResolver.unregisterContentObserver(brightnessChanges)
+            } catch (_: RuntimeException) {
+                // The session ignores late callbacks even if the provider has stopped.
+            }
+            observing = false
+        }
+    }
+}

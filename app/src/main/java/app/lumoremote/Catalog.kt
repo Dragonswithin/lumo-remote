@@ -91,7 +91,9 @@ internal class Catalog(
             data.fetched,
             failed,
             data.apps
-                .map { (id, app) -> ListedApp(id, app.name, categoryById[id] ?: "Other") }
+                .map { (id, app) ->
+                    ListedApp(id, app.name, categoryById[id] ?: R.string.category_other)
+                }
                 .sortedBy { it.name.lowercase() },
         )
 
@@ -146,7 +148,9 @@ internal class Catalog(
 
     fun icon(id: String, custom: List<CustomShortcut>): Pair<ByteArray, String>? {
         val catalog = id.matches(Regex("[0-9]+"))
-        val url = if (catalog) apps()[id]?.icon else custom.find { it.id == id }?.url
+        val url =
+            if (catalog) apps()[id]?.icon
+            else custom.find { it.id == id }?.url?.let(::shortcutIconPage)
         if (url.isNullOrBlank()) return null
         fun allowed(address: URL) =
             address.protocol == "https" &&

@@ -1,26 +1,22 @@
 /**
- * Validates server preferences and controls playback on workers. Keys stay in private state. Failed
- * requests report errors.
+ * Validates server preferences and controls playback on workers. Rechecks the TV player before each
+ * command. A successful Stop releases the player. Keys stay in private state. Failed requests
+ * report errors.
  */
 package app.lumoremote
 
 import android.net.InetAddresses
 import android.net.Uri
 import java.net.URI
-import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class JellyfinServer(
-    val url: String,
-    val key: String,
-    val addresses: List<String>,
-    val agent: String,
-)
+private const val ticks = 10_000_000.0
+
+internal class JellyfinServer(val url: String, val key: String, val addresses: List<String>)
 
 internal object Jellyfin {
     private val transport = JellyfinTransport()
-    private const val ticks = 10_000_000.0
 
     private fun config(state: JSONObject) =
         state
@@ -31,7 +27,6 @@ internal object Jellyfin {
                     it.string("url"),
                     it.string("key"),
                     it.optJSONArray("addresses")?.values().orEmpty().map(Any::toString),
-                    it.string("agent").ifBlank { "VIZIO SmartCast" },
                 )
             }
 
@@ -47,18 +42,14 @@ internal object Jellyfin {
     /** Validate the form, including LAN DNS, before DeviceStore takes its write lock. */
     fun settingsUpdate(form: JellyfinForm): (JSONObject) -> Unit {
         val url = form.url.trim().trimEnd('/')
-        val uri = URI(url)
-        require(uri.query == null) { "The Jellyfin address must start with http:// or https://." }
-        transport.destination(uri)
-        val addresses = form.addresses.split(',').map(String::trim).filter(String::isNotEmpty)
-        require(addresses.all(InetAddresses::isNumericAddress)) { "Enter valid TV IP addresses." }
+        apiAddressError(form.url)?.let(::invalidInput)
+        transport.destination(URI(url))
+        val addresses = parseTvAddresses(form.addresses.take(ADDRESS_LIST_LIMIT + 1))
         return { state ->
             val c = state.optJSONObject("jellyfin") ?: JSONObject()
-            val key =
-                form.key.trim().ifBlank { if (url == c.string("url")) c.string("key") else "" }
-            require(Regex("[a-fA-F0-9]{32}").matches(key)) {
-                "Enter the server's 32-character hexadecimal API key."
-            }
+            val prior = if (c.string("key").isNotEmpty()) c.string("url") else ""
+            form.errors(prior).first?.let(::invalidInput)
+            val key = form.key.trim().ifBlank { c.string("key") }
             state.put(
                 "jellyfin",
                 c.merge(
@@ -82,7 +73,8 @@ internal object Jellyfin {
     ) {
         val temporary = state.fields("jellyfin").copyJson()
         settingsUpdate(form)(temporary)
-        val config = requireNotNull(config(temporary)) { "Enter a Jellyfin server and API key." }
+        val config =
+            requireInputValue(config(temporary)) { Guidance(R.string.issue_server_and_key) }
         JSONArray(readSessions(config))
     }
 
@@ -92,54 +84,26 @@ internal object Jellyfin {
     private fun numeric(text: String) =
         if (InetAddresses.isNumericAddress(text)) InetAddresses.parseNumericAddress(text) else null
 
-    private fun session(c: JellyfinServer, host: String): JSONObject? {
-        val addresses = c.addresses.ifEmpty { listOf(host) }.mapNotNull(::numeric)
+    private fun session(c: JellyfinServer, target: JellyfinTarget): JSONObject? {
+        val addresses = (c.addresses + target.host).mapNotNull(::numeric).toSet()
         val sessions = JSONArray(request(c, "GET", "/Sessions?activeWithinSeconds=900")).rows()
-        return selectSession(sessions, c.agent) { numeric(it) in addresses }
-    }
-
-    internal fun selectSession(
-        sessions: List<JSONObject>,
-        agent: String,
-        matchesAddress: (String) -> Boolean,
-    ): JSONObject? {
-        val active = sessions.filter { (it.optJSONObject("NowPlayingItem")?.length() ?: 0) > 0 }
-        val matches =
-            active.filter {
-                val endpoint = it.string("RemoteEndPoint").trim()
-                val address =
-                    when {
-                        endpoint.startsWith("[") ->
-                            endpoint.substringAfter('[').substringBefore(']')
-                        endpoint.count { ch -> ch == ':' } == 1 -> endpoint.substringBefore(':')
-                        else -> endpoint
-                    }
-                matchesAddress(address)
-            }
-        if (matches.isNotEmpty()) return matches.singleOrNull()
-        return active.singleOrNull {
-            val userAgent =
-                runCatching {
-                        Base64.getDecoder()
-                            .decode(it.string("DeviceId"))
-                            .toString(Charsets.UTF_8)
-                            .substringBeforeLast('|')
-                    }
-                    .getOrDefault("")
-            agent in userAgent
-        }
+        return target.selectSession(sessions) { numeric(it) in addresses }
     }
 
     private fun summarize(session: JSONObject): PlayingSession {
         val item = session.getJSONObject("NowPlayingItem")
         val play = session.optJSONObject("PlayState") ?: JSONObject()
         val series = item.string("SeriesName")
+        val id = session.string("Id")
+        requireInput(id.isNotBlank() && id.length <= 256) {
+            Guidance(R.string.issue_player_session)
+        }
         val number =
             if (!item.isNull("ParentIndexNumber") && !item.isNull("IndexNumber"))
                 "S${item.get("ParentIndexNumber")}:E${item.get("IndexNumber")} · "
             else ""
         return PlayingSession(
-            session.getString("Id"),
+            id,
             series.ifEmpty { item.string("Name").ifEmpty { "Unknown" } },
             if (series.isNotEmpty()) number + item.string("Name")
             else item.string("ProductionYear"),
@@ -147,45 +111,28 @@ internal object Jellyfin {
             item.optDouble("RunTimeTicks", 0.0) / ticks,
             play.optBoolean("IsPaused"),
             play.optBoolean("CanSeek", true),
+            itemId = item.string("Id"),
         )
     }
 
-    fun playing(state: JSONObject, host: () -> String): PlayingSession? {
+    fun playing(state: JSONObject, target: () -> JellyfinTarget): PlayingSession? {
         val c = config(state) ?: return null
-        return session(c, host())?.let(::summarize)
+        return session(c, target())?.let(::summarize)
     }
 
     fun control(
         state: JSONObject,
-        host: String,
-        action: String,
-        position: Double?,
-        expectedSession: String,
-    ): PlayingSession {
-        val c = config(state) ?: error("Jellyfin playback control is not set up.")
-        val command =
-            mapOf(
-                "play-pause" to "PlayPause",
-                "pause" to "Pause",
-                "play" to "Unpause",
-                "seek" to "Seek",
-            )[action] ?: error("Unknown playback action.")
+        target: JellyfinTarget,
+        command: PlayerCommand,
+        expected: PlayingSession,
+    ): PlayingSession? {
+        val c = config(state) ?: unavailable(Guidance(R.string.issue_player_setup))
         val playing =
-            session(c, host)?.let(::summarize)
-                ?: error("Jellyfin is not playing anything on the TV.")
-        require(playing.id == expectedSession) { "The playback session changed. Try again." }
-        var path = "/Sessions/${Uri.encode(playing.id)}/Playing/$command"
-        if (command == "Seek") {
-            requireNotNull(position) { "Seek needs a position in seconds." }
-            val duration = playing.duration
-            val seconds =
-                position.coerceAtLeast(0.0).let {
-                    if (duration > 0) it.coerceAtMost(duration) else it
-                }
-            path += "?seekPositionTicks=${(seconds*ticks).toLong()}"
-        }
-        request(c, "POST", path)
-        return playing
+            session(c, target)?.let(::summarize)
+                ?: unavailable(Guidance(R.string.issue_nothing_playing))
+        val action = command.prepare(playing, expected)
+        request(c, "POST", "/Sessions/${Uri.encode(playing.id)}/Playing/${action.path}")
+        return action.next
     }
 }
 
@@ -198,4 +145,37 @@ internal data class PlayingSession(
     val paused: Boolean,
     val canSeek: Boolean,
     val profileId: String = "",
+    val serverName: String = "",
+    val itemId: String = "",
 )
+
+/** Recheck the player and loaded item before posting any command, even on the same browser. */
+internal sealed class PlayerCommand {
+    data object Toggle : PlayerCommand()
+
+    data object Stop : PlayerCommand()
+
+    class Seek(val seconds: Double) : PlayerCommand()
+
+    class Request(val path: String, val next: PlayingSession?)
+
+    fun prepare(current: PlayingSession, expected: PlayingSession): Request {
+        requireInput(current.id == expected.id && current.itemId == expected.itemId) {
+            Guidance(R.string.issue_playback_changed)
+        }
+        return when (this) {
+            Toggle -> Request("PlayPause", current.copy(paused = !current.paused))
+            Stop -> Request("Stop", null)
+            is Seek -> {
+                requireInput(current.canSeek) { Guidance(R.string.issue_seek_unavailable) }
+                requireInput(seconds.isFinite()) { Guidance(R.string.issue_seek_position) }
+                val end = if (current.duration > 0) current.duration else Double.MAX_VALUE
+                val position = seconds.coerceIn(0.0, end)
+                Request(
+                    "Seek?seekPositionTicks=${(position * ticks).toLong()}",
+                    current.copy(position = position),
+                )
+            }
+        }
+    }
+}

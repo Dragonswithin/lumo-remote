@@ -24,6 +24,50 @@ class RemoteControlsTest {
     private fun listing(vararg items: JSONObject) = json("ITEMS" to JSONArray(items.toList()))
 
     @Test
+    fun liveDisabledColorSpaceKeepsChoicesButNeverWritesUntilBothResponsesAllowEditing() {
+        val path = "picture/more_picture"
+        val name = "color_space"
+        var listDisabled = true
+        var leafDisabled = true
+        var color = "Auto"
+        var writes = 0
+        val menu =
+            Menus(
+                mock { method, url, body ->
+                    val item = json("CNAME" to name, "TYPE" to "T_LIST_V1")
+                    val leaf = url.endsWith("/$name")
+                    if (method == "PUT") {
+                        assertFalse(listDisabled || leafDisabled)
+                        assertTrue(leaf)
+                        color = body!!.getString("VALUE")
+                        writes++
+                    }
+                    if (url.startsWith("/menu_native/static/"))
+                        item.put("ELEMENTS", JSONArray(listOf("Auto", "YCbCr", "RGB")))
+                    else {
+                        item.put("VALUE", color).put("HASHVAL", 14)
+                        if (if (leaf) leafDisabled else listDisabled) item.put("ENABLED", "FALSE")
+                    }
+                    listing(item)
+                },
+                "tv",
+            )
+        val control = menu.browse(path).single()
+        assertEquals("Auto", control.value)
+        assertEquals(listOf("Auto", "YCbCr", "RGB"), control.choices)
+        assertFalse(control.enabled)
+        assertNotNull(control.inputError("RGB"))
+        assertThrows(IllegalArgumentException::class.java) { menu.change(path, name, "RGB") }
+        listDisabled = false
+        assertTrue(menu.browse(path).single().enabled)
+        assertThrows(IllegalArgumentException::class.java) { menu.change(path, name, "RGB") }
+        assertEquals(0, writes)
+        leafDisabled = false
+        assertEquals("RGB", menu.change(path, name, "RGB"))
+        assertEquals(1, writes)
+    }
+
+    @Test
     fun tvWritesRequireAnExplicitOnReply() {
         var reply = listing(json("CNAME" to "power_mode", "VALUE" to 1))
         val tv = mock { method, path, _ ->
@@ -62,7 +106,10 @@ class RemoteControlsTest {
             )
         val phones = menu.mobileDevices("current")
         assertEquals(listOf("Lumo Remote", "Lumo Remote"), phones.map { it.label })
-        assertEquals(listOf("Paired", "This phone"), phones.map { it.value })
+        assertEquals(
+            listOf(R.string.mobile_paired, R.string.mobile_current),
+            phones.map { it.valueLabel },
+        )
         assertTrue(phones.all { it.kind == ControlKind.INFO && !it.enabled })
         records.remove(1)
         records.remove(0)
@@ -125,7 +172,10 @@ class RemoteControlsTest {
         val moved = saved.fields("serial", "pin", "auth").put("host", "192.0.2.25")
         assertEquals(id, remember(state, "tv", moved))
         val public = publicDevices(state).devices.single()
-        assertEquals("private", public.privacy?.get("Viewing Data"))
+        val report = checkNotNull(public.privacy)
+        assertEquals(1, report.checked)
+        assertEquals(1, report.confirmed)
+        assertTrue(report.hasUnknown)
         assertFalse(public.toString().contains(peer.auth!!))
         assertFalse(public.toString().contains(peer.pin!!))
         assertThrows(IllegalArgumentException::class.java) {
@@ -166,9 +216,34 @@ class RemoteControlsTest {
                     .toTypedArray()
             )
         }
-        val controls = Menus(tv, "tv").privacy()
-        assertEquals(listOf("unverified", "unverified", "unverified"), controls.map { it.state })
+        val controls = Menus(tv, "tv").privacy().readings
+        assertEquals(List(3) { PrivacyState.UNVERIFIED }, controls.map { it.state })
         assertTrue(controls.all { it.value == null })
+    }
+
+    @Test
+    fun privacyOffersResetOnlyForConfirmedAcceptanceAndAnAvailableResetAction() {
+        val reset = json("CNAME" to "factory_reset", "TYPE" to "T_ACTION_V1")
+        val tv = mock { method, path, body ->
+            assertEquals("GET", method)
+            assertNull(body)
+            if (path.endsWith("/reset_and_admin")) listing(reset) else listing()
+        }
+        val menu = Menus(tv, "tv")
+        val accepted = menu.privacy(terms = TvTerms.ACCEPTED)
+        assertTrue(accepted.canClearTerms)
+        assertEquals(privacyControls, accepted.readings.map { it.control })
+        assertFalse(menu.privacy(terms = TvTerms.PENDING).canClearTerms)
+        assertFalse(menu.privacy(terms = TvTerms.UNKNOWN).canClearTerms)
+        for ((key, value) in listOf("READONLY" to true, "HIDDEN" to true, "ENABLED" to false)) {
+            reset.put(key, value)
+            assertFalse(key, menu.privacy(terms = TvTerms.ACCEPTED).canClearTerms)
+            reset.remove(key)
+        }
+        reset.put("TYPE", "T_MENU_V1")
+        assertFalse(menu.privacy(terms = TvTerms.ACCEPTED).canClearTerms)
+        reset.remove("CNAME")
+        assertFalse(menu.privacy(terms = TvTerms.ACCEPTED).canClearTerms)
     }
 
     @Test
@@ -203,6 +278,35 @@ class RemoteControlsTest {
         assertEquals("private", summary.getString("Viewing Data"))
         assertEquals("unverified", summary.getString("Limit Ad Tracking"))
         assertEquals("unavailable", summary.getString("Ad Replacement"))
+        val result = summary.savedPrivacy()
+        assertEquals(1, result.checked)
+        assertEquals(1, result.confirmed)
+        assertTrue(result.hasUnknown)
+    }
+
+    @Test
+    fun privacyReportsDistinguishUnconfirmedUnsupportedAndShared() {
+        val absent = json().savedPrivacy()
+        assertEquals(0, absent.checked)
+        assertTrue(absent.hasUnknown)
+        val data = json()
+        for (control in privacyControls) data.put(control.savedKey, "unavailable")
+        val unsupported = data.savedPrivacy()
+        assertEquals(0, unsupported.checked)
+        assertFalse(unsupported.hasUnknown)
+        data.put("Viewing Data", "shared").put("Ad Replacement", "private")
+        val verified = data.savedPrivacy()
+        assertEquals(1, verified.confirmed)
+        assertEquals(2, verified.checked)
+        assertFalse(verified.hasUnknown)
+        data
+            .put("Limit Ad Tracking", "unknown firmware value")
+            .put("Unexpected saved key", "private")
+        val partial = data.savedPrivacy()
+        assertTrue(partial.hasUnknown)
+        assertEquals(1, partial.confirmed)
+        assertEquals(2, partial.checked)
+        assertEquals(3, partial.states.size)
     }
 
     @Test
@@ -233,10 +337,15 @@ class RemoteControlsTest {
             json()
         }
         val text = "abcdefghijklmnopqr"
-        assertEquals(20, tv.type(text, 2))
+        tv.type(text, 2)
         assertEquals(listOf(16, 4), chunks.map { it.size })
         assertEquals(listOf(8, 8) + text.map { it.code }, chunks.flatten())
-        assertThrows(IllegalArgumentException::class.java) { tv.type("☀") }
+        assertNull(typingError("q".repeat(200)))
+        for (invalid in listOf("A☀B", "café", "two\nlines", "q".repeat(201))) {
+            assertNotNull(typingError(invalid))
+            assertThrows(IllegalArgumentException::class.java) { tv.type(invalid) }
+        }
+        assertEquals(2, chunks.size)
         assertThrows(IllegalArgumentException::class.java) { tv.type("", 201) }
     }
 

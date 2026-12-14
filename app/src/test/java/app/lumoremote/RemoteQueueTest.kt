@@ -1,6 +1,6 @@
 /**
- * Exercises production worker selection and launch polling against in-memory devices. Latches and
- * futures bound test waits. No persisted data, emulator or network connection is required.
+ * Exercises worker isolation and launch confirmation against in-memory input and app replies.
+ * Latches and futures bound waits. No persisted data, emulator or network connection is required.
  */
 package app.lumoremote
 
@@ -8,12 +8,25 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 
 class RemoteQueueTest {
     private val payload = json("NAME_SPACE" to 2, "APP_ID" to "1")
     private val apps = mapOf("1" to CatalogApp("Sample", AppPayload(2, "1", null)))
+
+    private fun inputs(selected: String = "cast") =
+        json(
+            "ITEMS" to
+                JSONArray()
+                    .put(
+                        json(
+                            "VALUE" to
+                                JSONArray().put(json("CNAME" to selected, "SELECTED" to true))
+                        )
+                    )
+        )
 
     @Test
     fun launchScanAndCatalogLeaveKeysTypingAndSettingsResponsive() {
@@ -25,6 +38,7 @@ class RemoteQueueTest {
                 DeviceTransport { _, _, path, body ->
                     val data =
                         when (path) {
+                            INPUT + "s" -> inputs()
                             "/app/current" -> {
                                 started.countDown()
                                 check(allowConfirmation.await(3, TimeUnit.SECONDS))
@@ -68,7 +82,7 @@ class RemoteQueueTest {
             )
         fun submit(worker: RemoteWorker, action: () -> Unit) =
             CompletableFuture.runAsync(action, worker.executor)
-        val launch = submit(RemoteWorker.LAUNCH) { assertTrue(tv.launch("1", apps).confirmed) }
+        val launch = submit(RemoteWorker.LAUNCH) { assertTrue(tv.launch("1", apps)) }
         val scan = submit(RemoteWorker.SETUP) { DeviceWifi(bar, WifiDevice.SOUNDBAR).scan() }
         val catalog =
             submit(RemoteWorker.CATALOG) {
@@ -99,11 +113,38 @@ class RemoteQueueTest {
     }
 
     @Test
+    fun waitingForAGroupMemberDoesNotBlockIndividualKeys() {
+        val memberStarted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val group =
+            CompletableFuture.runAsync(
+                {
+                    memberStarted.countDown()
+                    check(release.await(3, TimeUnit.SECONDS))
+                },
+                RemoteWorker.GROUP.executor,
+            )
+        try {
+            assertTrue(memberStarted.await(2, TimeUnit.SECONDS))
+            val keys = mutableListOf<String>()
+            val first = CompletableFuture.runAsync({ keys.add("right") }, RemoteWorker.KEY.executor)
+            val second = CompletableFuture.runAsync({ keys.add("text") }, RemoteWorker.KEY.executor)
+            CompletableFuture.allOf(first, second).get(1, TimeUnit.SECONDS)
+            assertEquals(listOf("right", "text"), keys)
+            assertFalse(group.isDone)
+        } finally {
+            release.countDown()
+        }
+        group.get(1, TimeUnit.SECONDS)
+    }
+
+    @Test
     fun launchReturnsAsSoonAsTheAppIsObserved() {
         val reads = AtomicInteger()
         val device =
             Device(
                 DeviceTransport { _, _, path, _ ->
+                    if (path == INPUT + "s") return@DeviceTransport DeviceReply(inputs(), "pin")
                     val observed =
                         if (path == "/app/current" && reads.incrementAndGet() == 2) payload
                         else json()
@@ -113,20 +154,35 @@ class RemoteQueueTest {
             )
         val launch = CompletableFuture.supplyAsync { device.launch("1", apps) }
         val result = launch.get(2, TimeUnit.SECONDS)
-        assertTrue(result.confirmed)
+        assertTrue(result)
         assertEquals(2, reads.get())
     }
 
     @Test(timeout = 7000)
-    fun anUnconfirmedLaunchReturnsTheLastObservationAfterFourSeconds() {
+    fun anUnconfirmedLaunchTimesOutDespiteAStaleAppOnHdmiAndATransientReadError() {
         val reads = AtomicInteger()
+        val sources = AtomicInteger()
         val observed = json("NAME_SPACE" to 2, "APP_ID" to "other")
         val device =
             Device(
                 DeviceTransport { _, _, path, _ ->
-                    if (path == "/app/current" && reads.incrementAndGet() == 1)
-                        throw RemoteException("Foreground app is changing.")
-                    DeviceReply(json("ITEM" to json("VALUE" to observed)), "pin")
+                    val reply =
+                        when (path) {
+                            INPUT + "s" ->
+                                inputs(if (sources.incrementAndGet() <= 2) "hdmi1" else "cast")
+                            "/app/current" -> {
+                                if (reads.incrementAndGet() == 1)
+                                    throw RemoteException("Foreground app is changing.")
+                                json(
+                                    "ITEM" to
+                                        json(
+                                            "VALUE" to if (sources.get() <= 2) payload else observed
+                                        )
+                                )
+                            }
+                            else -> json()
+                        }
+                    DeviceReply(reply, "pin")
                 },
                 Endpoint("fixture", 7345),
             )
@@ -134,7 +190,7 @@ class RemoteQueueTest {
         val result = device.launch("1", apps)
         assertTrue(System.nanoTime() - start >= TimeUnit.SECONDS.toNanos(4))
         assertTrue(reads.get() > 2)
-        assertFalse(result.confirmed)
-        assertEquals("other", result.observedId)
+        assertEquals(sources.get() - 2, reads.get())
+        assertFalse(result)
     }
 }

@@ -1,11 +1,13 @@
 /**
  * Guides one wizard through TV pairing or soundbar adoption. Each wizard owns its expiring sessions
- * on a serial worker. The device domain verifies and stores credentials. Failures leave the current
- * step available for retry and closing the wizard releases pending sessions.
+ * on a serial worker. The domain stores pairings and refreshes terms status. Failures leave the
+ * current step available for retry and closing the wizard releases pending sessions. The selected
+ * network and password draft live only in memory across rotations. A change of network, submission
+ * or exit clears the password.
  *
- * For a device not yet on home Wi-Fi, the wizard asks Android to join the device's setup Wi-Fi
- * (see `DeviceNetwork.requestSetupWifi`) and holds that network until the device accepts home
- * Wi-Fi. Releasing it lets Android return the phone to home Wi-Fi, and the screen then retries
+ * For a device not yet on home Wi-Fi, the wizard asks Android to join the device's setup Wi-Fi (see
+ * `DeviceNetwork.requestSetupWifi`) and holds that network until the device accepts home Wi-Fi.
+ * Releasing it lets Android return the phone to home Wi-Fi, and the screen then retries
  * [finishOnHomeWifi] until the device is verified and saved. If the user joined the setup Wi-Fi in
  * Android settings instead, a watcher notices the join and the user rejoins home Wi-Fi themselves.
  */
@@ -14,21 +16,12 @@ package app.lumoremote
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-
-internal enum class SetupStep {
-    DEVICES,
-    TV,
-    PIN,
-    BAR,
-    TV_HOTSPOT,
-    BAR_HOTSPOT,
-    DEVICE_DETAILS,
-    NETWORK,
-    RECONNECT,
-}
 
 internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     companion object {
@@ -42,11 +35,15 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
 
     // Only the wizard worker accesses sessions, including when the user leaves during a request.
     private var session: DeviceSetup? = null
-    private var wifiWatch: AutoCloseable? = null // Open and close on the setup worker.
-    private var wifiLease: AutoCloseable? = null // Held setup Wi-Fi; open and close on the worker.
     private val main = Handler(Looper.getMainLooper())
-    private var selection = 0L
-    private var watchTimeout: Runnable? = null
+    val connection =
+        SetupWifiRequest({ backend }) { message ->
+            val previous =
+                if (tv?.hotspot == true || step == SetupStep.TV_HOTSPOT) SetupStep.TV_HOTSPOT
+                else SetupStep.BAR_HOTSPOT
+            reset(previous)
+            status = display(message)
+        }
     private var homeChecks: Runnable? = null
 
     private fun domain() = session ?: backend.newSetup().also { session = it }
@@ -57,8 +54,35 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     var roster by mutableStateOf<DeviceRoster?>(null)
         private set
 
-    var found by mutableStateOf<List<DiscoveredDevice>?>(null)
+    var found by mutableStateOf<List<SetupCandidate>?>(null)
         private set
+
+    private var discovery: java.util.concurrent.Future<*>? = null
+    private var searchId = 0
+    var searching by mutableStateOf(false)
+        private set
+
+    var addressError by mutableStateOf("")
+        private set
+
+    var destination by mutableStateOf<String?>(null)
+        private set
+
+    var pinExpired by mutableStateOf(false)
+        private set
+
+    private val expirePin = Runnable { pinExpired = true }
+    var homeNetwork by mutableStateOf<HomeNetwork?>(null)
+        private set
+
+    val wifiPassword = TextFieldState()
+    var passwordRetry by mutableStateOf(false)
+        private set
+
+    var homeStopped by mutableStateOf(false)
+        private set
+
+    private var homeDeadline = 0L
 
     var tv by mutableStateOf<PairingPrompt?>(null)
         private set
@@ -66,110 +90,150 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     var bar by mutableStateOf<SoundbarPrompt?>(null)
         private set
 
-    /** True while Android's setup Wi-Fi prompt is open or joining. */
-    var joiningWifi by mutableStateOf(false)
-        private set
-
-    /** True after Lumo released the setup Wi-Fi it joined, so Android reconnects home Wi-Fi itself. */
+    /**
+     * True after Lumo released the setup Wi-Fi it joined, so Android reconnects home Wi-Fi itself.
+     */
     var releasedWifi by mutableStateOf(false)
         private set
 
-    var networks by mutableStateOf(emptyList<String>())
+    var networks by mutableStateOf(emptyList<HomeNetwork>())
         private set
 
     var joined by mutableStateOf("")
         private set
 
-    fun enter(route: String) =
+    val tvWifi
+        get() = tv?.hotspot == true || step == SetupStep.TV_HOTSPOT
+
+    val isTv
+        get() = tvWifi || step == SetupStep.TV || step == SetupStep.PIN
+
+    val deviceName
+        get() = uiString(if (isTv) R.string.device_tv else R.string.nearby_soundbar)
+
+    val previous
+        get() = step.previous(tvWifi, bar?.hotspot == true)
+
+    val confirmExit
+        get() =
+            connection.handoff ||
+                step == SetupStep.PIN ||
+                step == SetupStep.RECONNECT ||
+                step == SetupStep.NETWORK && previous != SetupStep.DEVICE_DETAILS
+
+    fun enter(route: String, resume: String?, interrupted: Boolean) =
         enterPage("setup") {
             work({ backend.roster() }) {
                 roster = it
-                when (route) {
-                    "tv-setup" -> move(SetupStep.TV)
-                    "setup" -> move(SetupStep.BAR)
-                    else -> move(SetupStep.DEVICES)
+                val restored = SetupStep.entries.find { entry -> entry.name == resume }
+                move(
+                    restored
+                        ?: when (route) {
+                            "tv-setup" -> SetupStep.TV
+                            "setup",
+                            "setup/change" -> SetupStep.BAR
+                            else -> SetupStep.DEVICES
+                        }
+                )
+                if (route == "setup/change" && restored == null) {
+                    val soundbar = it.current?.takeIf { row -> row.kind == "soundbar" }
+                    if (soundbar != null) openBar(soundbar.host, false, expectedId = soundbar.id)
                 }
+                if (interrupted) status = uiString(R.string.setup_interrupted)
             }
         }
 
+    fun back() {
+        if (previous == SetupStep.DEVICE_DETAILS) move(previous) else reset(previous)
+    }
+
     fun move(next: SetupStep) {
+        stopSearch()
+        main.removeCallbacks(expirePin)
         step = next
         status = ""
+        addressError = ""
+        selectNetwork(null)
     }
 
     fun find() {
+        if (busy || searching || step != SetupStep.TV && step != SetupStep.BAR) return
         val kind = if (step == SetupStep.TV) "tv" else "soundbar"
-        found = null
-        work({ domain().discover(kind) }) { found = it }
+        val ticket = ++searchId
+        searching = true
+        discovery =
+            RemoteWorker.READ.executor.submit {
+                val result = runCatching { backend.nearby(kind) }
+                main.post {
+                    if (ticket != searchId) return@post
+                    searching = false
+                    result.fold({ found = it }, { status = display(it.userMessage()) })
+                }
+            }
     }
 
-    fun startTv(address: String) {
+    private fun stopSearch() {
+        searchId++
+        discovery?.cancel(true)
+        discovery = null
+        searching = false
+    }
+
+    fun clearAddressError() {
+        addressError = ""
+    }
+
+    fun connectAddress(input: String) {
+        if (busy) return
+        val address = input.trim()
+        if (!isLanIpv4(address)) {
+            addressError = uiString(R.string.manual_ip_help)
+            return
+        }
+        addressError = ""
         val hint = found.orEmpty().find { it.host == address }?.name.orEmpty()
-        requestPin { startTv(address, hint) }
+        stopSearch()
+        when (step) {
+            SetupStep.TV -> requestPin { startTv(address, hint) }
+            SetupStep.BAR -> openBar(address, false)
+            SetupStep.RECONNECT -> finishOnHomeWifi(address)
+            else -> Unit
+        }
     }
 
     fun startHotspotTv(wifi: SetupHotspot? = null) {
-        stopWatchingWifi()
+        if (wifi == null) connection.close()
         requestPin { if (wifi == null) startHotspotTv() else startHotspotTv(wifi) }
     }
 
     /**
-     * Ask Android to join the setup Wi-Fi of the device this step is adding, then continue with
-     * its PIN (TV) or its home-Wi-Fi list (soundbar).
+     * Ask Android to join the setup Wi-Fi of the device this step is adding, then continue with its
+     * PIN (TV) or its home-Wi-Fi list (soundbar).
      */
-    fun connectSetupWifi() {
-        if (busy || joiningWifi) return
-        stopWatchingWifi()
-        val current = selection
+    fun connectSetupWifi(manual: Boolean = false) {
+        if (busy || connection.waiting) return
         val tvSetup = step == SetupStep.TV_HOTSPOT
-        val name = if (tvSetup) "TV" else "soundbar"
-        joiningWifi = true
         status = ""
-        worker.execute {
-            releaseWifi()
-            val opened =
-                try {
-                    backend.requestSetupWifi(
-                        { wifi ->
-                            main.post {
-                                if (current != selection) return@post
-                                joiningWifi = false
-                                if (tvSetup) startHotspotTv(wifi) else openBar("", true, wifi)
-                            }
-                        },
-                        {
-                            main.post {
-                                if (current != selection) return@post
-                                joiningWifi = false
-                                status =
-                                    "The phone did not join the $name’s Wi-Fi. Check that the $name " +
-                                        "is on its setup screen, then try again or use Wi-Fi settings."
-                            }
-                        },
-                    )
-                } catch (e: Exception) {
-                    main.post {
-                        if (current != selection) return@post
-                        joiningWifi = false
-                        status = e.localizedMessage ?: "Wi-Fi setup unavailable."
-                    }
-                    null
-                }
-            // A later reset queues its release behind this task on the same serial worker.
-            wifiLease = opened
+        connection.start(manual) { wifi ->
+            if (tvSetup) startHotspotTv(wifi) else openBar("", true, wifi)
         }
     }
 
-    /** Close the held setup Wi-Fi. Call only on the setup worker. */
-    private fun releaseWifi() {
-        wifiLease?.close()
-        wifiLease = null
-    }
-
     private fun requestPin(start: DeviceSetup.() -> PairingPrompt) {
-        work({ domain().start() }) {
+        work(
+            { domain().start() },
+            { error ->
+                if (step == SetupStep.PIN) pinExpired = true else connection.close()
+                status = display(error.userMessage())
+            },
+        ) {
             tv = it
             move(SetupStep.PIN)
+            pinExpired = false
+            main.postDelayed(
+                expirePin,
+                (it.expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(0),
+            )
         }
     }
 
@@ -178,36 +242,8 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         requestPin { requestNewPin(token) }
     }
 
-    fun chooseTvWifi(openSettings: () -> Unit) {
-        stopWatchingWifi()
-        val current = selection
-        work({
-            wifiWatch =
-                backend.watchForSetupWifi { wifi ->
-                    main.post {
-                        if (current == selection && step == SetupStep.TV_HOTSPOT && !busy)
-                            startHotspotTv(wifi)
-                    }
-                }
-        }) {
-            watchTimeout =
-                Runnable { stopWatchingWifi() }.also { timer -> main.postDelayed(timer, 120_000) }
-            openSettings()
-        }
-    }
-
-    private fun stopWatchingWifi() {
-        selection++
-        joiningWifi = false
-        watchTimeout?.let(main::removeCallbacks)
-        watchTimeout = null
-        worker.execute {
-            wifiWatch?.close()
-            wifiWatch = null
-        }
-    }
-
     fun saveTv(pin: String) {
+        if (busy || pinExpired || !SmartCastProtocol.isValidPin(pin)) return
         val token = tv?.session ?: return
         if (tv?.hotspot == true) {
             work({ domain().pairTvForWifi(token, pin) }) {
@@ -221,16 +257,31 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
                 backend.finishTv(domain(), token, pin)
                 backend.roster()
             },
-            ::saved,
+            receive = ::saved,
         )
     }
 
-    fun openBar(address: String, hotspot: Boolean, wifi: SetupHotspot? = null) {
+    fun openBar(
+        address: String,
+        hotspot: Boolean,
+        wifi: SetupHotspot? = null,
+        expectedId: String? = null,
+    ) {
+        if (wifi == null) connection.close()
         val hint = found.orEmpty().find { it.host == address }?.name.orEmpty()
-        work({ domain().openBar(address, hint, hotspot, wifi) }) {
+        work(
+            { domain().openBar(address, hint, hotspot, wifi, expectedId) },
+            { error ->
+                connection.close()
+                status = display(error.userMessage())
+            },
+        ) {
             bar = it
             // A soundbar on its setup Wi-Fi has nothing to save yet, so go straight to home Wi-Fi.
-            if (it.hotspot) scan() else move(SetupStep.DEVICE_DETAILS)
+            if (it.hotspot || expectedId != null) {
+                move(SetupStep.NETWORK)
+                scan()
+            } else move(SetupStep.DEVICE_DETAILS)
         }
     }
 
@@ -239,33 +290,58 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
 
     fun scan() {
         val token = wifiToken ?: return
-        work({ domain().scanNetworks(token) }) {
+        passwordRetry = false
+        work(
+            { domain().scanNetworks(token) },
+            { error ->
+                status = uiString(R.string.scan_failed, deviceName, display(error.userMessage()))
+            },
+        ) {
             networks = it
             move(SetupStep.NETWORK)
         }
     }
 
-    fun join(ssid: String, password: String) {
+    fun selectNetwork(network: HomeNetwork?) {
+        if (network != null && (busy || network !in networks || homeNetwork == network)) return
+        homeNetwork = network
+        wifiPassword.clearText()
+        passwordRetry = false
+        status = ""
+    }
+
+    fun join() {
         val token = wifiToken ?: return
-        if (ssid !in networks || ssid.toByteArray().size !in 1..32) {
-            status = "Scan again and choose a network from the list."
+        if (busy) return
+        val network = homeNetwork ?: return
+        val ssid = network.name
+        val password = wifiPassword.text.toString()
+        if (network !in networks || ssid.toByteArray().size !in 1..32) {
+            status = uiString(R.string.scan_again_hint)
             return
         }
-        if (password.toByteArray().size > 128) {
-            status = "The Wi-Fi password is too long."
+        try {
+            network.checkPassword(password)
+        } catch (error: IllegalArgumentException) {
+            status = display(error.userMessage())
             return
         }
+        wifiPassword.clearText()
+        passwordRetry = false
+        val leased = connection.automatic
+        connection.handoff = true
         work(
-            {
-                domain().joinNetwork(token, ssid, password)
-                // The device is leaving its setup Wi-Fi, so let Android take the phone home too.
-                val leased = wifiLease != null
-                releaseWifi()
-                leased
-            }
-        ) { leased ->
+            { domain().joinNetwork(token, ssid, password) },
+            { error ->
+                status = display(error.userMessage())
+                passwordRetry = network.security != WifiSecurity.OPEN
+                connection.failedHandoff()
+            },
+        ) {
+            connection.close()
             joined = ssid
             releasedWifi = leased
+            homeDeadline = SystemClock.elapsedRealtime() + HOME_CHECKS * HOME_CHECK_MS
             move(SetupStep.RECONNECT)
         }
     }
@@ -281,23 +357,26 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
                 domain().verifyDevice(token, address, true)
                 backend.roster()
             },
-            ::saved,
+            receive = ::saved,
         )
     }
 
     /**
-     * Retry [finishOnHomeWifi] every [HOME_CHECK_MS] on the main thread, up to [HOME_CHECKS] times,
-     * while the finish step stays open. [address] supplies the optional typed address.
+     * Never poll an address draft. Leaving the automatic step pauses polling without rewriting its
+     * deadline.
      */
-    fun checkHomeWifi(address: () -> String) {
+    fun checkHomeWifi() {
         stopHomeWifiChecks()
-        var left = HOME_CHECKS
         val check =
             object : Runnable {
                 override fun run() {
                     if (step != SetupStep.RECONNECT) return
-                    if (!busy) finishOnHomeWifi(address())
-                    if (--left > 0) main.postDelayed(this, HOME_CHECK_MS)
+                    if (SystemClock.elapsedRealtime() >= homeDeadline) {
+                        homeStopped = true
+                        return
+                    }
+                    if (!busy) finishOnHomeWifi()
+                    main.postDelayed(this, HOME_CHECK_MS)
                 }
             }
         homeChecks = check
@@ -310,13 +389,36 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     }
 
     private fun saved(updated: DeviceRoster) {
-        reset(SetupStep.DEVICES)
+        reset(SetupStep.CONNECTED)
         roster = updated
+    }
+
+    fun checkTerms(id: String) {
+        if (roster?.devices?.none { it.id == id && it.kind == "tv" } != false) return
+        work(
+            {
+                backend.tvApps.check(id)
+                backend.roster()
+            },
+            receive = ::updateTerms,
+        )
+    }
+
+    fun updateTerms(saved: DeviceRoster) {
+        roster = saved
     }
 
     fun remove(id: String) = work({ backend.remove(id) }) { roster = it }
 
-    fun finish(done: () -> Unit) = work({ backend.finishSetup() }) { done() }
+    fun finish(id: String? = null, privacy: Boolean = false) {
+        if (id != null && roster?.devices?.none { it.id == id } != false) return
+        work({ backend.finishSetup(id) }) {
+            roster = it
+            destination = if (privacy) "privacy" else "remote"
+        }
+    }
+
+    fun resumedStep() = step.resumeStep(tvWifi, bar?.hotspot == true)
 
     fun reset(next: SetupStep) {
         leave()
@@ -324,10 +426,15 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     }
 
     override fun clearDraft() {
-        stopWatchingWifi()
+        stopSearch()
+        main.removeCallbacks(expirePin)
+        connection.close()
         stopHomeWifiChecks()
+        pinExpired = false
+        selectNetwork(null)
+        homeStopped = false
+        destination = null
         worker.execute {
-            releaseWifi()
             session?.close()
             session = null
         }

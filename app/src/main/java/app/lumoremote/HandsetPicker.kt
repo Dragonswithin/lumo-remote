@@ -1,5 +1,5 @@
 /**
- * Presents a two-column input or preset picker anchored to the handset on the UI thread. The caller
+ * Presents an adaptive input or preset picker anchored to the handset on the UI thread. The caller
  * owns dismissal and sends the selected value. No I/O, storage or device errors occur here.
  */
 package app.lumoremote
@@ -7,11 +7,13 @@ package app.lumoremote
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -29,7 +31,9 @@ internal fun <T> HandsetPicker(
     overPad: Boolean,
     dismiss: () -> Unit,
     choose: (T) -> Unit,
-    label: (T) -> String = { it.toString() },
+    group: ((T) -> String)? = null,
+    guidance: String? = null,
+    label: @Composable (T) -> String = { it.toString() },
 ) {
     val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
     val position =
@@ -69,8 +73,15 @@ internal fun <T> HandsetPicker(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (options.isNullOrEmpty())
-                KeyLabel(if (options == null) "Reading inputs…" else "No options available")
-            for (pair in options.orEmpty().chunked(2)) Row(
+                KeyLabel(
+                    if (options == null) stringResource(R.string.label_reading_inputs)
+                    else stringResource(R.string.label_no_options_available)
+                )
+            val columns = if (width < 296.dp || LocalDensity.current.fontScale > 1.25f) 1 else 2
+            val groups =
+                if (group == null) listOf(options.orEmpty())
+                else options.orEmpty().groupBy(group).values
+            for (pair in groups.flatMap { it.chunked(columns) }) Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -81,18 +92,24 @@ internal fun <T> HandsetPicker(
                             dismiss()
                             choose(option)
                         },
-                        Modifier.weight(1f).heightIn(min = 44.dp).semantics { selected = active },
+                        Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = active },
                         fill = if (active) litFill else keyFill,
                     ) {
-                        KeyLabel(
-                            label(option),
-                            Modifier.padding(5.dp),
-                            if (active) litInk else keyInk,
-                        )
+                        Row(
+                            Modifier.padding(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (active) SelectionCheck()
+                            KeyLabel(
+                                label(option),
+                                Modifier.weight(1f),
+                                if (active) litInk else keyInk,
+                            )
+                        }
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
+            if (guidance != null) SettingsNote(guidance)
         }
     }
 }

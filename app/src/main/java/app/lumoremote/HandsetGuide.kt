@@ -1,0 +1,82 @@
+/**
+ * Explains long presses and non-playback icons on the main thread. Only the open dialog is
+ * remembered. The guide performs no I/O, sends no device commands and has no device failure paths.
+ */
+package app.lumoremote
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+@Composable
+internal fun HandsetGuide(tv: Boolean) {
+    var show by rememberSaveable { mutableStateOf(false) }
+    val title = stringResource(R.string.label_remote_key_guide)
+    IconButton(
+        onClick = { show = true },
+        modifier = Modifier.size(48.dp).semantics { contentDescription = title },
+    ) {
+        RemoteIcon(R.drawable.remote_help, litInk)
+    }
+    if (!show) return
+    val close = { show = false }
+    Dialog(
+        onDismissRequest = close,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 560.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                HandsetDialogHeader(title, close)
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SettingsNote(stringResource(R.string.guide_intro))
+                    if (tv) {
+                        GuideItem(R.string.guide_sleep) { RemoteIcon(R.drawable.remote_sleep) }
+                        GuideItem(R.string.guide_screen) { RemoteIcon(R.drawable.remote_screen) }
+                        GuideItem(R.string.guide_phone) {
+                            Text("↗", color = keyInk, fontSize = 20.sp)
+                        }
+                    }
+                    GuideItem(R.string.guide_apps) { RemoteIcon(R.drawable.remote_apps) }
+                    GuideItem(R.string.guide_settings) { RemoteIcon(R.drawable.remote_settings) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideItem(@StringRes explanation: Int, symbol: @Composable () -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.widthIn(min = 40.dp).clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) {
+            symbol()
+        }
+        Text(stringResource(explanation))
+    }
+}

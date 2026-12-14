@@ -1,6 +1,6 @@
 /**
- * Maps firmware and persisted JSON into device labels and roster operations. Runs in memory and
- * rejects invalid identities.
+ * Maps saved JSON and firmware into the roster, device order, TV app restrictions and preferences.
+ * Runs in memory without blocking or persisting changes. Invalid device identities are rejected.
  */
 package app.lumoremote
 
@@ -55,21 +55,59 @@ internal fun serial(info: JSONObject) =
         .trim()
 
 internal data class RemoteDevice(
-    override val id: String,
-    override val kind: String,
+    val id: String,
+    val kind: String,
     val host: String,
     val model: String,
     val needsModel: Boolean,
-    val privacy: Map<String, String>?,
-) : DeviceIdentity
+    val privacy: PrivacyReport?,
+    val volume: VolumeRoute?,
+    val showChannels: Boolean = false,
+    val termsPending: Boolean = false,
+    val appsEnabled: Boolean = true,
+    val homeInput: String? = null,
+    val homePrefersInput: Boolean = false,
+) {
+    val appsAllowed
+        get() = kind == "tv" && appsEnabled && !termsPending
+
+    /** The input Home goes to: the fallback of a restricted TV, or one chosen over SmartCast. */
+    val returnInput
+        get() =
+            homeInput?.takeIf {
+                kind == "tv" && (!appsAllowed || homePrefersInput) && it.isNotBlank()
+            }
+}
 
 internal data class DeviceRoster(
     val devices: List<RemoteDevice>,
     val selected: String?,
     val complete: Boolean,
-    val linkedVolume: Boolean,
     val lastTv: String?,
-)
+    val autoDim: Boolean = true,
+    val fullScreen: Boolean = true,
+) {
+    val current
+        get() = devices.find { it.id == selected }
+
+    val activeTv
+        get() = devices.singleOrNull { it.kind == "tv" && (selected == "all" || selected == it.id) }
+
+    fun adjacentRemote(next: Boolean): String? {
+        if (devices.size < 2) return null
+        val index =
+            if (selected == "all") devices.size else devices.indexOfFirst { it.id == selected }
+        if (index < 0) return null
+        val step = if (next) 1 else -1
+        val destination = Math.floorMod(index + step, devices.size + 1)
+        return devices.getOrNull(destination)?.id ?: "all"
+    }
+
+    fun label(device: RemoteDevice) =
+        if (devices.count { it.kind == device.kind && it.model == device.model } > 1)
+            "${device.model} · ${device.host}"
+        else device.model
+}
 
 internal fun publicDevices(state: JSONObject): DeviceRoster {
     val devices =
@@ -81,17 +119,27 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                 row.getString("id"),
                 kind,
                 row.getString("host"),
-                model.ifEmpty { if (kind == "tv") "SmartCast TV" else "SmartCast soundbar" },
+                model.ifEmpty {
+                    if (kind == "tv") WifiDevice.TV.genericModel
+                    else WifiDevice.SOUNDBAR.genericModel
+                },
                 model.isEmpty(),
-                privacy?.keys()?.asSequence()?.associateWith(privacy::string),
+                privacy?.savedPrivacy(),
+                if (kind == "tv") volumeRoute(state, row) else null,
+                showChannels = kind == "tv" && row.optBoolean("show_channels"),
+                termsPending = kind == "tv" && row.optBoolean(TV_TERMS_PENDING),
+                appsEnabled = row.optBoolean(TV_APPS_ENABLED, true),
+                homeInput = if (kind == "tv") row.opt(HOME_INPUT) as? String else null,
+                homePrefersInput = kind == "tv" && row.optBoolean(HOME_PREFERS_INPUT),
             )
         }
     return DeviceRoster(
         devices,
         state.opt("selected") as? String,
         state.optBoolean("setup_complete"),
-        state.optBoolean("linked_volume"),
         state.opt("last_tv") as? String,
+        autoDim = state.optBoolean("auto_dim", true),
+        fullScreen = state.optBoolean("full_screen", true),
     )
 }
 
@@ -99,17 +147,17 @@ internal fun matching(state: JSONObject, kind: String, details: JSONObject): JSO
     val rows = state.rows("devices").filter { it.string("kind") == kind }
     val serial = details.string("serial")
     val address = rows.find { it.string("host") == details.string("host") }
-    require(
+    requireInput(
         address == null ||
             serial.isEmpty() ||
             address.string("serial").isEmpty() ||
             serial == address.string("serial")
     ) {
-        "That address belongs to a different saved remote. Remove it before adding this device."
+        Guidance(R.string.issue_address_conflict)
     }
     val old = address ?: rows.find { serial.isNotEmpty() && it.string("serial") == serial }
-    require(old == null || old.string("pin") == details.string("pin")) {
-        "The device certificate changed. Remove its saved remote before adding it again."
+    requireInput(old == null || old.string("pin") == details.string("pin")) {
+        Guidance(R.string.issue_certificate_changed)
     }
     return old
 }
@@ -117,15 +165,27 @@ internal fun matching(state: JSONObject, kind: String, details: JSONObject): JSO
 internal fun selectDevice(state: JSONObject, id: String) {
     val rows = state.rows("devices")
     val row = rows.find { it.string("id") == id }
-    require(row != null || (id == "all" && rows.size > 1)) { "That remote is no longer available." }
+    requireInput(row != null || (id == "all" && rows.size > 1)) {
+        Guidance(R.string.issue_remote_removed)
+    }
     state.put("selected", id)
     if (row?.string("kind") == "tv") state.put("last_tv", id)
+}
+
+/** This is a handset preference only. Never infer a tuner from a model name or an input label. */
+internal fun showChannelControls(state: JSONObject, id: String, show: Boolean) {
+    val row = state.rows("devices").find { it.string("id") == id && it.string("kind") == "tv" }
+    requireInput(row != null && state.string("selected") == id) {
+        Guidance(R.string.issue_remote_changed)
+    }
+    row.put("show_channels", show)
 }
 
 internal fun remember(state: JSONObject, kind: String, details: JSONObject): String {
     val row =
         matching(state, kind, details)
             ?: json("id" to uid(), "kind" to kind).also {
+                if (kind == "soundbar") retainVolumeRoutes(state)
                 state.getJSONArray("devices").put(it)
                 state.put("linked_volume", false)
             }
@@ -136,7 +196,8 @@ internal fun remember(state: JSONObject, kind: String, details: JSONObject): Str
 internal fun removeDevice(state: JSONObject, id: String) {
     val rows = state.getJSONArray("devices")
     val index = rows.rows().indexOfFirst { it.string("id") == id }
-    require(index >= 0) { "Choose a saved device to remove." }
+    requireInput(index >= 0) { Guidance(R.string.issue_remove_device) }
+    clearVolumeRoutes(state, id)
     rows.remove(index)
     state.put("linked_volume", false)
     if (state.string("last_tv") == id) state.remove("last_tv")

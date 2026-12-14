@@ -1,0 +1,107 @@
+/**
+ * Tests live keyboard state with delayed in-memory key replies. Runs synchronously on the JVM
+ * without disk or device access. JUnit reports ordering, validation and cancellation failures.
+ */
+package app.lumoremote
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class RemoteTypingTest {
+    private var enabled = true
+    private val sends = mutableListOf<Pair<String, Int>>()
+    private val replies = ArrayDeque<(Guidance?) -> Unit>()
+    private val keyboard =
+        RemoteTyping({ enabled }) { text, back, done ->
+            sends += text to back
+            replies.addLast(done)
+        }
+
+    private fun complete(failure: Guidance? = null) = replies.removeFirst()(failure)
+
+    @Test
+    fun middleEditReplacesOnlyTheChangedSuffixAndRejectsAnUnsupportedPasteInFull() {
+        keyboard.edit("abdc")
+        for (value in listOf("café", "a🚀z", "a".repeat(201))) {
+            keyboard.edit(value)
+            assertNotNull(keyboard.problem)
+            assertEquals("abdc", keyboard.text)
+        }
+        keyboard.edit("abcd")
+        assertNull(keyboard.problem)
+        assertEquals(listOf("abdc" to 0), sends)
+        complete()
+        assertEquals("cd" to 2, sends.last())
+        complete()
+        keyboard.erase()
+        assertEquals("abc", keyboard.text)
+        assertEquals("" to 1, sends.last())
+        complete()
+        assertTrue(replies.isEmpty())
+    }
+
+    @Test
+    fun aNewSessionNeverEditsTextFromAFieldThatAlreadyLostFocus() {
+        keyboard.edit("a")
+        keyboard.edit("ab")
+        keyboard.edit("abc")
+        keyboard.finish()
+        assertEquals("", keyboard.text)
+        keyboard.edit("x")
+        complete()
+        assertEquals("x", keyboard.text)
+        complete()
+        complete()
+        assertEquals(listOf("a" to 0, "bc" to 0, "x" to 0), sends)
+        assertTrue(replies.isEmpty())
+        assertEquals("x", keyboard.text)
+    }
+
+    @Test
+    fun extraDeletesRespectTheBackspaceLimitAndPrecedeReplacementText() {
+        keyboard.edit("a".repeat(200))
+        keyboard.edit("")
+        keyboard.erase()
+        keyboard.erase()
+        keyboard.edit("ab")
+        complete()
+        assertEquals("" to 200, sends.last())
+        complete()
+        assertEquals("ab" to 2, sends.last())
+        complete()
+        assertTrue(replies.isEmpty())
+    }
+
+    @Test
+    fun changingRemotesOrPowerStateDiscardsPendingEditsAndLateReplies() {
+        keyboard.edit("one")
+        keyboard.edit("one more")
+        keyboard.clear()
+        keyboard.edit("two")
+        keyboard.edit("two more")
+        complete(Guidance(R.string.no_device_response))
+        assertNull(keyboard.problem)
+        assertEquals("two more", keyboard.text)
+        enabled = false
+        complete()
+        keyboard.edit("three")
+        keyboard.erase()
+        assertEquals("", keyboard.text)
+        assertEquals(listOf("one" to 0, "two" to 0), sends)
+        assertTrue(replies.isEmpty())
+    }
+
+    @Test
+    fun failureDoesNotResendUncertainInput() {
+        keyboard.erase()
+        keyboard.edit("more")
+        val reason = Guidance(R.string.no_device_response)
+        complete(reason)
+        assertEquals(reason, keyboard.problem)
+        assertEquals("", keyboard.text)
+        keyboard.edit("retry")
+        assertNull(keyboard.problem)
+        complete()
+        assertEquals(listOf("" to 1, "retry" to 0), sends)
+    }
+}

@@ -2,6 +2,14 @@
     <!-- Publish the simulated TV and soundbar on the emulator's virtual LAN. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Manual diagnostic only. It runs inside this project's debug app and defaults to read-only. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.PictureMap"
+        android:targetPackage="app.lumoremote" />
+    <!-- Offline emulator check for a website rendered to a private second display. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.TvPageCheck"
+        android:targetPackage="app.lumoremote" />
     <application>
         <service
             android:name="app.lumoremote.simulator.DiscoveryPublisher"

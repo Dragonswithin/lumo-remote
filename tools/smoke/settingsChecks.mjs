@@ -1,0 +1,158 @@
+// Exercises readback, disabled picture settings, recovery, reset confirmation and settings navigation.
+// Only the disposable emulator and simulated SmartCast settings are changed.
+import assert from 'node:assert/strict';
+import { dismissKeyboard } from './navigation.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
+
+export async function checkSettings(context) {
+  const {tap,capture,until,devices,ui,shell,goRemote,hold} = context;
+  await goRemote();
+  await hold('Menu');
+  await tap('System');
+  await tap('Mobile Devices');
+  await until('TV roster identifies the local pairing',async () => {
+    const nodes = await ui();
+    return ['This phone','Lumo Remote','Tablet'].every(label => nodes.some(n => n.text === label));
+  });
+  await capture('mobile-devices');
+  await shell('input','keyevent','BACK');
+  await tap('Reset &amp; admin');
+  await tap('Factory reset Test Display');
+  await capture('confirm-reset','Reset TV');
+  assert((await ui()).some(n => n.text === 'Reset TV' && n.enabled === 'false'));
+  await tap('Cancel');
+  await goRemote();
+  await hold('Picture mode',false);
+  await capture('picture','Brightness &amp; contrast');
+  await tap('Brightness &amp; contrast');
+  await tap('Set Brightness');
+  await tap('50');
+  await shell('input','text','0');
+  await dismissKeyboard(shell);
+  await tap('Apply');
+  await capture('invalid-brightness','Enter a value from 0 to 100.');
+  assert.equal(devices.picture.brightness,50);
+  try {
+    await shell('wm','user-rotation','lock','1');
+    await delay(1300);
+    await capture('brightness-landscape','500');
+  } finally {
+    await shell('wm','user-rotation','lock','0');
+  }
+  await tap('Cancel');
+  await tap('Set Brightness');
+  await tap('50');
+  await shell('input','keyevent','KEYCODE_MOVE_END','KEYCODE_DEL');
+  await shell('input','text','2');
+  await dismissKeyboard(shell);
+  devices.rejectNextTvWrite('brightness');
+  await tap('Apply');
+  await until('rejection in editor',async()=> (await ui()).some(n=>n.text.includes('The device rejected')));
+  await capture('rejected-brightness','52');
+  assert.equal(devices.picture.brightness,50);
+  await tap('Apply');
+  await until('successful retry',()=>devices.picture.brightness === 52);
+  await capture('verified-brightness','Set Brightness');
+  await tap('Increase Brightness');
+  await until('picture readback', () => devices.picture.brightness === 53);
+  await shell('input','keyevent','BACK');
+  await tap('Color &amp; detail');
+  await capture('unsupported-picture','Reload');
+  devices.picture.colorSpace = 'Auto';
+  devices.picture.colorDisabled = true;
+  await tap('Reload');
+  await capture('disabled-color','The TV has disabled this setting for now.');
+  const control = 'Color Space · Auto';
+  assert((await ui()).some(n => n['content-desc'] === control && n.enabled === 'false'));
+  await tap('About Color Space');
+  await until('HDMI color help explains a temporary lock', async () =>
+    (await ui()).some(n => n.text.includes('switching to SmartCast and back')));
+  await capture('color-help');
+  await tap('Close');
+  devices.picture.colorDisabled = false;
+  await tap('Back');
+  await until('return to picture settings', async () => (await ui()).some(n => n.text === 'Picture'));
+  await tap('Color &amp; detail');
+  await tap(control);
+  await tap('RGB');
+  await until('editable color space after new TV read', () => devices.picture.colorSpace === 'RGB');
+  await capture('editable-color','Color Space · RGB');
+  console.log('PASS: a live disabled flag overrides the static RGB option until the TV allows edits.');
+  await shell('input','keyevent','BACK');
+  devices.picture.latency = 'On';
+  await tap('Motion &amp; gaming');
+  await tap('About Game Low Latency');
+  await until('latency help explains recovery at 4K RGB',async () => (await ui()).some(n =>
+    n.text.includes('green bars') && n.text.includes('Turn it back on')));
+  await capture('latency-help');
+  await tap('Close');
+  const judderEnabled = async () => (await ui()).find(n => n['content-desc'] === 'Increase Reduce Judder')?.enabled;
+  assert.equal(await judderEnabled(), 'false');
+  for (const value of ['Off','On']) {
+    await tap('Game Low Latency · '+devices.picture.latency);
+    await tap(value);
+    await until('latency updates judder availability', async () => devices.picture.latency === value &&
+      await judderEnabled() === String(value === 'Off'));
+  }
+  devices.picture.latency = null;
+  await shell('input','keyevent','BACK');
+  console.log('PASS: picture help and judder state track Game Low Latency changes.');
+  await tap('Screen &amp; inputs');
+  await capture('screen-inputs','Edit input · HDMI-1');
+  assert(!(await ui()).some(n => /UHD|hdmi_color/i.test(n.text + n['content-desc'])),
+    'UHD belongs only in the input picker');
+  await tap('Edit input · HDMI-1');
+  await tap('HDMI-3');
+  await capture('edit-port','Editing HDMI-3');
+  const before = devices.panel().source;
+  await tap('Decrease Horizontal size');
+  await until('port 3 size changes without a UHD or input switch', () => devices.sizes.hdmi3 === 0);
+  assert.equal(devices.sizes.hdmi1,0);
+  assert.equal(devices.panel().source,before);
+  await shell('input','keyevent','BACK');
+  await shell('input','keyevent','BACK');
+  console.log('PASS: ordered live typing, offline shortcut editing, pinned launch and picture adjustment.');
+  await checkPrivacy(context);
+}
+
+async function checkPrivacy({tap,capture,devices,until,ui,shell,reveal,scrollList}) {
+  await tap('Settings');
+  await tap('TV privacy');
+  await capture('privacy-settings','Verified private · 3 of 3');
+  await until('native privacy readback', async () => (await ui()).some(n => n.text === 'Private'));
+  await reveal('Refresh',true);
+  await capture('privacy-accepted','SmartCast terms · Accepted');
+  const source = devices.panel().source;
+  await tap('Factory reset options');
+  await capture('privacy-reset-options','Factory reset Test Display');
+  assert(!(await ui()).some(n => n.text === 'Reset TV'),'Link opened the confirmation dialog');
+  await tap('Back to TV privacy');
+  await until('returned to privacy',async () => (await ui()).some(n => n.text === 'Verified private · 3 of 3'));
+  assert(devices.panel().paired && devices.panel().termsAccepted);
+  assert.equal(devices.panel().source,source);
+  console.log('PASS: reported acceptance links to the menu and returns without resetting the TV.');
+  await tap('On');
+  await until('Viewing Data enabled on the fixture', () => devices.settings.smart_interactivity === 'On');
+  delete devices.settings.ad_replacement;
+  await reveal('Refresh',true);
+  await tap('Refresh');
+  await scrollList(false);
+  await capture('privacy-partial','Verified private · 1 of 2');
+  assert((await ui()).some(n=>n.text==='Unavailable'));
+  devices.rejectNextTvWrite('smart_interactivity');
+  await tap('Apply private settings');
+  await until('rejection after readback', async () =>
+    (await ui()).some(n => n.text.includes('Couldn’t confirm the change')));
+  await capture('privacy-declined','Verified private · 1 of 2');
+  await tap('Apply private settings');
+  await until('Viewing Data restored to private', () => devices.settings.smart_interactivity === 'Off');
+  await capture('privacy-updated','Verified private · 2 of 2');
+  assert(!(await ui()).some(n=>n.text==='Apply private settings'));
+  devices.settings.ad_replacement='Off';
+  await reveal('Refresh',true);
+  await tap('Refresh');
+  await scrollList(false);
+  await capture('privacy-restored','Verified private · 3 of 3');
+  console.log('PASS: privacy count excludes unavailable controls and a rejected change can be retried.');
+  await shell('input','keyevent','BACK');
+}

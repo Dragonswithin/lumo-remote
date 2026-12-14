@@ -1,6 +1,6 @@
 /**
- * Reads and edits picture modes on workers. The TV stores its modes. Each write is verified.
- * If a save fails, restoration is attempted and any incomplete rollback is reported.
+ * Reads and edits picture modes on workers. The TV stores its modes. Each write is verified. If a
+ * save fails, restoration is attempted and any incomplete rollback is reported.
  */
 package app.lumoremote
 
@@ -12,6 +12,8 @@ internal const val EDIT_MODES = "picture/picture_mode_edit"
 private const val MODE = "/menu_native/dynamic/tv_settings/picture/picture_mode"
 
 private fun canonical(value: Any?) = value.toString().removeSuffix("*").lowercase()
+
+internal class ModeSaved(override val reason: Guidance) : IllegalStateException(), GuidedFailure
 
 internal class PictureModes(private val device: Device) {
     private val menus = Menus(device, "tv")
@@ -87,13 +89,13 @@ internal class PictureModes(private val device: Device) {
         val item = modes()
         val target =
             item.getJSONArray("ELEMENTS").values().find { canonical(it) == canonical(name) }
-                ?: error("That picture mode is no longer on the TV.")
+                ?: unavailable(Guidance(R.string.issue_mode_removed))
         if (canonical(item.get("VALUE")) == canonical(target)) return item.getString("VALUE")
-        require(writable(item)) { "Picture mode is unavailable on the current input." }
+        requireInput(writable(item)) { Guidance(R.string.issue_missing_picture_mode) }
         device.modify(MODE, item, target)
         val seen =
             settle { canonical(it.get("VALUE")) == canonical(target) }
-                ?: error("The TV did not switch to the selected picture mode.")
+                ?: unavailable(Guidance(R.string.issue_mode_switch))
         return seen.getString("VALUE")
     }
 
@@ -103,24 +105,24 @@ internal class PictureModes(private val device: Device) {
             when (name) {
                 "delete_picture_mode" -> true
                 "reset_picture_mode" -> false
-                else -> error("Unknown picture mode action.")
+                else -> unavailable(Guidance(R.string.issue_unknown_mode_action))
             }
         if (delete)
-            require(presets().none { canonical(it) == canonical(value) }) {
-                "Built-in picture modes cannot be deleted."
+            requireInput(presets().none { canonical(it) == canonical(value) }) {
+                Guidance(R.string.issue_built_in_mode)
             }
-        else require(value.endsWith("*")) { "This picture mode already has its default settings." }
+        else requireInput(value.endsWith("*")) { Guidance(R.string.issue_mode_unchanged) }
         val path = "/menu_native/dynamic/tv_settings/$EDIT_MODES/$name"
         val item = device.leaf(path)
-        require(
+        requireInput(
             item.string("CNAME") == name && item.string("TYPE") == "T_ACTION_V1" && writable(item)
         ) {
-            "This action is unavailable for this mode."
+            Guidance(R.string.issue_mode_action)
         }
         device.modify(path, item, value, "ACTION")
         val result =
             settle { if (delete) !listed(it, value) else !it.getString("VALUE").endsWith("*") }
-                ?: error("The TV acknowledged the request but did not confirm the mode change.")
+                ?: unavailable(Guidance(R.string.issue_tv_readback))
         return result.getString("VALUE")
     }
 
@@ -134,14 +136,14 @@ internal class PictureModes(private val device: Device) {
                 val name = key.substringAfterLast('/')
                 val setting = items[name]
                 val item = setting?.wire
-                require(
+                requireInput(
                     item != null &&
                         name != "picture_mode" &&
                         setting.live != null &&
                         item.string("TYPE") in editable &&
                         !item.isNull("VALUE")
                 ) {
-                    "This setting cannot be included in a picture mode."
+                    Guidance(R.string.issue_not_in_mode)
                 }
                 val value = changes.getValue(key)
                 val marked =
@@ -162,44 +164,43 @@ internal class PictureModes(private val device: Device) {
 
     fun create(draft: PictureDraft): String {
         val name = draft.name.trim()
-        require(printableName(name) && !name.endsWith("*")) {
-            "Use 1 to 24 printable characters. The TV reserves a trailing *."
-        }
+        pictureNameError(name, emptyList())?.let(::invalidInput)
         val changes = draft.changes
-        require(
+        requireInput(
             changes.size <= 64 &&
                 changes.keys.all {
                     '/' in it &&
                         it.substringBeforeLast('/') in listOf("picture", "picture/more_picture")
                 }
         ) {
-            "Invalid picture adjustments."
+            Guidance(R.string.issue_picture_adjustments)
         }
         val start = modes()
         val original = start.getString("VALUE")
         val source = input()?.id
-        require(source != null && draft.context == context(source, original)) {
-            "The active TV, input or mode changed. Reopen New custom mode."
+        requireInput(source != null && draft.context == context(source, original)) {
+            Guidance(R.string.issue_new_mode_changed)
         }
-        require(!listed(start, name)) { "That mode name already exists. Choose a new name." }
+        requireInput(!listed(start, name)) { Guidance(R.string.issue_duplicate_mode) }
         val base = draft.base
-        require(presets().any { canonical(it) == canonical(base) }) {
-            "Choose a built-in starting preset."
+        requireInput(presets().any { canonical(it) == canonical(base) }) {
+            Guidance(R.string.issue_mode_base)
         }
         val attempted = mutableListOf<Edit>()
-        fun onInput() = check(input()?.id == source) { "The TV input changed during the save." }
+        fun onInput() =
+            checkDevice(input()?.id == source) { Guidance(R.string.issue_input_changed) }
         fun onBase() {
             onInput()
-            check(canonical(modes().get("VALUE")) == canonical(base)) {
-                "The active picture mode changed during the save."
+            checkDevice(canonical(modes().get("VALUE")) == canonical(base)) {
+                Guidance(R.string.issue_mode_save_changed)
             }
         }
         fun restore(destination: String) {
             onInput()
-            check(
+            checkDevice(
                 canonical(modes().get("VALUE")) in listOf(original, base, name).map(::canonical)
             ) {
-                "The active picture mode changed during the save."
+                Guidance(R.string.issue_mode_save_changed)
             }
             val failed = mutableListOf<String>()
             if (attempted.isNotEmpty()) select(base)
@@ -215,7 +216,9 @@ internal class PictureModes(private val device: Device) {
             }
             onInput()
             select(destination)
-            check(failed.isEmpty()) { "Check ${failed.joinToString()} on the starting preset." }
+            checkDevice(failed.isEmpty()) {
+                guidance(R.string.check_preset_values, failed.joinToString())
+            }
         }
         var saveSent = false
         try {
@@ -226,20 +229,23 @@ internal class PictureModes(private val device: Device) {
                 menus.change(edit.folder, edit.name, edit.target)
             }
             onBase()
-            require(menus.browse(EDIT_MODES).any { it.name == "save_picture_mode" && it.enabled }) {
-                "The TV has Save disabled for this preset. Change a picture level and try again."
+            requireInput(
+                menus.browse(EDIT_MODES).any { it.name == "save_picture_mode" && it.enabled }
+            ) {
+                Guidance(R.string.issue_save_disabled)
             }
             saveSent = true
             menus.action(EDIT_MODES, "save_picture_mode", valueName = name)
-            require(settle { listed(it, name) } != null) { "The TV has not listed the new mode." }
+            requireInput(settle { listed(it, name) } != null) {
+                Guidance(R.string.issue_mode_not_listed)
+            }
         } catch (e: Exception) {
             val saved = saveSent && listed(modes(), name)
             try {
                 restore(if (saved) name else original)
-            } catch (recovery: Exception) {
-                error(
-                    "Could not finish restoring the TV. Check its active mode and settings. ${recovery.message}"
-                )
+            } catch (_: Exception) {
+                if (saved) throw ModeSaved(guidance(R.string.saved_check_preset, name))
+                unavailable(Guidance(R.string.issue_restore_picture))
             }
             if (!saved) throw e
             return verify(name, attempted)
@@ -247,19 +253,23 @@ internal class PictureModes(private val device: Device) {
         try {
             restore(name)
         } catch (e: Exception) {
-            error(
-                "Mode $name was saved. Check the starting preset and select the new mode. ${e.message}"
-            )
+            throw ModeSaved(guidance(R.string.saved_select_new_mode, name))
         }
         return verify(name, attempted)
     }
 
     private fun verify(name: String, edits: List<Edit>): String {
-        for (edit in edits) require(
-            canonical(menus.items(edit.folder).getValue(edit.name).wire.get("VALUE")) ==
-                canonical(edit.target)
-        ) {
-            "Mode $name was saved, but the TV reports a different ${edit.name}."
+        for (edit in edits) {
+            val actual =
+                try {
+                    menus.items(edit.folder).getValue(edit.name).wire.get("VALUE")
+                } catch (_: Exception) {
+                    throw ModeSaved(guidance(R.string.saved_verify_changes, name))
+                }
+            if (canonical(actual) != canonical(edit.target))
+                throw ModeSaved(
+                    guidance(R.string.saved_check_setting, name, settingLabel(edit.name, ""))
+                )
         }
         return name
     }

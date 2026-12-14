@@ -14,7 +14,7 @@
 <main>
   <p><a href="/">← Lumo Remote</a></p>
   <h1>Privacy policy</h1>
-  <p class="tagline">Last updated December 11, 2026</p>
+  <p class="tagline">Last updated December 13, 2026</p>
 
   <p>The developer collects no personal information through this app. The app contains no analytics, ads,
     crash reporting, or tracking SDK. You can use the remote without an account.</p>
@@ -25,6 +25,14 @@
     and cached app listings and artwork in app-private storage. Android backup is disabled for this data.
     Remove a device in Paired devices to delete its saved pairing. Clearing app storage deletes all local
     data. The TV may retain its own authorized-device entry, which you can remove in its settings.</p>
+
+  <p>If a TV reports that its SmartCast terms are pending, Lumo remembers this with the pairing so it can
+    disable TV app launches. It clears the reminder when the TV confirms acceptance. You review the terms
+    and make your choices on the TV. Lumo stores the TV app switch and Home input on your phone for each TV.</p>
+
+  <p>Auto dim uses the phone’s light sensor while you use Lumo. The app saves your on or off preference.
+    It never stores or sends light readings or changes your phone’s system brightness setting.
+    You can turn Auto dim off in Settings → App settings.</p>
 
   <h2>Network destinations</h2>
   <p>The app contacts the following destinations for the features you use.</p>
@@ -41,13 +49,16 @@
       The TV receives the separate player URL you entered. HTTPS encrypts the connection.
       If you choose HTTP on a trusted LAN, your API key travels unencrypted. HTTP is limited to private IPv4
       (RFC 1918), IPv6 unique-local or link-local addresses, and .local names resolving only to those
-      addresses. The app checks each connection and refuses redirects. Disconnecting a shortcut deletes its saved
+      addresses. The app checks each connection and refuses redirects. Removing a server shortcut deletes its saved
       connection from the phone. You can revoke the key in the server dashboard.</li>
     <li><strong>GitHub</strong>: tapping the optional TV helper guide opens a fixed documentation link in your
       browser or GitHub app. The link contains no Jellyfin settings or credentials.</li>
     <li><strong>Sites you save as custom shortcuts</strong>: the phone can request the page and its icon
       from the saved site. Opening a shortcut loads the address in your browser or on your TV, according to
-      your selection.</li>
+      your selection. A page you open in TV mode via Cast is loaded by Lumo on your phone over HTTPS and
+      shown on the Cast display you choose. That page can load resources from other HTTPS sites. Its
+      cookies, sign-ins and site storage stay in app-private storage until you clear the app’s storage.
+      Lumo gives the page no pairing data, keys or file access.</li>
   </ul>
   <p>Those destinations receive ordinary network information, including the connecting IP address. Their
     operators have their own privacy practices. Pairing tokens are sent only to the pinned TV that issued
@@ -56,15 +67,16 @@
   <h2>TV privacy settings</h2>
   <p>On first pairing, the app asks a compatible TV to disable Viewing Data and Ad Replacement and enable
     Limit Ad Tracking. The setup summary shows whether the TV confirmed each setting. You can review and
-    change these choices in Settings → Privacy.</p>
+    change these choices in Settings → TV privacy.</p>
 
   <h2>This website</h2>
   <p>lumoremote.app is a static site hosted on Cloudflare Pages. It uses no cookies, scripts or analytics.
     Cloudflare processes ordinary request data, such as IP addresses, to deliver and protect the site.</p>
 
   <h2>Contact</h2>
-  <p>Questions about this policy: open an issue on
-    <a href="https://github.com/Dragonswithin/lumo-remote/issues">GitHub</a>.</p>
+  <p>For privacy questions, open an issue on
+    <a href="https://github.com/Dragonswithin/lumo-remote/issues">GitHub</a>. Issues are public. Never include
+    passwords, keys, PINs or private network details.</p>
 
   <footer>Lumo Remote is an independent open-source project. It is not made, endorsed or supported by Vizio.</footer>
 </main>

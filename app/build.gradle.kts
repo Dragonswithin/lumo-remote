@@ -20,11 +20,42 @@ abstract class PackageProjectLicense : DefaultTask() {
     }
 }
 
+// Package the canonical policy as paragraphs. No runtime Markdown parser, website or file read.
+abstract class PackagePrivacyPolicy : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val policy: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val resources: DirectoryProperty
+
+    @TaskAction
+    fun writePolicy() {
+        val target = resources.file("values/privacy.xml").get().asFile
+        target.parentFile.mkdirs()
+        val paragraphs = policy.get().asFile.readLines()
+            .filter { it.isNotBlank() && !it.startsWith("# ") }
+            .joinToString("\n") { line ->
+                val text = line.replace("**", "").removePrefix("- ")
+                    .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    .replace("'", "\\'").replace("\"", "\\\"")
+                "        <item>\"$text\"</item>"
+            }
+        target.writeText(
+            "<resources>\n    <string-array name=\"app_privacy\" translatable=\"false\">\n" +
+                "$paragraphs\n    </string-array>\n</resources>\n"
+        )
+    }
+}
+
 androidComponents.onVariants { variant ->
     val copyLicense = tasks.register<PackageProjectLicense>("package${variant.name.replaceFirstChar(Char::uppercase)}License") {
         license.set(rootProject.layout.projectDirectory.file("LICENSE"))
     }
     variant.sources.assets?.addGeneratedSourceDirectory(copyLicense, PackageProjectLicense::assets)
+    val policy = tasks.register<PackagePrivacyPolicy>("package${variant.name.replaceFirstChar(Char::uppercase)}Privacy") {
+        policy.set(rootProject.layout.projectDirectory.file("PRIVACY.md"))
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(policy, PackagePrivacyPolicy::resources)
 }
 
 android {
@@ -32,7 +63,10 @@ android {
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     defaultConfig {
         applicationId = "app.lumoremote"
         minSdk = 29
@@ -65,6 +99,9 @@ android {
         }
     }
     buildTypes {
+        debug {
+            isPseudoLocalesEnabled = true
+        }
         release {
             signingConfig = releaseKey
             isMinifyEnabled = true

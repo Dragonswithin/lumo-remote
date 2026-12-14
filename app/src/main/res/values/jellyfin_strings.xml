@@ -1,0 +1,44 @@
+<resources>
+    <string name="api_address_help">Use the TV address without its path</string>
+    <string name="api_address_note">Use the server address without /web/. It can differ from the TV address.</string>
+    <string name="api_connected">Phone connected to the server. Save, then open Jellyfin on the TV to sign in.</string>
+    <string name="api_key_access">The key grants server access. Lumo uses it to find and control playback on this TV.</string>
+    <string name="api_key_memory">Unsaved keys stay in memory. If Android closes Lumo, enter the key again.</string>
+    <string name="api_key_plaintext">HTTP sends the key unencrypted. Use it only on a trusted home network with a private IP or .local name. Internet addresses need HTTPS.</string>
+    <string name="api_key_replacement">Leave blank to keep the saved key for this server address.</string>
+    <string name="api_key_steps">1. In Jellyfin, open Dashboard → API Keys.\n2. Create a key named Lumo Remote.\n3. Paste it into the API key field below.</string>
+    <string name="discard_server_detail">Your edits and any replacement key will be lost.</string>
+    <string name="example_tv_address" translatable="false">https://media.example.org/web/</string>
+    <string name="example_api_address" translatable="false">http://jellyfin.local:8096</string>
+    <string name="example_tv_ip" translatable="false">192.0.2.10</string>
+    <string name="extra_address_help">Lumo checks the paired TV address automatically. Add only addresses unique to this TV, separated by commas. Leave out shared router or proxy addresses.</string>
+    <string name="helper_page_hint">If Jellyfin shows the desktop layout or ignores the arrow keys, install the optional lumo-remote.html helper on your server. Use its address in Web address the TV opens.</string>
+    <string name="jellyfin_summary">For playback controls, set up an API key below. To open Jellyfin without a key, use Apps → Shortcuts → Add shortcut → TV web page.</string>
+    <string name="label_add_jellyfin_server">Add Jellyfin server</string>
+    <string name="label_additional_tv_addresses">Additional TV addresses</string>
+    <string name="label_advanced_options">Advanced options</string>
+    <string name="label_api_key">API key</string>
+    <string name="label_create_an_api_key">Create an API key</string>
+    <string name="label_discard">Discard</string>
+    <string name="label_discard_server_changes">Discard server changes?</string>
+    <string name="label_edit_jellyfin_server">Edit Jellyfin server</string>
+    <string name="label_enter_a_replacement">Enter a replacement</string>
+    <string name="label_hide_advanced_options">Hide advanced options</string>
+    <string name="label_keep_editing">Keep editing</string>
+    <string name="label_pin_to_remote">Pin to Remote</string>
+    <string name="label_reading_server_settings">Reading server settings…</string>
+    <string name="label_reload">Reload</string>
+    <string name="label_remove_server">Remove server from this phone</string>
+    <string name="label_removing_server">Removing server…</string>
+    <string name="label_review_the_marked_fields">Review the marked fields.</string>
+    <string name="label_save">Save</string>
+    <string name="label_saving_server">Saving server…</string>
+    <string name="label_api_address">Server address the phone uses</string>
+    <string name="label_server_api_key">Server API key</string>
+    <string name="label_shortcut_name">Shortcut name</string>
+    <string name="label_test_api_connection">Test API connection</string>
+    <string name="label_testing_api_access">Testing API access…</string>
+    <string name="label_helper_guide">TV helper setup guide on GitHub</string>
+    <string name="label_web_address_the_tv_opens">Web address the TV opens</string>
+    <string name="player_address_help">Include /web/ and any page the TV needs to open.</string>
+</resources>

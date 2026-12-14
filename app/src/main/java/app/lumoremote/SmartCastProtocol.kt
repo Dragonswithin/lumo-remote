@@ -1,13 +1,13 @@
 /**
- * Defines SmartCast key codes, pairing PIN validation, firmware result checks and fingerprint
- * formatting for DeviceSetup and SmartCastClient. These operations do no I/O or persistence.
- * Unknown keys and unsuccessful firmware results raise errors.
+ * Defines SmartCast keys including tuner and number pad codes, pairing PIN validation and
+ * fingerprint formatting for DeviceSetup and SmartCastClient. Firmware checks perform no I/O or
+ * persistence. Unknown keys and unsuccessful firmware results raise errors.
  */
 package app.lumoremote
 
 import java.security.MessageDigest
 
-enum class TvKey(val codeset: Int, val code: Int) {
+internal enum class TvKey(val codeset: Int, val code: Int) {
     UP(3, 8),
     DOWN(3, 0),
     LEFT(3, 1),
@@ -17,15 +17,12 @@ enum class TvKey(val codeset: Int, val code: Int) {
     HOME(4, 15),
     MENU(4, 8),
     INFO(4, 6),
-    INPUT_LIST(7, 1),
     VOLUME_UP(5, 1),
     VOLUME_DOWN(5, 0),
     MUTE(5, 4),
     POWER_OFF(11, 0),
     POWER_ON(11, 1),
     EXIT(9, 0),
-    CC(4, 4),
-    PIC(6, 0),
     SEEK_FORWARD(2, 0),
     SEEK_BACK(2, 1),
     PAUSE(2, 2),

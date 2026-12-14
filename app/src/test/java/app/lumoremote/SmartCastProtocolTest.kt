@@ -73,5 +73,9 @@ class SmartCastProtocolTest {
         assertEquals(11 to 0, TvKey.POWER_OFF.codeset to TvKey.POWER_OFF.code)
         assertEquals(11 to 1, TvKey.POWER_ON.codeset to TvKey.POWER_ON.code)
         assertEquals(3 to 2, TvKey.OK.codeset to TvKey.OK.code)
+        assertEquals(3 to 7, TvKey.codes("right"))
+        assertEquals(2 to 0, TvKey.codes("seek-forward"))
+        assertEquals(2 to 1, TvKey.codes("seek-back"))
+        assertThrows(IllegalStateException::class.java) { TvKey.codes("invalid") }
     }
 }

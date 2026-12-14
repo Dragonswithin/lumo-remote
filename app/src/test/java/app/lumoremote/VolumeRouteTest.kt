@@ -1,0 +1,129 @@
+/**
+ * Exercises per-TV routing, one-step key delivery and proportional previews on the JVM. Uses
+ * in-memory JSON and recorded wire traffic only. Missing devices and invalid choices must fail.
+ */
+package app.lumoremote
+
+import org.json.JSONArray
+import org.junit.Assert.*
+import org.junit.Test
+
+class VolumeRouteTest {
+    private val state = json("devices" to JSONArray(), "linked_volume" to true)
+
+    private fun add(kind: String, host: String): String =
+        remember(
+            state,
+            kind,
+            json("host" to host, "model" to "Example", "pin" to host, "auth" to "test"),
+        )
+
+    private fun route(tv: String) = publicDevices(state).devices.single { it.id == tv }.volume!!
+
+    @Test
+    fun soleBarRemainsAssociatedWhenMoreDevicesAreAddedInEitherOrder() {
+        val a = add("tv", "a")
+        assertEquals(VolumeRoute(), route(a))
+        val b = add("soundbar", "b")
+        val c = add("tv", "c")
+        val expected = VolumeRoute(VolumeOutput.SOUNDBAR, b)
+        assertEquals(expected, route(a))
+        assertEquals(expected, route(c))
+        val d = add("soundbar", "d")
+        assertEquals(expected, route(a))
+        assertEquals(expected, route(c))
+        val linked = VolumeRoute(VolumeOutput.BOTH, d, true, 40)
+        saveVolumeRoute(state, c, linked)
+        val other = add("tv", "other")
+        assertEquals(VolumeRoute(), route(other))
+        assertEquals(linked, route(c))
+        selectDevice(state, a)
+        assertEquals(a, publicDevices(state).activeTv?.id)
+        assertEquals("Example · a", publicDevices(state).let { it.label(it.current!!) })
+        selectDevice(state, "all")
+        assertNull(publicDevices(state).activeTv)
+        removeDevice(state, b)
+        assertEquals(VolumeOutput.TV, route(a).output)
+        assertEquals(linked, route(c))
+        assertEquals(c, add("tv", "c"))
+        assertEquals(linked, route(c))
+        removeDevice(state, d)
+        assertEquals(VolumeRoute(share = 40), route(c))
+        add("soundbar", "d")
+        assertEquals(VolumeOutput.TV, route(c).output)
+    }
+
+    @Test
+    fun legacyGroupFlagIsNotConsentAndInvalidTargetsNeverWrite() {
+        val bar = add("soundbar", "bar")
+        val tv = add("tv", "tv")
+        state.put("linked_volume", true)
+        assertEquals(VolumeRoute(VolumeOutput.SOUNDBAR, bar), route(tv))
+        for (bad in
+            listOf(
+                VolumeRoute(VolumeOutput.BOTH, "absent"),
+                VolumeRoute(VolumeOutput.BOTH, tv),
+                VolumeRoute(VolumeOutput.SOUNDBAR),
+                VolumeRoute(sync = true),
+                VolumeRoute(share = 101),
+            )) assertThrows(IllegalArgumentException::class.java) {
+            saveVolumeRoute(state, tv, bad)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            saveVolumeRoute(state, bar, VolumeRoute())
+        }
+        saveVolumeRoute(state, tv, VolumeRoute())
+        add("soundbar", "bar2")
+        assertEquals(VolumeRoute(), route(tv))
+    }
+
+    @Test
+    fun adjustmentHonorsEachOutputWithSpeakersOnOffStandbyAndOfflineBar() {
+        val sent = mutableListOf<String>()
+        var speakers = "On"
+        var offline = false
+        val transport = DeviceTransport { endpoint, _, path, body ->
+            if (endpoint.host == "bar" && offline) throw java.io.IOException("fixture")
+            if (path == "/key_command/") {
+                sent += endpoint.host + body!!.rows("KEYLIST").single().getInt("CODE")
+                DeviceReply(json(), "pin")
+            } else {
+                assertEquals(TV_AUDIO + "tv_speakers", path)
+                DeviceReply(json("ITEMS" to JSONArray().put(json("VALUE" to speakers))), "pin")
+            }
+        }
+        val tv = Device(transport, Endpoint("tv", 7345, "pin", "auth"))
+        val bar = Device(transport, Endpoint("bar", 9000, "pin"))
+        val volume = VolumeControls()
+        val both = VolumeRoute(VolumeOutput.BOTH, "bar")
+        val soundbar = both.copy(output = VolumeOutput.SOUNDBAR)
+        fun press(route: VolumeRoute, standby: Boolean = false): List<String> {
+            sent.clear()
+            volume.adjust("up", tv, bar, standby, route)
+            return sent.toList()
+        }
+        assertEquals(listOf("bar1"), press(soundbar))
+        assertEquals(listOf("tv1"), press(VolumeRoute()))
+        assertEquals(listOf("bar1", "tv1"), press(both))
+        assertEquals(listOf("bar1"), press(both.copy(sync = true)))
+        assertEquals(listOf("bar1"), press(both, true))
+        speakers = "Off"
+        assertEquals(listOf("bar1"), press(both))
+        offline = true
+        speakers = "On"
+        assertTrue(press(soundbar).isEmpty())
+        assertEquals(listOf("tv1"), press(both))
+    }
+
+    @Test
+    fun previewRespectsReportedRangesAndRequiresEnabledSpeakersAndBothLevels() {
+        val preview = SyncPreview(VolumeReading(7, 100, false), VolumeReading(14, 35, false), true)
+        assertEquals(20, preview.target(50))
+        assertNull(preview.copy(speakersOn = false).target(50))
+        assertNull(preview.copy(television = preview.television.copy(level = null)).target(50))
+        assertNull(preview.copy(bar = preview.bar.copy(level = null)).target(50))
+        assertEquals(15, volumeTarget(12, 50, 48, 120))
+        assertThrows(IllegalArgumentException::class.java) { volumeTarget(10, 30, 0, 20) }
+        assertThrows(IllegalArgumentException::class.java) { volumeTarget(10, 110) }
+    }
+}

@@ -1,15 +1,21 @@
 /**
- * Owns remote.json, legacy pairing and Jellyfin migration, and the phone pairing ID. Access on
- * workers. Edits are serialized and published only after an atomic write succeeds.
+ * Owns remote.json, handset preferences, legacy migrations and the phone pairing ID. Access on
+ * workers. Startup rejects unreadable data without exposing it or writing a partial migration.
+ * Edits are serialized and published only after a successful atomic write.
  */
 package app.lumoremote
 
 import android.content.Context
 import androidx.core.content.edit
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
+
+internal class UnreadableRemotes : IOException()
 
 internal class DeviceStore(
     private val file: SavedFile,
@@ -17,10 +23,12 @@ internal class DeviceStore(
     private val previousPairing: () -> JSONObject?,
     private val clearLegacy: () -> Unit,
     private val legacyHome: () -> Boolean = { false },
+    private val updated: () -> Unit = {},
 ) {
     private constructor(
         context: Context,
         prefs: android.content.SharedPreferences,
+        updated: () -> Unit,
     ) : this(
         PrivateFile(File(context.filesDir, "remote.json")),
         {
@@ -49,64 +57,40 @@ internal class DeviceStore(
             context.getSharedPreferences("monitor", Context.MODE_PRIVATE).edit { remove("home") }
         },
         { context.getSharedPreferences("monitor", Context.MODE_PRIVATE).getBoolean("home", false) },
+        updated,
     )
 
     constructor(
-        context: Context
-    ) : this(context, context.getSharedPreferences("tv_pairing", Context.MODE_PRIVATE))
+        context: Context,
+        updated: () -> Unit,
+    ) : this(context, context.getSharedPreferences("tv_pairing", Context.MODE_PRIVATE), updated)
 
     fun deviceId() = phoneId()
 
-    private val persisted =
-        try {
-            file.read()
-        } catch (_: java.io.FileNotFoundException) {
-            null
-        }
-    private var state = persisted?.let { JSONObject(it.toString(Charsets.UTF_8)) } ?: JSONObject()
+    private var state = load()
 
-    init {
-        if (!state.has("devices")) {
-            if (persisted == null)
-                previousPairing()?.let { state.merge(it).put("device_id", phoneId()) }
-            update { s ->
-                val rows = JSONArray()
-                val fields = arrayOf("host", "port", "pin", "auth", "device_id", "name")
-                if (listOf("host", "pin", "auth").all { s.string(it).isNotEmpty() })
-                    rows.put(
-                        s.fields(*fields)
-                            .merge(
-                                json("id" to uid(), "kind" to "tv", "model" to s.string("tv_model"))
-                            )
-                    )
-                s.optJSONObject("soundbar")
-                    ?.takeIf { it.string("host").isNotEmpty() && it.string("pin").isNotEmpty() }
-                    ?.let {
-                        rows.put(
-                            it.merge(
-                                json(
-                                    "id" to uid(),
-                                    "kind" to "soundbar",
-                                    "model" to it.string("model"),
-                                )
-                            )
-                        )
-                    }
-                (fields.toList() + listOf("tv_model", "pending", "soundbar")).forEach(s::remove)
-                s.merge(
-                    json(
-                        "devices" to rows,
-                        "selected" to rows.optJSONObject(0)?.get("id"),
-                        "setup_complete" to (rows.length() > 0),
-                        "linked_volume" to (rows.length() == 2),
-                    )
-                )
+    private fun load(): JSONObject {
+        try {
+            val bytes =
+                try {
+                    file.read()
+                } catch (_: FileNotFoundException) {
+                    null
+                }
+            val saved = if (bytes == null) JSONObject() else decode(bytes)
+            var changed = false
+            if (!saved.has("devices")) {
+                if (bytes == null)
+                    previousPairing()?.let { saved.merge(it).put("device_id", phoneId()) }
+                migratePairings(saved)
+                changed = true
             }
-        }
-        if (state.rows("shortcuts").any { it.string("type") == "link" }) update(::migratePhoneLinks)
-        val homeEnabled = legacyHome()
-        if (state.has("jellyfin") || (homeEnabled && !state.has("home_app")))
-            update { saved ->
+            if (saved.rows("shortcuts").any { it.string("type") == "link" }) {
+                migratePhoneLinks(saved)
+                changed = true
+            }
+            val homeEnabled = legacyHome()
+            if (saved.has("jellyfin") || (homeEnabled && !saved.has("home_app"))) {
                 val id = legacyJellyfinShortcut(customApps(saved))
                 if (homeEnabled && !saved.has("home_app")) saved.put("home_app", id.orEmpty())
                 val connection = saved.remove("jellyfin") as? JSONObject
@@ -115,8 +99,72 @@ internal class DeviceStore(
                     if (row != null) row.put("jellyfin", connection)
                     else saved.put("pending_jellyfin", connection)
                 }
+                changed = true
             }
-        clearLegacy()
+            val identities = mutableSetOf<String>()
+            for (row in saved.rows("devices")) {
+                val peer = PairedDevice.read(row)
+                require(peer.id.isNotBlank() && peer.id != "all" && identities.add(peer.id))
+                require(peer.endpoint.host.isNotBlank() && peer.endpoint.port in 1..65535)
+                require(
+                    peer.endpoint.pin != null && (peer.kind != "tv" || peer.endpoint.auth != null)
+                )
+            }
+            if (changed) file.replace(saved.toString().toByteArray())
+            clearLegacy()
+            return saved
+        } catch (_: Exception) {
+            // Android's JSON exceptions can include the entire input, including API keys.
+            throw UnreadableRemotes()
+        }
+    }
+
+    private fun decode(bytes: ByteArray): JSONObject {
+        val input = JSONTokener(bytes.decodeToString(throwOnInvalidSequence = true))
+        val record = input.nextValue() as JSONObject
+        require(input.nextClean() == '\u0000')
+        for (key in listOf("devices", "shortcuts", "custom_apps")) {
+            if (record.has(key)) require(record.getJSONArray(key).values().all { it is JSONObject })
+        }
+        if (!record.has("devices")) {
+            // Do not erase an incomplete legacy pairing while constructing the roster.
+            if (listOf("host", "auth", "pin").any { record.string(it).isNotBlank() })
+                require(listOf("host", "auth", "pin").all { record.string(it).isNotBlank() })
+            record.optJSONObject("soundbar")?.let {
+                require(it.string("host").isBlank() == it.string("pin").isBlank())
+            }
+        }
+        return record
+    }
+
+    private fun migratePairings(saved: JSONObject) {
+        val rows = JSONArray()
+        val fields = arrayOf("host", "port", "pin", "auth", "device_id", "name")
+        if (listOf("host", "pin", "auth").all { saved.string(it).isNotEmpty() })
+            rows.put(
+                saved
+                    .fields(*fields)
+                    .merge(json("id" to uid(), "kind" to "tv", "model" to saved.string("tv_model")))
+            )
+        saved
+            .optJSONObject("soundbar")
+            ?.takeIf { it.string("host").isNotEmpty() && it.string("pin").isNotEmpty() }
+            ?.let {
+                rows.put(
+                    it.merge(
+                        json("id" to uid(), "kind" to "soundbar", "model" to it.string("model"))
+                    )
+                )
+            }
+        (fields.toList() + listOf("tv_model", "pending", "soundbar")).forEach(saved::remove)
+        saved.merge(
+            json(
+                "devices" to rows,
+                "selected" to rows.optJSONObject(0)?.get("id"),
+                "setup_complete" to (rows.length() > 0),
+                "linked_volume" to false,
+            )
+        )
     }
 
     private fun migratePhoneLinks(state: JSONObject) {
@@ -143,12 +191,22 @@ internal class DeviceStore(
 
     @Synchronized fun snapshot() = state.copyJson()
 
+    fun saveAutoDim(enabled: Boolean) = saveDisplaySwitch("auto_dim", enabled)
+
+    fun saveFullScreen(enabled: Boolean) = saveDisplaySwitch("full_screen", enabled)
+
+    private fun saveDisplaySwitch(key: String, enabled: Boolean) = update {
+        it.put(key, enabled)
+        publicDevices(it)
+    }
+
     @Synchronized
     fun <T> update(change: (JSONObject) -> T): T {
         val next = state.copyJson()
         val result = change(next)
         file.replace(next.toString().toByteArray())
         state = next
+        updated()
         return result
     }
 }

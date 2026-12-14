@@ -1,6 +1,7 @@
 /**
- * Reads device-advertised privacy choices and verifies writes on workers. Setup stores a summary
- * through DeviceStore. An unsupported, unreachable or unconfirmed control has its own outcome.
+ * Reads privacy choices and reset availability and verifies privacy writes on workers. Setup saves
+ * the control states through DeviceStore. Terms are separate from those choices. Unsupported
+ * controls and unconfirmed readings have distinct outcomes.
  */
 package app.lumoremote
 
@@ -10,20 +11,60 @@ internal data class PrivacyControl(
     val name: String,
     val folder: String,
     val privateValue: String,
-    val label: String,
+    val savedKey: String,
+    @param:androidx.annotation.StringRes val title: Int,
 )
 
-private const val admin = "system/reset_and_admin"
 internal val privacyControls =
     listOf(
-        PrivacyControl("smart_interactivity", admin, "Off", "Viewing Data"),
-        PrivacyControl("limit_ad_tracking", "$admin/advertising", "On", "Limit Ad Tracking"),
-        PrivacyControl("ad_replacement", "$admin/advertising", "Off", "Ad Replacement"),
+        PrivacyControl(
+            "smart_interactivity",
+            TV_ADMIN,
+            "Off",
+            "Viewing Data",
+            R.string.data_viewing,
+        ),
+        PrivacyControl(
+            "limit_ad_tracking",
+            "$TV_ADMIN/advertising",
+            "On",
+            "Limit Ad Tracking",
+            R.string.tracking_limit,
+        ),
+        PrivacyControl(
+            "ad_replacement",
+            "$TV_ADMIN/advertising",
+            "Off",
+            "Ad Replacement",
+            R.string.ad_replacement,
+        ),
+    )
+
+internal enum class PrivacyState(val saved: String) {
+    PRIVATE("private"),
+    SHARED("shared"),
+    UNAVAILABLE("unavailable"),
+    UNVERIFIED("unverified"),
+}
+
+// Only confirmed values belong in the count. A missing menu and an unanswered read differ.
+internal data class PrivacyReport(val states: Map<PrivacyControl, PrivacyState>) {
+    val confirmed = states.values.count { it == PrivacyState.PRIVATE }
+    val checked = confirmed + states.values.count { it == PrivacyState.SHARED }
+    val hasUnknown = PrivacyState.UNVERIFIED in states.values
+}
+
+internal fun JSONObject.savedPrivacy(): PrivacyReport =
+    PrivacyReport(
+        privacyControls.associateWith { control ->
+            val value = string(control.savedKey)
+            PrivacyState.entries.find { it.saved == value } ?: PrivacyState.UNVERIFIED
+        }
     )
 
 internal data class PrivacyReading(
     val control: PrivacyControl,
-    val state: String,
+    val state: PrivacyState,
     val value: String?,
     val enabled: Boolean,
     val choices: List<String>,
@@ -32,49 +73,74 @@ internal data class PrivacyReading(
         get() = enabled && value != control.privateValue && control.privateValue in choices
 }
 
-internal fun Menus.privacy(apply: Boolean = false): List<PrivacyReading> {
+internal data class PrivacySnapshot(
+    val readings: List<PrivacyReading>,
+    val terms: TvTerms,
+    val resetAvailable: Boolean,
+) {
+    val canClearTerms
+        get() = terms == TvTerms.ACCEPTED && resetAvailable
+}
+
+internal fun Menus.privacy(
+    apply: Boolean = false,
+    terms: TvTerms = TvTerms.UNKNOWN,
+): PrivacySnapshot {
     val folders =
         privacyControls
             .map { it.folder }
             .distinct()
             .associateWith { runCatching { items(it) }.getOrNull() }
-    return privacyControls.map { control ->
-        val (name, path, target) = control
-        val menu = folders[path]
-        val item = menu?.get(name)
-        var status = if (menu == null) "unverified" else "unavailable"
-        var entry: MenuEntry? = null
-        if (item?.live != null) {
-            status = "unverified"
-            try {
-                entry = describe(path, name, item, item.live.opt("VALUE"))
-                if (entry != null) {
-                    if (apply && entry.enabled && target in entry.choices)
-                        entry = entry.copy(value = change(path, name, target, item).toString())
-                    if (entry.value != null)
-                        status = if (entry.value == target) "private" else "shared"
+    val readings =
+        privacyControls.map { control ->
+            val (name, path, target) = control
+            val menu = folders[path]
+            val item = menu?.get(name)
+            var status =
+                if (menu == null || item != null) PrivacyState.UNVERIFIED
+                else PrivacyState.UNAVAILABLE
+            var entry: MenuEntry? = null
+            if (item?.live != null) {
+                try {
+                    entry = describe(path, name, item, item.live.opt("VALUE"))
+                    if (entry != null) {
+                        if (apply && entry.enabled && target in entry.choices)
+                            entry = entry.copy(value = change(path, name, target, item).toString())
+                        status =
+                            when (entry.value) {
+                                target -> PrivacyState.PRIVATE
+                                "On",
+                                "Off" -> PrivacyState.SHARED
+                                else -> PrivacyState.UNVERIFIED
+                            }
+                    }
+                } catch (_: Exception) {
+                    // Leave this setting unconfirmed and keep checking the others.
                 }
-            } catch (_: Exception) {
-                // Leave this setting unconfirmed and keep checking the others.
             }
+            PrivacyReading(
+                control,
+                status,
+                entry?.value?.takeIf(String::isNotEmpty),
+                entry?.enabled == true,
+                entry?.choices.orEmpty(),
+            )
         }
-        PrivacyReading(
-            control,
-            status,
-            entry?.value?.takeIf(String::isNotEmpty),
-            entry?.enabled == true,
-            entry?.choices.orEmpty(),
-        )
-    }
+    val reset =
+        folders[TV_ADMIN]
+            ?.get(TV_FACTORY_RESET)
+            ?.takeUnless { it.wire.flag("HIDDEN") }
+            ?.let { describe(TV_ADMIN, TV_FACTORY_RESET, it) }
+    return PrivacySnapshot(readings, terms, reset?.typed != null && reset.enabled)
 }
 
 internal fun Device.privacyDefaults(): JSONObject {
     val standby = runCatching { power() == DevicePower.OFF }.getOrDefault(false)
     return JSONObject().apply {
-        if (standby) privacyControls.forEach { put(it.label, "unverified") }
+        if (standby) privacyControls.forEach { put(it.savedKey, PrivacyState.UNVERIFIED.saved) }
         else
-            Menus(this@privacyDefaults, "tv").privacy(true).forEach {
-                put(it.control.label, it.state)
+            Menus(this@privacyDefaults, "tv").privacy(apply = true).readings.forEach {
+                put(it.control.savedKey, it.state.saved)
             }
     }
 }

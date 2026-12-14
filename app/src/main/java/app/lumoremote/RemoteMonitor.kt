@@ -1,6 +1,7 @@
 /**
- * Polls paired devices on a scheduled worker while an owner is active. Uses private monitor
- * preferences and retries reads.
+ * Runs one scheduled worker only while a visible activity or opted-in service owns a Home app, a
+ * Home input or volume sync. Main-thread owner changes never wait for storage or a device. Workers
+ * read private preferences and report service start failures without logging identifiers.
  */
 package app.lumoremote
 
@@ -14,72 +15,153 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.util.Log
+import androidx.compose.runtime.*
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/** A single polling loop shared by the foreground Activity and the optional service. */
-object RemoteMonitor {
+internal object RemoteMonitor {
+    private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private val owners = mutableSetOf<Context>()
     private var poll: ScheduledFuture<*>? = null
+    private var request = 0
+    private var starting = false
+    @Volatile private var task = 0
+    var plan by mutableStateOf(MonitorPlan())
+        private set
 
-    // All owner changes run on the main thread.
+    var running by mutableStateOf(false)
+        private set
+
+    var preferred by mutableStateOf(false)
+        private set
+
+    var startFailed by mutableStateOf(false)
+        private set
+
+    fun changed() {
+        main.post { resolve() }
+    }
+
     fun attach(owner: Context) {
+        if (owner is MonitorService) {
+            running = true
+            starting = false
+        }
         owners.add(owner)
-        if (poll != null) return
-        val app = owner.applicationContext
-        poll =
-            executor.scheduleWithFixedDelay(
-                {
-                    try {
-                        RemoteBackend.get(app).monitor()
-                    } catch (e: Exception) {
-                        Log.w("LumoRemote", "Device monitor paused")
-                    }
-                },
-                0,
-                1500,
-                TimeUnit.MILLISECONDS,
-            )
+        resolve()
     }
 
     fun detach(owner: Context) {
         owners.remove(owner)
-        if (owners.isEmpty()) {
-            poll?.cancel(false)
-            poll = null
+        if (owner is MonitorService) {
+            running = false
+            starting = false
+        }
+        resolve()
+    }
+
+    private fun stopPolling() {
+        task++
+        poll?.cancel(false)
+        poll = null
+    }
+
+    private fun resolve() {
+        val ticket = ++request
+        val app = owners.firstOrNull()?.applicationContext
+        if (app == null) {
+            stopPolling()
+            plan = MonitorPlan()
+            return
+        }
+        MonitorPreferences.worker.execute {
+            val settings = MonitorPreferences(app)
+            val desired = settings.backgroundEnabled()
+            val work =
+                runCatching { RemoteBackend.get(app).monitorPlan(app.localAccess()) }
+                    .getOrDefault(MonitorPlan())
+            main.post {
+                if (ticket != request) return@post
+                preferred = desired
+                startFailed = false
+                val changed = work != plan
+                plan = work
+                val service = owners.filterIsInstance<MonitorService>().firstOrNull()
+                val visible = owners.any { it !is MonitorService }
+                if (!desired || !work.active) {
+                    if (service != null) service.stopSelf()
+                } else if (service != null) {
+                    if (changed) service.describe(work)
+                } else if (visible && !starting) {
+                    try {
+                        starting = true
+                        app.startForegroundService(Intent(app, MonitorService::class.java))
+                    } catch (_: RuntimeException) {
+                        starting = false
+                        startFailed = true
+                    }
+                }
+                if (!work.active || !visible && !desired) {
+                    stopPolling()
+                } else if (poll == null) {
+                    val current = ++task
+                    poll =
+                        executor.scheduleWithFixedDelay(
+                            {
+                                if (current != task) return@scheduleWithFixedDelay
+                                if (!app.localAccess()) {
+                                    changed()
+                                    return@scheduleWithFixedDelay
+                                }
+                                // A missed read is retried on the next scheduled pass.
+                                runCatching {
+                                    RemoteBackend.get(app).monitor {
+                                        task == current && app.localAccess()
+                                    }
+                                }
+                            },
+                            0,
+                            1500,
+                            TimeUnit.MILLISECONDS,
+                        )
+                }
+            }
         }
     }
 }
 
 class MonitorService : Service() {
-    private var latestStart = 0
-    private val main = Handler(Looper.getMainLooper())
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        latestStart = startId
-        val preferences = MonitorPreferences(applicationContext)
         if (intent?.action == STOP) {
-            MonitorPreferences.worker.execute {
-                preferences.background(false, controlService = false)
-            }
+            val preferences = MonitorPreferences(applicationContext)
+            MonitorPreferences.worker.execute { preferences.background(false) }
             RemoteMonitor.detach(this)
             stopSelfResult(startId)
             return START_NOT_STICKY
         }
         val notifications = getSystemService(NotificationManager::class.java)
         notifications.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Background controls", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(
+                CHANNEL,
+                getString(R.string.label_background_controls),
+                NotificationManager.IMPORTANCE_LOW,
+            )
         )
+        describe(RemoteMonitor.plan)
+        RemoteMonitor.attach(this)
+        return START_NOT_STICKY
+    }
+
+    internal fun describe(work: MonitorPlan) {
         val open =
             PendingIntent.getActivity(
                 this,
                 0,
-                Intent(this, MainActivity::class.java),
+                Intent(this, MainActivity::class.java).setAction(CONTROLS),
                 PendingIntent.FLAG_IMMUTABLE,
             )
         val stop =
@@ -89,35 +171,46 @@ class MonitorService : Service() {
                 Intent(this, MonitorService::class.java).setAction(STOP),
                 PendingIntent.FLAG_IMMUTABLE,
             )
+        val task =
+            when {
+                work.input && work.sync -> getString(R.string.notify_input_and_sync)
+                work.input -> getString(R.string.notify_input)
+                work.home && work.sync -> getString(R.string.notify_home_and_sync)
+                work.home -> getString(R.string.notify_home)
+                work.sync -> getString(R.string.notify_sync)
+                else -> getString(R.string.notify_checking)
+            }
         val notification =
             Notification.Builder(this, CHANNEL)
                 .setContentTitle(getString(R.string.app_name))
-                .setContentText("Background controls are active")
+                .setContentText(task)
                 .setSmallIcon(R.drawable.ic_monitor)
                 .setContentIntent(open)
-                .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .addAction(
+                    Notification.Action.Builder(null, getString(R.string.label_stop), stop).build()
+                )
+                .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build()
         startForeground(1, notification)
-        MonitorPreferences.worker.execute {
-            val enabled = preferences.backgroundEnabled()
-            main.post {
-                if (latestStart == startId) {
-                    if (enabled) RemoteMonitor.attach(this) else stopSelfResult(startId)
-                }
-            }
-        }
-        return START_STICKY
     }
 
     override fun onDestroy() {
-        latestStart = 0
         RemoteMonitor.detach(this)
         super.onDestroy()
     }
 
     companion object {
+        const val CONTROLS = "app.lumoremote.shortcut.controls"
         private const val CHANNEL = "remote_controls"
         private const val STOP = "stop_monitor"
+
+        internal fun notificationsAvailable(context: Context): Boolean {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            return manager.areNotificationsEnabled() &&
+                manager.getNotificationChannel(CHANNEL)?.importance !=
+                    NotificationManager.IMPORTANCE_NONE
+        }
     }
 }

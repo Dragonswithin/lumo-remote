@@ -6,49 +6,39 @@ package app.lumoremote
 
 internal val tvActions =
     mapOf(
-        "timers/blank_screen" to
-            "Blank the screen? Audio keeps playing; any key brings the picture back.",
-        "network/test_connection/test_connection" to "Run the TV's network connection test?",
-        "network/test_connection/retest" to "Run the TV's network connection test again?",
-        "system/reset_and_admin/service_reset" to
-            "Reboot the TV? It is off the network for about a minute.",
+        "timers/blank_screen" to R.string.confirm_timers_blank_screen,
+        "network/test_connection/test_connection" to
+            R.string.confirm_network_test_connection_test_connection,
+        "network/test_connection/retest" to R.string.confirm_network_test_connection_retest,
+        "$TV_ADMIN/service_reset" to R.string.confirm_system_reset_and_admin_service_reset,
         "picture/picture_mode_edit/delete_picture_mode" to
-            "Delete the selected custom picture mode? Built-in modes cannot be deleted.",
+            R.string.confirm_picture_picture_mode_edit_delete_picture_mode,
         "picture/picture_mode_edit/reset_picture_mode" to
-            "Reset the current picture mode to its default settings? Your changes to it are lost.",
+            R.string.confirm_picture_picture_mode_edit_reset_picture_mode,
     )
 internal val barActions =
     mapOf(
-        "system/speaker_test/automatic" to
-            "Play the automatic speaker test? Tones play from each speaker in turn.",
-        "system/speaker_test/left" to "Play a test tone from the left speaker?",
-        "system/speaker_test/right" to "Play a test tone from the right speaker?",
-        "system/speaker_test/subwoofer" to "Play a test tone from the subwoofer?",
-        "audio/bluetooth_pair" to "Put the soundbar in Bluetooth pairing mode?",
-        "system/subwoofer_pair" to "Start wireless subwoofer pairing?",
-        "system/input_auto_detect" to
-            "Run input auto-detect? The bar may switch to an input with a signal.",
+        "system/speaker_test/automatic" to R.string.confirm_system_speaker_test_automatic,
+        "system/speaker_test/left" to R.string.confirm_system_speaker_test_left,
+        "system/speaker_test/right" to R.string.confirm_system_speaker_test_right,
+        "system/speaker_test/subwoofer" to R.string.confirm_system_speaker_test_subwoofer,
+        "audio/bluetooth_pair" to R.string.confirm_audio_bluetooth_pair,
+        "system/subwoofer_pair" to R.string.confirm_system_subwoofer_pair,
+        "system/input_auto_detect" to R.string.confirm_system_input_auto_detect,
         "system/program_remote/learn_volume_up" to
-            ("Start learning another remote's Volume Up? Then aim that remote at the " +
-                "soundbar and press its Volume Up button."),
+            (R.string.confirm_system_program_remote_learn_volume_up),
         "system/program_remote/learn_volume_down" to
-            ("Start learning another remote's Volume Down? Then aim that remote at the " +
-                "soundbar and press its Volume Down button."),
+            (R.string.confirm_system_program_remote_learn_volume_down),
         "system/program_remote/learn_volume_mute" to
-            "Start learning another remote's Mute? Then aim that remote at the soundbar and press its Mute button.",
+            R.string.confirm_system_program_remote_learn_volume_mute,
     )
 internal val resetActions =
     mapOf(
-        "system/reset_and_admin/factory_reset" to
-            ("Factory reset the TV? This erases its Wi-Fi, pairing, apps sign-ins and " +
-                "every setting. The remote stops working until you redo TV setup and pair " +
-                "again. Type RESET to continue."),
-        "system/reset_defaults" to
-            ("Reset the soundbar to factory defaults? Its settings are erased, and it " +
-                "may need network setup again. Type RESET to continue."),
+        "$TV_ADMIN/$TV_FACTORY_RESET" to (R.string.confirm_system_reset_and_admin_factory_reset),
+        "system/reset_defaults" to (R.string.confirm_system_reset_defaults),
     )
 internal val namedActions =
     mapOf(
         "picture/picture_mode_edit/save_picture_mode" to
-            "Name for the new picture mode (saves the current picture settings)"
+            R.string.confirm_picture_picture_mode_edit_save_picture_mode
     )

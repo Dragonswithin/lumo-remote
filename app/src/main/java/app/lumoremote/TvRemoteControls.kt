@@ -1,12 +1,17 @@
 /**
- * Displays the TV's input, pinned apps, handset keys and keyboard on the main thread. Transient
- * focus and popovers stay on screen. The remote model delivers input and reports device failures.
+ * Lays out the TV remote, SmartCast playback row, pins and input picker on the UI thread. While a
+ * TV page is cast, the arrows, Back and the keyboard drive that page, and the source shows its name
+ * and opens the page options. Focus and popovers are transient. The model sends commands and
+ * reports errors. No blocking work or persistence.
  */
 package app.lumoremote
 
+import android.os.Build
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -14,11 +19,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -28,26 +39,103 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+@get:Composable
 internal val DevicePower.tvControlsNotice: String?
-    get() = when (this) {
-        DevicePower.ON -> null
-        DevicePower.OFF -> "The TV is off. Use the power button on the Remote tab to turn it on."
-        DevicePower.UNKNOWN -> "TV controls are available when the TV is on and connected."
-    }
+    get() =
+        when (this) {
+            DevicePower.ON -> null
+            DevicePower.OFF -> stringResource(R.string.tv_off)
+            DevicePower.UNKNOWN -> stringResource(R.string.tv_unavailable)
+        }
 
 @Composable
 internal fun TvRemoteControls(
     model: DeviceRemoteModel,
-    hasVolumeBar: Boolean,
-    artworkVersion: Double?,
-    phone: (String) -> Unit,
-    navigate: (String) -> Unit,
+    tv: RemoteDevice,
+    shell: RemoteShellModel,
+    route: VolumeRoute,
+    showChannels: Boolean,
+    hasSoundbar: Boolean,
+    layout: HandsetLayout,
+    web: WebsiteActions,
+    website: TvPageControls?,
 ) {
     val enabled = !model.tvControlsLocked
     val state = model.tv.takeIf { enabled }
-    val inputs = state?.inputs.orEmpty()
-    val input = inputs.find { it.id == state?.selected }
-    val source = if (input?.id == "cast") state?.appName ?: input.label else input?.label
+    val navigate = LocalRemoteNavigation.current
+    val keyboard = website?.display?.keyboard ?: model.keyboard
+    val typing = website?.display?.ready ?: enabled
+    val navigationPad =
+        @Composable {
+            TvNavigationPad(
+                model,
+                enabled,
+                enabled || route.output != VolumeOutput.TV,
+                layout.padHeight,
+                website?.display,
+                home = { model.home(tv) { navigate(RemoteAction.HOME.route) } },
+            ) {
+                if (hasSoundbar) VolumeDestination(route, enabled)
+            }
+        }
+    val apps =
+        @Composable {
+            PinnedKeys(
+                model,
+                state,
+                enabled && shell.appsAvailable(tv),
+                shell.artworkVersion,
+                web,
+                website,
+            )
+        }
+    val columnSpacing = Arrangement.spacedBy(layout.gap)
+    if (layout.split) {
+        Row(horizontalArrangement = Arrangement.spacedBy(layout.columnGap)) {
+            Column(Modifier.weight(1f), verticalArrangement = columnSpacing) {
+                TvSource(model, state, enabled, website)
+                if (model.showPlayback) PlaybackControls(model)
+                KeyboardRow(keyboard, typing)
+                apps()
+            }
+            Column(Modifier.width(layout.navigationWidth), verticalArrangement = columnSpacing) {
+                navigationPad()
+                MenuKeys(model, enabled)
+                if (showChannels) ChannelControls(model, enabled)
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = columnSpacing) {
+            TvSource(model, state, enabled, website)
+            apps()
+            MenuKeys(model, enabled)
+            navigationPad()
+            if (showChannels) ChannelControls(model, enabled)
+            HorizontalDivider(color = Color(0xFF566058))
+            KeyboardRow(keyboard, typing)
+            if (model.showPlayback) {
+                HorizontalDivider(color = Color(0xFF566058))
+                PlaybackControls(model)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvSource(
+    model: DeviceRemoteModel,
+    state: TvState?,
+    enabled: Boolean,
+    website: TvPageControls?,
+) {
+    val hasInputs = state?.hasInputs == true
+    val source =
+        when {
+            website == null ->
+                if (state?.smartCast == true) state.appName else state?.selected?.label
+            website.display.ready -> website.title
+            else -> stringResource(R.string.cast_loading)
+        }
     var showInputs by remember(model.target, enabled) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         Row(
@@ -56,125 +144,192 @@ internal fun TvRemoteControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f).padding(end = 10.dp)) {
-                InputDisplay(source, enabled && !model.changingInput && inputs.isNotEmpty()) {
-                    model.loadInputOptions()
-                    showInputs = true
+                InputDisplay(
+                    source,
+                    website != null || enabled && !model.changingInput && hasInputs,
+                    RemoteAction.TV_INPUT,
+                ) {
+                    // A cast page may have no pin, so its name always opens the page options.
+                    if (website != null) website.options()
+                    else {
+                        model.loadInputOptions()
+                        showInputs = true
+                    }
                 }
             }
-            PowerKey(model, "TV")
+            PowerKey(model, tv = true)
         }
-        if (showInputs && enabled && inputs.isNotEmpty())
+        if (showInputs && enabled && hasInputs)
             HandsetPicker(
-                "TV inputs",
+                stringResource(R.string.label_tv_inputs),
                 model.inputOptions,
                 model.inputOptions?.find { it.selected },
                 maxWidth,
                 false,
                 { showInputs = false },
                 { model.selectInput(it.id, it.uhd) },
-                { it.label },
+                group = { it.id },
+                guidance =
+                    if (model.inputOptions.orEmpty().any { it.uhd != null })
+                        stringResource(R.string.uhd_no_signal)
+                    else null,
+                label = { option ->
+                    val name =
+                        when (option.uhd ?: option.readOnlyUhd) {
+                            UhdColor.ON -> stringResource(R.string.input_uhd_on, option.label)
+                            UhdColor.OFF -> stringResource(R.string.input_uhd_off, option.label)
+                            null -> option.label
+                        }
+                    if (option.readOnlyUhd != null) stringResource(R.string.uhd_read_only, name)
+                    else name
+                },
             )
     }
-    if (model.tvPowerUnreachable)
+    StatusMessage(model.inputResult)
+    if (model.failedPower != null)
         AlertDialog(
             onDismissRequest = model::dismissPowerNotice,
-            title = { Text("Lumo can’t connect to the TV") },
-            text = { Text("Use the power button on the TV to turn it on.") },
+            title = { Text(stringResource(R.string.label_tv_unreachable)) },
+            text = {
+                Text(
+                    if (model.failedPower == DevicePower.ON)
+                        stringResource(R.string.power_on_manually)
+                    else stringResource(R.string.power_off_uncertain)
+                )
+            },
             confirmButton = {
-                TextButton(onClick = model::dismissPowerNotice) { Text("OK") }
+                TextButton(onClick = model::dismissPowerNotice) {
+                    Text(stringResource(R.string.label_ok))
+                }
             },
         )
-    val buttons = model.buttons
-    if (buttons.pins.isEmpty())
-        TextButton(onClick = { navigate("apps") }, enabled = enabled) {
-            Text("Pin apps on the Apps tab")
-        }
-    for (pins in buttons.pins.chunked(3)) Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        for (pin in pins) {
-            val custom = buttons.custom.find { it.id == pin.app }
-            ConsoleButton(
-                { model.openApp(pin.app, phone) },
-                Modifier.weight(1f).heightIn(min = 46.dp),
-                enabled || buttons.phoneUrl(pin.app) != null,
-                fill = if (state?.app == pin.app) litFill else keyFill,
-            ) {
-                Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(
-                        pin.app,
-                        custom?.url ?: artworkVersion,
-                        Modifier.padding(end = 4.dp).size(18.dp).clip(RoundedCornerShape(4.dp)),
-                    )
-                    KeyLabel(buttons.buttonLabel(pin.app, pin.label), Modifier.weight(1f))
-                }
+}
+
+@Composable
+private fun MenuKeys(model: DeviceRemoteModel, enabled: Boolean) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((key, label, hold) in
+            listOf(
+                Triple("menu", R.string.key_menu, RemoteAction.TV_MENU),
+                Triple("exit", R.string.key_exit, null),
+                Triple("info", R.string.key_info, RemoteAction.TV_INFO),
+            )) {
+            RemoteKey(stringResource(label), Modifier.weight(1f), enabled = enabled, hold = hold) {
+                model.key(key)
             }
         }
-        repeat(3 - pins.size) { Spacer(Modifier.weight(1f)) }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (key in listOf("menu", "exit", "info")) RemoteKey(
-            key.replaceFirstChar(Char::uppercase),
-            enabled = enabled,
-            modifier = Modifier.weight(1f),
-        ) {
-            model.key(key)
-        }
+}
+
+@Composable
+private fun VolumeDestination(route: VolumeRoute, enabled: Boolean) {
+    val navigate = LocalRemoteNavigation.current
+    val output =
+        if (!enabled && route.output == VolumeOutput.BOTH) VolumeOutput.SOUNDBAR else route.output
+    val label = stringResource(output.label)
+    val description =
+        stringResource(R.string.volume_route, label) +
+            if (route.sync && enabled) stringResource(R.string.sync_active) else ""
+    Box(
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .focusRing()
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.volume_controls_hint),
+                onClick = { navigate(RemoteAction.VOLUME.route) },
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            Modifier.clearAndSetSemantics {}
+                .background(litFill, keyShape)
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            color = litInk,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
-    TvNavigationPad(model, enabled, enabled || hasVolumeBar)
-    HorizontalDivider(color = Color(0xFF566058))
-    KeyboardRow(model, enabled)
-    HorizontalDivider(color = Color(0xFF566058))
-    PlaybackControls(model, enabled)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun KeyboardRow(model: DeviceRemoteModel, enabled: Boolean) {
+internal fun KeyboardRow(keyboard: RemoteTyping, enabled: Boolean, onClosed: (() -> Unit)? = null) {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(requester) { if (onClosed != null) requester.requestFocus() }
+    val resources = LocalResources.current
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val imeVisible = WindowInsets.isImeVisible
     var sawKeyboard by remember { mutableStateOf(false) }
-    LaunchedEffect(focused, imeVisible, enabled) {
+    // Android can cancel a pending IME show without ever reporting visible insets. Intercept Back
+    // only during that gap. Once visible, the keyboard handles Back and its own predictive
+    // animation.
+    if (focused && !imeVisible) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val view = LocalView.current
+            DisposableEffect(view, focus) {
+                val dispatcher = view.findOnBackInvokedDispatcher()
+                val callback = OnBackInvokedCallback { focus.clearFocus() }
+                dispatcher?.registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                    callback,
+                )
+                onDispose { dispatcher?.unregisterOnBackInvokedCallback(callback) }
+            }
+        } else BackHandler { focus.clearFocus() }
+    }
+    SideEffect {
         if (focused && (!enabled || sawKeyboard && !imeVisible)) focus.clearFocus()
         sawKeyboard = focused && imeVisible
     }
+    if (focused) SettingsNote(stringResource(R.string.keyboard_hint))
+    StatusMessage(keyboard.problem?.text().orEmpty())
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OutlinedTextField(
-            model.text,
-            model::edit,
+            keyboard.text,
+            keyboard::edit,
             Modifier.weight(1f)
                 .alpha(if (enabled) 1f else .35f)
                 .keyFace(if (focused) litFill else keyFill)
                 .heightIn(min = 48.dp)
-                .semantics { contentDescription = "Keyboard" }
+                .semantics {
+                    if (focused)
+                        contentDescription = resources.getString(R.string.label_type_on_the_tv)
+                }
+                .focusRequester(requester)
                 .onFocusChanged {
-                    if (focused && !it.isFocused) model.finishTyping()
+                    if (focused && !it.isFocused) {
+                        keyboard.finish()
+                        onClosed?.invoke()
+                    }
                     focused = it.isFocused
                 }
                 .onPreviewKeyEvent {
                     if (
                         it.key == Key.Backspace &&
                             it.type == KeyEventType.KeyDown &&
-                            model.text.isEmpty()
+                            keyboard.text.isEmpty()
                     ) {
-                        model.erase()
+                        keyboard.erase()
                         true
                     } else false
                 },
             enabled = enabled,
             singleLine = true,
             textStyle = TextStyle(color = keyInk, fontSize = 16.sp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions =
+                KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             colors =
                 OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color.Transparent,
+                    focusedBorderColor = litInk,
                     unfocusedBorderColor = Color.Transparent,
                     disabledBorderColor = Color.Transparent,
                 ),
@@ -187,11 +342,16 @@ private fun KeyboardRow(model: DeviceRemoteModel, enabled: Boolean) {
                             Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                     ) {
                         RemoteIcon(R.drawable.remote_keyboard, size = 17.dp)
-                        KeyLabel("Keyboard")
+                        KeyLabel(stringResource(R.string.label_keyboard))
                     }
             },
         )
-        ConsoleButton(model::erase, Modifier.size(52.dp, 46.dp), enabled, "Backspace on the TV") {
+        ConsoleButton(
+            keyboard::erase,
+            Modifier.size(52.dp, 48.dp),
+            enabled,
+            stringResource(R.string.label_backspace_on_the_tv),
+        ) {
             RemoteIcon(R.drawable.remote_erase)
         }
     }

@@ -17,9 +17,11 @@ import java.util.concurrent.Executors
 
 internal enum class RemoteWorker(val executor: ExecutorService) {
     KEY(Executors.newSingleThreadExecutor()),
+    GROUP(Executors.newSingleThreadExecutor()),
     LAUNCH(Executors.newSingleThreadExecutor()),
     SETUP(Executors.newSingleThreadExecutor()),
     VOLUME(Executors.newSingleThreadExecutor()),
+    PLAYBACK(Executors.newSingleThreadExecutor()),
     MUTATION(Executors.newSingleThreadExecutor()),
     READ(Executors.newFixedThreadPool(4)),
     CATALOG(Executors.newSingleThreadExecutor()),
@@ -32,10 +34,31 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
     var message by mutableStateOf("")
         protected set
 
+    var launching by mutableStateOf<String?>(null)
+        private set
+
+    protected fun launchApp(target: String, id: String, name: String, refresh: () -> Unit) {
+        if (launching != null) return
+        dismiss()
+        launching = id
+        run(
+            RemoteWorker.LAUNCH,
+            { launch(target, id) },
+            {
+                launching = null
+                message = display(it.userMessage())
+            },
+        ) {
+            launching = null
+            if (!it) message = uiString(R.string.unconfirmed_launch, name)
+            refresh()
+        }
+    }
+
     protected fun <T> run(
         worker: RemoteWorker,
         action: RemoteBackend.() -> T,
-        failed: (Throwable) -> Unit = { message = it.localizedMessage ?: "Remote unavailable." },
+        failed: (Throwable) -> Unit = { message = display(it.userMessage()) },
         receive: (T) -> Unit = {},
     ) {
         val ticket = generation
@@ -56,6 +79,7 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
 
     open fun leave() {
         generation++
+        launching = null
         message = ""
         main.removeCallbacksAndMessages(null)
     }

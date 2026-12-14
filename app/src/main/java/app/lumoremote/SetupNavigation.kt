@@ -1,0 +1,46 @@
+/**
+ * Maps setup steps to safe Back and process-recovery destinations. Evaluated in memory on the main
+ * thread. No device access, persistence or credentials. Unknown saved steps return to Devices.
+ */
+package app.lumoremote
+
+internal enum class SetupStep {
+    DEVICES,
+    TV,
+    PIN,
+    BAR,
+    TV_HOTSPOT,
+    BAR_HOTSPOT,
+    DEVICE_DETAILS,
+    NETWORK,
+    RECONNECT,
+    CONNECTED,
+}
+
+internal fun SetupStep.previous(tvHotspot: Boolean, barHotspot: Boolean): SetupStep =
+    when (this) {
+        SetupStep.TV_HOTSPOT -> SetupStep.TV
+        SetupStep.DEVICE_DETAILS,
+        SetupStep.BAR_HOTSPOT -> SetupStep.BAR
+        SetupStep.PIN -> if (tvHotspot) SetupStep.TV_HOTSPOT else SetupStep.TV
+        SetupStep.NETWORK ->
+            when {
+                tvHotspot -> SetupStep.TV_HOTSPOT
+                barHotspot -> SetupStep.BAR_HOTSPOT
+                else -> SetupStep.DEVICE_DETAILS
+            }
+        SetupStep.RECONNECT -> if (tvHotspot) SetupStep.TV else SetupStep.BAR
+        else -> SetupStep.DEVICES
+    }
+
+/** Only route metadata is saved. A dead process cannot reuse a PIN, Wi-Fi request or session. */
+internal fun SetupStep.resumeStep(tvHotspot: Boolean, barHotspot: Boolean): SetupStep =
+    when (this) {
+        SetupStep.PIN,
+        SetupStep.RECONNECT -> previous(tvHotspot, barHotspot)
+        SetupStep.DEVICE_DETAILS,
+        SetupStep.NETWORK ->
+            if (tvHotspot) SetupStep.TV_HOTSPOT
+            else if (barHotspot) SetupStep.BAR_HOTSPOT else SetupStep.BAR
+        else -> this
+    }

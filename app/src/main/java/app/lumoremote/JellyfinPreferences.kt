@@ -5,7 +5,6 @@
  */
 package app.lumoremote
 
-import java.net.URI
 import org.json.JSONObject
 
 internal data class JellyfinSettings(val url: String, val enabled: Boolean, val addresses: String)
@@ -24,7 +23,7 @@ internal class JellyfinPreferences(private val store: DeviceStore) {
         if (id == null) return json("jellyfin" to state.optJSONObject("pending_jellyfin"))
         return state.rows("custom_apps").find {
             it.string("id") == id && it.optJSONObject("jellyfin") != null
-        } ?: error("This Jellyfin shortcut was removed.")
+        } ?: unavailable(Guidance(R.string.issue_jellyfin_removed))
     }
 
     fun settings(id: String?): JellyfinProfile {
@@ -43,45 +42,27 @@ internal class JellyfinPreferences(private val store: DeviceStore) {
         form: JellyfinForm,
         pin: Boolean,
     ): String {
-        val validateConnection = Jellyfin.settingsUpdate(form)
         val url = playerUrl.trim()
-        val uri = runCatching { URI(url) }.getOrNull()
-        require(
-            uri != null &&
-                uri.scheme in setOf("http", "https") &&
-                !uri.host.isNullOrBlank() &&
-                uri.userInfo == null &&
-                (uri.port == -1 || uri.port in 1..65535) &&
-                url.length <= 500
-        ) {
-            "Enter the full web address the TV should open."
-        }
+        webAddressError(url)?.let(::invalidInput)
+        shortcutNameError(name)?.let(::invalidInput)
+        val validateConnection = Jellyfin.settingsUpdate(form)
         return store.update { state ->
+            val others = customApps(state).filter { it.jellyfin && it.id != id }.map { it.name }
+            jellyfinNameError(name, others)?.let(::invalidInput)
             val connection = profile(state, id)
             validateConnection(connection)
-            require(
+            requireInput(
                 !url.contains(
                     connection.getJSONObject("jellyfin").getString("key"),
                     ignoreCase = true,
                 )
             ) {
-                "Remove the API key from the TV player URL."
+                Guidance(R.string.issue_key_in_player_url)
             }
             val shortcut =
                 CustomShortcut(id ?: "jellyfin-" + uid().take(24), name.trim(), url, "tv")
             val saved = shortcuts(state)
-            val custom =
-                if (id == null) saved.custom + shortcut
-                else saved.custom.map { if (it.id == id) shortcut else it }
-            val pins =
-                saved.pins.map {
-                    if (it.app == id && it.label == connection.string("name"))
-                        it.copy(label = shortcut.name)
-                    else it
-                } +
-                    if (id == null && pin) listOf(PinnedShortcut(shortcut.id, shortcut.name))
-                    else emptyList()
-            saveShortcuts(state, ShortcutList(pins, custom), emptySet())
+            saveShortcuts(state, saved.editShortcut(shortcut, pin), emptySet())
             state
                 .rows("custom_apps")
                 .first { it.string("id") == shortcut.id }
@@ -99,14 +80,7 @@ internal class JellyfinPreferences(private val store: DeviceStore) {
             else {
                 profile(state, id)
                 val saved = shortcuts(state)
-                saveShortcuts(
-                    state,
-                    ShortcutList(
-                        saved.pins.filterNot { it.app == id },
-                        saved.custom.filterNot { it.id == id },
-                    ),
-                    emptySet(),
-                )
+                saveShortcuts(state, saved.withoutShortcut(id), emptySet())
             }
         }
     }
@@ -119,9 +93,7 @@ internal fun playbackProfile(
     foreground: () -> JSONObject,
 ): JSONObject? {
     val rows = state.rows("custom_apps").filter { it.optJSONObject("jellyfin") != null }
-    if (rows.isEmpty())
-        return state.optJSONObject("pending_jellyfin")?.let { json("jellyfin" to it) }
-    if (rows.size == 1) return rows.single()
+    if (rows.isEmpty()) return null
     val app = foreground()
     if (app.string("APP_ID") != "17" || app.string("NAME_SPACE") != "4") return null
     val candidates = matchPlayer(app.string("MESSAGE"), rows) { it.string("url") }

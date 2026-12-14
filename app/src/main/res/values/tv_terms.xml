@@ -1,0 +1,36 @@
+<resources>
+    <string name="privacy_terms_accepted">SmartCast terms · Accepted</string>
+    <string name="privacy_terms_pending">SmartCast terms · Not accepted</string>
+    <string name="privacy_terms_unknown">SmartCast terms · Couldn’t verify</string>
+    <string name="privacy_terms_review">You can still use the remote. TV apps require acceptance.</string>
+    <string name="privacy_terms_retry">Tap Refresh to check again. Some TVs don’t report this status.</string>
+    <string name="privacy_terms_reset">Clearing acceptance on this TV requires a factory reset. This erases TV settings and pairings.</string>
+    <string name="privacy_reset_options">Factory reset options</string>
+    <string name="tv_terms_required">To open TV apps and web pages, accept the SmartCast terms on this TV. Your TV pins stay saved and will reappear on the remote.</string>
+    <string name="tv_terms_setup">TV apps, web pages and a custom Home app require you to accept the SmartCast terms on this TV. You can skip this and still use HDMI, volume and other remote controls.</string>
+    <string name="tv_terms_title">SmartCast setup</string>
+    <string name="tv_terms_review">Review terms on TV</string>
+    <string name="tv_terms_steps">1. Tap Show SmartCast to switch inputs. Wait for SmartCast to load on the TV.\n2. Tap Menu. Use the arrows and OK to select Network. Review the terms from Google and VIZIO and your privacy choices on the TV.</string>
+    <string name="tv_terms_check">3. After you decide, tap Check again. Lumo never accepts terms for you.</string>
+    <string name="tv_terms_show">Show SmartCast</string>
+    <string name="tv_terms_still_pending">The TV still requires acceptance. You can close this guide and finish later.</string>
+    <string name="tv_terms_unknown">Lumo couldn’t verify the terms. Check the TV screen and try again.</string>
+    <string name="tv_terms_checking">Checking the TV…</string>
+    <string name="tv_terms_ready">The TV confirmed acceptance. TV apps are available.</string>
+    <string name="tv_terms_check_setup">Check SmartCast setup</string>
+    <string name="tv_apps_switch">Allow TV apps in Lumo</string>
+    <string name="tv_apps_paused">TV apps are off for this TV in Lumo. Phone links still work.</string>
+    <string name="tv_terms_reset">Some TVs require a factory reset to show the SmartCast terms again.</string>
+    <string name="tv_terms_accepted">The TV confirmed acceptance. TV apps are still off in Lumo.</string>
+    <string name="home_input">Home input</string>
+    <string name="home_input_summary">Choose where to go when SmartCast opens</string>
+    <string name="home_input_detail">Home goes to this input. Lumo also returns here when SmartCast opens, except while you review the terms.</string>
+    <string name="home_input_none">Don’t switch inputs</string>
+    <string name="home_input_unavailable">Saved input unavailable</string>
+    <string name="choose_home_input">Choose a Home input</string>
+    <string name="home_input_retry">Turn on the TV to check for available inputs.</string>
+    <string name="home_input_needed">Choose a Home input or turn on volume sync to use background controls.</string>
+    <string name="input_and_volume_sync">Home input and volume sync</string>
+    <string name="notify_input">Home input control is active</string>
+    <string name="notify_input_and_sync">Home input and volume sync are active</string>
+</resources>

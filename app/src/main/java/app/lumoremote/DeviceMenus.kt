@@ -1,6 +1,6 @@
 /**
- * Reads and verifies advertised SmartCast settings on a worker. Writes device settings only and
- * reports rejected readbacks.
+ * Reads and verifies advertised SmartCast settings on a worker. Network setup and terms are
+ * read-only in menus. Writes device settings only and reports rejected readbacks.
  */
 package app.lumoremote
 
@@ -12,6 +12,8 @@ internal const val BAR_AUDIO = "/menu_native/dynamic/audio_settings/"
 internal const val INPUT = "/menu_native/dynamic/tv_settings/devices/current_input"
 internal const val BAR_INPUT = BAR_AUDIO + "input/current_input"
 internal const val MOBILE_DEVICES = "system/mobile_devices"
+internal const val TV_ADMIN = "system/reset_and_admin"
+internal const val TV_FACTORY_RESET = "factory_reset"
 internal val barSettings =
     listOf("volume", "mute", "eq", "bass", "treble", "subwoofer", "trusurround", "truvolume")
 internal val editable = setOf("T_LIST_V1", "T_LIST_X_V1", "T_VALUE_V1", "T_VALUE_ABS_V1")
@@ -40,17 +42,17 @@ internal fun writable(item: JSONObject) =
 internal fun settingValue(value: String, item: JSONObject): Any {
     item.optJSONArray("ELEMENTS")?.values()?.let { options ->
         return options.filterIsInstance<String>().find { it.equals(value, true) }
-            ?: error("Choose one of the advertised values: ${options.joinToString()}.")
+            ?: unavailable(Guidance(R.string.issue_select_value))
     }
-    require(listOf("MINIMUM", "MAXIMUM", "INCREMENT").all(item::has)) {
-        "The device did not advertise a writable range."
+    requireInput(listOf("MINIMUM", "MAXIMUM", "INCREMENT").all(item::has)) {
+        Guidance(R.string.issue_range_read_only)
     }
     val low = item.getInt("MINIMUM")
     val high = item.getInt("MAXIMUM")
     val step = item.getInt("INCREMENT")
-    val n = value.toIntOrNull() ?: error("This setting takes an integer.")
-    require(step > 0 && n in low..high && (n.toLong() - low) % step == 0L) {
-        "Choose a value from $low through $high in steps of $step."
+    val n = value.toIntOrNull() ?: unavailable(Guidance(R.string.issue_integer_setting))
+    requireInput(SettingRange(low, high, step).accepts(n)) {
+        guidance(R.string.invalid_setting_increment, low, high, step)
     }
     return n
 }
@@ -62,19 +64,21 @@ internal class Menus(val device: Device, private val kind: String) {
         when (kind) {
             "tv" -> "tv_settings"
             "soundbar" -> "audio_settings"
-            else -> error("Unknown device.")
+            else -> unavailable(Guidance(R.string.issue_unknown_device))
         }
     private val actions = if (kind == "tv") tvActions else barActions
-    private val reset =
-        if (kind == "tv") "system/reset_and_admin/factory_reset" else "system/reset_defaults"
+    private val reset = if (kind == "tv") "$TV_ADMIN/$TV_FACTORY_RESET" else "system/reset_defaults"
 
     private fun folder(path: String): String {
-        require(path.isEmpty() || pathPattern.matches(path)) { "Invalid settings path." }
+        requireInput(path.isEmpty() || pathPattern.matches(path)) {
+            Guidance(R.string.issue_settings_path)
+        }
         return if (path.isEmpty()) root else "$root/$path"
     }
 
-    private fun fixed(path: String) =
+    private fun fixed(path: String, name: String) =
         path.substringBefore('/') == "network" ||
+            "$path/$name" == TV_TERMS_PATH ||
             (kind == "soundbar" && path.substringBefore('/') == "cast")
 
     fun items(path: String): Map<String, AdvertisedSetting> {
@@ -103,7 +107,7 @@ internal class Menus(val device: Device, private val kind: String) {
         if (name == "set_wifi_password") return null
         val type = item.string("TYPE")
         val full = listOf(path, name).filter(String::isNotEmpty).joinToString("/")
-        val label = item.string("NAME").ifEmpty { name }
+        val label = settingLabel(name, item.string("NAME"))
         val enabled = writable(item)
         if (type in listOf("T_MENU_V1", "T_MATRIX_V1", "T_ROW_V1", "T_HEADER_V1"))
             return MenuEntry(name, label, enabled, ControlKind.MENU, path = full)
@@ -142,7 +146,7 @@ internal class Menus(val device: Device, private val kind: String) {
         }
         if (setting.live == null) return null
         val value = rawValue?.takeUnless { it == JSONObject.NULL }?.toString()
-        val fixed = type in editable && (fixed(path) || item.flag("READONLY"))
+        val fixed = type in editable && (fixed(path, name) || item.flag("READONLY"))
         if (type in editable) {
             item.optJSONArray("ELEMENTS")?.let {
                 return MenuEntry(
@@ -183,7 +187,11 @@ internal class Menus(val device: Device, private val kind: String) {
         return null
     }
 
-    fun browse(path: String) = items(path).mapNotNull { (name, item) -> describe(path, name, item) }
+    /** TvInputs owns Full UHD Color. Keep the wire item available to the input picker only. */
+    fun browse(path: String) =
+        items(path).mapNotNull { (name, item) ->
+            if (kind == "tv" && name == "hdmi_color") null else describe(path, name, item)
+        }
 
     fun mobileDevices(phoneId: String): List<MenuEntry> {
         val list =
@@ -191,43 +199,43 @@ internal class Menus(val device: Device, private val kind: String) {
                 .get("/menu_native/dynamic/tv_settings/$MOBILE_DEVICES")
                 .items()
                 .find { it.string("TYPE") == "T_LIST_PAIRED_DEVICES_V1" }
-                ?.optJSONArray("VALUE") ?: error("The TV did not report its paired mobile devices.")
+                ?.optJSONArray("VALUE") ?: unavailable(Guidance(R.string.issue_paired_devices))
         return (0 until list.length()).map { index ->
             val record = list.optJSONObject(index)
             val label = (record?.opt("DEVICE NAME") as? String)?.trim().orEmpty()
             val current = phoneId.isNotBlank() && record?.opt("DEVICE ID") == phoneId
             MenuEntry(
                 "mobile_$index",
-                label.ifEmpty { "Unnamed device" },
+                label,
                 false,
                 ControlKind.INFO,
-                if (current) "This phone" else "Paired",
+                valueLabel = if (current) R.string.mobile_current else R.string.mobile_paired,
             )
         }
     }
 
     fun change(path: String, name: String, value: Any, known: AdvertisedSetting? = null): Any {
-        require(!fixed(path) && Regex("[a-z0-9_]+").matches(name)) {
-            "This setting cannot be changed from the remote."
+        requireInput(!fixed(path, name) && Regex("[a-z0-9_]+").matches(name)) {
+            Guidance(R.string.issue_blocked_setting)
         }
         val setting =
-            known ?: items(path)[name] ?: error("The device did not advertise that setting.")
+            known ?: items(path)[name] ?: unavailable(Guidance(R.string.issue_missing_setting))
         val item = setting.wire
         if (
             item.string("TYPE") == "T_DEVICE_V1" &&
                 kind == "tv" &&
                 (name == "name_input" || path == "devices/name_input")
         ) {
-            require(!item.flag("READONLY")) { "This input cannot be renamed." }
+            requireInput(!item.flag("READONLY")) { Guidance(R.string.issue_rename_input) }
             val inputPath = if (path == "devices/name_input") "devices/$name" else path
-            require(Regex("devices/[a-z0-9_]+").matches(inputPath)) {
-                "Only TV inputs can be renamed."
+            requireInput(Regex("devices/[a-z0-9_]+").matches(inputPath)) {
+                Guidance(R.string.issue_rename_input_only)
             }
             val text = value.toString().trim()
-            require(printableName(text)) { "Use 1 to 24 printable characters." }
+            requireInput(printableName(text)) { Guidance(R.string.issue_input_name) }
             val endpoint = "/menu_native/dynamic/${folder(inputPath)}/name_input"
             val leaf = device.leaf(endpoint)
-            require(writable(leaf)) { "The TV marks this input's name read-only." }
+            requireInput(writable(leaf)) { Guidance(R.string.issue_name_read_only) }
             device.modify(
                 endpoint,
                 leaf,
@@ -236,19 +244,19 @@ internal class Menus(val device: Device, private val kind: String) {
                     "METADATA" to leaf.optJSONObject("VALUE")?.opt("METADATA").let { it ?: "" },
                 ),
             )
-            require((device.value(endpoint) as? JSONObject)?.string("NAME") == text) {
-                "The TV did not confirm the new name."
+            requireInput((device.value(endpoint) as? JSONObject)?.string("NAME") == text) {
+                Guidance(R.string.issue_name_unconfirmed)
             }
             return text
         }
-        require(setting.live != null && (known != null || item.string("TYPE") in editable)) {
-            "The device did not advertise an editable setting."
+        requireInput(setting.live != null && (known != null || item.string("TYPE") in editable)) {
+            Guidance(R.string.issue_not_editable)
         }
         val endpoint = "/menu_native/dynamic/${folder(path)}/$name"
         fun leaf() = device.get(endpoint).items().first { it.string("CNAME") == name }
         val current = leaf()
-        require(writable(item) && writable(current)) {
-            "The TV marks this setting disabled or read-only."
+        requireInput(writable(item) && writable(current)) {
+            Guidance(R.string.issue_setting_disabled)
         }
         val marked =
             path.startsWith("picture") && name in listOf("color_temperature", "picture_mode")
@@ -263,11 +271,11 @@ internal class Menus(val device: Device, private val kind: String) {
         if (current.get("VALUE") == target) return target
         device.modify(endpoint, current, target)
         val actual = leaf().get("VALUE")
-        require(
+        requireInput(
             actual == target ||
                 marked && actual.toString().removeSuffix("*") == target.toString().removeSuffix("*")
         ) {
-            "TV acknowledged the request but reported $actual on readback."
+            Guidance(R.string.issue_readback_failed)
         }
         return actual
     }
@@ -280,18 +288,20 @@ internal class Menus(val device: Device, private val kind: String) {
     ): Boolean {
         val full = listOf(path, name).filter(String::isNotEmpty).joinToString("/")
         val named = kind == "tv" && full in namedActions
-        require(full in actions || full == reset || named) {
-            "This action is not available from the remote."
+        requireInput(full in actions || full == reset || named) {
+            Guidance(R.string.issue_blocked_action)
         }
-        require(full != reset || confirmation == "RESET") { "Type RESET to confirm this reset." }
+        requireInput(full != reset || confirmation == "RESET") {
+            Guidance(R.string.issue_confirm_reset)
+        }
         val text = valueName.trim()
-        require(!named || printableName(text)) { "Use 1 to 24 printable characters for the name." }
+        if (named) pictureNameError(text, emptyList())?.let(::invalidInput)
         val endpoint = "/menu_native/dynamic/${folder(path)}/$name"
         val item = device.leaf(endpoint)
-        require(
+        requireInput(
             item.string("CNAME") == name && item.string("TYPE") == "T_ACTION_V1" && writable(item)
         ) {
-            "The device does not offer that action right now."
+            Guidance(R.string.issue_unsupported_action)
         }
         return try {
             device.modify(endpoint, item, if (named) text else item.get("VALUE"), "ACTION")
@@ -299,5 +309,20 @@ internal class Menus(val device: Device, private val kind: String) {
         } catch (e: IOException) {
             false
         }
+    }
+}
+
+internal fun Device.enableQuickStart(): Boolean {
+    val menu = Menus(this, "tv")
+    return try {
+        val mode = menu.items("system")["power_mode"] ?: return false
+        val quick =
+            menu.describe("system", "power_mode", mode)?.choices?.find {
+                it.replace(" ", "").equals("QuickStart", ignoreCase = true)
+            } ?: return false
+        menu.change("system", "power_mode", quick, mode) == quick
+    } catch (_: Exception) {
+        // Some TVs expose system settings only after the setup Wi-Fi handoff.
+        false
     }
 }

@@ -1,30 +1,29 @@
 /**
- * Displays live privacy choices for one selected TV. The ViewModel sends only advertised choices on
- * a worker and reads each change back. UI state is transient. Per-control errors remain visible.
+ * Displays privacy choices and the current terms status for one TV. A worker verifies writes and
+ * checks terms through TvAppAccess, which maintains the saved app restriction. Failed reads never
+ * offer a reset link. The link only navigates to the TV menu. No UI state is persisted here.
  */
 package app.lumoremote
 
 import android.app.Application
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
-    var readings by mutableStateOf(emptyList<PrivacyReading>())
+    var snapshot by mutableStateOf<PrivacySnapshot?>(null)
         private set
 
     var results by mutableStateOf(emptyMap<String, String>())
@@ -42,46 +41,75 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
 
     fun change(changes: Map<PrivacyControl, String>) {
         val target = deviceId
-        work({
-            val menu = RemoteBackend.get(getApplication()).privacyMenu(target)
-            val messages =
-                changes
-                    .mapValues { (control, value) ->
-                        try {
-                            menu.device.requirePower()
-                            menu.change(control.folder, control.name, value)
-                            "Set to $value."
-                        } catch (e: Exception) {
-                            "Not changed: ${e.localizedMessage ?: "Device unavailable."}"
+        work(
+            {
+                val backend = RemoteBackend.get(getApplication())
+                val menu = backend.privacyMenu(target)
+                val messages =
+                    changes
+                        .mapValues { (control, value) ->
+                            try {
+                                menu.device.requirePower()
+                                menu.change(control.folder, control.name, value)
+                                uiString(R.string.privacy_applied, value)
+                            } catch (e: Exception) {
+                                uiString(R.string.privacy_unchanged, display(e.userMessage()))
+                            }
                         }
-                    }
-                    .mapKeys { it.key.name }
-            menu.privacy() to messages
-        }) { (updated, messages) ->
-            readings = updated
+                        .mapKeys { it.key.name }
+                val terms =
+                    runCatching { backend.tvApps.check(target) }.getOrDefault(TvTerms.UNKNOWN)
+                menu.privacy(terms = terms) to messages
+            },
+            failed = {
+                snapshot = snapshot?.copy(terms = TvTerms.UNKNOWN)
+                status = display(it.userMessage())
+            },
+        ) { (updated, messages) ->
+            snapshot = updated
             results = messages
         }
     }
 
     override fun clearDraft() {
-        readings = emptyList()
+        snapshot = null
         results = emptyMap()
     }
 }
 
 @Composable
 internal fun PrivacySettingsScreen(model: PrivacySettingsModel, navigate: (String) -> Unit) {
-    NativeSettingsPage("Privacy", true, navigate, card = true) {
-        val fixable = model.readings.filter { it.canMakePrivate }
-        SettingsButton(
-            "Make all private",
-            { model.change(fixable.associate { it.control to it.control.privateValue }) },
-            Modifier.fillMaxWidth(),
-            !model.busy && fixable.isNotEmpty(),
-        )
-        if (model.busy) Text("Reading privacy settings…")
-        if (model.status.isNotEmpty()) Text(model.status)
-        for (reading in model.readings) {
+    NativeSettingsPage(
+        stringResource(R.string.label_tv_privacy),
+        back = { navigate("settings") },
+        backLabel = stringResource(R.string.label_settings),
+        card = true,
+    ) {
+        val snapshot = model.snapshot
+        val readings = snapshot?.readings.orEmpty()
+        val fixable = readings.filter { it.canMakePrivate }
+        if (readings.isNotEmpty()) {
+            val report = PrivacyReport(readings.associate { it.control to it.state })
+            StatusMessage(
+                when {
+                    report.checked > 0 ->
+                        stringResource(R.string.privacy_confirmed, report.confirmed, report.checked)
+                    report.hasUnknown -> stringResource(R.string.privacy_not_confirmed)
+                    else -> stringResource(R.string.privacy_unavailable)
+                }
+            )
+            SettingsNote(stringResource(R.string.privacy_scope))
+        }
+        if (fixable.isNotEmpty())
+            SettingsButton(
+                stringResource(R.string.label_apply_private_settings),
+                { model.change(fixable.associate { it.control to it.control.privateValue }) },
+                Modifier.fillMaxWidth(),
+                !model.busy,
+            )
+        if (model.busy) StatusMessage(stringResource(R.string.label_reading_privacy))
+        StatusMessage(model.status)
+        for (reading in readings) {
             val control = reading.control
             HorizontalDivider()
             Row(
@@ -90,21 +118,21 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, navigate: (Strin
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    control.label,
+                    stringResource(control.title),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
                     when (reading.state) {
-                        "private" -> "Private"
-                        "shared" -> "Not private"
-                        "unavailable" -> "Unavailable"
-                        else -> "Unconfirmed"
+                        PrivacyState.PRIVATE -> stringResource(R.string.label_private)
+                        PrivacyState.SHARED -> stringResource(R.string.label_not_private)
+                        PrivacyState.UNAVAILABLE -> stringResource(R.string.label_unavailable)
+                        PrivacyState.UNVERIFIED -> stringResource(R.string.label_unconfirmed)
                     },
                     color =
                         when (reading.state) {
-                            "private" -> Color(0xFF9EE0AE)
-                            "shared" -> Color(0xFFFFA398)
+                            PrivacyState.PRIVATE -> Color(0xFF9EE0AE)
+                            PrivacyState.SHARED -> Color(0xFFFFA398)
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     style = MaterialTheme.typography.bodySmall,
@@ -112,13 +140,12 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, navigate: (Strin
             }
             SettingsNote(
                 when (control.name) {
-                    "smart_interactivity" ->
-                        "Off stops the TV from reporting what is on its screen to Vizio."
-                    "limit_ad_tracking" ->
-                        "On stops the TV’s advertising ID from being used for personalized ads."
-                    else -> "Off stops Vizio from swapping ads on live TV for targeted ones."
+                    "smart_interactivity" -> stringResource(R.string.viewing_data_help)
+                    "limit_ad_tracking" -> stringResource(R.string.ad_tracking_help)
+                    else -> stringResource(R.string.ad_replacement_help)
                 }
             )
+            SettingsNote(stringResource(R.string.privacy_recommended, control.privateValue))
             SettingsChoices(reading.choices, reading.value, !model.busy && reading.enabled) {
                 model.change(mapOf(control to it))
             }
@@ -126,6 +153,55 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, navigate: (Strin
                 Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
-        SettingsButton("Refresh", model::refresh, enabled = !model.busy)
+        if (snapshot != null && !model.busy) PrivacyTerms(snapshot, navigate)
+        // Keep the result in view when a refresh adds or removes the reset link.
+        val refresh = remember { BringIntoViewRequester() }
+        var rechecking by remember { mutableStateOf(false) }
+        LaunchedEffect(model.busy, rechecking) {
+            if (rechecking && !model.busy) {
+                withFrameNanos {}
+                refresh.bringIntoView()
+                rechecking = false
+            }
+        }
+        SettingsButton(
+            stringResource(R.string.label_refresh),
+            {
+                rechecking = true
+                model.refresh()
+            },
+            Modifier.bringIntoViewRequester(refresh),
+            enabled = !model.busy,
+        )
     }
+}
+
+@Composable
+private fun PrivacyTerms(snapshot: PrivacySnapshot, navigate: (String) -> Unit) {
+    HorizontalDivider()
+    val status =
+        when (snapshot.terms) {
+            TvTerms.ACCEPTED -> R.string.privacy_terms_accepted
+            TvTerms.PENDING -> R.string.privacy_terms_pending
+            TvTerms.UNKNOWN -> R.string.privacy_terms_unknown
+        }
+    Text(
+        stringResource(status),
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.titleMedium,
+    )
+    SettingsNote(
+        stringResource(
+            when (snapshot.terms) {
+                TvTerms.ACCEPTED -> R.string.privacy_terms_reset
+                TvTerms.PENDING -> R.string.privacy_terms_review
+                TvTerms.UNKNOWN -> R.string.privacy_terms_retry
+            }
+        )
+    )
+    if (snapshot.canClearTerms)
+        SettingsLink(
+            stringResource(R.string.privacy_reset_options),
+            { navigate(PRIVACY_RESET_ROUTE) },
+        )
 }

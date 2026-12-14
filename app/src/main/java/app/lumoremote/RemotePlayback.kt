@@ -1,50 +1,157 @@
 /**
- * Renders the optional playback timeline and transport keys. A main-thread timer animates verified
- * playback progress and held seek keys. The model handles device errors and storage.
+ * Renders the playback timeline and transport keys on the main thread. Timers animate playback
+ * progress and held seek keys without blocking. Lifting a finger, sliding off the key or leaving
+ * the player ends repetition. No persistence. The model handles failures.
  */
 package app.lumoremote
 
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.roundToLong
 
+internal fun playbackTime(value: Double): String {
+    val sec = value.coerceAtLeast(0.0).roundToLong()
+    return if (sec >= 3600)
+        String.format(Locale.ROOT, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
+    else String.format(Locale.ROOT, "%d:%02d", sec / 60, sec % 60)
+}
+
 @Composable
-internal fun PlaybackControls(model: DeviceRemoteModel, enabled: Boolean) {
+internal fun PlaybackControls(model: DeviceRemoteModel) {
     val playing = model.playing
-    if (playing != null && enabled) {
-        Text(playing.title)
-        Text(playing.subtitle)
-        var tick by remember { mutableLongStateOf(0) }
-        DisposableEffect(playing, model.observedAt) {
-            val handler = Handler(Looper.getMainLooper())
-            val repaint =
-                object : Runnable {
-                    override fun run() {
-                        tick++
-                        handler.postDelayed(this, 1000)
-                    }
-                }
-            if (!playing.paused) handler.postDelayed(repaint, 1000)
-            onDispose { handler.removeCallbacks(repaint) }
+    val available = !model.checkingPlayer && model.playbackIssue == null
+    val transport = remember { BringIntoViewRequester() }
+    var revealAfterRetry by remember { mutableStateOf(false) }
+    val retry = {
+        model.retryPlayer()
+        revealAfterRetry = model.checkingPlayer
+    }
+    // Keep the transport keys visible after a manual retry. Never scroll for a background poll.
+    LaunchedEffect(revealAfterRetry, model.checkingPlayer) {
+        if (revealAfterRetry && !model.checkingPlayer) {
+            if (available) {
+                withFrameNanos {}
+                transport.bringIntoView()
+            }
+            revealAfterRetry = false
         }
-        val pos = remember(playing, model.observedAt, tick) { model.position() }
-        if (playing.duration > 0) {
-            var dragging by remember(playing.id) { mutableStateOf(false) }
-            val slider =
-                remember(playing.id, playing.duration) {
-                    SliderState(pos.toFloat(), 0, 0f..playing.duration.toFloat())
+    }
+    if (model.checkingPlayer) StatusMessage(stringResource(R.string.label_checking_playback))
+    model.playbackIssue?.let {
+        StatusMessage(it)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsButton(stringResource(R.string.label_check_player), retry)
+            SettingsButton(stringResource(R.string.label_use_tv_keys), model::useTvKeys)
+        }
+    }
+    if (available && model.playbackNote.isNotBlank()) {
+        SettingsNote(model.playbackNote)
+        TextButton(onClick = retry) { Text(stringResource(R.string.label_check_jellyfin)) }
+    }
+    // The controls keep their position when the first report arrives or Stop clears the timeline.
+    // Transport glyphs describe physical playback directions in every locale.
+    CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides
+            androidx.compose.ui.unit.LayoutDirection.Ltr
+    ) {
+        Row(
+            modifier = Modifier.bringIntoViewRequester(transport),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val weight = Modifier.weight(1f)
+            val button = weight.height(48.dp)
+            val seekable = available && playing?.canSeek != false
+            SeekKey(model, forward = false, enabled = seekable, modifier = weight)
+            val pause = model.showPause
+            ConsoleButton(
+                model::togglePlayback,
+                button,
+                available,
+                stringResource(if (pause) R.string.label_pause else R.string.label_play),
+            ) {
+                RemoteIcon(if (pause) R.drawable.remote_pause else R.drawable.remote_play)
+            }
+            ConsoleButton(
+                model::stopVideo,
+                button,
+                available,
+                stringResource(if (playing == null) R.string.stop_tv_back else R.string.label_stop),
+            ) {
+                RemoteIcon(R.drawable.remote_stop)
+            }
+            SeekKey(model, forward = true, enabled = seekable, modifier = weight)
+        }
+    }
+    if (playing != null && available) PlaybackTimeline(model, playing)
+}
+
+@Composable
+private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) {
+    val resources = LocalResources.current
+    var tick by remember { mutableLongStateOf(0) }
+    DisposableEffect(playing, model.observedAt) {
+        val handler = Handler(Looper.getMainLooper())
+        val repaint =
+            object : Runnable {
+                override fun run() {
+                    tick++
+                    handler.postDelayed(this, 1000)
                 }
+            }
+        if (!playing.paused) handler.postDelayed(repaint, 1000)
+        onDispose { handler.removeCallbacks(repaint) }
+    }
+    val pos = remember(playing, model.observedAt, tick) { model.position() }
+    var dragging by remember(playing.id, playing.itemId) { mutableStateOf(false) }
+    val slider =
+        if (playing.duration > 0) {
+            remember(playing.id, playing.itemId, playing.duration) {
+                SliderState(pos.toFloat(), 0, 0f..playing.duration.toFloat())
+            }
+        } else null
+    Column {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                stringResource(
+                    if (playing.paused) R.string.paused_on else R.string.playing_on,
+                    playing.serverName,
+                ),
+                Modifier.padding(end = 8.dp),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            if (slider != null) {
+                val shown = if (dragging) slider.value.toDouble() else pos
+                Text(
+                    playbackTime(shown) + " / " + playbackTime(playing.duration),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        Text(playing.title, style = MaterialTheme.typography.titleMedium)
+        if (playing.subtitle.isNotEmpty())
+            Text(playing.subtitle, style = MaterialTheme.typography.bodyMedium)
+        if (slider != null) {
             SideEffect { if (!dragging) slider.value = pos.toFloat() }
             Slider(
                 slider,
@@ -52,91 +159,146 @@ internal fun PlaybackControls(model: DeviceRemoteModel, enabled: Boolean) {
                     dragging = true
                     slider.value = it
                 },
-                enabled = enabled && playing.canSeek,
+                modifier =
+                    Modifier.semantics {
+                        contentDescription = resources.getString(R.string.label_playback_position)
+                        stateDescription =
+                            resources.getString(
+                                R.string.elapsed_of_total,
+                                playbackTime(slider.value.toDouble()),
+                                playbackTime(playing.duration),
+                            )
+                    },
+                enabled = playing.canSeek,
                 onValueChangeFinished = {
-                    model.play("seek", slider.value.toDouble())
+                    model.seek(slider.value.toDouble())
                     dragging = false
                 },
             )
-            fun time(value: Double): String {
-                val sec = value.coerceAtLeast(0.0).roundToLong()
-                return if (sec >= 3600)
-                    String.format(Locale.ROOT, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
-                else String.format(Locale.ROOT, "%d:%02d", sec / 60, sec % 60)
-            }
-            val shown = if (dragging) slider.value.toDouble() else pos
-            Text(time(shown) + " · −" + time(playing.duration - shown))
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for ((name, label) in
-            listOf(
-                "back" to "Rewind",
-                "play" to "Play",
-                "pause" to "Pause",
-                "forward" to "Fast forward",
-            )) {
-            if (name == "back" || name == "forward") {
-                val handler = remember { Handler(Looper.getMainLooper()) }
-                DisposableEffect(model.target) {
-                    onDispose { handler.removeCallbacksAndMessages(null) }
+}
+
+@Composable
+private fun SeekKey(
+    model: DeviceRemoteModel,
+    forward: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+) {
+    val player = model.playing
+    val label =
+        stringResource(
+            when {
+                player != null -> if (forward) R.string.skip_forward else R.string.skip_back
+                forward -> R.string.label_fast_forward
+                else -> R.string.label_rewind
+            }
+        )
+    val tv = model.tv
+    key(
+        model.target,
+        tv?.app,
+        tv?.foregroundApp,
+        forward,
+        player?.profileId,
+        player?.id,
+        player?.itemId,
+        enabled,
+    ) {
+        val source = remember { MutableInteractionSource() }
+        var pressed by remember { mutableStateOf(false) }
+        var touching by remember { mutableStateOf(false) }
+        var hold by remember { mutableStateOf<SeekHold?>(null) }
+        fun finish() {
+            hold?.cancel()
+            hold = null
+        }
+        // Keyboard activation has no pointer. Touch can cancel its own press interaction
+        // when keyboard focus clears, so follow the physical release while a finger is down.
+        LaunchedEffect(source) {
+            source.interactions.collect { event ->
+                when (event) {
+                    is PressInteraction.Press -> pressed = true
+                    is PressInteraction.Release,
+                    is PressInteraction.Cancel -> {
+                        pressed = false
+                        if (!touching) finish()
+                    }
                 }
-                Box(
-                    Modifier.weight(1f)
-                        .height(46.dp)
-                        .alpha(if (enabled) 1f else .35f)
-                        .keyFace()
-                        .pointerInput(enabled, model.target) {
-                            if (enabled)
-                                detectTapGestures(
-                                    onPress = {
-                                        var held = false
-                                        val repeat =
-                                            object : Runnable {
-                                                override fun run() {
-                                                    held = true
-                                                    model.play(name)
-                                                    handler.postDelayed(this, 450)
-                                                }
-                                            }
-                                        handler.postDelayed(repeat, 450)
-                                        try {
-                                            if (tryAwaitRelease() && !held) model.play(name)
-                                        } finally {
-                                            handler.removeCallbacks(repeat)
-                                        }
-                                    }
-                                )
+            }
+        }
+        hold?.let { current ->
+            DisposableEffect(current) {
+                val handler = Handler(Looper.getMainLooper())
+                val repeat =
+                    object : Runnable {
+                        override fun run() {
+                            if (!current.active) return
+                            model.skip(forward, current)
+                            handler.postDelayed(this, 450)
                         }
-                        .semantics {
-                            role = Role.Button
-                            if (!enabled) disabled()
-                            contentDescription = label
-                            androidx.compose.ui.semantics.SemanticsActions.OnClick.let { action ->
-                                this[action] =
-                                    androidx.compose.ui.semantics.AccessibilityAction(label) {
-                                        if (enabled) model.play(name)
-                                        enabled
-                                    }
+                    }
+                handler.postDelayed(repeat, 450)
+                onDispose {
+                    current.cancel()
+                    handler.removeCallbacks(repeat)
+                }
+            }
+        }
+        Box(
+            modifier
+                .height(48.dp)
+                .alpha(if (enabled) 1f else .5f)
+                .keyFace()
+                .focusRing()
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    awaitEachGesture {
+                        val down =
+                            awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial,
+                            )
+                        touching = true
+                        try {
+                            while (true) {
+                                val change =
+                                    awaitPointerEvent(PointerEventPass.Initial)
+                                        .changes
+                                        .singleOrNull { it.id == down.id } ?: break
+                                val pos = change.position
+                                if (
+                                    pos.x < 0 ||
+                                        pos.x >= size.width ||
+                                        pos.y < 0 ||
+                                        pos.y >= size.height
+                                )
+                                    break
+                                if (!change.pressed) break
                             }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    RemoteIcon(
-                        if (name == "back") R.drawable.remote_rewind else R.drawable.remote_forward
-                    )
+                        } finally {
+                            touching = false
+                            finish()
+                        }
+                    }
                 }
-            } else
-                ConsoleButton(
-                    { model.play(name) },
-                    Modifier.weight(1f).height(46.dp),
-                    enabled,
-                    label,
-                ) {
-                    RemoteIcon(
-                        if (name == "play") R.drawable.remote_play else R.drawable.remote_pause
-                    )
-                }
+                .combinedClickable(
+                    interactionSource = source,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onLongClickLabel = stringResource(R.string.label_hold_to_repeat),
+                    onLongClick = {
+                        hold = if (touching || pressed) SeekHold() else null
+                        model.skip(forward, hold)
+                    },
+                    onClick = { model.skip(forward) },
+                )
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            RemoteIcon(if (forward) R.drawable.remote_forward else R.drawable.remote_rewind)
         }
     }
 }

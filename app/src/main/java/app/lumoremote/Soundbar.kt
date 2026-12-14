@@ -46,8 +46,7 @@ internal class Soundbar(private val device: Device) {
     fun input(label: String): Boolean {
         val names = inputs()
         val match =
-            names.find { it.equals(label, true) }
-                ?: error("Choose a soundbar input: ${names.joinToString()}.")
+            names.find { it.equals(label, true) } ?: unavailable(Guidance(R.string.issue_bar_input))
         val current = device.leaf(BAR_INPUT)
         if (current.opt("VALUE") != match) device.modify(BAR_INPUT, current, match)
         val observed = device.value(BAR_INPUT)
@@ -68,7 +67,7 @@ internal class Soundbar(private val device: Device) {
                 when (action) {
                     "hotspot-on" -> "cast/start_soft_ap"
                     "hotspot-off" -> "cast/stop_soft_ap"
-                    else -> error("Unknown soundbar Wi-Fi control.")
+                    else -> unavailable(Guidance(R.string.issue_unknown_wifi_control))
                 }
         )
         repeat(6) {
@@ -76,6 +75,6 @@ internal class Soundbar(private val device: Device) {
             if (status.hotspot == action.removePrefix("hotspot-")) return status
             if (it < 5) Thread.sleep(500)
         }
-        error("The soundbar did not report the requested hotspot state.")
+        unavailable(Guidance(R.string.issue_hotspot_unconfirmed))
     }
 }

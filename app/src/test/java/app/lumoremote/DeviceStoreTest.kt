@@ -1,0 +1,135 @@
+/**
+ * Exercises safe startup, migration, display preferences and retry on the JVM with in-memory files.
+ * No real devices, credentials or disk I/O. Failed reads and writes must preserve the saved data.
+ */
+package app.lumoremote
+
+import java.io.IOException
+import org.junit.Assert.*
+import org.junit.Test
+
+class DeviceStoreTest {
+    private val file = MemoryFile()
+    private var cleared = false
+
+    private fun open(source: SavedFile = file) =
+        DeviceStore(source, { "fixture" }, { null }, { cleared = true })
+
+    @Test
+    fun fullScreenDefaultsOnForNewAndExistingInstallsWithoutASavedChoice() {
+        assertTrue(DeviceRoster(emptyList(), null, false, null).fullScreen)
+        assertTrue(publicDevices(open().snapshot()).fullScreen)
+        file.replace("""{"devices":[],"auto_dim":false}""".toByteArray())
+        val restored = publicDevices(open().snapshot())
+        assertTrue(restored.fullScreen)
+        assertFalse(restored.autoDim)
+    }
+
+    @Test
+    fun fullScreenOptOutFollowsThePhoneAcrossRemotesAndRestarts() {
+        val store = open()
+        store.saveAutoDim(false)
+        val tv =
+            store.update {
+                remember(it, "tv", json("host" to "display", "pin" to "p", "auth" to "test"))
+            }
+        val bar = store.update { remember(it, "soundbar", json("host" to "bar", "pin" to "p")) }
+        val original = publicDevices(store.snapshot())
+        assertEquals(original.copy(fullScreen = false), store.saveFullScreen(false))
+        for (id in listOf(tv, "all", bar)) {
+            store.update { selectDevice(it, id) }
+            val restored = publicDevices(open().snapshot())
+            assertFalse(restored.fullScreen)
+            assertFalse(restored.autoDim)
+            assertEquals(id, restored.selected)
+        }
+        assertFalse(store.saveAutoDim(true).fullScreen)
+        assertTrue(store.saveFullScreen(true).fullScreen)
+        val restored = publicDevices(open().snapshot())
+        assertTrue(restored.fullScreen)
+        assertTrue(restored.autoDim)
+        assertEquals(original.devices, restored.devices)
+    }
+
+    @Test
+    fun failedFullScreenSaveKeepsThePreviousChoice() {
+        val store = open()
+        val saved = store.saveFullScreen(true)
+        file.fail = true
+        assertThrows(IOException::class.java) { store.saveFullScreen(false) }
+        assertEquals(saved, publicDevices(store.snapshot()))
+        assertEquals(saved, publicDevices(open().snapshot()))
+    }
+
+    @Test
+    fun damagedRecordsStayPrivateAndAreNeverReplacedOnRetry() {
+        for (record in
+            listOf(
+                "{\"auth\":\"test-marker\",",
+                "{\"devices\":\"test-marker\"}",
+                "{\"devices\":[{}],\"auth\":\"test-marker\"}",
+                "{\"devices\":[]}test-marker",
+                "{\"shortcuts\":[{\"type\":\"link\"}],\"auth\":\"test-marker\"}",
+                "[\"test-marker\"]",
+            )) {
+            val original = record.toByteArray()
+            file.replace(original)
+            repeat(2) {
+                val error = assertThrows(UnreadableRemotes::class.java) { open() }
+                assertFalse(error.toString().contains("test-marker"))
+                assertNull(error.cause)
+                assertArrayEquals(original, file.read())
+                assertFalse(cleared)
+            }
+        }
+    }
+
+    @Test
+    fun displayOnlyExplicitGuidanceAndNeverRawExceptionText() {
+        val marker = "test-marker"
+        val exceptions =
+            listOf(
+                org.json.JSONException(marker),
+                IllegalArgumentException(marker),
+                IllegalStateException(marker),
+                java.net.URISyntaxException(marker, marker),
+                java.net.SocketTimeoutException(marker),
+                javax.net.ssl.SSLException(marker),
+                RemoteException(marker, marker),
+                SecurityException(marker),
+                IndexOutOfBoundsException(marker),
+                RemoteException(marker, "INVALID_PARAMETER"),
+            )
+        for (failure in exceptions) {
+            val advice = failure.userMessage()
+            assertTrue(advice.id != 0)
+            assertTrue(advice.arguments.isEmpty())
+        }
+        val reason = Guidance(R.string.saved_remotes_unreadable)
+        assertEquals(
+            reason,
+            assertThrows(IllegalArgumentException::class.java) { requireInput(false) { reason } }
+                .userMessage(),
+        )
+        assertEquals(reason, ConnectionProblem(reason, IOException(marker)).userMessage())
+        assertEquals(
+            reason,
+            assertThrows(IllegalStateException::class.java) { unavailable(reason) }.userMessage(),
+        )
+    }
+
+    @Test
+    fun ioFailureIsSafeAndRetryCanRecover() {
+        val unavailable =
+            object : SavedFile {
+                override fun read(): ByteArray = throw IOException("test-marker")
+
+                override fun replace(bytes: ByteArray) = error("unexpected write")
+            }
+        assertThrows(UnreadableRemotes::class.java) { open(unavailable) }
+        assertFalse(cleared)
+        file.replace("{\"devices\":[],\"setup_complete\":true}".toByteArray())
+        assertTrue(publicDevices(open().snapshot()).complete)
+        assertTrue(cleared)
+    }
+}

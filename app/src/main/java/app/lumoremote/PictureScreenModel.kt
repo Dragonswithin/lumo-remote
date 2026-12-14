@@ -9,11 +9,11 @@ import androidx.compose.runtime.*
 
 internal val pictureGroups =
     linkedMapOf(
-        "Brightness & contrast" to
+        R.string.label_brightness_and_contrast to
             listOf("auto_brightness_control", "backlight", "brightness", "contrast"),
-        "Color & detail" to
+        R.string.label_color_and_detail to
             listOf("color", "tint", "sharpness", "color_temperature", "color_space"),
-        "Motion & gaming" to
+        R.string.label_motion_and_gaming to
             listOf(
                 "game_low_latency",
                 "film_mode",
@@ -21,7 +21,7 @@ internal val pictureGroups =
                 "reduce_judder",
                 "reduce_motion_blur",
             ),
-        "Light & noise processing" to
+        R.string.label_light_processing to
             listOf(
                 "active_led_zones",
                 "black_detail",
@@ -34,19 +34,19 @@ private const val calibration = "picture/color_calibration"
 private const val tuner = "$calibration/color_tuner"
 private val calibrationPaths =
     mapOf(
-        "White balance" to "$tuner/11_point_balance",
-        "Color tuner" to "$tuner/color_tuner_table",
-        "Test patterns" to "$calibration/calibration_tests",
-        "Calibration tables" to calibration,
+        R.string.label_white_balance to "$tuner/11_point_balance",
+        R.string.label_color_tuner to "$tuner/color_tuner_table",
+        R.string.label_test_patterns to "$calibration/calibration_tests",
+        R.string.label_calibration_tables to calibration,
     )
-internal val basePages = listOf("Calibration", "Screen & inputs")
+internal val basePages = listOf(R.string.label_calibration, R.string.label_screen_and_inputs)
 
-internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
+internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
     private val backend
         get() = RemoteBackend.get(getApplication())
 
     private var device = ""
-    var page by mutableStateOf("Picture")
+    var page by mutableIntStateOf(R.string.label_picture)
         private set
 
     var overview by mutableStateOf<PictureOverview?>(null)
@@ -58,7 +58,7 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
     var rows by mutableStateOf(emptyList<LocatedControl>())
         private set
 
-    var links by mutableStateOf(emptyList<String>())
+    var links by mutableStateOf(emptyList<Int>())
         private set
 
     var choices by mutableStateOf(emptyList<MenuEntry>())
@@ -76,19 +76,47 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
     var draft by mutableStateOf<PictureDraft?>(null)
         private set
 
-    var draftGroup by mutableStateOf(pictureGroups.keys.first())
+    var draftGroup by mutableIntStateOf(pictureGroups.keys.first())
         private set
 
+    var draftIssue by mutableStateOf<Guidance?>(null)
+        private set
+
+    var savedNotice by mutableStateOf("")
+        private set
+
+    private var adjusted = false
+
     fun enter(id: String) {
+        if (attached && device == id) {
+            if (!busy) load()
+            return
+        }
         if (device != id) {
             draft = null
+            adjusted = false
+            draftIssue = null
             device = id
         }
-        go("Picture")
+        go(R.string.label_picture)
     }
 
-    fun go(name: String) {
+    fun continueMode() {
+        go(
+            if (adjusted && draft != null) R.string.label_adjust_custom_mode
+            else R.string.label_new_custom_mode
+        )
+    }
+
+    fun go(@androidx.annotation.StringRes name: Int) {
+        if (busy && page == R.string.label_adjust_custom_mode && checkingWrite) return
+        savedNotice = ""
         page = name
+        rows = emptyList()
+        links = emptyList()
+        choices = emptyList()
+        geometry = emptyList()
+        context = null
         selected = ""
         adjustment = ""
         enterPage("$device/$name") { load() }
@@ -96,17 +124,17 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
 
     fun back(navigate: (String) -> Unit) {
         when (page) {
-            "Picture" -> navigate("settings")
-            "Adjust custom mode" -> go("New custom mode")
-            in calibrationPaths -> go("Calibration")
-            else -> go("Picture")
+            R.string.label_picture -> navigate("remote")
+            R.string.label_adjust_custom_mode -> go(R.string.label_new_custom_mode)
+            in calibrationPaths -> go(R.string.label_calibration)
+            else -> go(R.string.label_picture)
         }
     }
 
     private data class Fields(
         val context: PictureContext,
         val rows: List<LocatedControl>,
-        val links: List<String> = emptyList(),
+        val links: List<Int> = emptyList(),
         val choices: List<MenuEntry> = emptyList(),
         val selected: String = "",
         val geometry: List<MenuEntry> = emptyList(),
@@ -114,20 +142,23 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
     )
 
     fun load() {
+        if (busy) return
+        progress =
+            if (checkingWrite) uiString(R.string.label_reading_picture)
+            else uiString(R.string.label_reading_picture_settings)
+        checkingWrite = false
+        val original = context?.context
         val id = device
         val name = page
         val group = draftGroup
         val pick = selected
         val size = adjustment
-        rows = emptyList()
-        links = emptyList()
-        choices = emptyList()
-        geometry = emptyList()
-        context = null
-        if (name == "Picture" || name == "New custom mode") {
+        if (name == R.string.label_picture || name == R.string.label_new_custom_mode) {
             work({ backend.picture(id) { overview() } }) {
+                val prior = overview?.context
                 overview = it
-                if (name == "New custom mode" && draft == null) {
+                if (prior != null && prior != it.context) editor.close()
+                if (name == R.string.label_new_custom_mode && draft == null) {
                     val mode =
                         it.items
                             .find { item -> item.name == "picture_mode" }
@@ -156,7 +187,7 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
                     .map { LocatedControl(path, it) }
             when (name) {
                 in pictureGroups,
-                "Adjust custom mode" -> {
+                R.string.label_adjust_custom_mode -> {
                     val root = menu("picture")
                     val more = "picture/more_picture"
                     val all =
@@ -164,14 +195,18 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
                             if (root.any { it.path == more }) located(more, menu(more))
                             else emptyList()
                     val names =
-                        pictureGroups.getValue(if (name == "Adjust custom mode") group else name)
+                        pictureGroups.getValue(
+                            if (name == R.string.label_adjust_custom_mode) group else name
+                        )
                     Fields(
                         current,
                         names.mapNotNull { setting -> all.find { it.entry.name == setting } },
                     )
                 }
-                "Calibration" -> {
-                    val root = menu(calibration)
+                R.string.label_calibration -> {
+                    val supported =
+                        overview?.items?.any { it.path == calibration && it.enabled } == true
+                    val root = if (supported) menu(calibration) else emptyList()
                     val table =
                         if (root.any { it.name == "color_tuner" && it.enabled }) menu(tuner)
                         else emptyList()
@@ -179,9 +214,10 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
                         calibrationPaths
                             .filter { (label, path) ->
                                 when (label) {
-                                    "Calibration tables" ->
+                                    R.string.label_calibration_tables ->
                                         root.any { it.name.startsWith("lut_selection_") }
-                                    "Test patterns" -> root.any { it.path == path && it.enabled }
+                                    R.string.label_test_patterns ->
+                                        root.any { it.path == path && it.enabled }
                                     else -> table.any { it.path == path && it.enabled }
                                 }
                             }
@@ -193,10 +229,10 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
                         pages,
                     )
                 }
-                "White balance",
-                "Color tuner" -> {
+                R.string.label_white_balance,
+                R.string.label_color_tuner -> {
                     val path = calibrationPaths.getValue(name)
-                    val options = menu(path).filter { it.kind == ControlKind.MENU }
+                    val options = menu(path).filter { it.kind == ControlKind.MENU && it.enabled }
                     val active = options.find { it.name == pick } ?: options.firstOrNull()
                     val folder = active?.path
                     Fields(
@@ -207,16 +243,19 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
                         selected = active?.name.orEmpty(),
                     )
                 }
-                "Screen & inputs" -> {
+                R.string.label_screen_and_inputs -> {
                     val inputs = menu("devices")
                     val options =
-                        inputs.filter { it.kind == ControlKind.MENU && it.name != "name_input" }
+                        inputs.filter {
+                            it.kind == ControlKind.MENU && it.enabled && it.name != "name_input"
+                        }
                     val input =
                         options.find { it.name == pick }
                             ?: options.find {
                                 it.label ==
                                     inputs.find { entry -> entry.name == "current_input" }?.value
                             }
+                            ?: options.find { it.label == current.inputName }
                             ?: options.firstOrNull()
                     val path = input?.path
                     val items = path?.let(::menu).orEmpty()
@@ -226,9 +265,8 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
                         }
                     val geo = sizes.find { it.name == size } ?: sizes.firstOrNull()
                     val rows =
-                        located("system", menu("system").filter { it.name == "aspect_ratio" }) +
-                            located(path.orEmpty(), items.filter { it.name == "hdmi_color" }) +
-                            (geo?.path?.let { located(it, menu(it)) } ?: emptyList())
+                        (geo?.path?.let { located(it, menu(it)) } ?: emptyList()) +
+                            located("system", menu("system").filter { it.name == "aspect_ratio" })
                     Fields(
                         current,
                         rows,
@@ -245,13 +283,18 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
                         located(
                             path,
                             menu(path).filter {
-                                name != "Calibration tables" || it.name.startsWith("lut_selection_")
+                                name != R.string.label_calibration_tables ||
+                                    it.name.startsWith("lut_selection_")
                             },
                         ),
                     )
                 }
             }
         }) {
+            if (original != null && original != it.context.context) {
+                editor.close()
+                status = uiString(R.string.picture_changed)
+            }
             context = it.context
             rows = it.rows
             links = it.links
@@ -263,6 +306,9 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
     }
 
     fun pick(name: String, isGeometry: Boolean) {
+        if (busy || (if (isGeometry) geometry else choices).none { it.name == name && it.enabled })
+            return
+        editor.close()
         if (isGeometry) adjustment = name
         else {
             selected = name
@@ -272,6 +318,10 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
     }
 
     fun selectMode(name: String) {
+        val control = overview?.items?.find { it.name == "picture_mode" } ?: return
+        if (!canApply(control, name)) return
+        checkingWrite = true
+        progress = uiString(R.string.label_applying_picture_mode)
         val id = device
         work({ backend.picture(id, true) { select(name) } }) { load() }
     }
@@ -279,10 +329,13 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
     fun modeAction(name: String) {
         val id = device
         val token = overview?.context ?: return
+        if (busy || overview?.tools?.none { it.name == name && it.enabled } != false) return
+        checkingWrite = true
+        progress = uiString(R.string.label_updating_picture_mode)
         work({
             backend.picture(id, true) {
-                require(overview().context == token) {
-                    "The active picture mode or input changed. Check the current selection and try again."
+                requireInput(overview().context == token) {
+                    Guidance(R.string.issue_picture_changed)
                 }
                 action(name)
             }
@@ -292,57 +345,84 @@ internal class PictureScreenModel(app: Application) : ScreenWorkerModel(app) {
     }
 
     fun edit(form: PictureDraft) {
-        draft = form
+        if (busy) return
+        adjusted = false
+        draftIssue = null
+        draft = form.copy(name = form.name.take(128))
     }
 
     fun discard() {
+        if (busy) return
         draft = null
-        go("Picture")
+        draftIssue = null
+        adjusted = false
+        go(R.string.label_picture)
+    }
+
+    private fun valid(form: PictureDraft): Boolean {
+        val data = overview ?: return false
+        val names = data.items.find { it.name == "picture_mode" }?.choices.orEmpty()
+        draftIssue =
+            pictureNameError(form.name, names)
+                ?: if (data.presets.none { it.equals(form.base, true) })
+                    Guidance(R.string.choose_starting_preset)
+                else null
+        return draftIssue == null
     }
 
     fun startEditing() {
         val form = draft ?: return
-        val names = overview?.items?.find { it.name == "picture_mode" }?.choices.orEmpty()
-        val name = form.name.trim()
-        if (!printableName(name) || name.endsWith("*")) {
-            status = "Enter a name without a trailing *."
-            return
-        }
-        if (names.any { it.toString().removeSuffix("*").equals(name, true) }) {
-            status = "A mode already has this name."
-            return
-        }
-        edit(form.copy(name = name))
-        go("Adjust custom mode")
+        if (!valid(form) || busy) return
+        adjusted = true
+        draft = form.copy(name = form.name.trim())
+        go(R.string.label_adjust_custom_mode)
     }
 
-    fun group(name: String) {
+    fun group(@androidx.annotation.StringRes name: Int) {
+        if (busy || name !in pictureGroups) return
         draftGroup = name
         load()
     }
 
     fun set(item: LocatedControl, value: String) {
         val form = draft
-        if (page == "Adjust custom mode" && form != null) {
+        if (page == R.string.label_adjust_custom_mode && form != null) {
+            if (busy || value.isNotEmpty() && !canApply(item.entry, value)) return
             val key = item.folder + "/" + item.entry.name
-            edit(
+            draft =
                 form.copy(
                     changes =
                         if (value.isEmpty()) form.changes - key else form.changes + (key to value)
                 )
-            )
         } else {
+            if (!canApply(item.entry, value)) return
             val id = device
             val token = context?.context ?: return
-            work({ backend.change(id, "tv", item.folder, item.entry.name, value, token) }) {
-                load()
-            }
+            writeSetting(
+                item,
+                { backend.change(id, "tv", item.folder, item.entry.name, value, token) },
+                ::load,
+            )
         }
     }
 
     fun save() {
         val id = device
         val form = draft ?: return
-        work({ backend.picture(id, true) { create(form) } }) { discard() }
+        if (busy || !valid(form) || context?.context != form.context) return
+        progress = uiString(R.string.mode_saving)
+        checkingWrite = true
+        work(
+            { backend.picture(id, true) { create(form) } },
+            failed = { error ->
+                if (error is ModeSaved) {
+                    discard()
+                    savedNotice = display(error.userMessage())
+                } else status = display(error.userMessage())
+            },
+        ) {
+            discard()
+            savedNotice = uiString(R.string.mode_verified, it)
+        }
     }
 }

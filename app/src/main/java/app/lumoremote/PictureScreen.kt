@@ -1,7 +1,8 @@
 /**
- * Displays picture presets, a phone-side custom-mode draft, calibration and input adjustments. The
- * ViewModel reads and writes on a worker and submits the original context with each change. Only
- * Save applies a draft. Failed writes keep the draft and surface the firmware error.
+ * Displays picture presets, disabled controls, custom drafts, calibration and input adjustments.
+ * The ViewModel reads and writes on a worker and submits the original context with each change.
+ * Only Save applies a draft. Unconfirmed writes keep the draft. Confirmed saves report readback
+ * issues.
  */
 package app.lumoremote
 
@@ -10,50 +11,56 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun PictureScreen(model: PictureScreenModel, navigate: (String) -> Unit) {
+internal fun PictureScreen(model: PictureScreenModel, target: String, navigate: (String) -> Unit) {
     BackHandler { model.back(navigate) }
     NativeSettingsPage(
-        model.page,
-        true,
-        navigate,
+        stringResource(model.page),
         back = { model.back(navigate) },
-        backLabel = if (model.page == "Picture") "Settings" else "Back",
-        card = model.page != "Picture",
+        backLabel =
+            if (model.page == R.string.label_picture) stringResource(R.string.label_remote)
+            else stringResource(R.string.back),
+        card = model.page != R.string.label_picture,
     ) {
         val enabled = !model.busy
-        if (!enabled) Text("Reading picture settings…")
+        SettingsNote(target)
+        if (!enabled) StatusMessage(model.progress)
+        StatusMessage(model.savedNotice)
         if (model.status.isNotEmpty()) {
-            Text(model.status)
-            TextButton(onClick = model::load) { Text("Try again") }
+            StatusMessage(model.status)
+            TextButton(onClick = model::load) {
+                Text(
+                    if (model.checkingWrite) stringResource(R.string.label_check_result)
+                    else stringResource(R.string.label_reload)
+                )
+            }
         }
         val data = model.overview
         val mode = data?.items?.find { it.name == "picture_mode" }
         val form = model.draft
         when (model.page) {
-            "Picture" -> {
+            R.string.label_picture -> {
                 SettingsPanel {
-                    ChoiceButton(
-                        "Picture mode",
-                        mode?.choices.orEmpty(),
-                        mode?.value,
-                        enabled && mode?.enabled == true,
-                        select = model::selectMode,
-                    )
+                    if (mode != null)
+                        ChoiceButton(
+                            stringResource(R.string.label_picture_mode),
+                            mode.choices,
+                            mode.value,
+                            enabled && mode.enabled,
+                            select = model::selectMode,
+                        )
+                    else if (enabled) SettingsNote(stringResource(R.string.no_picture_settings))
                     if (
                         data?.tools?.any { it.name == "save_picture_mode" } == true &&
                             data.presets.isNotEmpty()
                     )
                         SettingsButton(
-                            if (form == null) "+ New custom mode" else "Continue custom mode",
-                            click = {
-                                model.go(
-                                    if (form?.name.isNullOrEmpty()) "New custom mode"
-                                    else "Adjust custom mode"
-                                )
-                            },
+                            if (form == null) stringResource(R.string.create_mode)
+                            else stringResource(R.string.label_continue_custom_mode),
+                            click = model::continueMode,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = enabled,
                             active = true,
@@ -69,31 +76,38 @@ internal fun PictureScreen(model: PictureScreenModel, navigate: (String) -> Unit
                         {},
                         { _, _ -> model.modeAction(tool.name) },
                         {},
+                        model.editor,
                     )
                 }
-                for (pair in (pictureGroups.keys + basePages).chunked(2)) {
+                val columns =
+                    if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 1 else 2
+                for (pair in (pictureGroups.keys + basePages).chunked(columns)) {
                     Row(
                         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         for (name in pair) SettingsLink(
-                            name,
+                            stringResource(name),
                             { model.go(name) },
                             enabled = enabled,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        if (pair.size < columns) Spacer(Modifier.weight(1f))
                     }
                 }
             }
-            "New custom mode" ->
+            R.string.label_new_custom_mode ->
                 if (form != null) {
                     OutlinedTextField(
                         form.name,
                         { model.edit(form.copy(name = it)) },
-                        label = { Text("Mode name") },
+                        label = { Text(stringResource(R.string.label_mode_name)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        isError = model.draftIssue != null,
+                        enabled = enabled,
                         singleLine = true,
                     )
+                    model.draftIssue?.let { StatusMessage(it.text()) }
                     val bases =
                         mode
                             ?.choices
@@ -102,35 +116,59 @@ internal fun PictureScreen(model: PictureScreenModel, navigate: (String) -> Unit
                             .filter { label ->
                                 data?.presets?.any { it.equals(label, true) } == true
                             }
-                    ChoiceButton("Starting preset", bases, form.base, enabled) {
+                    ChoiceButton(
+                        stringResource(R.string.label_starting_preset),
+                        bases,
+                        form.base,
+                        enabled,
+                    ) {
                         model.edit(form.copy(base = it))
                     }
-                    Text("The TV applies your settings when you tap Save mode.")
+                    SettingsNote(stringResource(R.string.mode_name_help))
                     Button(
                         onClick = model::startEditing,
                         enabled = enabled && form.base.isNotEmpty(),
                     ) {
-                        Text("Adjust settings")
+                        Text(stringResource(R.string.label_adjust_settings))
                     }
-                    TextButton(onClick = model::discard) { Text("Cancel") }
+                    TextButton(onClick = model::discard, enabled = enabled) {
+                        Text(stringResource(R.string.label_discard_draft))
+                    }
                 }
             else -> {
-                val editing = model.page == "Adjust custom mode" && form != null
+                val editing = model.page == R.string.label_adjust_custom_mode && form != null
+                val ports = model.page == R.string.label_screen_and_inputs
+                val stale =
+                    editing && model.context != null && form?.context != model.context?.context
                 if (editing) {
-                    Text("${form?.name} · Based on ${form?.base}")
+                    Text(
+                        stringResource(
+                            R.string.mode_based_on,
+                            form?.name.orEmpty(),
+                            form?.base.orEmpty(),
+                        )
+                    )
+                    if (stale) StatusMessage(stringResource(R.string.draft_input_changed))
                     ChoiceButton(
-                        "Adjust",
+                        stringResource(R.string.label_adjust),
                         pictureGroups.keys.toList(),
-                        model.draftGroup,
+                        stringResource(model.draftGroup),
                         enabled,
+                        optionLabel = { stringResource(it) },
                         select = model::group,
                     )
-                } else
+                } else if (ports) {
+                    model.context?.inputName?.let {
+                        SettingsNote(stringResource(R.string.picture_watching, it))
+                    }
+                } else if (model.rows.isNotEmpty())
                     model.context?.let {
                         Text(
-                            "Changes apply directly to " +
+                            stringResource(
+                                R.string.apply_picture_changes,
                                 listOfNotNull(it.inputName, it.mode?.removeSuffix("*"))
-                                    .joinToString(" · ")
+                                    .joinToString(" · "),
+                            )
                         )
                     }
                 for ((options, value, geometry) in
@@ -140,7 +178,11 @@ internal fun PictureScreen(model: PictureScreenModel, navigate: (String) -> Unit
                     )) {
                     if (options.isNotEmpty())
                         ChoiceButton(
-                            if (geometry) "Adjust" else "Select",
+                            when {
+                                geometry -> stringResource(R.string.label_adjust)
+                                ports -> stringResource(R.string.label_edit_input)
+                                else -> stringResource(R.string.label_select)
+                            },
                             options.filter { it.enabled },
                             options.find { it.name == value }?.label,
                             enabled,
@@ -149,31 +191,82 @@ internal fun PictureScreen(model: PictureScreenModel, navigate: (String) -> Unit
                             model.pick(it.name, geometry)
                         }
                 }
-                for (label in model.links) SettingsLink(label, { model.go(label) })
-                for (row in model.rows) {
+                for (label in model.links) SettingsLink(
+                    stringResource(label),
+                    { model.go(label) },
+                    enabled = enabled,
+                )
+                val displayed =
+                    model.rows.filter {
+                        !editing ||
+                            it.entry.kind == ControlKind.CHOICE ||
+                            it.entry.kind == ControlKind.RANGE
+                    }
+                if (ports) {
+                    model.choices
+                        .find { it.name == model.selected }
+                        ?.let { port ->
+                            Text(stringResource(R.string.editing_port, port.label))
+                            SettingsNote(stringResource(R.string.editing_port_hint))
+                        }
+                }
+                if (
+                    enabled &&
+                        model.status.isEmpty() &&
+                        model.links.isEmpty() &&
+                        (displayed.isEmpty() || ports && displayed.all { it.folder == "system" })
+                ) {
+                    SettingsNote(
+                        when {
+                            ports -> stringResource(R.string.port_geometry_missing)
+                            model.context?.inputName.isNullOrEmpty() ->
+                                stringResource(R.string.active_input_missing)
+                            else -> stringResource(R.string.picture_controls_missing)
+                        }
+                    )
+                    SettingsButton(stringResource(R.string.label_reload), model::load)
+                }
+                for (row in displayed) {
                     val entry = row.entry
-                    if (editing && entry.kind !in listOf(ControlKind.CHOICE, ControlKind.RANGE))
-                        continue
+                    if (ports && row.folder == "system")
+                        Text(stringResource(R.string.label_tv_wide_settings))
                     val key = row.folder + "/" + entry.name
                     val value = form?.changes?.get(key)
-                    val control = if (editing) entry.copy(enabled = true, value = value) else entry
+                    val control = if (editing) entry.copy(value = value) else entry
                     SettingControl(
                         "tv",
                         row.folder,
                         control,
-                        enabled,
+                        enabled && !stale,
                         { model.set(row, it) },
                         { _, _ -> },
                         {},
+                        model.editor,
+                        inherited = editing,
                     )
-                    if (editing)
-                        TextButton(onClick = { model.set(row, "") }, enabled = value != null) {
-                            Text("Use preset")
+                    if (!entry.enabled && !entry.fixed && entry.kind == ControlKind.CHOICE)
+                        SettingsNote(stringResource(R.string.picture_disabled_by_tv))
+                    if (editing && value != null)
+                        TextButton(onClick = { model.set(row, "") }, enabled = enabled) {
+                            Text(stringResource(R.string.label_use_preset))
                         }
                 }
                 if (editing) {
-                    Button(onClick = model::save, enabled = enabled) { Text("Save mode") }
-                    TextButton(onClick = model::discard) { Text("Cancel") }
+                    if (stale)
+                        SettingsButton(
+                            stringResource(R.string.label_reload),
+                            model::load,
+                            enabled = enabled,
+                        )
+                    Button(
+                        onClick = model::save,
+                        enabled = enabled && !stale && model.context != null,
+                    ) {
+                        Text(stringResource(R.string.label_save_mode))
+                    }
+                    TextButton(onClick = model::discard, enabled = enabled) {
+                        Text(stringResource(R.string.label_discard_draft))
+                    }
                 }
             }
         }

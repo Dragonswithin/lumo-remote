@@ -19,7 +19,11 @@ internal fun interface DeviceTransport {
     fun exchange(device: Endpoint, method: String, path: String, body: JSONObject?): DeviceReply
 }
 
-internal enum class DevicePower { ON, OFF, UNKNOWN }
+internal enum class DevicePower {
+    ON,
+    OFF,
+    UNKNOWN,
+}
 
 internal class Device(private val network: DeviceTransport, val peer: Endpoint) {
     fun get(path: String) = network.exchange(peer, "GET", path, null).data
@@ -36,8 +40,8 @@ internal class Device(private val network: DeviceTransport, val peer: Endpoint) 
     fun requirePower() {
         when (power()) {
             DevicePower.ON -> Unit
-            DevicePower.OFF -> error("The TV is off. Turn it on first.")
-            DevicePower.UNKNOWN -> error("Could not confirm that the TV is on.")
+            DevicePower.OFF -> unavailable(Guidance(R.string.issue_tv_off))
+            DevicePower.UNKNOWN -> unavailable(Guidance(R.string.issue_tv_power))
         }
     }
 
@@ -54,20 +58,17 @@ internal class Device(private val network: DeviceTransport, val peer: Endpoint) 
         }
 }
 
-internal interface DeviceIdentity {
-    val id: String
-    val kind: String
-}
-
 internal data class PairedDevice(
-    override val id: String,
-    override val kind: String,
+    val id: String,
+    val kind: String,
     val model: String,
     val endpoint: Endpoint,
-) : DeviceIdentity {
+) {
     fun connect(transport: DeviceTransport): Device {
-        require(!endpoint.pin.isNullOrBlank() && (kind != "tv" || !endpoint.auth.isNullOrBlank())) {
-            "Pair this device before sending a command."
+        requireInput(
+            !endpoint.pin.isNullOrBlank() && (kind != "tv" || !endpoint.auth.isNullOrBlank())
+        ) {
+            Guidance(R.string.issue_pair_device)
         }
         return Device(transport, endpoint)
     }
@@ -75,7 +76,9 @@ internal data class PairedDevice(
     companion object {
         fun read(row: JSONObject): PairedDevice {
             val kind = row.getString("kind")
-            require(kind in setOf("tv", "soundbar")) { "Unknown device." }
+            requireInput(kind in setOf("tv", "soundbar")) {
+                Guidance(R.string.issue_unknown_device)
+            }
             return PairedDevice(
                 row.getString("id"),
                 kind,

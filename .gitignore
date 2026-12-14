@@ -8,6 +8,7 @@ local.properties
 __pycache__/
 *.pyc
 dist/
+.codex-attachments/
 *.jks
 *.keystore
 *.apk

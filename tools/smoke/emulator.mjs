@@ -7,6 +7,14 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
+import { checkApps, checkPlayers, checkHome } from './appChecks.mjs';
+import { navigation, checkNavigation, dismissKeyboard, hasPlayback } from './navigation.mjs';
+import { checkSetupTerms, checkTerms } from './termsChecks.mjs';
+import { checkSettings } from './settingsChecks.mjs';
+import {
+  checkAccess, checkChannels, checkKeys, checkFocus, checkFullScreen, checkLayout, checkDamagedFile,
+  checkWifiRetry, dismissFullScreenTip, systemBars,
+} from './resilience.mjs';
 import { startAccessPoints } from './accessPoints.mjs';
 import { homePassword, networkNames, startDevices } from './devices.mjs';
 
@@ -24,8 +32,8 @@ const temp = await mkdtemp(join(tmpdir(),'remote-smoke-'));
 const adb = async (...args) => (await exec(join(sdk,'platform-tools/adb'),['-s',serial,...args], { timeout:30000 })).stdout.trim();
 const shell = (...args) => adb('shell',...args);
 async function capture(name, text) {
+  if (text) await until(name+' screen rendered', async () => (await ui()).some(node => labelMatches(node,text,true)));
   if (!process.env.LUMO_SMOKE_SCREENSHOTS) return;
-  if (text) await until(name+" screen rendered", async () => (await ui()).some(node => node.text === text));
   await mkdir(process.env.LUMO_SMOKE_SCREENSHOTS, {recursive:true});
   const {stdout} = await exec(join(sdk,'platform-tools/adb'),['-s',serial,'exec-out','screencap','-p'],
     {encoding:'buffer', maxBuffer:8*1024*1024});
@@ -57,6 +65,7 @@ async function ui() {
     nodes.push(node);
     if (!tag.endsWith('/>')) ancestors.push(node.enabled);
   }
+  if (await dismissFullScreenTip(nodes,touch)) return [];
   return nodes;
 }
 const labelMatches = (node, label, exact) =>
@@ -72,61 +81,74 @@ async function reveal(label, exact = false) {
   throw Error('Could not reveal '+label);
 }
 async function tap(find, exact = true) {
-  const node = await until(find, async () => (await ui()).find(n => n.enabled === 'true' &&
-    labelMatches(n,find,exact)));
+  const node = await until(find, async () => {
+    const matches = (await ui()).filter(n => n.enabled === 'true' && labelMatches(n,find,exact));
+    return matches.find(n => n.clickable === 'true') ?? matches[0];
+  });
   console.log('Tap',find);
-  const [l,t,r,b] = node.bounds.match(/\d+/g).map(Number);
-  await shell('input','tap',String((l+r)>>1),String((t+b)>>1));
+  await touch(node);
 }
-async function checkTvStandby(phoneLabel, tvApp, hasBar) {
+function center(node) {
+  const [l,t,r,b] = node.bounds.match(/\d+/g).map(Number);
+  return [String((l+r)>>1),String((t+b)>>1)];
+}
+function touch(node) {
+  return shell('input','tap',...center(node));
+}
+const {hold,goRemote,catalog,swipeGroup} = navigation({ui, labelMatches, center, shell, until, touch, scrollList, tap});
+async function checkTvStandby(phoneLabel, tvApp) {
   await until('TV controls locked in standby', async () => {
     const nodes = await ui();
-    const disabled = ['CURRENT INPUT:',tvApp,'Menu','OK','Back','Home','Keyboard','Backspace on the TV','Play'];
+    const disabled = ['CURRENT INPUT:','Menu','OK','Back on TV','TV Home','Keyboard','Backspace on the TV'];
     return disabled.every(label => nodes.some(n => labelMatches(n,label,true) && n.enabled === 'false')) &&
-      nodes.some(n => n.text === phoneLabel && n.enabled === 'true') &&
-      nodes.some(n => n['content-desc'] === 'Volume up' && n.enabled === String(hasBar)) &&
+      !hasPlayback(nodes) && !nodes.some(n => labelMatches(n,tvApp,true)) &&
+      nodes.some(n => labelMatches(n,phoneLabel,true) && n.enabled === 'true') &&
+      nodes.some(n => n['content-desc'] === 'Volume up' && n.enabled === 'true') &&
       nodes.some(n => n['content-desc'] === 'TV power · Turn on' && n.enabled === 'true');
   });
-  const key = (await ui()).find(n => n['content-desc'] === 'Menu');
-  const [l,t,r,b] = key.bounds.match(/\d+/g).map(Number);
+  await capture('standby');
   const before = devices.keys.length;
-  await shell('input','tap',String((l+r)>>1),String((t+b)>>1));
-  if (hasBar) {
-    await tap('Volume up');
-    await until('soundbar receives volume in TV standby', () => devices.keys.slice(before)
-      .some(([kind,set,code]) => kind === 'bar' && set === 5 && code === 1));
-  }
+  await hold('Volume up');
+  await capture('standby-routing','What should the volume and mute buttons control?');
+  await tap('Back');
+  assert.equal(devices.keys.length,before,'Holding volume sent a soundbar key');
+  const key = (await ui()).find(n => labelMatches(n,'Menu',true));
+  await touch(key);
+  await tap('Volume up');
+  await until('soundbar receives volume in TV standby', () => devices.keys.slice(before)
+    .some(([kind,set,code]) => kind === 'bar' && set === 5 && code === 1));
   assert(!devices.keys.slice(before).some(([kind]) => kind === 'tv'), 'Standby controls sent a TV key');
-  await tap('Apps');
-  // A disabled Material button can expose its text in a separate child. Exercise the actual touch.
-  const pin = await until('pinned TV app in standby', async () => (await ui()).find(n => n.text === tvApp));
-  const [x,y,right,bottom] = pin.bounds.match(/\d+/g).map(Number);
+  await catalog();
+  await tap('Shortcuts');
+  const pin = await until('TV shortcut in standby', async () => (await ui()).find(n => labelMatches(n,tvApp,true)));
   assert.equal(pin.enabled, 'false');
   const launches = devices.launched.length;
-  await shell('input','tap',String((x+right)>>1),String((y+bottom)>>1));
+  await touch(pin);
   const nodes = await ui();
-  assert(nodes.some(n => n.text === phoneLabel && n.enabled === 'true'));
+  assert(nodes.some(n => labelMatches(n,phoneLabel,true) && n.enabled === 'true'));
   assert(!nodes.some(n => n.text === 'The TV is off. Turn it on first.'), 'Disabled launch reached the backend');
   assert.equal(devices.launched.length, launches);
+  await goRemote();
   await tap('Settings');
   await until('Settings observes standby', async () => (await ui()).some(n => n.text.includes('The TV is off.')));
   devices.setTvPower(true);
   await until('Settings observes wake', async () => !(await ui()).some(n => n.text.includes('The TV is off.')));
-  await tap('TV settings');
-  await tap('System');
+  await tap('Back to Remote');
+  await hold('TV power · Turn off');
   await until('network wake warning is visible beside Power Mode', async () => {
     const nodes = await ui();
-    return nodes.some(n => n.text === 'Power Mode') &&
+    return nodes.some(n => n['content-desc'] === 'Power Mode · Quick Start') &&
       nodes.some(n => n.text.includes('Eco Mode can disconnect') && n.text.includes('power button on the TV'));
   });
+  await capture('power-mode');
   devices.setTvPower(null);
   await tap('Go to Remote');
   await until('missing power reply locks the remote even when input reads work', async () => {
     const nodes = await ui();
-    return ['Menu','OK','Keyboard','Play',tvApp].every(label =>
+    return !nodes.some(n => labelMatches(n,tvApp,true)) && !hasPlayback(nodes) && ['Menu','OK','Keyboard'].every(label =>
       nodes.some(n => labelMatches(n,label,true) && n.enabled === 'false')) &&
-      nodes.some(n => n.text === phoneLabel && n.enabled === 'true') &&
-      nodes.some(n => n['content-desc'] === 'Volume up' && n.enabled === String(hasBar));
+      nodes.some(n => labelMatches(n,phoneLabel,true) && n.enabled === 'true') &&
+      nodes.some(n => n['content-desc'] === 'Volume up' && n.enabled === 'true');
   });
   const powerWarning = 'Lumo can’t connect to the TV';
   devices.setLink('tv', 'wifi', false);
@@ -141,31 +163,23 @@ async function checkTvStandby(phoneLabel, tvApp, hasBar) {
   devices.setLink('tv', 'wifi', true);
   await tap('TV power · Try power on');
   await until('explicit wake restores controls after missing power reply', async () =>
-    (await ui()).some(n => n['content-desc'] === 'Menu' && n.enabled === 'true'));
+    (await ui()).some(n => labelMatches(n,'Menu',true) && n.enabled === 'true'));
   devices.setTvPower(false);
   await tap('TV power · Turn on');
   await until('TV wakes and remote keys return', async () => (await ui()).some(n =>
-    n['content-desc'] === 'Menu' && n.enabled === 'true'));
+    labelMatches(n,'Menu',true) && n.enabled === 'true'));
 }
 
-async function swipeGroup(direction) {
-  const volume = await until('group volume label', async () =>
-    (await ui()).find(node => node.text === 'Volume'));
-  const [left,top,right,bottom] = volume.bounds.match(/\d+/g).map(Number);
-  const midX = (left+right)>>1, midY = (top+bottom)>>1;
-  const endX = Math.round(midX * (direction === 'left' ? 0.4 : 1.6));
-  await shell('input','swipe',String(midX),String(midY),String(endX),String(midY),'220');
-}
 // A PIN field submits on its fourth digit, so callers pass dismiss = false: a late BACK would leave setup.
 async function type(field, text, append = false, dismiss = true) {
   await tap(field);
   await until(field+' focused', async () => (await ui()).some(n =>
     n.class === 'android.widget.EditText' && n.focused === 'true'));
   if (append) await shell('input','keyevent','KEYCODE_MOVE_END');
-  await shell('input','text',text);
-  // Dismiss a visible IME without navigating away when a hardware keyboard is active.
-  if (dismiss && (await shell('dumpsys','input_method')).includes('mInputShown=true'))
-    await shell('input','keyevent','BACK');
+  // Avoid putting field contents in the failure report for PINs, Wi-Fi or API credentials.
+  try { await shell('input','text',text); }
+  catch { throw Error('Could not type in '+field); }
+  if (dismiss) await dismissKeyboard(shell);
 }
 let devices, emulator;
 try {
@@ -177,7 +191,8 @@ try {
   devices = await startDevices(tls, interactive ? {tv:0,bar:0} : undefined);
   if (!interactive) {
     devices.setLink('bar', 'ethernet', true);
-    if (!apk) devices.saveTestWifi('tv');
+    if (apk) devices.requireTerms();
+    else devices.saveTestWifi('tv');
   }
   // Keep the interactive radios and their control ports private to this AVD. Other running
   // emulators can continue using their own default Netsim instance.
@@ -219,7 +234,7 @@ try {
   const identity = (await shell('pm','list','packages','-U',pkg)).match(/uid:(\d+)/)[1];
   if (apk && !interactive) {
     const apps = {};
-    for (const id of [44,12,108,104,67,87,92,...Array.from({length:32},(_,i)=>8000+i)]) {
+    for (const id of [44,33,12,108,104,67,87,92,...Array.from({length:32},(_,i)=>8000+i)]) {
       apps[id] = {name:'Example app '+id, payload:{NAME_SPACE:5, APP_ID:String(id), MESSAGE:null}};
     }
     const cache = join(temp,'app-catalog.json');
@@ -238,14 +253,21 @@ try {
       '-p','tcp','-m','multiport','--dports',[...Object.values(devices.ports),devices.jellyfinPort].join(','),
       '-j','ACCEPT');
   }
-  if (!interactive && Number(await shell('getprop','ro.build.version.sdk')) >= 37)
-    await shell('pm','grant',pkg,'android.permission.ACCESS_LOCAL_NETWORK');
   await shell('input','keyevent','KEYCODE_WAKEUP');
   await shell('wm','dismiss-keyguard');
   if (interactive) {
     const { desktopWizard } = await import('./wizard.mjs');
     await desktopWizard({adb, shell, pkg, emulator, devices, identity, sync});
-  } else await exerciseApp();
+  } else {
+    const context = {shell, adb, ui, devices, pkg, identity, temp, tap, type, touch, center, catalog, capture,
+      hold, goRemote, reveal, scrollList, labelMatches, checkTvStandby, until, sdk:Number(await shell('getprop','ro.build.version.sdk'))};
+    try {
+      await exerciseApp(context);
+    } catch (error) {
+      await capture('failed').catch(() => {});
+      throw error;
+    }
+  }
 } finally {
   if (emulator && emulator.exitCode === null && emulator.signalCode === null) {
     const stopped = once(emulator,'exit');
@@ -256,15 +278,21 @@ try {
   await rm(temp,{recursive:true,force:true});
 }
 
-async function exerciseApp() {
+async function exerciseApp(context) {
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
+  await until('setup choices',async () => (await ui()).some(n => n.text === 'Add a soundbar'));
+  await systemBars(context,false);
+  await capture('welcome','App privacy policy');
   await tap('Add a TV',false);
+  if (context.sdk >= 37) await checkAccess(context);
   if (apk) {
     await until('automatic TV search completes', async () => (await ui()).some(n =>
       ['No TVs found on your network.', 'Tap your TV.'].includes(n.text)));
-    await tap('New TV, or no remote?');
+    await tap('Connect using the TV’s setup Wi-Fi');
+    await tap('Can’t see the TV?');
     await until('rear-button guidance before pairing', async () =>
       (await ui()).some(n => n.text.includes('rear INPUT and VOL +')));
+    await tap('Hide setup help');
     // The offline smoke test uses one radio to exercise the Wi-Fi settings fallback.
     await tap('Use Wi-Fi settings instead');
     await tap('Open Wi-Fi settings');
@@ -279,51 +307,70 @@ async function exerciseApp() {
     await until('one PIN request on Wi-Fi join', () => devices.pairing.length > 0);
     assert.deepEqual(devices.pairing, ['/pairing/start']);
     await shell('input','keyevent','BACK');
+    await until('TV PIN form', async () => (await ui()).some(n => n.text === 'TV pairing PIN'));
+    await shell('wm','user-rotation','lock','1');
+    await until('PIN in landscape', async () => (await ui()).some(n => n.text === 'TV pairing PIN'));
+    await shell('wm','user-rotation','lock','0');
+    await until('PIN after rotation', async () => (await ui()).some(n => n.text === 'TV pairing PIN'));
+    await dismissKeyboard(shell);
+    await capture('tv-pin');
+    await type('TV pairing PIN','012');
+    const pin = (await ui()).find(n => n.class === 'android.widget.EditText');
+    assert(pin?.password === 'true' && !pin.text.includes('012'),'Partial PIN exposed to accessibility');
     await tap('No PIN on the TV?');
-    await reveal('Request a new PIN',true);
+    await reveal('Request new PIN',true);
     assert.deepEqual(devices.pairing, ['/pairing/start']);
-    await tap('Request a new PIN');
+    await tap('Request new PIN');
     await until('replacement PIN request', () => devices.pairing.length >= 3);
     assert.deepEqual(devices.pairing, ['/pairing/start','/pairing/cancel','/pairing/start']);
     await type('TV pairing PIN','0123',false,false); // Four digits submit the PIN.
-    await tap(networkNames.home);
+    await checkWifiRetry(context,networkNames.home);
     await type('Wi-Fi password',homePassword);
+    assert(!JSON.stringify(await ui()).includes(homePassword),'Wi-Fi credential leaked into UI metadata');
     await tap('Join network');
     await until('update guidance on home Wi-Fi handoff', async () =>
       (await ui()).some(n => n.text.includes('If SmartCast is updating')));
     await until('home network required before saving', async () =>
-      (await ui()).some(n => n.text === 'Reconnect your phone to home Wi-Fi, then check the connection.'));
+      (await ui()).some(n => n.text.includes('Switch your phone back to')));
+    assert(!(await ui()).some(n => n.text === 'TV connected'));
     // Rejoin the emulator Wi-Fi to get a fresh Android Network for the home-side verification.
     await shell('svc','wifi','disable');
     await until('setup Wi-Fi disconnected',async () => !(await shell('ip','-4','addr','show','wlan0')).includes('inet '));
     devices.setPhoneNetwork('home');
     await shell('svc','wifi','enable');
     await until('home Wi-Fi connected',async () => (await shell('ip','-4','addr','show','wlan0')).includes('inet '));
-    await tap('Enter the TV’s IP address');
-    await type('LAN IP address (optional)','10.0.2.2'); // Automatic checks pick up the address.
+    await tap('Enter IP address');
+    await type('TV IP address','10.0.2.2');
+    await tap('Check address');
   } else {
     await tap('Enter IP address');
     await type('TV IP address','10.0.2.2');
     await tap('Show PIN on TV');
     await type('TV pairing PIN','0123',false,false); // Four digits pair and save the TV.
   }
+  if (apk) await checkSetupTerms(context);
+  await reveal('Verified private at setup');
   await until('three privacy readbacks',async () =>
-    (await ui()).some(n => [n.text,n['content-desc']].some(v => v?.includes('3 of 3 controls verified private'))));
+    (await ui()).some(n => [n.text,n['content-desc']].some(v => v?.includes('Verified private at setup · 3 of 3'))));
+  await capture('tv-connected');
   assert.equal(devices.panel().powerMode,'Quick Start', 'Pairing should enable network wake');
   assert.deepEqual(devices.settings,{smart_interactivity:'Off',limit_ad_tracking:'On',ad_replacement:'Off'});
+  if (!(await ui()).some(n => n.text === 'Add another device')) await scrollList(false);
+  await tap('Add another device');
   await tap('Add a soundbar',false);
   await until('automatic soundbar search completes', async () =>
     (await ui()).some(n => n.text === 'No soundbars found on your network.'));
-  await tap('New soundbar?');
+  await tap('Connect using the soundbar’s setup Wi-Fi');
   await tap('Use Wi-Fi settings instead');
   await reveal('I’m on the soundbar’s Wi-Fi',true);
   await shell('input','keyevent','BACK');
-  await tap('Add a soundbar',false);
+  await until('Back restores soundbar discovery', async () =>
+    (await ui()).some(n => n.text === 'Connect using the soundbar’s setup Wi-Fi'));
   await tap('Enter IP address');
   await type('Soundbar IP address','10.0.2.2');
   await tap('Connect by address');
   await tap('Save soundbar remote');
-  await tap('Open remotes');
+  await tap('Open soundbar remote');
   await tap('Vol +');
   await until('individual soundbar volume',() => devices.keys.some(([kind,set,code]) => kind==='bar' && set===5 && code===1));
   await tap('Next remote');
@@ -337,14 +384,16 @@ async function exerciseApp() {
   await swipeGroup('right');
   await until('swipe to paired soundbar', async () => {
     const nodes = await ui();
-    return nodes.some(n => labelMatches(n,'Vol +',true)) && nodes.some(n => n.text === 'Test Soundbar Remote');
+    return nodes.some(n => labelMatches(n,'Vol +',true)) && nodes.some(n => n.text.startsWith('Test Soundbar Remote'));
   });
   await tap('Next remote');
   await swipeGroup('left');
+  if (apk) await checkTerms(context);
+  const navigationStart = devices.keys.length;
   await tap('Up');
   await tap('OK');
-  await until('directional disc select', () => devices.keys.some(([kind,set,code]) => kind === 'tv' && set === 3 && code === 2));
-  await until('individual TV navigation',() => devices.keys.some(([kind,set,code]) => kind==='tv' && set===3 && code===8));
+  await until('individual TV navigation',() => devices.keys.length >= navigationStart+2);
+  assert.deepEqual(devices.keys.slice(navigationStart),[['tv',3,8],['tv',3,2]]);
   const startLevel = devices.barAudio.volume;
   const beforeTvRemote = devices.keys.length;
   const expectMeter = (level, muted = false) => until('TV remote soundbar meter', async () =>
@@ -365,11 +414,37 @@ async function exerciseApp() {
   devices.tvAudio.tv_speakers = 'On';
   await tap('Volume up');
   await expectMeter(startLevel + 1);
-  await until('TV speaker volume follows the bar', () =>
-    devices.tvAudio.volume === Math.round((startLevel + 1) * 50 / 35));
+  assert.equal(devices.tvAudio.volume,6,'Soundbar default also changed the TV');
+  await tap('Volume · Soundbar');
+  await tap('Both');
+  await reveal('Save volume controls', true);
+  await tap('Save volume controls');
+  await tap('Volume up');
+  await until('one step on each output without rescaling', () =>
+    devices.tvAudio.volume === 7 && devices.barAudio.volume === startLevel + 2);
   await tap('Mute');
   await until('both outputs muted with TV speakers on', () =>
     devices.tvAudio.mute === 'On' && devices.barAudio.mute === 'On');
+  await tap('Volume · Both');
+  await tap('Keep TV volume in sync with soundbar');
+  await reveal('Save volume controls', true);
+  await tap('Save volume controls');
+  await until('proportional preview',async () => (await ui()).some(n => n.text === 'Start volume sync?'));
+  assert.equal(devices.tvAudio.volume,7,'Opening the preview changed the TV');
+  await tap('Start sync');
+  await until('TV speaker follows the bar only after opt-in', () =>
+    devices.tvAudio.volume === Math.round((startLevel + 2) * 50 / 35));
+  await tap('Volume · Both · Sync on');
+  await tap('TV');
+  await tap('Save volume controls');
+  const before = devices.tvAudio.volume;
+  await tap('Volume down');
+  await until('TV-only step', () => devices.tvAudio.volume === before - 1);
+  assert.equal(devices.barAudio.volume,startLevel + 2);
+  await tap('Volume · TV');
+  await tap('Soundbar');
+  await tap('Save volume controls');
+  console.log('PASS: TV, soundbar, both and opt-in sync with a confirmed preview.');
   console.log('PASS: TV PIN, privacy settings/readback, soundbar adoption, individual keys, group power and volume.');
   if (apk) {
     await tap('CURRENT INPUT:');
@@ -385,6 +460,13 @@ async function exerciseApp() {
     await tap('CURRENT INPUT:');
     await tap('HDMI-3 · UHD Off');
     await until('same input with UHD disabled', () => devices.hdmiColor.hdmi3 === 'Off');
+    devices.picture.lockedUhd = 'hdmi1';
+    await tap('CURRENT INPUT:');
+    await capture('locked-uhd','HDMI-1 · UHD On (read-only)');
+    assert(!(await ui()).some(n => n.text === 'HDMI-1 · UHD Off'));
+    await tap('HDMI-1 · UHD On (read-only)');
+    await until('select a locked port without changing UHD', () => devices.panel().source === 'HDMI-1');
+    devices.picture.lockedUhd = null;
     assert.equal(devices.hdmiColor.hdmi1,'On');
     await tap('CURRENT INPUT:');
     await tap('HDMI-2');
@@ -403,193 +485,16 @@ async function exerciseApp() {
       const nodes = await ui();
       return nodes.some(n => n.text === 'Keyboard') && !nodes.some(n => n.class === 'android.widget.EditText' && n.focused === 'true');
     });
-    await tap('Apps');
-    await capture('apps','On the Remote');
-    await reveal('Other',true);
-    await tap('Other');
-    await until('bottom of catalog',async () => {
-      if ((await ui()).some(n => n.text === 'Update app list')) return true;
-      await scrollList(true);
-      return false;
-    },90000);
-    await until('scroll from bottom back to pinned apps',async () => {
-      if ((await ui()).some(n => n.text === 'On the Remote')) return true;
-      await scrollList(false);
-      return false;
-    },90000);
-    await reveal('Add a custom shortcut',true);
-    await reveal('TV web page',true);
-    const destinations = await ui();
-    const bounds = label => destinations.find(n => n.text === label).bounds.match(/\d+/g).map(Number);
-    const [,tvTop,,tvBottom] = bounds('TV web page');
-    const [,phoneTop,,phoneBottom] = bounds('Phone browser');
-    assert.equal(tvTop,phoneTop,'Shortcut destination labels should share one row.');
-    assert.equal(tvBottom,phoneBottom,'Phone browser should fit on one line like TV web page.');
-    await capture('shortcut-destination');
-    await tap('TV web page');
-    await reveal('Name',true);
-    await type('Name','Cinema');
-    await type('Web address','fixture.invalid/player',true);
-    await reveal('Add shortcut',true);
-    await tap('Add shortcut');
-    await until('shortcut saved offline', async () => {
-      const nodes = await ui();
-      return nodes.some(n => n.text === 'Cinema') && nodes.some(n => n.text === 'Remote') &&
-        nodes.some(n => n.text?.includes('https://fixture.invalid/player'));
-    });
-    await tap('Remote');
-    await tap('Cinema');
-    await until('pinned TV launch', () => devices.launched.some(p =>
-      p.NAME_SPACE === 4 && p.APP_ID === '17' && p.MESSAGE === 'https://fixture.invalid/player'));
-    await tap('Apps');
-    await reveal('Phone browser',true);
-    await tap('Phone browser');
-    await reveal('Name',true);
-    await type('Name','Requests');
-    await type('Web address','requests.invalid/watchlist',true);
-    await reveal('Add shortcut',true);
-    await tap('Add shortcut');
-    const phoneUrl = 'https://requests.invalid/watchlist';
-    const phoneLabel = 'Requests ↗';
-    const launchesBeforePhone = devices.launched.length;
-    async function openPhoneLink() {
-      await tap(phoneLabel);
-      const browser = await until('phone browser received the saved shortcut URL', async () => {
-        const tasks = await shell('dumpsys','activity','activities');
-        const resumed = tasks.split('\n').find(line => line.includes('topResumedActivity='));
-        const external = resumed?.match(/ u\d+ ([\w.]+)\//)?.[1];
-        return external && external !== pkg && tasks.split('\n').some(line =>
-          line.includes('act=android.intent.action.VIEW') && line.includes('android.intent.category.BROWSABLE') &&
-          line.includes('dat='+phoneUrl+' ')) && external;
-      });
-      // A fresh emulator browser can dispatch a first-run activity after the VIEW intent.
-      await shell('am','force-stop',browser);
-      await shell('am','start','-W','-a',pkg+'.shortcut.apps','-n',pkg+'/.MainActivity');
-    }
-    devices.setTvPower(false);
-    await tap('Remote');
-    await until('TV in standby', async () => (await ui()).some(n => n['content-desc'] === 'TV power · Turn on'));
-    await checkTvStandby(phoneLabel,'Cinema',true);
-    devices.setTvPower(false);
-    await until('TV is back in standby', async () => (await ui()).some(n => n['content-desc'] === 'TV power · Turn on'));
-    await openPhoneLink();
-    await tap('Apps');
-    await openPhoneLink();
-    assert.equal(devices.launched.length,launchesBeforePhone,'Phone links must never launch on the TV.');
-    devices.setTvPower(true);
-    console.log('PASS: pinned phone web shortcut shows an arrow and opens the browser from Remote and Apps with TV off.');
-    await tap('Settings');
-    await capture('settings','EVERYDAY');
-    await tap('TV settings');
-    await tap('System');
-    await tap('Mobile Devices');
-    await until('TV roster identifies the local pairing',async () => {
-      const nodes = await ui();
-      return ['This phone','Lumo Remote','Tablet'].every(label => nodes.some(n => n.text === label));
-    });
-    await capture('mobile-devices');
-    await tap('Settings');
-    await tap('Picture');
-    await capture('picture','Brightness &amp; contrast');
-    await tap('Brightness &amp; contrast');
-    await tap('+');
-    await until('picture readback', () => devices.picture.brightness === 51);
-    await shell('input','keyevent','BACK');
-    await shell('input','keyevent','BACK');
-    console.log('PASS: ordered live typing, offline shortcut editing, pinned launch and picture adjustment.');
-    await tap('Privacy', false);
-    await until('native privacy readback', async () => (await ui()).some(n => n.text === 'Private'));
-    await tap('On');
-    await until('Viewing Data enabled on the fixture', () => devices.settings.smart_interactivity === 'On');
-    await tap('Make all private');
-    await until('Viewing Data restored to private', () => devices.settings.smart_interactivity === 'Off');
-    await shell('input','keyevent','BACK');
-    await tap('Apps');
-    async function openJellyfin() {
-      await reveal('Streaming services',true);
-      await tap('Streaming services');
-      await reveal('Jellyfin',true);
-      await tap('Jellyfin');
-    }
-    await openJellyfin();
-    await reveal('Test connection',true);
-    await tap('Test connection');
-    await reveal('Jellyfin address');
-    await shell('input','keyevent','BACK');
-    await openJellyfin();
-    const serverUrl = 'http://10.0.2.2:' + devices.jellyfinPort;
-    const player = 'https://player.example.test/web/smartcast-remote.html';
-    async function fillServer(name, page, api, key) {
-      await type('Shortcut name',name,true);
-      await reveal('TV player URL',true);
-      await type('TV player URL',page);
-      await reveal('API server address',true);
-      await type('API server address',api);
-      await reveal('API key',true);
-      await type('API key',key);
-    }
-    await fillServer('One',player,serverUrl,devices.jellyfinKey);
-    await reveal('Test connection',true);
-    await tap('Test connection');
-    await until('authenticated Jellyfin session request', async () => {
-      if (devices.sessionRequests.at(-1) === true) return true;
-      const nodes = await ui();
-      // Surface validation failures without printing form contents or credentials.
-      for (const reason of ['32-character hexadecimal', 'Jellyfin refused', 'valid TV IP',
-        'Use HTTPS outside', 'must start with', 'Unable to resolve', 'Failed to connect']) {
-        if (nodes.some(n => n.text?.includes(reason))) throw Error('Jellyfin form reported '+reason);
-      }
-      return false;
-    });
-    await reveal('Connected',true);
-    await tap('Save');
-    await openJellyfin();
-    await until('TV received the first player URL', () => devices.launched.some(p => p.MESSAGE === player));
-    await tap('Remote');
-    await tap('Apps');
-    await reveal('Edit JellyfinOne',true);
-    assert(!(await ui()).some(n => n.text === 'Add Jellyfin server'), 'Add server belongs in the editor.');
-    await tap('Edit JellyfinOne');
-    await reveal('Add Jellyfin server',true);
-    await tap('Add Jellyfin server');
-    const playerTwo = 'https://another.example.test/web/';
-    await fillServer('Two',playerTwo,serverUrl+'/second',devices.secondKey);
-    await reveal('Save',true);
-    await tap('Save');
-    await openJellyfin();
-    assert(!(await ui()).some(n => n.text === 'Add Jellyfin server'), 'The server chooser is for launching saved servers.');
-    await tap('JellyfinTwo');
-    await until('TV received the second player URL', () => devices.launched.some(p => p.MESSAGE === playerTwo));
-    await tap('Remote');
-    await until('playback came from the selected server', () => devices.secondSessionRequests.includes(true));
-    await reveal('Second server movie',true);
-    await reveal('Pause',true);
-    await tap('Pause');
-    await until('pause sent to the displayed session on the second server',devices.isPaused);
-    assert(!devices.sessionRequests.includes(false) && !devices.secondSessionRequests.includes(false),
-      'Each API endpoint must receive only its own credential.');
-    await tap('Apps');
-    await reveal('Edit JellyfinTwo',true);
-    await tap('Edit JellyfinTwo');
-    await reveal(playerTwo,true);
-    await reveal(serverUrl+'/second',true);
-    await reveal('Leave blank to keep');
-    assert(!(await ui()).some(node => node.text?.includes(devices.secondKey)), 'Saved API key must stay masked.');
-    await reveal('Save',true);
-    await tap('Save');
-    await tap('Settings');
-    await reveal('Background controls');
-    await tap('Background controls',false);
-    await until('background controls default off', async () => {
-      const switches = (await ui()).filter(n => n.checkable === 'true');
-      return switches.length === 1 && switches[0].checked === 'false';
-    });
-    await tap('Use SmartCast Home');
-    await type('Search TV apps','44');
-    await tap('Example app 44');
-    devices.showSmartCastHome();
-    await until('Home opened a catalog app', () => devices.launched.some(p => p.NAME_SPACE === 5 && p.APP_ID === '44'));
-    await shell('input','keyevent','BACK');
-    console.log('PASS: native privacy changes and readback, two Jellyfin profiles, separate API and TV URLs, scoped credentials and catalog Home replacement.');
+    await checkKeys(context);
+    await checkFocus(context);
+    await checkChannels(context);
+    await checkNavigation(context);
+    await checkFullScreen(context);
+    await checkApps(context);
+    await checkSettings(context);
+    await checkPlayers(context);
+    await checkHome(context);
+    await checkLayout(context);
+    await checkDamagedFile(context);
   }
 }

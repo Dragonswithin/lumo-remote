@@ -99,6 +99,9 @@ No behaviour changes during the refactor unless Ken approves them.
   before every plain-HTTP request, including after DNS resolution and on
   redirects. The Jellyfin setup screen warns that the key travels unencrypted
   over HTTP. The catalog, artwork and custom-shortcut icons stay HTTPS-only.
+- **TV page browser:** `TvPageDisplay` hosts the app's only WebView, for a page the user casts.
+  It loads HTTPS only, keeps documents on the saved site, and has no JavaScript bridge, file or
+  content access, third-party cookies or downloads. Never pass it pairing data, tokens or keys.
 - **Input validation:** the ViewModel validates every field from the UI (types,
   lengths, allowed values, IPv4 on the LAN) before any domain call. Domain code
   re-checks device-advertised limits.
@@ -119,8 +122,8 @@ No behaviour changes during the refactor unless Ken approves them.
   - `image-api-prod.smartcasttv.com` for catalog icons
   - the optional TV helper guide on GitHub, opened in an external handler only when tapped
   - the Jellyfin server the user configured
-  - sites the user added as custom shortcuts (icon fetch, and opening the link
-    on request)
+  - sites the user added as custom shortcuts (icon fetch, opening the link on
+    request, and the page with its HTTPS resources when the user casts it)
 
   Adding any other destination requires Ken's approval and a README update.
 - Release logging contains no identifiers, addresses, tokens, serials or
@@ -156,14 +159,14 @@ No behaviour changes during the refactor unless Ken approves them.
   open API Keys, create a key named for this app, then paste it here. It also
   explains what the key allows, and offers a test-connection button and a
   disconnect button. Any feature that needs files hosted on the user's
-  Jellyfin server (such as `smartcast-remote.html`) must be redesigned or
+  Jellyfin server (such as `lumo-remote.html`) must be redesigned or
   documented as an optional advanced step before release.
 - **Launcher shortcuts and features are generic.** No assumptions about which
   input is a PC or which apps the user has.
 - **Naming:** the app is **Lumo Remote**. Use that name in the launcher label,
   the in-app title, the name the TV shows during pairing, the notification and
   the docs. Use "Vizio" only as a compatibility note, never as part of the
-  brand. The store title is "Lumo Remote: for Vizio SmartCast", and the
+  brand. The store title is "Lumo Remote for SmartCast", and the
   tagline is "Full control. No ads, no trackers, open source." Use no Vizio
   logos and no name derived from "Vizio".
 - **App ID:** `applicationId`, `namespace` and the Kotlin package are all

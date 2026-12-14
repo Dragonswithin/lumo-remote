@@ -1,6 +1,7 @@
 /**
- * Models catalog entries, shortcut buttons and SmartCast launch payloads in memory. JSON is used at
- * the catalog cache, device wire and persistence boundaries. Malformed catalog rows are skipped.
+ * Models catalog entries, Home choices, shortcut buttons and launch payloads in memory. JSON is
+ * used at the catalog cache, device wire and persistence boundaries. Malformed catalog rows are
+ * skipped.
  */
 package app.lumoremote
 
@@ -47,6 +48,7 @@ internal data class CustomShortcut(
     val url: String,
     val opens: String,
     val jellyfin: Boolean = false,
+    val serverHost: String = "",
 ) {
     fun toJson() = json("id" to id, "name" to name, "url" to url, "opens" to opens)
 }
@@ -57,18 +59,61 @@ internal data class PinnedShortcut(val app: String, val label: String) {
 
 internal data class ShortcutList(val pins: List<PinnedShortcut>, val custom: List<CustomShortcut>) {
     fun phoneUrl(id: String): String? =
-        custom.firstOrNull { it.id == id && it.opens == "phone" }?.url
+        custom
+            .firstOrNull { it.id == id && it.opens == "phone" }
+            ?.url
+            ?.takeIf { webAddressError(it) == null }
 
-    fun buttonLabel(id: String, label: String) = if (phoneUrl(id) != null) "$label ↗" else label
+    fun openLabel(id: String, label: String) =
+        when {
+            phoneUrl(id) != null -> guidance(R.string.launch_on_phone, label)
+            custom.any { it.id == id && it.opens == "cast" } -> guidance(R.string.cast_name, label)
+            else -> guidance(R.string.launch_on_tv, label)
+        }
 }
 
-internal data class HomeApp(val id: String, val label: String, val playerUrl: String = "")
+internal data class HomeApp(val id: String, val label: String, val host: String = "")
 
-internal data class HomeChoices(val selected: String, val apps: List<HomeApp>)
+/**
+ * One Home destination: a TV input, or an app when [input] is false. A blank app keeps SmartCast
+ * Home. A blank input leaves a restricted TV on its current input.
+ */
+internal data class HomeTarget(val id: String, val input: Boolean = false)
 
-internal data class ListedApp(val id: String, val name: String, val category: String)
+internal data class HomeChoices(
+    val selected: String,
+    val apps: List<HomeApp>,
+    val roster: DeviceRoster,
+    val inputs: List<TvInput> = emptyList(),
+) {
+    /** A restricted TV offers inputs only. An allowed TV offers them beside its apps. */
+    val useInput
+        get() = roster.activeTv?.appsAllowed == false
 
-internal val jellyfinListing = ListedApp("local:jellyfin", "Jellyfin", "Streaming services")
+    val choice: HomeTarget?
+        get() {
+            val tv = roster.activeTv
+            if (useInput) return tv?.homeInput?.let { HomeTarget(it, input = true) }
+            return tv?.returnInput?.let { HomeTarget(it, input = true) } ?: HomeTarget(selected)
+        }
+
+    fun canChoose(target: HomeTarget) =
+        when {
+            target.input && target.id.isEmpty() -> useInput
+            target.input -> inputs.any { it.homeEligible && it.id == target.id }
+            useInput -> false
+            else -> target.id.isEmpty() || roster.activeTv != null && apps.any { it.id == target.id }
+        }
+}
+
+internal data class ListedApp(
+    val id: String,
+    val name: String,
+    @param:androidx.annotation.StringRes val category: Int,
+)
+
+internal val jellyfinListing =
+    ListedApp("local:jellyfin", "Jellyfin", R.string.category_streaming_services)
 
 internal fun tvAppDirectory(apps: List<ListedApp>) =
     (apps.filterNot { it.name.equals(jellyfinListing.name, true) } + jellyfinListing).sortedBy {

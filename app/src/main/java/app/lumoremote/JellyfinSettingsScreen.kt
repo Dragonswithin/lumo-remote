@@ -1,27 +1,25 @@
 /**
- * Renders the optional server setup on the UI thread. The ViewModel owns the draft, persistence and
- * worker errors. The password field never reads a stored credential.
+ * Shows the optional Jellyfin shortcut and API setup on the UI thread. The ViewModel retains the
+ * draft in memory and reports errors from worker requests. Address examples never enter the draft
+ * or storage. The key field only accepts a replacement and never exposes the saved key.
  */
 package app.lumoremote
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -31,106 +29,206 @@ internal fun JellyfinSettingsScreen(
     model: JellyfinSettingsModel,
     navigate: (String) -> Unit,
     editingServer: Boolean,
+    saved: (String) -> Unit,
     openHelperGuide: () -> Unit,
 ) {
-    LaunchedEffect(model.saved) { if (model.saved) navigate("apps") }
+    val enabled = !model.busy
+    val problem = model.problems
+    val leave = { route: String -> model.leaveFor(route, navigate) }
+    LaunchedEffect(model.result) { model.result?.let(saved) }
+    BackHandler { leave("apps") }
     NativeSettingsPage(
-        "Jellyfin playback",
-        true,
-        navigate,
-        back = { navigate("apps") },
-        backLabel = "Apps",
+        if (editingServer) stringResource(R.string.label_edit_jellyfin_server)
+        else stringResource(R.string.label_add_jellyfin_server),
+        back = { leave("apps") },
+        backLabel = stringResource(R.string.shortcut_apps),
         card = true,
-        tab = "apps",
     ) {
-        Text("Server shortcut", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(
-            model.name,
-            { model.name = it },
-            Modifier.fillMaxWidth(),
-            enabled = !model.busy,
-            singleLine = true,
-            label = { Text("Shortcut name") },
-        )
-        OutlinedTextField(
-            model.player,
-            { model.player = it },
-            Modifier.fillMaxWidth(),
-            enabled = !model.busy,
-            singleLine = true,
-            label = { Text("TV player URL") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
-        SettingsNote(
-            "The TV opens this web page. It can have a different host or path from the API server below."
-        )
-        SettingsNote(
-            "If you host the optional smartcast-remote.html beside Jellyfin Web’s index page, enter its URL here. " +
-                "It selects TV layout, focuses the player for remote keys, and opens Quick Connect at sign-in."
-        )
-        TextButton(onClick = openHelperGuide) { Text("TV helper setup guide on GitHub") }
-        Text("Playback connection", style = MaterialTheme.typography.titleMedium)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("1. Open the Dashboard on your Jellyfin server.")
-            Text("2. Open API Keys and create a key named for this remote.")
-            Text(
-                "3. Enter the API address your phone can reach. Use HTTPS, or a private IP or .local name for LAN HTTP."
-            )
-            Text(
-                "4. Paste the key, test the connection, then save. You can revoke the key in the Dashboard."
-            )
+        if (!model.ready) {
+            StatusMessage(if (model.busy) model.progress else model.status)
+            if (!model.busy) SettingsButton(stringResource(R.string.label_reload), model::reload)
+            return@NativeSettingsPage
         }
+        SettingsNote(stringResource(R.string.jellyfin_summary))
+        ServerField(
+            stringResource(R.string.label_shortcut_name),
+            model.name,
+            model::editName,
+            enabled,
+            problem.name,
+        )
+        ServerField(
+            stringResource(R.string.label_web_address_the_tv_opens),
+            model.player,
+            model::editPlayer,
+            enabled,
+            problem.player,
+            example = stringResource(R.string.example_tv_address),
+        )
+        SettingsNote(stringResource(R.string.player_address_help))
         Text(
-            "The key grants server API access. This remote uses it to find the TV’s session and send playback commands."
+            stringResource(R.string.label_create_an_api_key),
+            style = MaterialTheme.typography.titleMedium,
         )
-        OutlinedTextField(
-            value = model.url,
-            onValueChange = { model.url = it },
-            enabled = !model.busy,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("API server address") },
-            placeholder = { Text("http://jellyfin.local:8096") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        SettingsNote(stringResource(R.string.api_key_steps))
+        SettingsNote(stringResource(R.string.api_key_access))
+        ServerField(
+            stringResource(R.string.label_api_address),
+            model.url,
+            model::editUrl,
+            enabled,
+            problem.url,
+            example = stringResource(R.string.example_api_address),
         )
-        Text(
-            "HTTP sends your API key unencrypted. Use it only on a trusted LAN. Use HTTPS for an internet address."
-        )
+        SettingsNote(stringResource(R.string.api_address_note))
+        playerOrigin(model.player)?.let { origin ->
+            if (model.url.isBlank())
+                TextButton(onClick = { model.editUrl(origin) }, enabled = enabled) {
+                    Text(stringResource(R.string.api_address_help))
+                }
+        }
+        Text(stringResource(R.string.api_key_plaintext))
+        var observingKey by remember { mutableStateOf(false) }
+        LaunchedEffect(model.key.text) {
+            if (observingKey) model.changed() else observingKey = true
+        }
         OutlinedSecureTextField(
             state = model.key,
-            enabled = !model.busy,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("API key") },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().maskCredential(model.key),
+            inputTransformation = InputTransformation.maxLengthReject(64),
+            label = { Text(stringResource(R.string.label_api_key)) },
             placeholder = {
-                Text(if (model.enabled) "Saved key · enter a replacement" else "Server API key")
+                Text(
+                    if (model.enabled) stringResource(R.string.label_enter_a_replacement)
+                    else stringResource(R.string.label_server_api_key)
+                )
             },
-            supportingText =
-                if (model.enabled) {
-                    { Text("Leave blank to keep the saved key for this API address.") }
-                } else null,
+            isError = problem.key != null,
             textObfuscationMode = TextObfuscationMode.Hidden,
         )
-        OutlinedTextField(
-            value = model.addresses,
-            onValueChange = { model.addresses = it },
-            enabled = !model.busy,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("Additional TV addresses (optional)") },
-            supportingText = { Text("Separate IP addresses with commas.") },
+        problem.key?.let { StatusMessage(it.text()) }
+        if (model.enabled) SettingsNote(stringResource(R.string.api_key_replacement))
+        else SettingsNote(stringResource(R.string.api_key_memory))
+        if (!editingServer)
+            Row(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(
+                        value = model.pin,
+                        enabled = enabled,
+                        role = Role.Checkbox,
+                        onValueChange = model::pinToRemote,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Checkbox(model.pin, null, enabled = enabled)
+                Text(stringResource(R.string.label_pin_to_remote))
+            }
+        SettingsButton(
+            if (model.advanced) stringResource(R.string.label_hide_advanced_options)
+            else stringResource(R.string.label_advanced_options),
+            model::advanced,
+            Modifier.fillMaxWidth(),
+            enabled,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = model::save, enabled = !model.busy) { Text("Save") }
-            OutlinedButton(onClick = model::test, enabled = !model.busy) { Text("Test connection") }
+        if (model.advanced) {
+            SettingsNote(stringResource(R.string.extra_address_help))
+            ServerField(
+                stringResource(R.string.label_additional_tv_addresses),
+                model.addresses,
+                model::editAddresses,
+                enabled,
+                problem.addresses,
+                example = stringResource(R.string.example_tv_ip),
+            )
+            SettingsNote(stringResource(R.string.helper_page_hint))
+            TextButton(onClick = openHelperGuide) {
+                Text(stringResource(R.string.label_helper_guide))
+            }
+        }
+        if (!model.confirmRemoval)
+            Box(Modifier.heightIn(min = 56.dp)) {
+                StatusMessage(if (model.busy) model.progress else model.status)
+            }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsButton(
+                stringResource(R.string.label_test_api_connection),
+                model::test,
+                Modifier.weight(2f),
+                enabled,
+            )
+            SettingsButton(
+                stringResource(R.string.label_save),
+                model::save,
+                Modifier.weight(1f),
+                enabled,
+                active = true,
+            )
         }
         if (editingServer)
-            OutlinedButton(onClick = { navigate("jellyfin") }, enabled = !model.busy) {
-                Text("Add Jellyfin server")
-            }
+            SettingsButton(
+                stringResource(R.string.label_add_jellyfin_server),
+                { leave("jellyfin") },
+                Modifier.fillMaxWidth(),
+                enabled,
+            )
         if (model.enabled)
-            TextButton(onClick = model::disconnect, enabled = !model.busy) { Text("Disconnect") }
-        val message = if (model.busy) "Working…" else model.status
-        if (message.isNotEmpty())
-            Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            TextButton(onClick = { model.removal(true) }, enabled = enabled) {
+                Text(
+                    stringResource(R.string.label_remove_server),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
     }
+    model.leaving?.let { target ->
+        ConfirmAction(
+            stringResource(R.string.label_discard_server_changes),
+            stringResource(R.string.discard_server_detail),
+            stringResource(R.string.label_discard),
+            model::stay,
+            { navigate(target) },
+            stringResource(R.string.label_keep_editing),
+        )
+    }
+    if (model.confirmRemoval)
+        RemoveShortcut(
+            model.currentName,
+            true,
+            model.home,
+            model.pinned,
+            model.busy,
+            if (model.busy) model.progress else model.status,
+            { model.removal(false) },
+            model::disconnect,
+        )
+}
+
+@Composable
+private fun ServerField(
+    label: String,
+    value: String,
+    change: (String) -> Unit,
+    enabled: Boolean,
+    error: Guidance?,
+    example: String? = null,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Keep the label visible above an empty field so its example is visible before focus.
+        Text(label, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(
+            value,
+            change,
+            Modifier.fillMaxWidth().semantics { contentDescription = label },
+            enabled = enabled,
+            singleLine = true,
+            isError = error != null,
+            placeholder = { if (example != null) Text(example) },
+            keyboardOptions =
+                if (example == null) KeyboardOptions.Default
+                else KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+        )
+    }
+    error?.let { StatusMessage(it.text()) }
 }

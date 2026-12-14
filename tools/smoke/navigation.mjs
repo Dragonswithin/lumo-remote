@@ -1,0 +1,215 @@
+// Drive only the disposable AVD. A hold must navigate without invoking the corresponding tap.
+import assert from 'node:assert/strict';
+
+// Filter on the AVD. A full IME dump can exceed the ADB buffer and include field contents.
+// BACK must never leave the screen when a hardware keyboard keeps the soft keyboard hidden.
+export async function dismissKeyboard(shell) {
+  if (await shell("dumpsys input_method | grep -o 'mInputShown=true' | head -1"))
+    await shell('input','keyevent','BACK');
+}
+
+export function navigation({ui, labelMatches, center, shell, until, touch, scrollList, tap}) {
+  const hold = async (label, exact = true) => {
+    const node = await until('enabled '+label, async () => (await ui()).find(n =>
+      n.enabled === 'true' && labelMatches(n,label,exact)));
+    const [x,y] = center(node);
+    const timeout = Number(await shell('settings','get','secure','long_press_timeout')) || 500;
+    console.log('Hold',label);
+    await shell('input','swipe',x,y,x,y,String(timeout+350));
+  };
+  const goRemote = async () => {
+    for (let i=0; i<7; i++) {
+      const nodes = await ui();
+      if (nodes.some(n => n['content-desc'] === 'Apps') && nodes.some(n => n['content-desc'] === 'Settings')) return;
+      const back = nodes.find(n => ['Back to Remote','Back to Apps','Back to Settings','Back'].includes(n['content-desc']));
+      if (back) await touch(back);
+      else if (nodes.some(n => n.scrollable === 'true')) await scrollList(false);
+      else await shell('input','keyevent','BACK');
+    }
+    throw Error('Could not return to the remote header.');
+  };
+  const catalog = async () => {
+    await goRemote();
+    await tap('Apps');
+    await until('catalog start', async () => {
+      if ((await ui()).some(n => n.text === 'On the Remote')) return true;
+      await scrollList(false);
+      return false;
+    },90000);
+  };
+  async function swipeGroup(direction) {
+    const volume = await until('group volume label', async () =>
+      (await ui()).find(node => node.text === 'Volume'));
+    const [left,top,right,bottom] = volume.bounds.match(/\d+/g).map(Number);
+    const midX = (left+right)>>1, midY = (top+bottom)>>1;
+    const endX = Math.round(midX * (direction === 'left' ? 0.4 : 1.6));
+    await shell('input','swipe',String(midX),String(midY),String(endX),String(midY),'220');
+  }
+  return {hold, goRemote, catalog, swipeGroup};
+}
+
+export const guideInstruction = 'Press and hold a remote button to open its settings.';
+
+export const tvPlaybackKeys = ['Rewind','Play','Stop (sends Back on TV)','Fast forward'];
+const playbackLabels = new Set([...tvPlaybackKeys,'Pause','Stop',
+  'Back 10 seconds','Forward 10 seconds','Playback position']);
+export const hasPlayback = nodes => nodes.some(n => playbackLabels.has(n['content-desc']));
+
+async function checkGuide({tap, capture, ui}, tv) {
+  await tap('Remote key guide');
+  await capture(tv ? 'remote-guide' : 'bar-guide',guideInstruction);
+  const nodes = await ui();
+  const tips = nodes.map(n => n.text).filter(Boolean);
+  for (const tip of ['Tap the grid','Tap the gear'])
+    assert(tips.some(text => text.startsWith(tip)), 'Missing guide tip: '+tip);
+  assert(!tips.some(text => /\b(Rewind|Fast forward|Play|Pause|Stop)\b/i.test(text)), 'Playback in the key guide');
+  for (const tip of ['Tap the moon','Tap the screen icon','Apps marked'])
+    assert.equal(tips.some(text => text.startsWith(tip)),tv,'Wrong guide for this remote: '+tip);
+  assert.equal(nodes.filter(n => n.clickable === 'true').length,1,'Only Close should be a button in the guide');
+  await tap('Close');
+}
+
+// The outer keys define the pad's center in both a single column and the wide split remote.
+export function checkPad(nodes, labelMatches) {
+  const bounds = label => {
+    const node = nodes.find(n => labelMatches(n,label,true));
+    assert(node,'Missing remote key '+label);
+    return node.bounds.match(/\d+/g).map(Number);
+  };
+  const center = label => {
+    const [left,,right] = bounds(label);
+    return (left+right)/2;
+  };
+  const expected = (center('Volume up') + center('Back on TV'))/2;
+  for (const key of ['Up','OK','Down']) {
+    const offset = center(key)-expected;
+    assert(Math.abs(offset) <= 1, key+' is '+offset+' pixels off center');
+  }
+  const guide = bounds('Remote key guide');
+  const route = bounds('Volume · Soundbar');
+  assert(guide[3] <= bounds('Back on TV')[1] && route[3] <= bounds('Volume up')[1]);
+  assert.equal(guide[2], bounds('Back on TV')[2]);
+  assert.equal(route[0], bounds('Volume up')[0]);
+  assert.equal(guide[1], route[1]);
+  assert(route[2] < expected && guide[0] > expected);
+}
+
+// The default pins should fit with or without the SmartCast playback row. A one-pixel
+// overflow still makes Compose expose the remote as scrollable.
+export async function checkLandscape({shell, ui, capture, until, labelMatches}, smartCast) {
+  const density = Number((await shell('wm','density')).match(/\d+/g).at(-1))/160;
+  const input = smartCast ? 'SmartCast' : 'Antenna';
+  try {
+    for (const [width,height] of [[840,360],[680,320]]) {
+      const w = Math.round(width*density), h = Math.round(height*density);
+      await shell('wm','size',h+'x'+w);
+      const nodes = await until(input+' landscape remote without scrolling at '+height+' dp',async () => {
+        // A panel resize can reset Android's rotation lock even after the first layout.
+        if (await shell('wm','user-rotation') !== 'lock 1') await shell('wm','user-rotation','lock','1');
+        const rows = await ui();
+        if (rows[0]?.bounds !== '[0,0]['+w+','+h+']' || !rows.some(n => n.text === input)) return false;
+        if (await shell('wm','user-rotation') !== 'lock 1') return false;
+        const back = rows.find(n => n['content-desc'] === 'Back on TV');
+        if (!back || !rows.some(n => n['content-desc'] === 'TV power · Turn off')) return false;
+        // Wait for the rotated activity to restore immersive mode and the final safe insets.
+        const [left,,right] = back.bounds.match(/\d+/g).map(Number);
+        return left > w/2 && right <= w &&
+          !rows.some(n => n.scrollable === 'true') && rows;
+      });
+      checkPad(nodes,labelMatches);
+      assert.equal(hasPlayback(nodes),smartCast,'Wrong playback visibility on '+input);
+      const keys = ['Up','Down','Left','Right','OK','Screen off','Backspace on the TV'];
+      if (smartCast) keys.push(...tvPlaybackKeys);
+      for (const key of keys) {
+        const node = nodes.find(n => labelMatches(n,key,true));
+        assert(node,'Missing landscape button '+key);
+        const [l,t,r,b] = node.bounds.match(/\d+/g).map(Number);
+        assert(Math.min(r-l,b-t) >= Math.round(48*density),key+' too small in landscape');
+      }
+      for (const label of ['Menu','Exit','Info','Keyboard','Open YouTube on TV','Open Prime Video on TV'])
+        assert(nodes.some(n => labelMatches(n,label,true)),'Missing landscape control '+label);
+      await capture('landscape-'+input+'-'+height);
+    }
+  } finally {
+    await shell('wm','user-rotation','lock','0');
+    await shell('wm','size','reset');
+  }
+  console.log('PASS: '+input+' fits in landscape with full touch targets and the expected keys.');
+}
+
+export async function checkNavigation(context) {
+  const {ui,devices,capture,tap,goRemote,hold,shell,until} = context;
+  const commands = () => [devices.keys.length,devices.launched.length,devices.audioWrites.length,devices.panel().source];
+  const initial = commands();
+  await checkLandscape(context,false);
+  const open = async (button,screen,exact=true) => {
+    await hold(button,exact);
+    await until(screen+' from '+button,async () => {
+      const nodes = await ui();
+      return nodes.some(n => n.text === screen) && nodes.some(n => n['content-desc'] === 'Back to Remote');
+    });
+    assert.deepEqual(commands(),initial,'Holding '+button+' sent a device command');
+  };
+  const nodes = await ui();
+  assert(!nodes.some(n => ['Apps','Settings','Remote'].includes(n.text)), 'Bottom tabs still visible');
+  const header = ['Apps','Settings'].map(name => nodes.find(n => n['content-desc'] === name));
+  const [apps,settings] = header.map(n => n.bounds.match(/\d+/g).map(Number));
+  assert(apps[2] < settings[0] && apps[1] === settings[1]);
+  await open('Open YouTube on TV','On the Remote');
+  await capture('hold-app');
+  await shell('input','keyevent','BACK');
+  await tap('Apps');
+  await capture('apps-after-hold','Search TV apps');
+  await tap('Back to Remote');
+  await open('CURRENT INPUT:','Input settings');
+  await capture('hold-input','HDMI-1');
+  await tap('Back to Remote');
+  await open('Info','System information');
+  await tap('TV information');
+  await tap('Back');
+  await tap('Back to Remote');
+  await open('TV Home','Background controls');
+  await tap('Back to Remote');
+  await open('Volume up','Audio');
+  await capture('hold-volume','Volume controls');
+  await tap('Volume controls');
+  await tap('Back');
+  await capture('routing-back','Audio');
+  await tap('Back to Remote');
+  await open('Screen off','Timers');
+  await tap('Back to Remote');
+  await open('Sleep timer','Timers',false);
+  await tap('Back to Remote');
+  await checkGuide(context,true);
+  await open('Picture mode','Picture',false);
+  await capture('hold-picture','Brightness &amp; contrast');
+  await tap('Back to Remote');
+  await tap('Settings');
+  await capture('settings','TV privacy');
+  const gear = await ui();
+  for (const moved of ['Picture','Audio','More TV settings','Volume controls','Background controls'])
+    assert(!gear.some(n => n.text === moved), moved+' duplicated in Settings');
+  await tap('Back to Remote');
+  await tap('Next remote');
+  await open('Vol +','Audio');
+  await tap('Back to Remote');
+  await open('CURRENT INPUT:','Soundbar settings');
+  await tap('Back to Remote');
+  await open('Soundbar power','System',false);
+  await tap('Back to Remote');
+  await checkGuide(context,false);
+  await tap('Previous remote');
+  await until('Previous returns from soundbar to TV', async () =>
+    (await ui()).some(n => n['content-desc'] === 'TV power · Turn off'));
+  for (const [button,expected] of [
+    ['Next remote','Vol +'], ['Next remote','Power on all'], ['Next remote','TV power · Turn off'],
+    ['Previous remote','Power on all'], ['Previous remote','Vol +'], ['Previous remote','TV power · Turn off'],
+  ]) {
+    await tap(button);
+    await until(button+' reaches '+expected,async () => (await ui()).some(n =>
+      n.text === expected || n['content-desc'] === expected));
+  }
+  await goRemote();
+  assert.deepEqual(commands(),initial,'Guide or navigation sent a device command');
+  console.log('PASS: remote header, direct holds, help without settings links, Back and no accidental device commands.');
+}

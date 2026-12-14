@@ -1,4 +1,4 @@
-"""Desktop buttons and network switches for two simulated devices. No network or saved state."""
+"""Desktop buttons, TV terms and network switches for two simulated devices. No network or saved state."""
 import json
 import sys
 import tkinter as tk
@@ -141,8 +141,9 @@ def update(_file, _mask):
     tv_screen, tv_status = tv_card[:2]
     bar_screen, bar_status = bar_card[:2]
     overlay = {"language": "Choose a language", "demo": "Store demo", "reset": "Hold Input to confirm factory reset"}
+    picture = f"Antenna  ·  Channel {state['channel']}" if state["channel"] else state["source"]
     tv_screen.config(text=("Standby" if not state["tvPower"] else overlay.get(state["overlay"])
-                           or ("Pairing PIN   0123" if state["pinVisible"] else state["source"])))
+                           or ("Pairing PIN   0123" if state["pinVisible"] else state["termsScreen"] or picture)))
     tv_audio = "Speakers off" if state["speakers"] == "Off" else f"Volume {state['tvVolume']}"
     bar_audio = "Muted" if state["barMute"] == "On" else f"Volume {state['barVolume']}"
     bar_screen.config(text=f"{state['barInput']}  ·  {bar_audio}" if state["barPower"] else "Standby")

@@ -4,7 +4,6 @@
  */
 package app.lumoremote
 
-import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -23,11 +22,11 @@ class JellyfinProfilesTest {
 
     @Test
     fun catalogListsOneJellyfinInStreamingEvenOffline() {
-        val duplicate = ListedApp("17", "JELLYFIN", "Other")
-        val other = ListedApp("44", "Another app", "Streaming services")
+        val duplicate = ListedApp("17", "JELLYFIN", R.string.category_other)
+        val other = ListedApp("44", "Another app", R.string.category_streaming_services)
         assertEquals(listOf(jellyfinListing), tvAppDirectory(emptyList()))
         assertEquals(listOf(other, jellyfinListing), tvAppDirectory(listOf(duplicate, other)))
-        assertEquals("Streaming services", jellyfinListing.category)
+        assertEquals(R.string.category_streaming_services, jellyfinListing.category)
     }
 
     @Test
@@ -112,7 +111,9 @@ class JellyfinProfilesTest {
         assertFalse(result.has("jellyfin"))
         assertEquals(
             firstKey,
-            playbackProfile(result, "") { error("No lookup expected") }!!
+            playbackProfile(result, "") {
+                    json("NAME_SPACE" to 4, "APP_ID" to "17", "MESSAGE" to player)
+                }!!
                 .getJSONObject("jellyfin")
                 .string("key"),
         )
@@ -142,6 +143,7 @@ class JellyfinProfilesTest {
         val store = open()
         val prefs = JellyfinPreferences(store)
         val first = prefs.save(null, "One", player, JellyfinForm(firstApi, firstKey, ""), false)
+        assertNull(playbackProfile(store.snapshot(), first) { json("APP_ID" to "1") })
         val nested = "https://screen.example/web/second/index.html"
         val second = prefs.save(null, "Two", nested, JellyfinForm(secondApi, secondKey, ""), false)
         fun active(url: String, last: String = "", app: String = "17") =
@@ -160,21 +162,62 @@ class JellyfinProfilesTest {
     }
 
     @Test
-    fun tvAddressTakesPriorityAndAmbiguousPlaybackNeverSelectsAnArbitrarySession() {
-        val agent = "SmartCast"
-        fun session(endpoint: String, client: String = agent) =
-            json(
-                "NowPlayingItem" to json("Name" to "Movie"),
-                "RemoteEndPoint" to endpoint,
-                "DeviceId" to Base64.getEncoder().encodeToString("$client|id".toByteArray()),
+    fun serverValidationRejectsDuplicateNamesAndKeepsSecretsOutOfMessages() {
+        val prefs = JellyfinPreferences(open())
+        prefs.save(null, "Living room", player, JellyfinForm(firstApi, firstKey, ""), true)
+        assertThrows(IllegalArgumentException::class.java) {
+            prefs.save(
+                null,
+                "  Living  Room ",
+                player,
+                JellyfinForm(secondApi, secondKey, ""),
+                false,
             )
+        }
+        assertNotNull(jellyfinNameError(" Living room ", listOf("Living room")))
+        assertEquals("https://screen.example", playerOrigin(player))
+        assertNull(playerOrigin("https://user@screen.example"))
+        assertNull(apiAddressError(firstApi))
+        for (invalid in
+            listOf(
+                "a".repeat(510),
+                "$firstApi?key=test",
+                "$firstApi#fragment",
+                "$firstApi?api_key=$firstKey",
+            )) {
+            val problem = apiAddressError(invalid)
+            assertNotNull(problem)
+            assertFalse(problem!!.arguments.any { firstKey in it.toString() })
+        }
+        assertNull(JellyfinForm(firstApi, "", "").errors(firstApi).first)
+        assertNotNull(JellyfinForm(firstApi, "", "").errors(secondApi).key)
+        assertNull(JellyfinForm(firstApi, firstKey, "192.0.2.1, fd00::1").errors("").first)
+        val aliases = (1..17).joinToString { "192.0.2.$it" }
+        for (invalid in
+            listOf("a".repeat(1025), aliases, "t.v", "192.0.2.256", "abcd::1::4", "1.2.3")) {
+            assertNotNull(JellyfinForm(firstApi, firstKey, invalid).errors("").addresses)
+        }
+        assertEquals(
+            listOf("192.0.2.2", "fd00::1"),
+            parseTvAddresses("192.0.2.2,fd00::1, 192.0.2.2"),
+        )
+    }
+
+    @Test
+    fun tvAddressTakesPriorityAndAmbiguousPlaybackNeverSelectsAnArbitrarySession() {
+        fun session(endpoint: String) =
+            json("NowPlayingItem" to json("Name" to "Movie"), "RemoteEndPoint" to endpoint)
         val other = session("192.0.2.1:101")
         val tv = session("[2001:db8::1]:103")
-        fun select(rows: List<JSONObject>, host: String) =
-            Jellyfin.selectSession(rows, agent) { it == host }
+        fun select(rows: List<JSONObject>, host: String): JSONObject? {
+            val device = PairedDevice("tv", "tv", "", Endpoint(host, 7345))
+            val target = JellyfinTarget(device, listOf(device))
+            return target.selectSession(rows) { it == target.host }
+        }
         assertSame(tv, select(listOf(other, tv), "2001:db8::1"))
         assertNull(select(listOf(other, tv), "unknown"))
-        assertSame(other, select(listOf(other, session("proxy", "desktop")), "unknown"))
+        assertNull(select(listOf(other), "unknown"))
+        assertSame(other, select(listOf(other, tv), "192.0.2.1"))
         assertNull(select(listOf(tv, tv.copyJson()), "2001:db8::1"))
     }
 }

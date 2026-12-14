@@ -1,0 +1,116 @@
+Path	Menu label	SmartCast type	Choices	Minimum	Maximum	Step
+audio	Audio	T_MENU_V1	—	—	—	—
+audio/bass	Bass	T_VALUE_ABS_V1	—	-12	12	1
+audio/bluetooth_pair	Bluetooth Pair	T_ACTION_V1	—	—	—	—
+audio/eq	EQ	T_LIST_V1	Movie, Music	—	—	—
+audio/mute	Mute	T_LIST_V1	Off, On	—	—	—
+audio/subwoofer	Subwoofer	T_VALUE_ABS_V1	—	-12	12	1
+audio/treble	Treble	T_VALUE_ABS_V1	—	-12	12	1
+audio/trusurround	TruSurround HD	T_LIST_V1	Off, On	—	—	—
+audio/truvolume	TruVolume	T_LIST_V1	Off, On	—	—	—
+audio/volume	Volume	T_VALUE_V1	—	-12	12	1
+cast	Cast Settings	T_MENU_V1	—	—	—	—
+cast/device_name	Cast Device Name	T_STRING_V1	—	—	—	—
+cast/google_privacy_policy	Google User Opt-In Privacy Policy	T_STRING_V1	—	—	—	—
+cast/receiver_name	Cast Receiver Name	T_STRING_V1	—	—	—	—
+cast/serial_device_id	Cast Serial Device ID	T_STRING_V1	—	—	—	—
+cast/soft_ap_mode	SoftAP Mode	T_VALUE_V1	—	—	—	—
+cast/soft_ap_ssid	SoftAP SSID	T_SOFTAP_CONFIG_V1	—	—	—	—
+cast/soft_ap_status	SoftAP Status	T_LIST_V1	Off, On	—	—	—
+cast/start_soft_ap	Start SoftAP	T_ACTION_V1	—	—	—	—
+cast/stop_soft_ap	Stop SoftAP	T_ACTION_V1	—	—	—	—
+cast/tos_accepted	Cast TOS Accepted	T_STRING_V1	—	—	—	—
+input	Inputs	T_MENU_V1	—	—	—	—
+input/aux1	AUX 1	T_DEVICE_V1	—	—	—	—
+input/aux2	AUX 2	T_DEVICE_V1	—	—	—	—
+input/bluetooth	Bluetooth	T_DEVICE_V1	—	—	—	—
+input/current_input	Current Input	T_STRING_V1	—	—	—	—
+input/digital	Digital	T_DEVICE_V1	—	—	—	—
+input/optical4	Optical	T_DEVICE_V1	—	—	—	—
+input/usb	USB	T_DEVICE_V1	—	—	—	—
+network	Network	T_MENU_V1	—	—	—	—
+network/connection_status	Connection Status	T_STRING_V1	—	—	—	—
+network/connection_type	Connection Type	T_STRING_V1	—	—	—	—
+network/current_access_point	Current Access Point	T_AP_V1	—	—	—	—
+network/current_ssid_name	Current SSID	T_STRING_V1	—	—	—	—
+network/default_gateway	Default Gateway	T_IP_ADDRESS_V1	—	—	—	—
+network/dhcp_mode	DHCP	T_STRING_V1	—	—	—	—
+network/hidden_network	Hidden Network	T_AP_V1	—	—	—	—
+network/hidden_network_info	Hidden Network	T_MENU_V1	—	—	—	—
+network/hidden_network_info/name	Name	T_STRING_V1	—	—	—	—
+network/hidden_network_info/password	Password	T_PASSWORD_V1	—	—	—	—
+network/ip_address	IP Address	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup	Manual Setup	T_MANUAL_IP_CONFIG_V1	—	—	—	—
+network/manual_setup_info	Manual Setup	T_MENU_V1	—	—	—	—
+network/manual_setup_info/alt_dns_server	Alt. DNS Server	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/default_gateway	Default Gateway	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/dhcp	DHCP	T_LIST_V1	On, Off, Manual DNS	—	—	—
+network/manual_setup_info/ip_address	IP Address	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/pref_dns_server	Pref. DNS Server	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/rj45_mac_address	RJ45 MAC	T_MAC_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/subnet_mask	Subnet Mask	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/wireless_mac_address	Wireless MAC	T_MAC_ADDRESS_V1	—	—	—	—
+network/set_wifi_password	Set Wi-Fi password	T_STRING_V1	—	—	—	—
+network/start_ap_search	Start AP Search	T_ACTION_V1	—	—	—	—
+network/stop_ap_search	Stop AP Search	T_ACTION_V1	—	—	—	—
+network/subnet_mask	Subnet Mask	T_IP_ADDRESS_V1	—	—	—	—
+network/test_connection	Test Connection	T_MENU_V1	—	—	—	—
+network/test_connection/retest	Retest	T_ACTION_V1	—	—	—	—
+network/test_connection/test_connection	Test Connection	T_ACTION_V1	—	—	—	—
+network/test_connection/test_connection_results	Test Connection Results	T_TEST_CONNECTION_V1	—	—	—	—
+network/wireless_access_points	Wireless Access Points	T_APS_V1	—	—	—	—
+system	System	T_MENU_V1	—	—	—	—
+system/country	Country	T_LIST_V1	USA, Canada, Mexico	—	—	—
+system/eco_power	Eco Power	T_LIST_V1	Off, On	—	—	—
+system/input_auto_detect	Input Auto Detect	T_ACTION_V1	—	—	—	—
+system/local_time_settings	Time & Local Settings	T_MENU_V1	—	—	—	—
+system/local_time_settings/daylight_savings_time	Daylight Savings Time	T_LIST_V1	Auto, On, Off	—	—	—
+system/local_time_settings/timezone	Time Zone	T_LIST_V1	Hawaii (-10), Alaska (-9), Pacific (-8), Mountain (-7), Arizona (-7), Central (-6), Indiana (-5), Eastern (-5), Atlantic (-4), Newfoundland (-3.5), -3, -2, -1, London (0), +1, +2, +3, +4, +5, +6, +7, +8, +9, Guam (+10), +11, +12, -12, -11	—	—	—
+system/menu_language	Menu Language	T_LIST_V1	English, Español, Français	—	—	—
+system/program_remote	Program Remote	T_MENU_V1	—	—	—	—
+system/program_remote/learn_volume_down	Learn Volume Down	T_ACTION_V1	—	—	—	—
+system/program_remote/learn_volume_mute	Learn Mute	T_ACTION_V1	—	—	—	—
+system/program_remote/learn_volume_up	Learn Volume Up	T_ACTION_V1	—	—	—	—
+system/reset_defaults	Reset to Factory Settings	T_ACTION_V1	—	—	—	—
+system/sleep_timer	Sleep Timer	T_LIST_V1	Off, 30 minutes, 60 minutes, 90 minutes, 120 minutes, 180 minutes	—	—	—
+system/speaker_test	Speaker Test	T_MENU_V1	—	—	—	—
+system/speaker_test/automatic	Automatic	T_ACTION_V1	—	—	—	—
+system/speaker_test/left	Left Channel	T_ACTION_V1	—	—	—	—
+system/speaker_test/right	Right Channel	T_ACTION_V1	—	—	—	—
+system/speaker_test/subwoofer	Subwoofer	T_ACTION_V1	—	—	—	—
+system/subwoofer_pair	Subwoofer Pair	T_ACTION_V1	—	—	—	—
+system/system_information	System Information	T_MENU_V1	—	—	—	—
+system/system_information/network_information	Network Information	T_MENU_V1	—	—	—	—
+system/system_information/network_information/alternate_dns_server	Alt. DNS Server	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/bt_mac_address	Bluetooth MAC	T_MAC_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/connection_type	Connection Type	T_STRING_V1	—	—	—	—
+system/system_information/network_information/gateway	Default Gateway	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/ip_address	IP Address	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/preferred_dns_server	Pref. DNS Server	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/rj45_mac_address	RJ45 MAC	T_MAC_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/security_type	Security Type	T_STRING_V1	—	—	—	—
+system/system_information/network_information/ssid	SSID	T_STRING_V1	—	—	—	—
+system/system_information/network_information/subnet_mask	Subnet Mask	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/wlan_mac_address	Wireless MAC	T_MAC_ADDRESS_V1	—	—	—	—
+system/system_information/service_check	Service Check	T_ACTION_V1	—	—	—	—
+system/system_information/speaker_information	Soundbar Information	T_MENU_V1	—	—	—	—
+system/system_information/speaker_information/audio_type	Audio Type	T_STRING_V1	—	—	—	—
+system/system_information/speaker_information/cast_name	Cast Name	T_STRING_V1	—	—	—	—
+system/system_information/speaker_information/cast_version	Cast Version	T_STRING_V1	—	—	—	—
+system/system_information/speaker_information/serial_number	Serial Number	T_STRING_V1	—	—	—	—
+system/system_information/speaker_information/version	Version	T_STRING_V1	—	—	—	—
+system/system_information/uli_information	ULI Information	T_MENU_V1	—	—	—	—
+system/system_information/uli_information/ec	EC	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/esn	ESN	T_STRING_V1	—	—	—	—
+system/system_information/uli_information/fet	FET	T_LIST_V1	No, Yes	—	—	—
+system/system_information/uli_information/ldm	LDM	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/ldt	LDT	T_DATE_V1	—	—	—	—
+system/system_information/uli_information/le	LE	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/let	LET	T_DATE_V1	—	—	—	—
+system/system_information/uli_information/lt	LT	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/mv	MV	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/rd	RD	T_DATE_V1	—	—	—	—
+system/system_information/uli_information/reg	REG	T_LIST_V1	No, Yes	—	—	—
+system/system_information/uli_information/sv	SV	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/uid	UID	T_VALUE_V1	—	—	—	—
+system/vizio_tv_remote	Vizio TV Remote	T_LIST_V1	Off, On	—	—	—

@@ -25,10 +25,25 @@ internal data class MenuEntry(
     val max: Int? = null,
     val step: Int? = null,
     val fixed: Boolean = false,
-    val confirm: String? = null,
+    @param:androidx.annotation.StringRes val confirm: Int? = null,
     val typed: String? = null,
     val named: Int? = null,
-)
+    @param:androidx.annotation.StringRes val valueLabel: Int? = null,
+) {
+    val titleResource
+        get() =
+            when (name) {
+                "vizio_tv_remote" -> R.string.vizio_tv_remote
+                "vizio_privacy_policy" -> R.string.tv_policy
+                "eq" -> R.string.label_equalizer
+                "ip_address" -> R.string.ip_address_label
+                "mac_address" -> R.string.mac_address_label
+                "reset_and_admin" -> R.string.reset_admin
+                "reset_defaults",
+                TV_FACTORY_RESET -> R.string.reset_device
+                else -> if (label.isBlank()) R.string.mobile_unnamed else null
+            }
+}
 
 internal data class PictureContext(val inputName: String?, val mode: String?, val context: String)
 

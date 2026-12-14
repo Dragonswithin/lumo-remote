@@ -23,6 +23,9 @@ internal abstract class ScreenWorkerModel(app: Application, sharedWorker: Execut
         protected set
 
     private var page: String? = null
+    protected val attached
+        get() = page != null
+
     private var generation = 0
     private val ownedWorker =
         if (sharedWorker == null) Executors.newSingleThreadExecutor() else null
@@ -47,7 +50,11 @@ internal abstract class ScreenWorkerModel(app: Application, sharedWorker: Execut
 
     protected open fun clearDraft() {}
 
-    protected fun <T> work(action: () -> T, receive: (T) -> Unit) {
+    protected fun <T> work(
+        action: () -> T,
+        failed: (Throwable) -> Unit = { status = display(it.userMessage()) },
+        receive: (T) -> Unit,
+    ) {
         if (busy) return
         busy = true
         status = ""
@@ -62,7 +69,7 @@ internal abstract class ScreenWorkerModel(app: Application, sharedWorker: Execut
             main.post {
                 if (request == generation) {
                     busy = false
-                    result.fold(receive) { status = it.localizedMessage ?: "Remote unavailable." }
+                    result.fold(receive, failed)
                 }
             }
         }

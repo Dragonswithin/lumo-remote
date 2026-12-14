@@ -22,31 +22,24 @@ internal class JellyfinTransport(
 ) {
     /** Return the actual connection URL so HTTP never performs a second hostname lookup. */
     fun destination(uri: URI): URL {
-        require(
+        requireInput(
             uri.scheme in setOf("http", "https") &&
                 !uri.host.isNullOrBlank() &&
                 uri.userInfo == null &&
                 uri.fragment == null &&
                 (uri.port == -1 || uri.port in 1..65535)
         ) {
-            "The Jellyfin address must start with http:// or https://."
+            Guidance(R.string.issue_jellyfin_address)
         }
         if (uri.scheme == "https") return uri.toURL()
 
         val host = uri.host.removeSurrounding("[", "]").removeSuffix(".").replace("%25", "%")
         val ipv6 = ':' in host
-        val ipv4 =
-            host.split('.').let { parts ->
-                parts.size == 4 &&
-                    parts.all { part ->
-                        part.toIntOrNull()?.let { it in 0..255 && it.toString() == part } == true
-                    }
-            }
-        val message =
-            "Use HTTPS outside your LAN. HTTP requires a private IP address or a .local hostname."
-        require(ipv4 || ipv6 || host.endsWith(".local", ignoreCase = true)) { message }
+        val ipv4 = isIpv4(host)
+        val message = Guidance(R.string.issue_private_http)
+        requireInput(ipv4 || ipv6 || host.endsWith(".local", ignoreCase = true)) { message }
         val addresses = if (ipv4 || ipv6) arrayOf(InetAddress.getByName(host)) else resolve(host)
-        require(
+        requireInput(
             addresses.isNotEmpty() &&
                 addresses.all { address ->
                     when (address) {
@@ -61,7 +54,7 @@ internal class JellyfinTransport(
         ) {
             message
         }
-        val address = addresses.first().hostAddress ?: error(message)
+        val address = addresses.first().hostAddress ?: unavailable(message)
         return URL("http", address, uri.port, uri.toURL().file)
     }
 
@@ -80,7 +73,7 @@ internal class JellyfinTransport(
                 "MediaBrowser Client=\"lumo-remote\", Token=\"$key\"",
             )
             val code = conn.responseCode
-            require(code in 200..299) { "Jellyfin refused the request ($code)." }
+            requireInput(code in 200..299) { guidance(R.string.issue_api_rejected, code) }
             return conn.inputStream.use { it.limited(4 * 1024 * 1024).toString(Charsets.UTF_8) }
         } finally {
             conn.disconnect()

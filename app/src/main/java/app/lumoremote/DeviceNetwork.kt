@@ -1,8 +1,9 @@
 /**
  * Selects LAN routes, binds device setup to its Wi-Fi network and sends HTTPS requests on workers.
  * Setup can either ask Android to join a device's setup Wi-Fi for this app or notice one the user
- * joined in Wi-Fi settings; network callbacks arrive on ConnectivityManager threads. Clients stay in
- * memory. Permission, discovery and transport failures propagate to callers.
+ * joined in Wi-Fi settings; network callbacks arrive on ConnectivityManager threads. Clients stay
+ * in memory. Each request owns its connection, so polling cannot lock out keys. Permission,
+ * discovery and transport failures propagate to callers.
  */
 package app.lumoremote
 
@@ -19,14 +20,36 @@ import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.PatternMatcher
-import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
+
+/** Never let shorthand, octal-looking values or hostnames fall through to the system resolver. */
+internal fun isIpv4(input: String): Boolean {
+    if (input.length !in 7..15) return false
+    val parts = input.split('.')
+    return parts.size == 4 &&
+        parts.all { it.toIntOrNull() in 0..255 && it.toInt().toString() == it }
+}
+
+internal fun isLanIpv4(input: String): Boolean {
+    if (!isIpv4(input)) return false
+    val parts = input.split('.')
+    val first = parts[0].toInt()
+    val second = parts[1].toInt()
+    return first == 10 ||
+        first == 172 && second in 16..31 ||
+        first == 192 && second == 168 ||
+        first == 169 && second == 254
+}
+
+internal fun Context.localAccess() =
+    Build.VERSION.SDK_INT < 37 ||
+        checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+            PackageManager.PERMISSION_GRANTED
 
 internal interface SetupNetwork : DeviceTransport {
     fun deviceName(): String
@@ -64,15 +87,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
     override fun deviceName() = "Lumo Remote"
 
     private fun checkPermission() {
-        if (
-            Build.VERSION.SDK_INT >= 37 &&
-                context.checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) !=
-                    PackageManager.PERMISSION_GRANTED
-        ) {
-            throw IOException(
-                "Allow Nearby devices in Android settings to reach your TV and soundbar."
-            )
-        }
+        if (!context.localAccess()) throw SecurityException()
     }
 
     private fun lanNetworks() =
@@ -93,8 +108,6 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         // Home Wi-Fi and wired devices can be on separately routed private subnets.
         return direct ?: networks.firstOrNull()?.takeIf { address.isSiteLocalAddress }
     }
-
-    fun onLan(host: String): Boolean = networkFor(InetAddress.getByName(host)) != null
 
     private fun wifiNetworks() =
         connectivity.allNetworks.filter { network ->
@@ -124,67 +137,56 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         checkPermission()
         return wifiNetworks()
             .mapNotNull { hotspot(it, connectivity.getLinkProperties(it)) }
-            .singleOrNull()
-            ?: throw IOException(
-                "Join the device’s setup Wi-Fi, choose to stay connected without internet, " +
-                    "then return here once Wi-Fi settings shows Connected."
-            )
+            .singleOrNull() ?: throw ConnectionProblem(Guidance(R.string.issue_join_setup_wifi))
     }
 
-    /**
-     * Observe a Wi-Fi change explicitly requested in setup, including networks without internet.
-     */
-    fun watchForSetupWifi(ready: (SetupHotspot) -> Unit): AutoCloseable {
+    /** Hold a picker request or observe a Wi-Fi change initiated in Android settings. */
+    fun requestSetupWifi(manual: Boolean, state: (SetupWifiEvent) -> Unit): AutoCloseable {
         checkPermission()
-        val previous = wifiNetworks().toSet()
+        val previous = if (manual) wifiNetworks().toSet() else emptySet()
         val request =
             NetworkRequest.Builder()
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                .build()
-        val callback =
-            object : ConnectivityManager.NetworkCallback() {
-                override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
-                    if (network !in previous) hotspot(network, properties)?.let(ready)
-                }
-            }
-        connectivity.registerNetworkCallback(request, callback)
-        return AutoCloseable { connectivity.unregisterNetworkCallback(callback) }
-    }
-
-    /**
-     * Ask Android to join a device's setup Wi-Fi for this app only. Android shows its own picker of
-     * nearby networks whose name starts with [SETUP_SSID_PREFIX], so the user never leaves Lumo.
-     * [ready] runs once, on a ConnectivityManager thread, when the network has an IPv4 gateway.
-     * [failed] runs if the user cancels or Android cannot join. Closing the result releases the
-     * network, and Android then returns the phone to its usual Wi-Fi.
-     */
-    fun requestSetupWifi(ready: (SetupHotspot) -> Unit, failed: () -> Unit): AutoCloseable {
-        checkPermission()
-        val specifier =
-            WifiNetworkSpecifier.Builder()
-                .setSsidPattern(PatternMatcher(SETUP_SSID_PREFIX, PatternMatcher.PATTERN_PREFIX))
-                .build()
-        val request =
-            NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .setNetworkSpecifier(specifier)
-                .build()
-        val delivered = AtomicBoolean(false)
+        if (!manual) {
+            // Older displays and soundbars share this prefix. The picker must work for both.
+            val specifier =
+                WifiNetworkSpecifier.Builder()
+                    .setSsidPattern(
+                        PatternMatcher(SETUP_SSID_PREFIX, PatternMatcher.PATTERN_PREFIX)
+                    )
+                    .build()
+            request.setNetworkSpecifier(specifier)
+        }
         val callback =
             object : ConnectivityManager.NetworkCallback() {
-                override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
-                    val wifi = hotspot(network, properties) ?: return
-                    if (delivered.compareAndSet(false, true)) ready(wifi)
+                // Android serializes events for this callback on its connectivity thread.
+                private var connecting: Network? = null
+                private var delivered = false
+
+                override fun onAvailable(network: Network) {
+                    if (network in previous || connecting != null) return
+                    connecting = network
+                    state(SetupWifiEvent.WaitingForAddress)
                 }
 
-                override fun onUnavailable() {
-                    if (delivered.compareAndSet(false, true)) failed()
+                override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
+                    if (delivered || network != connecting) return
+                    val wifi = hotspot(network, properties) ?: return
+                    delivered = true
+                    state(SetupWifiEvent.Ready(wifi))
                 }
+
+                override fun onLost(network: Network) {
+                    if (network == connecting) state(SetupWifiEvent.Lost)
+                }
+
+                override fun onUnavailable() = state(SetupWifiEvent.Unavailable)
             }
-        connectivity.requestNetwork(request, callback)
-        return AutoCloseable { connectivity.unregisterNetworkCallback(callback) }
+        if (manual) connectivity.registerNetworkCallback(request.build(), callback)
+        else connectivity.requestNetwork(request.build(), callback)
+        return AutoCloseable { runCatching { connectivity.unregisterNetworkCallback(callback) } }
     }
 
     override fun exchange(
@@ -196,7 +198,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         checkPermission()
         val network =
             networkFor(InetAddress.getByName(device.host))
-                ?: throw IOException("Connect this phone to the device’s local network.")
+                ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
         return exchangeOn(network, device, method, path, body)
     }
 
@@ -208,9 +210,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         body: JSONObject?,
         timeoutMs: Int = SmartCastClient.TIMEOUT_MS,
     ): DeviceReply {
-        require(device.auth == null || device.pin != null) {
-            "Pair this TV before sending a command."
-        }
+        requireInput(device.auth == null || device.pin != null) { Guidance(R.string.issue_pair_tv) }
         val peer = Peer(device.host, device.port, device.pin, network)
         val client =
             if (device.pin == null) SmartCastClient(device.host, device.port, null, network)
@@ -218,31 +218,21 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
                 clients.computeIfAbsent(peer) {
                     SmartCastClient(device.host, device.port, device.pin, network)
                 }
-        return synchronized(client) {
-            val reply = client.call(method, path, device.auth, body, timeoutMs)
-            DeviceReply(
-                reply,
-                client.seenFingerprint ?: device.pin ?: error("Missing device certificate."),
-            )
-        }
+        // Pinned clients share a TLS socket factory. Connections and response bodies are per call.
+        // A first-contact client is private to one request, including its observed certificate.
+        val reply = client.call(method, path, device.auth, body, timeoutMs)
+        return DeviceReply(
+            reply,
+            device.pin
+                ?: client.seenFingerprint
+                ?: unavailable(Guidance(R.string.issue_missing_certificate)),
+        )
     }
 
     override fun lanAddress(input: String): String {
-        val parts = input.split('.')
-        require(
-            parts.size == 4 &&
-                parts.all { it.toIntOrNull() in 0..255 && it.toInt().toString() == it }
-        ) {
-            "Enter the device’s IPv4 address on your home network."
-        }
-        val address = InetAddress.getByName(input)
-        require(
-            !address.isLoopbackAddress &&
-                !address.isMulticastAddress &&
-                !address.isAnyLocalAddress &&
-                onLan(input)
-        ) {
-            "Connect to the same Wi-Fi or Ethernet network as the device and check its address."
+        requireInput(isLanIpv4(input)) { Guidance(R.string.issue_private_ipv4) }
+        requireInput(networkFor(InetAddress.getByName(input)) != null) {
+            Guidance(R.string.issue_same_network)
         }
         return input
     }
@@ -311,7 +301,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
             }
             return devices.values.toList()
         } catch (e: Exception) {
-            throw IOException(e.message ?: "Discovery unavailable. Enter the LAN IP address.", e)
+            throw ConnectionProblem(Guidance(R.string.issue_discovery_failed), e)
         }
     }
 

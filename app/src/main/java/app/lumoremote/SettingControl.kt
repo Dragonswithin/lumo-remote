@@ -1,19 +1,24 @@
 /**
- * Draws firmware controls, inline power-mode guidance and dialogs on the main thread. Only
- * confirmed user input reaches the ViewModel. Draft text is transient and errors come from the
- * domain's validation and device readback.
+ * Draws firmware controls, inline power-mode guidance and dialogs on the main thread. Only the
+ * ViewModel owns validation and transient editor state. No settings are persisted here. Readback
+ * and validation errors stay visible without resubmitting on recreation.
  */
 package app.lumoremote
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 
 @Composable
 internal fun <T> ChoiceButton(
@@ -21,27 +26,37 @@ internal fun <T> ChoiceButton(
     choices: List<T>,
     value: String?,
     enabled: Boolean = true,
-    optionLabel: (T) -> String = { it.toString() },
+    optionLabel: @Composable (T) -> String = { it.toString() },
     select: (T) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by remember(label) { mutableStateOf(false) }
+    val displayValue = value?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.choose_value)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        SettingsNote(label)
+        SettingsNote(label, Modifier.clearAndSetSemantics {})
         Box(Modifier.fillMaxWidth()) {
             SettingsButton(
-                (value?.takeIf { it.isNotEmpty() } ?: "Choose…") + "  ▾",
+                "$displayValue  ▾",
                 { open = true },
                 Modifier.fillMaxWidth(),
                 enabled && choices.isNotEmpty(),
+                description = stringResource(R.string.label_with_detail, label, displayValue),
             )
-            DropdownMenu(open, { open = false }) {
-                for (choice in choices) DropdownMenuItem(
-                    text = { Text(optionLabel(choice)) },
-                    onClick = {
-                        open = false
-                        select(choice)
-                    },
-                )
+            DropdownMenu(open && enabled && choices.isNotEmpty(), { open = false }) {
+                for (choice in choices) {
+                    val display = optionLabel(choice)
+                    DropdownMenuItem(
+                        modifier = Modifier.semantics { selected = display == value },
+                        trailingIcon =
+                            if (display == value) {
+                                { SelectionCheck() }
+                            } else null,
+                        text = { Text(display) },
+                        onClick = {
+                            open = false
+                            select(choice)
+                        },
+                    )
+                }
             }
         }
     }
@@ -56,13 +71,17 @@ internal fun SettingControl(
     change: (String) -> Unit,
     action: (String, String) -> Unit,
     open: (String) -> Unit,
+    editor: SettingEditor,
+    target: String = "",
+    inherited: Boolean = false,
 ) {
-    var dialog by remember(entry.name, folder) { mutableStateOf("") }
+    val reset = entry.typed != null
     val help = settingHelp(kind, folder, entry.name)
     val inlineHelp = kind == "tv" && entry.name == "power_mode"
     val writable = enabled && entry.enabled && !entry.fixed
     val value = entry.value
-    val label = entry.label
+    val prompt = { editor.open(folder, entry) }
+    val label = entry.titleResource?.let { stringResource(it) } ?: entry.label
     key(folder, entry.name) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(
@@ -78,158 +97,258 @@ internal fun SettingControl(
                         enabled = writable,
                         modifier = Modifier.weight(1f),
                     )
+                reset ->
+                    OutlinedButton(
+                        onClick = prompt,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        enabled = writable,
+                        colors =
+                            ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                    ) {
+                        Text(stringResource(R.string.factory_reset_device, target))
+                    }
                 entry.kind == ControlKind.ACTION ->
-                    SettingsButton(label, { dialog = "action" }, Modifier.weight(1f), writable)
+                    SettingsButton(label, prompt, Modifier.weight(1f), writable)
                 entry.kind != ControlKind.CHOICE || entry.fixed || entry.name == "tv_speakers" ->
                     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 else ->
                     Box(Modifier.weight(1f)) {
-                        ChoiceButton(label, entry.choices, value, writable, select = change)
+                        ChoiceButton(
+                            label,
+                            entry.choices,
+                            value
+                                ?: if (inherited) stringResource(R.string.label_use_preset)
+                                else null,
+                            writable,
+                            select = change,
+                        )
                     }
             }
             if (entry.fixed || entry.kind == ControlKind.INFO)
-                SettingsNote(value ?: "Unavailable", Modifier.weight(1f))
+                SettingsNote(
+                    entry.valueLabel?.let { stringResource(it) }
+                        ?: value
+                        ?: stringResource(R.string.label_unavailable),
+                    Modifier.weight(1f),
+                )
             if (help != null && !inlineHelp) SettingHelpButton(label, help)
         }
-        if (inlineHelp && help != null) SettingsNote(help)
+        if (inlineHelp && help != null) SettingsNote(stringResource(help))
         when {
             entry.fixed -> Unit
             entry.kind == ControlKind.CHOICE && entry.name == "tv_speakers" ->
                 SettingsChoices(entry.choices, value, writable, change)
             entry.kind == ControlKind.TEXT ->
                 SettingsButton(
-                    "Rename · " + value.orEmpty(),
-                    { dialog = "value" },
+                    stringResource(R.string.rename_value, value.orEmpty()),
+                    prompt,
                     enabled = writable,
                 )
-            entry.kind == ControlKind.RANGE -> {
-                val low = entry.min ?: return
-                val high = entry.max ?: return
-                val step = entry.step ?: return
-                val current = value?.toIntOrNull() ?: low
-                if (high > low && step > 0) {
-                    val slider =
-                        remember(current, low, high) {
-                            SliderState(current.toFloat(), 0, low.toFloat()..high.toFloat())
-                        }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        SettingsButton(
-                            "−",
-                            { change((current - step).coerceAtLeast(low).toString()) },
-                            enabled = writable && current > low,
-                        )
-                        Slider(
-                            slider,
-                            { slider.value = it },
-                            modifier = Modifier.weight(1f),
-                            enabled = writable,
-                            onValueChangeFinished = {
-                                val n =
-                                    (low +
-                                            ((slider.value - low) / step).roundToInt().toLong() *
-                                                step)
-                                        .coerceIn(low.toLong(), high.toLong())
-                                change(n.toString())
-                            },
-                        )
-                        SettingsButton(
-                            slider.value.roundToInt().toString(),
-                            { dialog = "value" },
-                            enabled = writable,
-                        )
-                        SettingsButton(
-                            "+",
-                            { change((current + step).coerceAtMost(high).toString()) },
-                            enabled = writable && current < high,
-                        )
-                    }
-                }
-            }
+            entry.kind == ControlKind.RANGE ->
+                RangeControl(entry, inherited, writable, prompt, change)
         }
-        if (dialog.isNotEmpty()) {
-            var input by
-                remember(dialog) { mutableStateOf(if (dialog == "value") value.orEmpty() else "") }
+        if (editor.isOpen(folder, entry)) {
+            val bounds = entry.range()
+            val title =
+                when {
+                    reset -> stringResource(R.string.factory_reset_confirmation, target)
+                    bounds != null -> "$label (${bounds.low}–${bounds.high})"
+                    else -> label
+                }
+            val button =
+                when {
+                    reset && kind == "tv" -> stringResource(R.string.label_reset_tv)
+                    reset -> stringResource(R.string.label_reset_soundbar)
+                    entry.kind == ControlKind.ACTION -> stringResource(R.string.label_confirm)
+                    else -> stringResource(R.string.label_apply)
+                }
             AlertDialog(
-                onDismissRequest = { dialog = "" },
-                title = { Text(label) },
+                onDismissRequest = { if (!editor.submitting) editor.close() },
+                title = { Text(title) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (dialog == "action") Text(entry.confirm.orEmpty())
-                        if (
-                            dialog == "value" ||
-                                dialog == "action" && (entry.typed != null || entry.named != null)
-                        )
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        entry.confirm?.let { Text(stringResource(it)) }
+                        if (bounds != null)
+                            SettingsNote(stringResource(R.string.whole_number_step, bounds.step))
+                        val labelText =
+                            when {
+                                entry.typed != null ->
+                                    stringResource(R.string.type_phrase, entry.typed)
+                                entry.named != null || entry.kind == ControlKind.TEXT ->
+                                    stringResource(R.string.label_name)
+                                entry.kind == ControlKind.ACTION -> null
+                                else -> label
+                            }
+                        if (labelText != null)
                             OutlinedTextField(
-                                input,
-                                { input = it },
-                                label = {
-                                    Text(
-                                        entry.typed?.let { "Type $it" }
-                                            ?: if (
-                                                entry.named != null ||
-                                                    entry.kind == ControlKind.TEXT
-                                            )
-                                                "Name"
-                                            else "Value"
-                                    )
-                                },
+                                editor.input,
+                                editor::edit,
+                                label = { Text(labelText) },
+                                isError = editor.error != null,
+                                enabled = !editor.submitting,
                                 singleLine = true,
+                                keyboardOptions =
+                                    KeyboardOptions(
+                                        keyboardType =
+                                            when {
+                                                bounds == null -> KeyboardType.Text
+                                                bounds.low < 0 -> KeyboardType.Ascii
+                                                else -> KeyboardType.Number
+                                            },
+                                        autoCorrectEnabled = false,
+                                    ),
                             )
+                        if (editor.submitting)
+                            StatusMessage(stringResource(R.string.applying_setting, label))
+                        editor.error?.let { StatusMessage(it.text()) }
                     }
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            val choice = dialog
-                            dialog = ""
-                            if (choice == "value") change(input)
-                            if (choice == "action")
-                                action(
-                                    if (entry.typed != null) input else "",
-                                    if (entry.named != null) input else "",
-                                )
+                            editor.apply(entry) { input ->
+                                if (entry.kind == ControlKind.ACTION)
+                                    action(
+                                        if (reset) input else "",
+                                        if (entry.named != null) input else "",
+                                    )
+                                else change(input)
+                            }
                         },
-                        enabled =
-                            dialog != "action" ||
-                                (entry.typed == null || input == entry.typed) &&
-                                    (entry.named == null || printableName(input.trim())),
+                        enabled = writable && (!reset || editor.input == entry.typed),
+                        colors =
+                            ButtonDefaults.textButtonColors(
+                                contentColor =
+                                    if (reset) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.primary
+                            ),
                     ) {
-                        Text("Confirm")
+                        Text(button)
                     }
                 },
-                dismissButton = { TextButton(onClick = { dialog = "" }) { Text("Cancel") } },
+                dismissButton = {
+                    TextButton(onClick = editor::close, enabled = !editor.submitting) {
+                        Text(stringResource(R.string.label_cancel))
+                    }
+                },
             )
         }
     }
 }
 
 @Composable
-internal fun SettingHelpButton(label: String, help: String) {
-    var open by remember(label) { mutableStateOf(false) }
-    Box {
-        TextButton(
-            onClick = { open = true },
-            modifier = Modifier.width(44.dp),
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Text("ⓘ", Modifier.semantics { contentDescription = "About $label" }, fontSize = 20.sp)
-        }
-        DropdownMenu(
-            open,
-            { open = false },
-            modifier = Modifier.widthIn(max = 300.dp),
-            shape = keyShape,
-            containerColor = androidx.compose.ui.graphics.Color(0xFF24352B),
-        ) {
-            Text(
-                help,
-                Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
+private fun RangeControl(
+    entry: MenuEntry,
+    inherited: Boolean,
+    writable: Boolean,
+    prompt: () -> Unit,
+    change: (String) -> Unit,
+) {
+    val range = entry.range()
+    if (range == null || range.lastIndex == 0L) {
+        SettingsNote(entry.value ?: stringResource(R.string.label_no_range))
+        return
+    }
+    val level = entry.value?.toIntOrNull()?.takeIf(range::accepts)
+    val label = entry.titleResource?.let { stringResource(it) } ?: entry.label
+    if (level == null) {
+        SettingsNote(
+            if (inherited) stringResource(R.string.label_using_preset)
+            else stringResource(R.string.label_unavailable_value)
+        )
+        SettingsButton(
+            stringResource(R.string.set_value, label),
+            prompt,
+            Modifier.fillMaxWidth(),
+            writable,
+        )
+        return
+    }
+    val end = range.at(range.lastIndex)
+    val info = stringResource(R.string.range_step, range.low, end, range.step)
+    // Limit Material's tick rendering for unusually large firmware ranges. Snap every change.
+    val slider =
+        remember(entry, writable) {
+            SliderState(
+                level.toFloat(),
+                if (range.lastIndex <= 200) range.lastIndex.toInt() - 1 else 0,
+                range.low.toFloat()..end.toFloat(),
             )
         }
+    val preview = range.nearest(slider.value)
+    Slider(
+        slider,
+        onValueChange = { slider.value = range.nearest(it).toFloat() },
+        modifier =
+            Modifier.fillMaxWidth().semantics {
+                contentDescription = label
+                stateDescription = "$preview, $info"
+            },
+        enabled = writable,
+        onValueChangeFinished = {
+            val target = range.nearest(slider.value)
+            if (target != level) change(target.toString())
+        },
+    )
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val tick = (level.toLong() - range.low) / range.step
+        SettingsButton(
+            "−",
+            { change(range.at(tick - 1).toString()) },
+            Modifier.width(52.dp),
+            writable && tick > 0,
+            description = stringResource(R.string.decrease_setting, label),
+        )
+        SettingsButton(
+            preview.toString(),
+            prompt,
+            Modifier.weight(1f).semantics { stateDescription = "$preview, $info" },
+            writable,
+            description = stringResource(R.string.set_value, label),
+        )
+        SettingsButton(
+            "+",
+            { change(range.at(tick + 1).toString()) },
+            Modifier.width(52.dp),
+            writable && tick < range.lastIndex,
+            description = stringResource(R.string.increase_setting, label),
+        )
     }
+}
+
+@Composable
+internal fun SettingHelpButton(label: String, @androidx.annotation.StringRes help: Int) {
+    val resources = LocalResources.current
+    var open by remember(label) { mutableStateOf(false) }
+    TextButton(
+        onClick = { open = true },
+        modifier = Modifier.size(48.dp),
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Text(
+            "ⓘ",
+            Modifier.clearAndSetSemantics {
+                contentDescription = resources.getString(R.string.about_setting, label)
+            },
+            fontSize = 20.sp,
+        )
+    }
+    if (open)
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(label) },
+            text = { Text(stringResource(help), Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = { open = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
 }

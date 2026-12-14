@@ -1,9 +1,13 @@
-// Loopback-only SmartCast and Jellyfin fixtures for the Android Emulator’s host alias.
+// Loopback-only SmartCast and Jellyfin fixtures including TV terms, picture and HDMI controls.
+// State stays in memory. Invalid commands fail without modifying the simulated device.
 import https from 'node:https';
-import http from 'node:http';
+import { tvTerms } from './tvTerms.mjs';
+import { startPlayers } from './players.mjs';
 import { randomBytes } from 'node:crypto';
+import { createTuner } from './tuner.mjs';
+import { createPicture, pictureItems, picturePresets, signalInfo } from './picture.mjs';
 
-const tvInputs = ['HDMI-1', 'HDMI-2', 'HDMI-3', 'SmartCast'];
+const tvInputs = ['HDMI-1', 'HDMI-2', 'HDMI-3', 'Antenna', 'SmartCast'];
 const barInputs = ['AUX 1', 'AUX 2', 'Digital', 'Optical', 'Bluetooth', 'USB'];
 const privacyDefaults = {smart_interactivity:'On', limit_ad_tracking:'Off', ad_replacement:'On'};
 const barDefaults = {vizio_tv_remote:'On', eco_power:'On'};
@@ -21,9 +25,23 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
   const tvAudio = {volume: 6, mute: 'Off', tv_speakers: 'Off'};
   const barAudio = {volume: 12, mute: 'Off'};
   const audioWrites = [];
-  const picture = {brightness: 50, mode: 'Standard'};
+  const picture = createPicture();
+  const timers = {sleep_timer:'Off', auto_power_off_timer:'Off'};
+  const sizes = {hdmi1:0, hdmi3:5};
   const hdmiColor = {hdmi1:'On', hdmi3:'Off'};
   let source = 'HDMI-1', pairedPhone, pendingPin = false, tvPower = 1, barPower = 1;
+  let tuner = createTuner();
+  function selectSource(input) {
+    if (!tvInputs.includes(input)) throw Error('INVALID_PARAMETER');
+    tuner.cancel();
+    terms.close();
+    source = input;
+  }
+  function setTvPower(on) {
+    tvPower = on === null ? null : Number(on);
+    if (!tvPower) tuner.cancel();
+    checkPhoneConnection();
+  }
   let otherPhones = [{'DEVICE ID':'another', 'DEVICE NAME':'Tablet'}];
   let powerMode = 'Eco Mode', barInput = 'Optical', barMessage = '';
   let phoneNetwork = 'home', setupScreen = '', demoAt = 0, confirmUntil = 0;
@@ -32,13 +50,37 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
   let barHotspotRequested = false;
   const barSystem = {...barDefaults};
   let foreground = {NAME_SPACE: 5, APP_ID: '1', MESSAGE: null};
+  function showSmartCastHome() {
+    selectSource('SmartCast');
+    foreground = {NAME_SPACE:4, APP_ID:'1', MESSAGE:'http://127.0.0.1:12345/scfs/sctv/main.html#/home'};
+  }
   const settings = {...privacyDefaults};
   const servers = [];
-  const jellyfinKey = randomBytes(16).toString('hex');
-  const secondKey = randomBytes(16).toString('hex');
-  const secondSessionRequests = [];
-  let jellyfinPort, paused = false;
-  const sessionRequests = [];
+  const terms = tvTerms();
+  let players;
+  let ignoreLaunch = false;
+  let rejectedWrite;
+  // Gate one reply after processing the request. Other connections must keep working.
+  const delays = new Map();
+  function holdReply(kind, path) {
+    const id = kind + path;
+    if (delays.has(id)) throw Error('Reply is already held');
+    let resume;
+    const gate = new Promise(resolve => { resume = resolve; });
+    const hold = {
+      gate, waiting: false,
+      release() {
+        if (delays.get(id) !== hold) return;
+        delays.delete(id);
+        hold.waiting = false;
+        clearTimeout(timer);
+        resume();
+      },
+    };
+    const timer = setTimeout(hold.release, 15000);
+    delays.set(id, hold);
+    return hold;
+  }
   function networkStatus(kind) {
     const {ethernet, wifi, savedSsid} = networks[kind];
     const awake = (kind === 'tv' ? tvPower : barPower) !== 0;
@@ -90,12 +132,14 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       barInput = 'Optical';
       barMessage = 'Factory settings restored';
     } else {
+      terms.reset();
       pairedPhone = undefined;
       otherPhones = [];
       pendingPin = false;
       token = randomBytes(16).toString('hex');
       powerMode = 'Eco Mode';
       tvPower = 1;
+      tuner = createTuner();
       source = tvInputs[0];
       setupScreen = 'language';
       demoAt = Date.now() + 60000;
@@ -103,7 +147,9 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       foreground = {NAME_SPACE:5, APP_ID:'1', MESSAGE:null};
       Object.assign(settings, privacyDefaults);
       Object.assign(tvAudio, {volume:6, mute:'Off', tv_speakers:'On'});
-      Object.assign(picture, {brightness:50, mode:'Standard'});
+      Object.assign(picture, createPicture());
+      timers.sleep_timer = timers.auto_power_off_timer = 'Off';
+      Object.assign(sizes, {hdmi1:0, hdmi3:5});
       Object.assign(hdmiColor, {hdmi1:'Off', hdmi3:'Off'});
     }
   }
@@ -117,8 +163,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     if (!bar && kind !== 'tv') throw Error('Unknown device');
     if (key === 'power') {
       if (bar) { barPower = barPower ? 0 : 1; barMessage = ''; }
-      else { tvPower = tvPower ? 0 : 1; confirmUntil = 0; }
-      checkPhoneConnection();
+      else { setTvPower(!tvPower); confirmUntil = 0; }
+      if (bar) checkPhoneConnection();
       return;
     }
     if (!(bar ? barPower : tvPower)) return;
@@ -126,7 +172,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     if (key === 'volume-up' || key === 'volume-down') adjustVolume(bar, key === 'volume-up');
     else if (key === 'input') {
       if (bar) barInput = next(barInputs, barInput);
-      else if (!tvOverlay()) source = next(tvInputs, source);
+      else if (!tvOverlay()) selectSource(next(tvInputs, source));
     } else if (!bar) {
       if (key === 'input-volume-up') {
         if (['language','demo'].includes(tvOverlay())) setupScreen = '';
@@ -155,6 +201,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     if (path === '/state/device/deviceinfo') return value({
       SETTINGS_ROOT: bar ? 'audio_settings' : 'tv_settings',
       MODEL_NAME: bar ? 'Test Soundbar' : 'Test Display',
+      ...(!bar && picture.resolution ? {SYSTEM_PICTURE_MODES:picturePresets} : {}),
       SERIAL_NUMBER: bar ? 'fixture-b' : 'fixture-a'
     });
     if (path === '/pairing/start' || path === '/pairing/cancel') {
@@ -171,6 +218,10 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       return { ITEM: { AUTH_TOKEN: token } };
     }
     if (!bar && auth !== token) throw Error('UNAUTHORIZED');
+    if (!bar && method === 'PUT' && rejectedWrite && path.endsWith('/'+rejectedWrite)) {
+      rejectedWrite = undefined;
+      throw Error('INVALID_PARAMETER');
+    }
     const reset = {CNAME:bar ? 'reset_defaults' : 'factory_reset', NAME:'Factory reset',
       TYPE:'T_ACTION_V1', HASHVAL:67, VALUE:1};
     const resetPath = bar ? '/audio_settings/system/reset_defaults' : '/tv_settings/system/reset_and_admin/factory_reset';
@@ -182,13 +233,22 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       }
       return items(reset);
     }
+    if (!bar && path === '/menu_native/dynamic/tv_settings/cast/tos_accepted') {
+      if (method !== 'GET') throw Error('READ_ONLY');
+      return value(String(terms.accepted));
+    }
     if (path === '/key_command/') {
       for (const key of body.KEYLIST) {
         keys.push([bar ? 'bar' : 'tv', key.CODESET, key.CODE]);
         if (key.CODESET === 11 && [0,1].includes(key.CODE)) {
-          if (bar) barPower = key.CODE;
-          else tvPower = key.CODE;
-          checkPhoneConnection();
+          if (bar) { barPower = key.CODE; checkPhoneConnection(); }
+          else setTvPower(key.CODE);
+        } else if (!bar && tvPower && !tvOverlay() && key.CODESET === 4 && key.CODE === 15) {
+          showSmartCastHome();
+        } else if (!bar && tvPower && source === 'SmartCast') {
+          terms.key(key.CODESET,key.CODE);
+        } else if (!bar && tvPower && !tvOverlay() && source === 'Antenna') {
+          tuner.key(key.CODESET, key.CODE);
         }
         if (key.CODESET !== 5 || (!bar && tvAudio.tv_speakers === 'Off')) continue;
         if ([0,1].includes(key.CODE)) adjustVolume(bar, key.CODE === 1);
@@ -201,23 +261,54 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       return items({ CNAME: 'power_mode', VALUE: bar ? barPower : tvPower });
     }
     if (path.endsWith('/current_inputs')) return value(tvInputs.map((name, i) => ({
-      CNAME:name === 'SmartCast' ? 'cast' : 'hdmi'+(i+1), NAME:name, ENABLED:true, SELECTED:source === name
+      CNAME:name === 'SmartCast' ? 'cast' : name === 'Antenna' ? 'tuner' : 'hdmi'+(i+1),
+      NAME:name, ENABLED:true, SELECTED:source === name
     })));
     if (path.endsWith('/devices/current_input')) {
-      if (method === 'PUT') source = body.VALUE;
+      if (method === 'PUT') selectSource(body.VALUE);
       return items({CNAME:'current_input', VALUE:source, HASHVAL:47});
+    }
+    if (!bar && path.endsWith('/tv_settings/devices')) {
+      return items({CNAME:'current_input', VALUE:source},
+        ...Object.keys(sizes).map(name => ({CNAME:name, NAME:tvInputs[Number(name.slice(-1))-1], TYPE:'T_MENU_V1'})));
+    }
+    const size = path.match(/\/tv_settings\/devices\/(hdmi\d+)\/picture_size(\/horizontal_size)?$/);
+    if (!bar && size && Object.hasOwn(sizes, size[1])) {
+      if (method === 'PUT') {
+        if (!size[2] || body.HASHVAL !== 86 || !Number.isInteger(body.VALUE) ||
+            body.VALUE < -10 || body.VALUE > 10 || body.VALUE % 5) throw Error('INVALID_PARAMETER');
+        sizes[size[1]] = body.VALUE;
+      }
+      return items({CNAME:'horizontal_size', TYPE:'T_VALUE_V1', VALUE:sizes[size[1]],
+        MINIMUM:-10, MAXIMUM:10, INCREMENT:5, HASHVAL:86});
     }
     const port = path.match(/\/tv_settings\/devices\/(hdmi\d+)(\/hdmi_color)?$/);
     if (!bar && port && Object.hasOwn(hdmiColor,port[1])) {
       const name = port[1];
       if (method === 'PUT') {
-        if (!port[2] || body.HASHVAL !== 83 || !['On','Off'].includes(body.VALUE)) throw Error('INVALID_PARAMETER');
+        if (name === picture.lockedUhd || !port[2] || body.HASHVAL !== 83 || !['On','Off'].includes(body.VALUE)) throw Error('INVALID_PARAMETER');
         hdmiColor[name] = body.VALUE;
       }
-      return items({CNAME:'hdmi_color', TYPE:'T_LIST_V1', ELEMENTS:['Off','On'], VALUE:hdmiColor[name], HASHVAL:83});
+      const uhd = {CNAME:'hdmi_color', TYPE:'T_LIST_V1', ELEMENTS:['Off','On'], VALUE:hdmiColor[name], HASHVAL:83};
+      if (name === picture.lockedUhd && path.startsWith('/menu_native/dynamic/'))
+        Object.assign(uhd,{ENABLED:'FALSE', HIDDEN:'TRUE'});
+      return port[2] ? items(uhd) : items(uhd, {CNAME:'picture_size', TYPE:'T_MENU_V1'});
     }
-    if (path.endsWith('/tv_settings')) return items({CNAME:'system', NAME:'System', TYPE:'T_MENU_V1'},
-      {CNAME:'audio', NAME:'Audio', TYPE:'T_MENU_V1'});
+    if (path.endsWith('/tv_settings')) return items(
+      ...['system','audio','timers','devices'].map(CNAME => ({CNAME, TYPE:'T_MENU_V1'})));
+    if (!bar && path.includes('/tv_settings/timers')) {
+      const leaf = path.split('/').at(-1);
+      const rows = Object.entries(timers).map(([CNAME,VALUE],i) => ({CNAME, VALUE, TYPE:'T_LIST_V1',
+        NAME:i ? 'Auto Power Off' : 'Sleep Timer', HASHVAL:81+i, ELEMENTS:i ? ['Off','10 minutes'] : ['Off','30 minutes']}));
+      if (leaf === 'timers' && method === 'GET') return items(...rows);
+      const row = rows.find(r => r.CNAME === leaf);
+      if (!row) throw Error('URI_NOT_FOUND');
+      if (method === 'PUT') {
+        if (body.HASHVAL !== row.HASHVAL || !row.ELEMENTS.includes(body.VALUE)) throw Error('INVALID_PARAMETER');
+        timers[leaf] = row.VALUE = body.VALUE;
+      }
+      return items(row);
+    }
     const mode = {CNAME:'power_mode', NAME:'Power Mode', TYPE:'T_LIST_V1', VALUE:powerMode,
       HASHVAL:72, ELEMENTS:['Eco Mode','Quick Start']};
     if (path.endsWith('/tv_settings/system/power_mode')) {
@@ -230,36 +321,32 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     if (path.endsWith('/tv_settings/system')) return items(
       {CNAME:'mobile_devices', NAME:'Mobile Devices', TYPE:'T_MENU_V1'},
       {CNAME:'reset_and_admin', NAME:'Reset & Admin', TYPE:'T_MENU_V1'},
-      mode);
+      mode, {CNAME:'system_information', NAME:'System information', TYPE:'T_MENU_V1'});
+    if (!bar && path.endsWith('/system/system_information'))
+      return items({CNAME:'tv_information', NAME:'TV information', TYPE:'T_MENU_V1'});
     if (path.endsWith('/system/mobile_devices')) return items({CNAME:'paired_devices', NAME:'Paired devices',
       TYPE:'T_LIST_PAIRED_DEVICES_V1', VALUE:[...otherPhones, ...(pairedPhone ? [pairedPhone] : [])]});
     if (path === '/app/current') return {ITEM: {VALUE: foreground}};
     if (path === '/app/launch' && method === 'PUT') {
       launched.push(body.VALUE);
+      if (!terms.accepted) { showSmartCastHome(); return {}; }
+      if (ignoreLaunch) {
+        ignoreLaunch = false;
+        return {};
+      }
+      selectSource('SmartCast');
       foreground = body.VALUE;
       return {};
     }
-    if (path.includes('/tv_settings/picture')) {
-      const brightness = {CNAME:'brightness', NAME:'Brightness', TYPE:'T_VALUE_V1', VALUE:picture.brightness,
-        MINIMUM:0, MAXIMUM:100, INCREMENT:1, HASHVAL:43};
-      const mode = {CNAME:'picture_mode', NAME:'Picture mode', TYPE:'T_LIST_V1', VALUE:picture.mode, ELEMENTS:['Standard','Movie','Game'], HASHVAL:44};
-      if (path.endsWith('/picture')) return items(mode,brightness);
-      if (path.endsWith('/picture_mode')) {
-        if (method === 'PUT') picture.mode = body.VALUE;
-        return items({...mode, VALUE:picture.mode});
-      }
-      if (path.endsWith('/brightness')) {
-        if (method === 'PUT') {
-          if (body.HASHVAL !== brightness.HASHVAL || !Number.isInteger(body.VALUE)) throw Error('INVALID_PARAMETER');
-          picture.brightness = body.VALUE;
-        }
-        return items({...brightness, VALUE:picture.brightness});
-      }
+    if (!bar && path.endsWith('/system/system_information/tv_information')) {
+      return items(...signalInfo(picture, source).filter(i => i.VALUE !== null).map(i => ({...i, TYPE:'T_STRING_V1'})));
     }
+    if (!bar && path.includes('/tv_settings/picture')) return items(...pictureItems(picture, path, method, body));
     if (path.includes('/system/reset_and_admin')) {
       const advertised = path.includes('/advertising') ? ['ad_replacement','limit_ad_tracking'] : ['smart_interactivity'];
       const leaf = path.split('/').at(-1);
-      const names = leaf in settings ? advertised.filter(name => name === leaf) : advertised;
+      const names = advertised.filter(name => Object.hasOwn(settings,name) &&
+        (!advertised.includes(leaf) || name === leaf));
       if (method === 'PUT') {
         if (!names.includes(leaf) || body.HASHVAL !== 41 || !['On','Off'].includes(body.VALUE)) throw Error('INVALID_PARAMETER');
         settings[leaf] = body.VALUE;
@@ -354,6 +441,11 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
           const data = JSON.parse(Buffer.concat(chunks).toString() || '{}');
           result = { STATUS: { RESULT:'SUCCESS' }, ...reply(bar,req.url,req.method,data,req.headers.auth) };
         } catch { result = { STATUS: { RESULT:'INVALID_PARAMETER' } }; }
+        const hold = delays.get((bar ? 'bar' : 'tv') + req.url);
+        if (hold && !hold.waiting) {
+          hold.waiting = true;
+          await hold.gate;
+        }
         res.setHeader('Content-Type','application/json');
         res.end(JSON.stringify(result));
       });
@@ -361,28 +453,14 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       servers.push(server);
       boundPorts[bar ? 'bar' : 'tv'] = server.address().port;
     }
-    const jellyfin = http.createServer((req,res) => {
-      const second = req.url.startsWith('/second/');
-      const base = second ? '/second' : '';
-      const listing = req.method === 'GET' && req.url.startsWith(base+'/Sessions?');
-      const pause = second && req.method === 'POST' && req.url === base+'/Sessions/fixture/Playing/Pause';
-      const valid = (listing || pause) &&
-        req.headers.authorization === 'MediaBrowser Client="lumo-remote", Token="' + (second ? secondKey : jellyfinKey) + '"';
-      (second ? secondSessionRequests : sessionRequests).push(valid);
-      if (valid && pause) paused = true;
-      res.writeHead(valid ? 200 : 401, {'Content-Type':'application/json'});
-      const session = {Id:'fixture', RemoteEndPoint:'10.0.2.2', NowPlayingItem:{Name:'Second server movie',
-        RunTimeTicks:9000000000}, PlayState:{PositionTicks:500000000, IsPaused:paused, CanSeek:true}};
-      res.end(valid ? JSON.stringify(second && listing ? [session] : []) : '{}');
-    });
-    await new Promise((resolve,reject) => jellyfin.once('error',reject).listen(0,'127.0.0.1',resolve));
-    servers.push(jellyfin);
-    jellyfinPort = jellyfin.address().port;
+    players = await startPlayers(servers);
   } catch (e) { for (const server of servers) server.close(); throw e; }
-  return { ports:boundPorts, keys, pairing, settings, picture, hdmiColor, launched, tvAudio, barAudio, audioWrites, sessionRequests, jellyfinPort, jellyfinKey,
-    secondKey, secondSessionRequests,
+  return { ports:boundPorts, keys, pairing, settings, picture, hdmiColor, sizes, launched, tvAudio, barAudio,
+    audioWrites, ...players,
     panel() {
       return {tvPower, barPower, source, powerMode, paired:Boolean(pairedPhone),
+        termsAccepted:terms.accepted, termsScreen:source === 'SmartCast' ? terms.screen : '',
+        channel:source === 'Antenna' ? tuner.display : '',
         pinVisible:Boolean(pendingPin && tvPower && !tvOverlay()), overlay:tvOverlay(),
         tvVolume:tvAudio.volume, speakers:tvAudio.tv_speakers, barVolume:barAudio.volume, barMute:barAudio.mute,
         barInput, barMessage, barSystem:{...barSystem}, phoneNetwork, networkNames, homePassword,
@@ -396,11 +474,13 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       phoneNetwork = kind;
       return true;
     },
-    isPaused() { return paused; },
-    setTvPower(on) { tvPower = on === null ? null : Number(on); checkPhoneConnection(); },
-    showSmartCastHome() {
-      source = 'SmartCast';
-      foreground = {NAME_SPACE:4, APP_ID:'1', MESSAGE:'http://127.0.0.1:12345/scfs/sctv/main.html#/home'};
-    },
-    close() { for (const server of servers) { server.close(); server.closeAllConnections(); } } };
+    holdReply,
+    ignoreNextLaunch() { ignoreLaunch = true; },
+    rejectNextTvWrite(name) { rejectedWrite = name; },
+    setTvPower,
+    showSmartCastHome, requireTerms:() => terms.reset(),
+    close() {
+      for (const hold of delays.values()) hold.release();
+      for (const server of servers) { server.close(); server.closeAllConnections(); }
+    } };
 }

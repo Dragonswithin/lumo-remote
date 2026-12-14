@@ -46,7 +46,13 @@ internal interface SavedFile {
 internal class PrivateFile(path: File) : SavedFile {
     private val atomic = AtomicFile(path)
 
-    override fun read(): ByteArray = atomic.readFully()
+    override fun read(): ByteArray =
+        try {
+            atomic.readFully()
+        } catch (failure: java.io.FileNotFoundException) {
+            if (atomic.baseFile.exists()) throw java.io.IOException("Saved file is unavailable.")
+            throw failure
+        }
 
     override fun replace(bytes: ByteArray) = atomic.writeBytes(bytes)
 }

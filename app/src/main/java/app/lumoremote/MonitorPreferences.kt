@@ -1,12 +1,10 @@
 /**
- * Owns the private background-service preference. Commands use a shared worker so a notification
- * stop, an activity restart and a switch change take effect in order. Start failures restore the
- * previous preference and propagate to the settings screen.
+ * Stores the user's background preference on a serial worker. RemoteMonitor owns the actual service
+ * state. Preference failures reach the caller without exposing device data.
  */
 package app.lumoremote
 
 import android.content.Context
-import android.content.Intent
 import androidx.core.content.edit
 import java.util.concurrent.Executors
 
@@ -16,17 +14,9 @@ internal class MonitorPreferences(private val context: Context) {
 
     fun backgroundEnabled() = preferences.getBoolean("background", false)
 
-    fun background(enabled: Boolean, controlService: Boolean = true) {
-        val previous = preferences.getBoolean("background", false)
+    fun background(enabled: Boolean) {
         preferences.edit { putBoolean("background", enabled) }
-        if (!controlService) return
-        val service = Intent(context, MonitorService::class.java)
-        try {
-            if (enabled) context.startForegroundService(service) else context.stopService(service)
-        } catch (e: RuntimeException) {
-            preferences.edit { putBoolean("background", previous) }
-            throw e
-        }
+        RemoteMonitor.changed()
     }
 
     companion object {

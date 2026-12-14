@@ -1,5 +1,17 @@
 <resources>
-    <string name="app_name">Lumo Remote</string>
+    <string name="app_name" translatable="false">Lumo Remote</string>
     <string name="shortcut_devices">Paired devices</string>
     <string name="shortcut_apps">Apps</string>
+    <string name="about_lumo">About Lumo Remote</string>
+    <string name="app_privacy_title">App privacy policy</string>
+    <string name="about_detail">App privacy policy, version and connection help</string>
+    <string name="app_version">Lumo Remote %1$s (build %2$d)</string>
+    <string name="about_compatibility">An independent remote for compatible Vizio SmartCast TVs and soundbars. Vizio does not make or endorse Lumo Remote.</string>
+    <string name="help_title">Can’t connect?</string>
+    <string name="local_help">Turn the device on. Check that your phone and device share a network. A wired connection is fine. Allow Nearby devices if Android asks. For a new device, use its setup Wi-Fi from Paired devices.</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="try_again">Try again</string>
+    <string name="loading_remotes">Loading remotes…</string>
+    <string name="recovery_help">Your saved file is still on this phone. Check available storage and try again. If this continues, keep the app installed and contact support. Clearing app storage will erase your remotes and saved connections.</string>
 </resources>

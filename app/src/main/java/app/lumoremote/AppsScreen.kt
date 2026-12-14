@@ -1,468 +1,476 @@
 /**
- * Displays downloaded apps and edits local shortcuts. The ViewModel uses dedicated workers for
- * launches, catalog refresh and persistence. A failed edit keeps the draft available on screen.
+ * Displays the TV app switch, catalog, pins and shortcuts on the main thread. Direct pin management
+ * returns to the remote. Lists retain scroll positions. The ViewModel handles I/O, saves and launch
+ * errors.
  */
 package app.lumoremote
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 internal fun AppsScreen(
     model: AppsModel,
     tvNotice: String?,
+    tv: RemoteDevice,
+    shell: RemoteShellModel,
+    target: String,
+    directPins: Boolean,
     navigate: (String) -> Unit,
-    openPhone: (String) -> Unit,
+    web: WebsiteActions,
 ) {
-    if (!model.loaded) {
-        NativeSettingsPage("Apps", true, navigate, tab = "apps", showBack = false) {
-            SettingsNote(model.message.ifEmpty { "Loading apps…" })
-            if (model.message.isNotEmpty()) SettingsButton("Retry", model::reload)
+    val catalog = rememberLazyListState()
+    val pins = rememberLazyListState()
+    val shortcuts = rememberLazyListState()
+    val page = if (directPins) AppsPage.PINNED else model.page
+    val list =
+        when (page) {
+            AppsPage.CATALOG -> catalog
+            AppsPage.PINNED -> pins
+            AppsPage.SHORTCUTS -> shortcuts
         }
-        return
-    }
-    var query by remember { mutableStateOf("") }
-    var expanded by remember { mutableStateOf(emptySet<String>()) }
-    var editing by remember { mutableStateOf<CustomShortcut?>(null) }
-    var formRevision by remember { mutableIntStateOf(0) }
-    var rename by remember { mutableStateOf<Int?>(null) }
-    val scroll = rememberLazyListState()
-    val dragging by scroll.interactionSource.collectIsDraggedAsState()
+    val dragging by list.interactionSource.collectIsDraggedAsState()
     val focus = LocalFocusManager.current
     LaunchedEffect(dragging) { if (dragging) focus.clearFocus() }
-    val (pins, custom) = model.buttons
-    var pickingServer by remember { mutableStateOf(false) }
-    var pickingPin by remember { mutableStateOf(false) }
-    val servers = custom.filter { it.jellyfin }
-    val apps = remember(model.listing) { tvAppDirectory(model.listing?.apps.orEmpty()) }
-    fun move(from: Int, to: Int) {
-        if (from != to && to in pins.indices)
-            model.save(pins.toMutableList().apply { add(to, removeAt(from)) })
+    val tvReady = tvNotice == null && shell.appsAvailable(tv)
+    val backToRemote = directPins || page == AppsPage.CATALOG
+    val back: () -> Unit = {
+        if (backToRemote) navigate("remote") else model.show(AppsPage.CATALOG)
     }
-    fun toggle(id: String, name: String) {
-        model.save(
-            if (pins.any { it.app == id }) pins.filterNot { it.app == id }
-            else pins + PinnedShortcut(id, name)
-        )
-    }
-    fun chooseServer(pin: Boolean) {
-        val one = servers.singleOrNull()
-        when {
-            servers.isEmpty() -> navigate(if (pin) "jellyfin/pin" else "jellyfin")
-            one == null -> {
-                pickingPin = pin
-                pickingServer = true
-            }
-            pin -> toggle(one.id, one.name)
-            else -> model.open(one.id, openPhone)
+    BackHandler(onBack = back)
+    val title =
+        when (page) {
+            AppsPage.CATALOG -> stringResource(R.string.shortcut_apps)
+            AppsPage.PINNED -> stringResource(R.string.label_on_the_remote)
+            AppsPage.SHORTCUTS -> stringResource(R.string.label_custom_shortcuts)
         }
-    }
-    NativeSettingsPage("Apps", true, navigate, tab = "apps", showBack = false, scroll = false) {
+    NativeSettingsPage(
+        title,
+        back = back,
+        backLabel =
+            stringResource(if (backToRemote) R.string.label_remote else R.string.shortcut_apps),
+        scroll = false,
+    ) {
+        if (!model.loaded) {
+            StatusMessage(model.message.ifEmpty { stringResource(R.string.label_loading_apps) })
+            if (model.message.isNotEmpty())
+                SettingsButton(stringResource(R.string.label_retry), model::reload)
+            return@NativeSettingsPage
+        }
+        val review = rememberTermsGuide(tv, shell::updateTerms, shell::checkTerms)
+        val requirement =
+            @Composable {
+                if (tv.appsEnabled) TvTermsHelp(tv, review, tvNotice == null)
+                else if (page != AppsPage.CATALOG)
+                    SettingsNote(stringResource(R.string.tv_apps_paused))
+            }
+        LaunchedEffect(model.scrollTo, list) {
+            val position = model.scrollTo ?: return@LaunchedEffect
+            list.scrollToItem(position)
+            model.scrolled()
+        }
+        if (
+            model.message.isNotEmpty() &&
+                model.removing == null &&
+                model.draft == null &&
+                model.rename == null
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusMessage(model.message, Modifier.weight(1f))
+                if (model.undo != null)
+                    TextButton(onClick = model::undoPins, enabled = !model.saving) {
+                        Text(stringResource(R.string.label_undo))
+                    }
+                TextButton(onClick = model::dismiss) {
+                    Text(stringResource(R.string.label_dismiss))
+                }
+            }
+        }
+        var destination by remember { mutableStateOf<Int?>(null) }
         LazyColumn(
             Modifier.fillMaxSize(),
-            state = scroll,
+            state = list,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-            if (tvNotice != null) item(key = "standby") { SettingsNote(tvNotice) }
-            item(key = "pins") {
-                SettingsPanel {
-                    Text(
-                        "On the Remote",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    SettingsNote("Tap a name to open it. Use ✎ to rename it, or drag ≡ to reorder.")
-                    if (pins.isEmpty()) SettingsNote("Nothing pinned yet. Pin apps below.")
-                    for ((index, pin) in pins.withIndex()) key(pin.app) {
-                        HorizontalDivider()
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "≡",
-                                Modifier.pointerInput(index, pins) {
-                                        var distance = 0f
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = { distance = 0f },
-                                            onDragEnd = {
-                                                move(
-                                                    index,
-                                                    (index +
-                                                            (distance /
-                                                                    size.height.coerceAtLeast(1))
-                                                                .roundToInt())
-                                                        .coerceIn(pins.indices),
-                                                )
-                                            },
-                                        ) { event, drag ->
-                                            distance += drag.y
-                                            event.consume()
-                                        }
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = 12.dp),
-                            )
-                            SettingsButton(
-                                model.buttons.buttonLabel(pin.app, pin.label),
-                                { model.open(pin.app, openPhone) },
-                                Modifier.weight(1f),
-                                enabled = tvNotice == null || model.buttons.phoneUrl(pin.app) != null,
-                            )
-                            SettingsButton(
-                                "✎",
-                                { rename = index },
-                                Modifier.width(44.dp).semantics {
-                                    contentDescription = "Rename ${pin.label}"
-                                },
-                                enabled = !model.saving,
-                            )
-                            for ((label, to) in
-                                listOf("▲" to index - 1, "▼" to index + 1)) SettingsButton(
-                                label,
-                                { move(index, to) },
-                                Modifier.width(44.dp).semantics {
-                                    contentDescription =
-                                        if (to < index) "Move ${pin.label} up"
-                                        else "Move ${pin.label} down"
-                                },
-                                enabled = !model.saving && to in pins.indices,
-                            )
-                            SettingsButton(
-                                "×",
-                                { model.save(pins.filterIndexed { i, _ -> i != index }) },
-                                Modifier.width(44.dp).semantics {
-                                    contentDescription = "Unpin ${pin.label}"
-                                },
-                                !model.saving,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-            item(key = "custom") {
-                SettingsPanel {
-                    Text(
-                        "Custom shortcuts",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    SettingsNote("Open a web page or an app from the Remote tab.")
-                    for (shortcut in custom) key(shortcut.id) {
-                        HorizontalDivider()
-                        AppRow(
-                            shortcut.id,
-                            shortcut.name,
-                            shortcut.url,
-                            model,
-                            tvNotice == null || model.buttons.phoneUrl(shortcut.id) != null,
-                            { model.open(shortcut.id, openPhone) },
-                        ) {
-                            toggle(shortcut.id, shortcut.name)
-                        }
-                        SettingsNote(
-                            (if (shortcut.opens == "phone") "On phone" else "On TV") +
-                                " · " +
-                                shortcut.url
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SettingsButton(
-                                "Edit",
-                                {
-                                    if (shortcut.jellyfin) navigate("jellyfin/edit/" + shortcut.id)
-                                    else editing = shortcut
-                                },
-                                Modifier.semantics { contentDescription = "Edit " + shortcut.name },
-                            )
-                            SettingsButton(
-                                "Delete",
-                                {
-                                    model.save(
-                                        pins.filterNot { it.app == shortcut.id },
-                                        custom - shortcut,
-                                    )
-                                },
-                                enabled = !model.saving,
-                            )
-                        }
-                    }
-                    HorizontalDivider()
-                    val entry = editing ?: CustomShortcut("", "", "https://", "")
-                    key(entry.id, formRevision) {
-                        ShortcutForm(entry, !model.saving, { editing = null }) { edited, pin ->
-                            val isNew = entry.id.isEmpty()
-                            val updatedPins =
-                                if (isNew && pin) pins + PinnedShortcut(edited.id, edited.name)
-                                else
-                                    pins.map {
-                                        if (it.app == entry.id && it.label == entry.name)
-                                            it.copy(label = edited.name)
-                                        else it
-                                    }
-                            model.save(
-                                updatedPins,
-                                if (isNew) custom + edited
-                                else custom.map { if (it.id == entry.id) edited else it },
-                            ) {
-                                editing = null
-                                formRevision++
+            when (page) {
+                AppsPage.CATALOG -> {
+                    item("search") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (model.query.isBlank()) {
+                                PreferenceSwitch(
+                                    stringResource(R.string.tv_apps_switch),
+                                    target,
+                                    tv.appsEnabled,
+                                    !shell.switching,
+                                ) {
+                                    shell.setTvApps(tv.id, it)
+                                }
+                                StatusMessage(shell.message)
+                                if (!tv.appsEnabled && !tv.termsPending)
+                                    SettingsNote(stringResource(R.string.tv_terms_reset))
                             }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-            item(key = "apps-title") {
-                CatalogBand(first = true) {
-                    Text(
-                        "TV apps",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    SettingsNote(
-                        "Tap a group to see its apps, or search. Pin an app to add it to the Remote tab."
-                    )
-                    OutlinedTextField(
-                        query,
-                        { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Search apps") },
-                        shape = keyShape,
-                    )
-                    if (model.listing?.updateFailed == true)
-                        SettingsNote(
-                            if (model.listing?.apps.isNullOrEmpty())
-                                "Connect to the internet to download the TV app list."
-                            else "Showing your saved app list."
-                        )
-                }
-            }
-            val words = query.trim().lowercase().split(Regex("\\s+")).filter(String::isNotBlank)
-            for (category in
-                if (words.isEmpty()) categoryIds.keys.toList() + "Other" else listOf("")) {
-                val group =
-                    apps.filter {
-                        if (words.isEmpty()) it.category == category
-                        else words.all(it.name.lowercase()::contains)
-                    }
-                if (group.isEmpty()) {
-                    if (words.isNotEmpty()) item { CatalogBand { SettingsNote("No matches") } }
-                    continue
-                }
-                if (words.isEmpty())
-                    item(key = "group:$category") {
-                        CatalogBand {
-                            HorizontalDivider()
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .clickable(role = Role.Button) {
-                                        expanded =
-                                            if (category in expanded) expanded - category
-                                            else expanded + category
-                                    }
-                                    .heightIn(min = 46.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            ) {
-                                Text(
-                                    if (category in expanded) "▾" else "▸",
-                                    Modifier.clearAndSetSemantics {},
+                            requirement()
+                            AppsSearch(model, tvNotice)
+                            if (model.query.isBlank())
+                                SettingsLink(
+                                    stringResource(
+                                        if (tv.appsAllowed) R.string.label_home_app
+                                        else R.string.home_input
+                                    ),
+                                    { navigate("monitor/apps") },
+                                    detail =
+                                        stringResource(
+                                            if (tv.appsAllowed) R.string.home_app_summary
+                                            else R.string.home_input_summary
+                                        ),
+                                    enabled = !shell.switching,
                                 )
-                                Text(category, fontWeight = FontWeight.SemiBold)
-                                SettingsNote("(${group.size})")
+                        }
+                    }
+                    catalogRows(model, tvReady, navigate, web)
+                }
+                AppsPage.PINNED -> {
+                    item("order") {
+                        Column {
+                            requirement()
+                            if (model.buttons.pins.isEmpty()) {
+                                SettingsNote(stringResource(R.string.no_pinned_apps))
+                                SettingsButton(
+                                    stringResource(R.string.label_browse_tv_apps),
+                                    {
+                                        model.show(AppsPage.CATALOG)
+                                        if (directPins) navigate("apps")
+                                    },
+                                )
+                            } else if (model.buttons.pins.size > 1) {
+                                SettingsButton(
+                                    if (model.reorder) stringResource(R.string.label_done)
+                                    else stringResource(R.string.label_reorder_pins),
+                                    model::toggleReorder,
+                                    enabled = !model.saving,
+                                )
+                                if (model.reorder)
+                                    SettingsNote(stringResource(R.string.reorder_guide))
+                            }
+                            tvNotice?.let { SettingsNote(it) }
+                        }
+                    }
+                    val keys = pinKeys(model.buttons.pins)
+                    itemsIndexed(model.buttons.pins, key = { i, _ -> keys[i] }) { index, _ ->
+                        PinRow(
+                            model,
+                            index,
+                            list,
+                            tvReady,
+                            destination,
+                            { destination = it },
+                            web,
+                        )
+                    }
+                }
+                AppsPage.SHORTCUTS -> {
+                    item("create") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            requirement()
+                            SettingsButton(
+                                stringResource(R.string.label_add_shortcut),
+                                { model.begin() },
+                                Modifier.fillMaxWidth(),
+                                enabled = !model.saving,
+                                active = true,
+                            )
+                            tvNotice?.let { SettingsNote(it) }
+                            if (model.buttons.custom.isEmpty()) {
+                                SettingsNote(stringResource(R.string.shortcut_summary))
                             }
                         }
                     }
-                if (words.isNotEmpty() || category in expanded)
-                    items(group, key = { "app:" + it.id }) { app ->
-                        CatalogBand {
-                            val jellyfin = app == jellyfinListing
-                            val destination =
-                                if (jellyfin) servers.singleOrNull()?.id ?: app.id else app.id
-                            AppRow(
-                                destination,
-                                app.name,
-                                model.listing?.fetched,
-                                model,
-                                tvNotice == null,
-                                {
-                                    if (jellyfin) chooseServer(false)
-                                    else model.open(app.id, openPhone)
-                                },
-                            ) {
-                                if (jellyfin) chooseServer(true) else toggle(app.id, app.name)
-                            }
-                        }
+                    items(model.buttons.custom, key = { "shortcut:" + it.id }) {
+                        ShortcutRow(it, model, tvReady, navigate, web)
                     }
-            }
-            item(key = "refresh") {
-                CatalogBand(last = true) {
-                    SettingsButton(
-                        if (model.refreshing) "Updating app list…" else "Update app list",
-                        { model.refresh(true) },
-                        enabled = !model.refreshing,
-                    )
                 }
             }
         }
     }
-    if (pickingServer)
-        AlertDialog(
-            onDismissRequest = { pickingServer = false },
-            title = { Text("Choose a Jellyfin server") },
-            text = {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (server in servers) SettingsLink(
-                        server.name,
-                        {
-                            pickingServer = false
-                            if (pickingPin) toggle(server.id, server.name)
-                            else model.open(server.id, openPhone)
-                        },
-                        detail = server.url,
-                        enabled = pickingPin || tvNotice == null,
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { pickingServer = false }) { Text("Cancel") } },
-        )
-    val index = rename
-    if (index != null && index in pins.indices) {
-        var name by remember(index) { mutableStateOf(pins[index].label) }
-        AlertDialog(
-            onDismissRequest = { rename = null },
-            title = { Text("Pinned button name") },
-            text = { OutlinedTextField(name, { name = it }, label = { Text("Name") }) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        model.save(
-                            pins.mapIndexed { i, p -> if (i == index) p.copy(label = name) else p }
-                        ) {
-                            rename = null
-                        }
-                    }
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = { TextButton(onClick = { rename = null }) { Text("Cancel") } },
-        )
-    }
-    if (model.message.isNotEmpty())
-        AlertDialog(
-            onDismissRequest = model::dismiss,
-            text = { Text(model.message) },
-            confirmButton = { TextButton(onClick = model::dismiss) { Text("OK") } },
-        )
+    ShortcutDialogs(model)
+    model.serverPicker?.let { ServerDialog(it, model, tvReady, web) }
 }
 
 @Composable
-private fun AppRow(
-    id: String,
-    name: String,
-    version: Any?,
-    model: AppsModel,
-    enabled: Boolean,
-    open: () -> Unit,
-    pin: () -> Unit,
-) {
-    val pinned = model.buttons.pins.any { it.app == id }
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            onClick = open,
-            enabled = enabled,
-            modifier = Modifier.weight(1f).alpha(if (enabled) 1f else .35f),
+private fun AppsSearch(model: AppsModel, tvNotice: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            model.query,
+            model::search,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(R.string.label_search_tv_apps)) },
             shape = keyShape,
-            color = if (model.active == id) litFill else controlFill,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
+        )
+        if (model.query.isNotEmpty()) {
+            TextButton(onClick = { model.search("") }) {
+                Text(stringResource(R.string.label_clear_search))
+            }
+        } else {
             Row(
-                Modifier.heightIn(min = 44.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.height(IntrinsicSize.Min),
             ) {
-                if (id != jellyfinListing.id) AppIcon(id, version)
-                Text(model.buttons.buttonLabel(id, name), fontWeight = FontWeight.SemiBold)
+                SettingsLink(
+                    stringResource(R.string.label_on_the_remote),
+                    { model.show(AppsPage.PINNED) },
+                    Modifier.weight(1f).fillMaxHeight(),
+                    detail = stringResource(R.string.pin_count, model.buttons.pins.size),
+                )
+                SettingsLink(
+                    stringResource(R.string.label_shortcuts),
+                    { model.show(AppsPage.SHORTCUTS) },
+                    Modifier.weight(1f).fillMaxHeight(),
+                    detail = stringResource(R.string.saved_count, model.buttons.custom.size),
+                )
             }
         }
+        tvNotice?.let { SettingsNote(it) }
+        val listing = model.listing
+        val failed = listing?.updateFailed == true
+        val updated =
+            remember(listing?.fetched) {
+                listing?.fetched?.let {
+                    DateFormat.getDateInstance().format(Date((it * 1000L).toLong()))
+                }
+            }
+        if (model.refreshing) StatusMessage(stringResource(R.string.label_updating_app_list))
+        else {
+            val note =
+                when {
+                    failed && updated == null -> stringResource(R.string.catalog_download_failed)
+                    failed -> stringResource(R.string.catalog_offline, updated.orEmpty())
+                    updated != null -> stringResource(R.string.last_updated, updated)
+                    else -> stringResource(R.string.label_empty_catalog)
+                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsNote(note, Modifier.weight(1f))
+                TextButton(onClick = { model.refresh(true) }) {
+                    Text(
+                        if (failed) stringResource(R.string.label_retry)
+                        else stringResource(R.string.label_update_app_list)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.catalogRows(
+    model: AppsModel,
+    tvReady: Boolean,
+    navigate: (String) -> Unit,
+    web: WebsiteActions,
+) {
+    val apps = tvAppDirectory(model.listing?.apps.orEmpty())
+    val words = model.query.lowercase().split(" ").filter(String::isNotBlank)
+    val groups =
+        if (words.isEmpty()) apps.groupBy { it.category }
+        else mapOf(0 to apps.filter { app -> words.all(app.name.lowercase()::contains) })
+    for (category in
+        if (words.isEmpty()) categoryIds.keys.toList() + R.string.category_other else listOf(0)) {
+        val group = groups[category] ?: continue
+        if (group.isEmpty()) {
+            item("none") {
+                SettingsNote(
+                    if (model.listing?.apps.isNullOrEmpty()) stringResource(R.string.no_catalog)
+                    else stringResource(R.string.no_matching_apps)
+                )
+            }
+            continue
+        }
+        val expanded = words.isNotEmpty() || category in model.expanded
+        if (words.isEmpty())
+            item("category:$category") {
+                val resources = LocalResources.current
+                Row(
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .background(panelFill, keyShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, keyShape)
+                        .focusRing()
+                        .clickable(role = Role.Button) { model.expand(category) }
+                        .semantics {
+                            stateDescription =
+                                if (expanded) resources.getString(R.string.label_expanded)
+                                else resources.getString(R.string.label_collapsed)
+                        }
+                        .padding(12.dp, 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    RemoteIcon(
+                        R.drawable.remote_chevron,
+                        keyInk,
+                        16.dp,
+                        if (expanded) 180f else if (rtl) -90f else 90f,
+                    )
+                    Text(
+                        stringResource(category),
+                        Modifier.weight(1f),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    SettingsNote(group.size.toString())
+                }
+            }
+        if (expanded)
+            items(group, key = { "app:" + it.id }) { app ->
+                val jellyfin = app == jellyfinListing
+                val id = if (jellyfin) model.servers.singleOrNull()?.id ?: app.id else app.id
+                LaunchAndPin(
+                    model,
+                    id,
+                    app.name,
+                    tvReady,
+                    {
+                        if (jellyfin) model.chooseServer(ServerPicker.OPEN, navigate, web)
+                        else model.open(app.id, app.name, web)
+                    },
+                    {
+                        if (jellyfin) model.chooseServer(ServerPicker.PIN, navigate, web)
+                        else model.toggle(app.id, app.name)
+                    },
+                    jellyfin,
+                )
+            }
+    }
+    item("end") {
         SettingsButton(
-            if (pinned) "Pinned" else "Pin",
-            pin,
-            Modifier.width(76.dp),
-            !model.saving,
-            pinned,
+            stringResource(R.string.label_back_to_search),
+            { model.search(model.query) },
+            Modifier.fillMaxWidth(),
         )
     }
 }
 
-/** Each visible catalog row draws its slice of the same card, keeping offscreen artwork lazy. */
 @Composable
-private fun CatalogBand(
-    first: Boolean = false,
-    last: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
+private fun ShortcutRow(
+    shortcut: CustomShortcut,
+    model: AppsModel,
+    tvReady: Boolean,
+    navigate: (String) -> Unit,
+    web: WebsiteActions,
 ) {
-    val border = MaterialTheme.colorScheme.outlineVariant
-    Column(
-        Modifier.fillMaxWidth()
-            .drawBehind {
-                val radius = 16.dp.toPx()
-                val top = if (first) 0f else -radius
-                val h = size.height - top + if (last) 0f else radius
-                clipRect {
-                    drawRoundRect(
-                        panelFill,
-                        Offset(0f, top),
-                        Size(size.width, h),
-                        CornerRadius(radius),
-                    )
-                    val line = 1.dp.toPx()
-                    drawRoundRect(
-                        border,
-                        Offset(line / 2, top + line / 2),
-                        Size(size.width - line, h - line),
-                        CornerRadius(radius),
-                        style = Stroke(line),
-                    )
-                }
+    SettingsPanel {
+        val id = shortcut.id
+        val name = shortcut.name
+        val site = safeWebsite(shortcut.url)
+        if (model.savedId == id && tvReady)
+            SettingsButton(
+                stringResource(R.string.label_open_on_tv),
+                { model.open(id, name, web) },
+            )
+        LaunchAndPin(
+            model,
+            id,
+            name,
+            tvReady,
+            { model.open(id, name, web) },
+            { model.toggle(id, name) },
+        )
+        val destination =
+            when (shortcut.opens) {
+                "phone" -> stringResource(R.string.label_on_phone)
+                "cast" -> stringResource(R.string.cast_mode)
+                else -> stringResource(R.string.label_on_tv)
             }
-            .padding(
-                start = 13.dp,
-                end = 13.dp,
-                top = if (first) 12.dp else 3.dp,
-                bottom = if (last) 12.dp else 3.dp,
-            ),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-        content = content,
+        SettingsNote(
+            if (site.isEmpty()) stringResource(R.string.label_edit_to_fix_this_address)
+            else stringResource(R.string.label_with_detail, destination, site)
+        )
+        if (shortcut.jellyfin && shortcut.serverHost.isNotEmpty())
+            SettingsNote(stringResource(R.string.server_host, shortcut.serverHost))
+        if (id == model.home) SettingsNote(stringResource(R.string.label_home_app))
+        if (shortcut.opens == "tv" && shortcut.canCast)
+            SettingsButton(
+                stringResource(R.string.cast_page),
+                { web.cast(id) },
+                enabled = tvReady && !model.saving && model.launching == null,
+                description = stringResource(R.string.cast_name, name),
+            )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsButton(
+                stringResource(R.string.label_edit),
+                { if (shortcut.jellyfin) navigate("jellyfin/edit/$id") else model.begin(shortcut) },
+                enabled = !model.saving,
+                description = stringResource(R.string.edit_name, name),
+            )
+            SettingsButton(
+                stringResource(R.string.label_remove),
+                { model.askRemove(shortcut) },
+                enabled = !model.saving,
+                description = stringResource(R.string.remove_name, name),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ServerDialog(
+    picker: ServerPicker,
+    model: AppsModel,
+    tvReady: Boolean,
+    web: WebsiteActions,
+) {
+    val pin = picker == ServerPicker.PIN
+    AlertDialog(
+        onDismissRequest = model::closePicker,
+        title = {
+            Text(
+                if (pin) stringResource(R.string.manage_servers)
+                else stringResource(R.string.label_choose_server_to_open)
+            )
+        },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                for (server in model.servers) {
+                    val host = server.serverHost.ifEmpty { safeWebsite(server.url) }
+                    Text(server.name, fontWeight = FontWeight.Bold)
+                    SettingsNote(host)
+                    if (pin)
+                        PinButton(model, server.id, server.name) {
+                            model.toggle(server.id, server.name)
+                        }
+                    else
+                        SettingsButton(
+                            stringResource(R.string.label_open_on_tv),
+                            { model.open(server.id, server.name, web) },
+                            enabled = tvReady,
+                            description = stringResource(R.string.launch_on_tv, server.name),
+                        )
+                }
+                StatusMessage(model.message)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = model::closePicker) { Text(stringResource(R.string.label_cancel)) }
+        },
     )
 }

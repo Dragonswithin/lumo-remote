@@ -1,0 +1,255 @@
+Path	Menu label	SmartCast type	Choices	Minimum	Maximum	Step
+audio	Audio	T_MENU_V1	—	—	—	—
+audio/analog_audio_out	Analog Audio Out	T_LIST_V1	Fixed, Variable	—	—	—
+audio/balance	Balance	T_VALUE_ABS_V1	—	—	—	—
+audio/delete_audio_mode	Delete Audio Mode	T_ACTION_V1	—	—	—	—
+audio/digital_audio_out	Digital Audio Out	T_LIST_V1	Auto, PCM, Dolby D, Bitstream	—	—	—
+audio/equalizer	Equalizer	T_MENU_V1	—	—	—	—
+audio/equalizer/100_hz	100 Hz	T_VALUE_ABS_V1	—	—	—	—
+audio/equalizer/10k_hz	10 KHz	T_VALUE_ABS_V1	—	—	—	—
+audio/equalizer/1k_hz	1 KHz	T_VALUE_ABS_V1	—	—	—	—
+audio/equalizer/300_hz	300 Hz	T_VALUE_ABS_V1	—	—	—	—
+audio/equalizer/3k_hz	3 KHz	T_VALUE_ABS_V1	—	—	—	—
+audio/equalizer/audio_mode	Audio Mode	T_LIST_X_V1	—	—	—	—
+audio/lip_sync	Lip Sync	T_VALUE_V1	—	—	—	—
+audio/mute	Mute	T_LIST_V1	Off, On	—	—	—
+audio/surround_sound	Surround Sound	T_LIST_V1	Off, On	—	—	—
+audio/tv_speakers	Speakers	T_LIST_V1	Auto, On, Off	—	—	—
+audio/volume	Volume	T_VALUE_V1	—	—	—	—
+audio/volume_control_display	Volume Control Display	T_LIST_V1	Off, On	—	—	—
+audio/volume_leveling	Volume Leveling	T_LIST_V1	Off, On	—	—	—
+cast	Cast Settings	T_MENU_V1	—	—	—	—
+cast/device_name	Cast Device Name	T_STRING_V1	—	—	—	—
+cast/google_cast_cd	Google Cast CD	T_STRING_V1	—	—	—	—
+cast/google_cast_id	Google Cast ID	T_STRING_V1	—	—	—	—
+cast/google_privacy_policy	Google User Opt-In Privacy Policy	T_STRING_V1	—	—	—	—
+cast/session_device_id	Cast Session Device ID	T_STRING_V1	—	—	—	—
+cast/soft_ap_config	SoftAP Configuration	T_SOFTAP_CONFIG_V1	—	—	—	—
+cast/soft_ap_mode	SoftAP Mode	T_VALUE_V1	—	—	—	—
+cast/soft_ap_status	SoftAP Status	T_LIST_V1	Off, On	—	—	—
+cast/start_soft_ap	Start SoftAP	T_ACTION_V1	—	—	—	—
+cast/state	Cast State	T_VALUE_V1	—	—	—	—
+cast/stop_soft_ap	Stop SoftAP	T_ACTION_V1	—	—	—	—
+cast/tos_accepted	Cast TOS Accepted	T_STRING_V1	—	—	—	—
+closed_captions	Closed Captions	T_MENU_V1	—	—	—	—
+closed_captions/closed_captions_enabled	Closed Captions	T_LIST_V1	Off, On	—	—	—
+devices	Input Settings	T_MENU_V1	—	—	—	—
+devices/comp	COMP	T_MENU_V1	—	—	—	—
+devices/comp/hide_input	Hide From Input List	T_LIST_V1	—	—	—	—
+devices/comp/name_input	Name Input	T_DEVICE_V1	—	—	—	—
+devices/comp/picture_position	Picture Position	T_MENU_V1	—	—	—	—
+devices/comp/picture_position/horizontal	Horizontal Position	T_VALUE_V1	—	—	—	—
+devices/comp/picture_position/vertical	Vertical Position	T_VALUE_V1	—	—	—	—
+devices/comp/picture_size	Picture Size	T_MENU_V1	—	—	—	—
+devices/comp/picture_size/horizontal	Horizontal Size	T_VALUE_V1	—	—	—	—
+devices/comp/picture_size/vertical	Vertical Size	T_VALUE_V1	—	—	—	—
+devices/current_input	Current Input	T_STRING_V1	—	—	—	—
+devices/current_inputs	Current Inputs	T_LIST_CURRENT_INPUTS_V1	—	—	—	—
+devices/hdmi1	HDMI-1	T_MENU_V1	—	—	—	—
+devices/hdmi1/hdmi_color	Full UHD Color	T_LIST_V1	Off, On	—	—	—
+devices/hdmi1/hide_input	Hide From Input List	T_LIST_V1	Visible, Hidden	—	—	—
+devices/hdmi1/name_input	Name Input	T_DEVICE_V1	—	—	—	—
+devices/hdmi1/picture_position	Picture Position	T_MENU_V1	—	—	—	—
+devices/hdmi1/picture_position/horizontal	Horizontal Position	T_VALUE_V1	—	—	—	—
+devices/hdmi1/picture_position/vertical	Vertical Position	T_VALUE_V1	—	—	—	—
+devices/hdmi1/picture_size	Picture Size	T_MENU_V1	—	—	—	—
+devices/hdmi1/picture_size/horizontal	Horizontal Size	T_VALUE_V1	—	—	—	—
+devices/hdmi1/picture_size/vertical	Vertical Size	T_VALUE_V1	—	—	—	—
+devices/hdmi2	HDMI-2	T_MENU_V1	—	—	—	—
+devices/hdmi2/hide_input	Hide From Input List	T_LIST_V1	Visible, Hidden	—	—	—
+devices/hdmi2/name_input	Name Input	T_DEVICE_V1	—	—	—	—
+devices/hdmi2/picture_position	Picture Position	T_MENU_V1	—	—	—	—
+devices/hdmi2/picture_position/horizontal	Horizontal Position	T_VALUE_V1	—	—	—	—
+devices/hdmi2/picture_position/vertical	Vertical Position	T_VALUE_V1	—	—	—	—
+devices/hdmi2/picture_size	Picture Size	T_MENU_V1	—	—	—	—
+devices/hdmi2/picture_size/horizontal	Horizontal Size	T_VALUE_V1	—	—	—	—
+devices/hdmi2/picture_size/vertical	Vertical Size	T_VALUE_V1	—	—	—	—
+devices/hdmi3	HDMI-3	T_MENU_V1	—	—	—	—
+devices/hdmi3/hide_input	Hide From Input List	T_LIST_V1	Visible, Hidden	—	—	—
+devices/hdmi3/name_input	Name Input	T_DEVICE_V1	—	—	—	—
+devices/hdmi3/picture_position	Picture Position	T_MENU_V1	—	—	—	—
+devices/hdmi3/picture_position/horizontal	Horizontal Position	T_VALUE_V1	—	—	—	—
+devices/hdmi3/picture_position/vertical	Vertical Position	T_VALUE_V1	—	—	—	—
+devices/hdmi3/picture_size	Picture Size	T_MENU_V1	—	—	—	—
+devices/hdmi3/picture_size/horizontal	Horizontal Size	T_VALUE_V1	—	—	—	—
+devices/hdmi3/picture_size/vertical	Vertical Size	T_VALUE_V1	—	—	—	—
+devices/hdmi4	HDMI-4	T_MENU_V1	—	—	—	—
+devices/hdmi4/hide_input	Hide From Input List	T_LIST_V1	Visible, Hidden	—	—	—
+devices/hdmi4/name_input	Name Input	T_DEVICE_V1	—	—	—	—
+devices/hdmi4/picture_position	Picture Position	T_MENU_V1	—	—	—	—
+devices/hdmi4/picture_position/horizontal	Horizontal Position	T_VALUE_V1	—	—	—	—
+devices/hdmi4/picture_position/vertical	Vertical Position	T_VALUE_V1	—	—	—	—
+devices/hdmi4/picture_size	Picture Size	T_MENU_V1	—	—	—	—
+devices/hdmi4/picture_size/horizontal	Horizontal Size	T_VALUE_V1	—	—	—	—
+devices/hdmi4/picture_size/vertical	Vertical Size	T_VALUE_V1	—	—	—	—
+devices/hdmi5	HDMI-5	T_MENU_V1	—	—	—	—
+devices/hdmi5/hdmi_color	Full UHD Color	T_LIST_V1	Off, On	—	—	—
+devices/hdmi5/hide_input	Hide From Input List	T_LIST_V1	Visible, Hidden	—	—	—
+devices/hdmi5/name_input	Name Input	T_DEVICE_V1	—	—	—	—
+devices/name_input	Name Input	T_MENU_V1	—	—	—	—
+devices/name_input/cast	CAST	T_DEVICE_V1	—	—	—	—
+devices/name_input/comp	COMP	T_DEVICE_V1	—	—	—	—
+devices/name_input/hdmi1	HDMI-1	T_DEVICE_V1	—	—	—	—
+devices/name_input/hdmi2	HDMI-2	T_DEVICE_V1	—	—	—	—
+devices/name_input/hdmi3	HDMI-3	T_DEVICE_V1	—	—	—	—
+devices/name_input/hdmi4	HDMI-4	T_DEVICE_V1	—	—	—	—
+devices/name_input/hdmi5	HDMI-5	T_DEVICE_V1	—	—	—	—
+network	Network	T_MENU_V1	—	—	—	—
+network/connection_status	Connection Status	T_LIST_V1	—	—	—	—
+network/connection_type	Connection Type	T_STRING_V1	—	—	—	—
+network/current_access_point	Current Access Point	T_AP_V1	—	—	—	—
+network/current_ssid_name	Current SSID	T_STRING_V1	—	—	—	—
+network/dhcp_mode	DHCP	T_LIST_V1	—	—	—	—
+network/forget_wifi_network	Forget Saved Network	T_ACTION_V1	—	—	—	—
+network/hidden_network	Hidden Network	T_AP_V1	—	—	—	—
+network/hidden_network_info	Hidden Network	T_MENU_V1	—	—	—	—
+network/hidden_network_info/name	Name	T_STRING_V1	—	—	—	—
+network/hidden_network_info/password	Password	T_PASSWORD_V1	—	—	—	—
+network/ip_address	IP Address	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup	Manual Setup	T_MANUAL_IP_CONFIG_V1	—	—	—	—
+network/manual_setup_info	Manual Setup	T_MENU_V1	—	—	—	—
+network/manual_setup_info/alt_dns_server	Alt. DNS Server	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/default_gateway	Default Gateway	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/dhcp	DHCP	T_LIST_V1	—	—	—	—
+network/manual_setup_info/ip_address	IP Address	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/pref_dns_server	Pref. DNS Server	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/rj45_mac_address	RJ45 MAC	T_MAC_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/subnet_mask	Subnet Mask	T_IP_ADDRESS_V1	—	—	—	—
+network/manual_setup_info/wireless_mac_address	Wireless MAC	T_MAC_ADDRESS_V1	—	—	—	—
+network/set_wifi_password	Set Wi-Fi password	T_STRING_V1	—	—	—	—
+network/start_ap_search	Start AP Search	T_ACTION_V1	—	—	—	—
+network/stop_ap_search	Stop AP Search	T_ACTION_V1	—	—	—	—
+network/test_connection	Test Connection	T_MENU_V1	—	—	—	—
+network/test_connection/retest	Retest	T_ACTION_V1	—	—	—	—
+network/test_connection/test_connection	Test Connection	T_ACTION_V1	—	—	—	—
+network/test_connection/test_connection_results	Test Connection Results	T_TEST_CONNECTION_V1	—	—	—	—
+network/wireless_access_points	Wireless Access Points	T_APS_V1	—	—	—	—
+picture	Picture	T_MENU_V1	—	—	—	—
+picture/auto_brightness_control	Auto Brightness Control	T_LIST_V1	Off, Low, Medium, High	—	—	—
+picture/backlight	Backlight	T_VALUE_V1	—	—	—	—
+picture/brightness	Brightness	T_VALUE_V1	—	—	—	—
+picture/color	Color	T_VALUE_V1	—	—	—	—
+picture/color_calibration	Color Calibration	T_MENU_V1	—	—	—	—
+picture/color_calibration/calibration_tests	Calibration Tests	T_MENU_V1	—	—	—	—
+picture/color_calibration/calibration_tests/flat_test_pattern	Flat Test Pattern	T_LIST_V1	Off, 10%, 20%, 30%, 40%, 50%, 60%, 70%, 80%, 90%, 100%	—	—	—
+picture/color_calibration/calibration_tests/ramp_test_pattern	Ramp Test Pattern	T_LIST_V1	Off, White, Red, Green, Blue	—	—	—
+picture/color_calibration/calibration_tests/smpte_test_pattern	SMPTE Test Pattern	T_LIST_V1	Off, On	—	—	—
+picture/color_calibration/calibration_tests/uniformity_analyzer_test_pattern	Uniformity Analyzer Test Pattern	T_LIST_V1	Off, On	—	—	—
+picture/color_calibration/color_temperature	Color Temperature	T_STRING_V1	—	—	—	—
+picture/color_calibration/color_tuner	Color Tuner	T_MENU_V1	—	—	—	—
+picture/color_calibration/color_tuner/11_point_balance	11 Point White Balance	T_MATRIX_V1	—	—	—	—
+picture/color_calibration/color_tuner/color_tuner_table	Color Tuner	T_MATRIX_V1	—	—	—	—
+picture/color_calibration/lut_selection_computer	3D LUT Custom Computer	T_LIST_V1	Factory, Custom	—	—	—
+picture/color_calibration/lut_selection_cool	3D LUT Custom Cool	T_LIST_V1	Factory, Custom	—	—	—
+picture/color_calibration/lut_selection_normal	3D LUT Custom Normal	T_LIST_V1	Factory, Custom	—	—	—
+picture/color_calibration/picture_mode	Picture Mode	T_STRING_V1	—	—	—	—
+picture/color_calibration/reset_color_tuner	Reset Color Tuner	T_ACTION_V1	—	—	—	—
+picture/contrast	Contrast	T_VALUE_V1	—	—	—	—
+picture/more_picture	More Picture	T_MENU_V1	—	—	—	—
+picture/more_picture/active_led_zones	Active Full Array™	T_LIST_V1	Off, On	—	—	—
+picture/more_picture/black_detail	Black Detail	T_LIST_V1	Off, Low, Medium, High	—	—	—
+picture/more_picture/clear_action	Clear Action	T_LIST_V1	Off, On	—	—	—
+picture/more_picture/color_space	Color Space	T_LIST_V1	Auto, YCbCr, RGB	—	—	—
+picture/more_picture/color_temperature	Color Temperature	T_LIST_X_V1	—	—	—	—
+picture/more_picture/film_mode	Film Mode	T_LIST_V1	Off, On	—	—	—
+picture/more_picture/game_low_latency	Game Low Latency	T_LIST_V1	Off, On	—	—	—
+picture/more_picture/gamma	Gamma	T_LIST_V1	1.8, 2.0, 2.1, 2.2, 2.4	—	—	—
+picture/more_picture/reduce_block_noise	Block Noise	T_LIST_V1	Off, Low, Medium, High	—	—	—
+picture/more_picture/reduce_judder	Reduce Judder	T_VALUE_V1	—	—	—	—
+picture/more_picture/reduce_motion_blur	Reduce Motion Blur	T_VALUE_V1	—	—	—	—
+picture/more_picture/reduce_signal_noise	Signal Noise	T_LIST_V1	Off, Low, Medium, High	—	—	—
+picture/picture_mode	Picture Mode	T_LIST_X_V1	—	—	—	—
+picture/picture_mode_edit	Picture Mode Edit	T_MENU_V1	—	—	—	—
+picture/picture_mode_edit/delete_picture_mode	Delete Picture Mode	T_ACTION_V1	—	—	—	—
+picture/picture_mode_edit/lock_unlock_picture_mode	Lock Picture Mode	T_LIST_V1	Off, On	—	—	—
+picture/picture_mode_edit/reset_picture_mode	Reset Picture Mode	T_ACTION_V1	—	—	—	—
+picture/picture_mode_edit/save_picture_mode	Save Picture Mode	T_ACTION_V1	—	—	—	—
+picture/sharpness	Sharpness	T_VALUE_V1	—	—	—	—
+picture/tint	Tint	T_VALUE_ABS_V1	—	—	—	—
+system	System	T_MENU_V1	—	—	—	—
+system/aspect_ratio	Aspect Ratio	T_LIST_X_V1	—	—	—	—
+system/cast_name	Display Name	T_TEXT_ENTRY_V1	—	—	—	—
+system/cec	CEC	T_MENU_V1	—	—	—	—
+system/cec/cec_function	CEC	T_LIST_V1	Disabled, ARC Only, Enabled	—	—	—
+system/cec/device_discovery	Device Discovery	T_LIST_CEC_DEVICE_V1	—	—	—	—
+system/local_time_settings	Time & Local Settings	T_MENU_V1	—	—	—	—
+system/local_time_settings/automatic_time	Automatic Time	T_LIST_V1	—	—	—	—
+system/local_time_settings/country	Country	T_LIST_V1	—	—	—	—
+system/local_time_settings/date_time	Date & Time	T_IETF_2822_STRING_V1	—	—	—	—
+system/local_time_settings/daylight_savings_time	Daylight Savings Time	T_LIST_V1	—	—	—	—
+system/local_time_settings/time_format	Time Format	T_LIST_V1	—	—	—	—
+system/local_time_settings/timezone	Time Zone	T_LIST_V1	—	—	—	—
+system/menu_language	Menu Language	T_LIST_V1	English, Español, Français	—	—	—
+system/mobile_devices	Mobile Devices	T_MENU_V1	—	—	—	—
+system/power_mode	Power Mode	T_LIST_V1	Eco Mode, Quick Start	—	—	—
+system/reset_and_admin	Reset & Admin	T_MENU_V1	—	—	—	—
+system/reset_and_admin/advertising	Advertising	T_MENU_V1	—	—	—	—
+system/reset_and_admin/advertising/ad_replacement	Ad Replacement	T_LIST_V1	Off, On	—	—	—
+system/reset_and_admin/advertising/limit_ad_tracking	Limited Ad Tracking	T_LIST_V1	Off, On	—	—	—
+system/reset_and_admin/advertising/tvad_id_reset	Reset TV Advertiser ID	T_ACTION_V1	—	—	—	—
+system/reset_and_admin/factory_reset	Reset to Factory Settings	T_ACTION_V1	—	—	—	—
+system/reset_and_admin/power_indicator	Power Indicator	T_LIST_V1	Off, On	—	—	—
+system/reset_and_admin/service_reset	Reboot TV	T_ACTION_V1	—	—	—	—
+system/reset_and_admin/smart_interactivity	Viewing Data	T_LIST_V1	Off, On	—	—	—
+system/reset_and_admin/store_demo	Store Demo	T_LIST_V1	Enabled, Disabled	—	—	—
+system/reset_and_admin/system_pin	System PIN code	T_PIN_V1	—	—	—	—
+system/reset_and_admin/vizio_privacy_policy	VIZIO Privacy Policy	T_ACTION_V1	—	—	—	—
+system/service_check	Check for Updates	T_ACTION_V1	—	—	—	—
+system/system_information	System Information	T_MENU_V1	—	—	—	—
+system/system_information/network_information	Network Information	T_MENU_V1	—	—	—	—
+system/system_information/network_information/alternate_dns_server	Alt. DNS Server	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/connection_type	Connection Type	T_STRING_V1	—	—	—	—
+system/system_information/network_information/download_speed	Download Speed	T_STRING_V1	—	—	—	—
+system/system_information/network_information/gateway	Default Gateway	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/ip_address	IP Address	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/preferred_dns_server	Pref. DNS Server	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/rj45_mac_address	RJ45 MAC	T_MAC_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/rssi	RSSI	T_STRING_V1	—	—	—	—
+system/system_information/network_information/security_type	Security Type	T_STRING_V1	—	—	—	—
+system/system_information/network_information/ssid	SSID	T_STRING_V1	—	—	—	—
+system/system_information/network_information/subnet_mask	Subnet Mask	T_IP_ADDRESS_V1	—	—	—	—
+system/system_information/network_information/wifi_channel	Wi-Fi Channel	T_STRING_V1	—	—	—	—
+system/system_information/network_information/wifi_module	WiFi Module	T_STRING_V1	—	—	—	—
+system/system_information/network_information/wifi_signal_strength	Wi-Fi Signal Strength	T_STRING_V1	—	—	—	—
+system/system_information/network_information/wlan_mac_address	WLAN MAC	T_MAC_ADDRESS_V1	—	—	—	—
+system/system_information/tv_information	Display Information	T_MENU_V1	—	—	—	—
+system/system_information/tv_information/airplay_version	AirPlay Version	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/appletv_version	Apple TV Version	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/audio_type	Audio Type	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/audio_type_out	Audio Type Out	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/cast_name	Cast Name	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/cast_version	Cast Version	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/chromium_version	Chromium Version	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/device_instance_id	DID	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/frc_version	FRC Version	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/hdr	HDR	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/model_name	Model Name	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/netflix_esn	Netflix ESN	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/netflix_esn2	Netflix ESN2	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/resolution	Resolution	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/scpl_version	SCPL Version	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/serial_number	Serial Number	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/source_type	Source Type	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/version	Version	T_STRING_V1	—	—	—	—
+system/system_information/tv_information/vertical_frequency	Vertical Frequency	T_VALUE_V1	—	—	—	—
+system/system_information/tv_information/viziondk_version	Vizio NDK Version	T_STRING_V1	—	—	—	—
+system/system_information/uli_information	ULI Information	T_MENU_V1	—	—	—	—
+system/system_information/uli_information/da	DA	T_STRING_V1	—	—	—	—
+system/system_information/uli_information/ec	EC	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/esn	ESN	T_STRING_V1	—	—	—	—
+system/system_information/uli_information/fet	FET	T_LIST_V1	—	—	—	—
+system/system_information/uli_information/ldm	LDM	T_STRING_V1	—	—	—	—
+system/system_information/uli_information/ldt	LDT	T_DATE_V1	—	—	—	—
+system/system_information/uli_information/le	LE	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/let	LET	T_DATE_V1	—	—	—	—
+system/system_information/uli_information/lt	LT	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/mg	MG	T_STRING_V1	—	—	—	—
+system/system_information/uli_information/mv	MV	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/np	NP	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/reg	REG	T_LIST_V1	—	—	—	—
+system/system_information/uli_information/sv	SV	T_VALUE_V1	—	—	—	—
+system/system_information/uli_information/uid	UID	T_VALUE_V1	—	—	—	—
+timers	Timers	T_MENU_V1	—	—	—	—
+timers/auto_power_off_timer	Auto Power Off	T_LIST_V1	10 minutes, Off	—	—	—
+timers/blank_screen	Blank Screen	T_ACTION_V1	—	—	—	—
+timers/sleep_timer	Sleep Timer	T_LIST_V1	Off, 30 minutes, 60 minutes, 90 minutes, 120 minutes, 180 minutes	—	—	—

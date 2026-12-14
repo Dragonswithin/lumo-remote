@@ -1,4 +1,4 @@
-// Exercises the virtual hardware's loopback endpoints and the wizard's Android routing decisions.
+// Exercises virtual devices, the Jellyfin player and Android routing on loopback fixtures.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -6,6 +6,7 @@ import https from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { networkNames, startDevices } from './devices.mjs';
 import { startWizardWifi } from './wizardWifi.mjs';
 
@@ -118,6 +119,99 @@ test('each device independently chooses Ethernet, remembered Wi-Fi, setup hotspo
       }
     }
   }
+});
+
+test('a held SmartCast reply leaves other connections and devices responsive', async t => {
+  const {devices, request} = await fixture(t);
+  for (const kind of ['tv', 'bar']) devices.setLink(kind, 'ethernet', true);
+  const path = '/state/device/deviceinfo';
+  const read = devices.holdReply('tv',path);
+  let completed = false;
+  const first = request('tv',path).then(result => { completed = true; return result; });
+  try {
+    for (let i = 0; i < 50 && !read.waiting; i++) await delay(10);
+    assert(read.waiting);
+    for (const kind of ['tv','bar']) assert.equal((await request(kind,path)).STATUS.RESULT,'SUCCESS');
+    assert(!completed);
+  } finally { read.release(); }
+  assert(!read.waiting);
+  assert.equal((await first).STATUS.RESULT,'SUCCESS');
+});
+
+test('the fixture shares an address between a desktop and a TV browsing, playing and losing the API', async t => {
+  const {devices} = await fixture(t);
+  const sessions = 'http://127.0.0.1:' + devices.jellyfinPort + '/second/Sessions';
+  const headers = {Authorization:'MediaBrowser Client="lumo-remote", Token="' + devices.secondKey + '"'};
+  const read = () => fetch(sessions+'?Active=true',{headers});
+  const send = (id,action) => fetch(sessions+'/'+id+'/Playing/'+action,{headers,method:'POST'});
+  const [desktop,tv] = await (await read()).json();
+  assert.equal(tv.RemoteEndPoint,desktop.RemoteEndPoint);
+  assert.equal(tv.NowPlayingItem,null);
+  assert(desktop.NowPlayingItem && tv.DeviceId !== desktop.DeviceId);
+  devices.setPlaying(true);
+  devices.setApiOnline(false);
+  assert.equal((await read()).status,503);
+  devices.setApiOnline(true);
+  assert.equal((await send(desktop.Id,'Stop')).status,401);
+  assert.equal((await send(tv.Id,'PlayPause')).status,200);
+  for (const canSeek of [false,true]) {
+    devices.setCanSeek(canSeek);
+    const response = await read();
+    assert.equal(response.status,200);
+    const player = (await response.json()).find(s => s.Id === tv.Id);
+    assert(player.NowPlayingItem);
+    assert.equal(player.PlayState.CanSeek,canSeek);
+    assert.equal((await send(tv.Id,'Seek?seekPositionTicks=600000000')).status,canSeek ? 200 : 401);
+    assert.equal(devices.playerPosition(),canSeek ? 60 : 50);
+    assert(devices.isPaused());
+  }
+  assert.equal((await send(tv.Id,'Stop')).status,200);
+  assert(!devices.isPlaying());
+  assert((await (await read()).json())[1].NowPlayingItem);
+  assert.equal((await (await read()).json())[1].NowPlayingItem,null);
+});
+
+test('antenna tunes direct channels, toggles previous and ignores keys on other inputs', async t => {
+  const {devices, request} = await fixture(t);
+  devices.setLink('tv','ethernet',true);
+  const challenge = await request('tv','/pairing/start',{});
+  const session = await request('tv','/pairing/pair',{RESPONSE_VALUE:'0123',
+    PAIRING_REQ_TOKEN:challenge.ITEM.PAIRING_REQ_TOKEN, DEVICE_NAME:'Phone', DEVICE_ID:'phone'});
+  const token = session.ITEM.AUTH_TOKEN;
+  const send = async (...codes) => {
+    const body = {KEYLIST:codes.map(([CODESET, CODE]) => ({CODESET,CODE,ACTION:'KEYPRESS'}))};
+    const reply = await request('tv','/key_command/',body,token);
+    assert.equal(reply.STATUS.RESULT,'SUCCESS');
+    return devices.panel().channel;
+  };
+  const select = source => request('tv','/menu_native/dynamic/tv_settings/devices/current_input',
+    {VALUE:source, HASHVAL:47}, token);
+  const up = [8,1], down = [8,0], previous = [8,2], dash = [0,45], ok = [3,2];
+  assert.equal(await send(up,down,[0,55]),'');
+  await select('Antenna');
+  assert.equal(devices.panel().channel,'5-1');
+  assert.equal(await send(previous),'5-1');
+  assert.equal(await send(down,down),'23-1');
+  assert.equal(await send(up),'2-1');
+  assert.equal(await send([0,55],dash,dash,[0,50]),'7-2');
+  assert.equal(await send(ok,previous),'2-1');
+  assert.equal(await send(previous),'7-2');
+  assert.equal(await send([0,49],[0,51],[0,8],[0,50],ok),'12-1');
+  assert.equal(await send([0,50],[4,0]),'12-1');
+  assert.equal(await send([0,57],[9,0]),'12-1');
+  assert.equal(await send([0,55],dash,ok),'12-1');
+  assert.equal(await send([0,57]),'9');
+  await select('HDMI-2');
+  assert.equal(await send(up),'');
+  await select('Antenna');
+  assert.equal(devices.panel().channel,'12-1');
+  devices.press('tv','power');
+  devices.press('tv','power');
+  assert.equal(devices.panel().channel,'12-1');
+  devices.factoryReset('tv');
+  devices.press('tv','input-volume-up');
+  for (let i = 0; i < 3; i++) devices.press('tv','input');
+  assert.equal(devices.panel().channel,'5-1');
 });
 
 test('TV reset is two-stage, revokes pairing, and masks PINs until first-time setup is cleared', async t => {
@@ -293,4 +387,107 @@ test('advertised reset actions clear only the target and require the firmware ac
     assert(devices.panel().links[kind].hotspot);
     if (kind === 'tv') assert.equal(devices.panel().links.bar.active,'Wireless');
   }
+});
+
+async function pairedTvMenu({devices, request}) {
+  devices.saveTestWifi('tv');
+  const start = await request('tv','/pairing/start',{});
+  const pair = await request('tv','/pairing/pair',{
+    RESPONSE_VALUE:'0123', PAIRING_REQ_TOKEN:start.ITEM.PAIRING_REQ_TOKEN
+  });
+  return (key, body, view = 'dynamic') =>
+    request('tv', '/menu_native/'+view+'/tv_settings/'+key, body, pair.ITEM.AUTH_TOKEN);
+}
+
+test('timer shortcuts share the advertised values and the simulated TV clears both on reset', async t => {
+  const tv = await fixture(t);
+  const call = await pairedTvMenu(tv);
+  const read = async menu => (await menu('timers')).ITEMS.map(row => row.VALUE);
+  const rows = (await call('timers', undefined, 'static')).ITEMS;
+  assert.deepEqual(rows.map(row => row.CNAME), ['sleep_timer','auto_power_off_timer']);
+  assert.deepEqual(await read(call), ['Off','Off']);
+  for (const {CNAME, HASHVAL, ELEMENTS} of rows) {
+    const set = (hash, value) =>
+      call('timers/'+CNAME, {REQUEST:'MODIFY', HASHVAL:hash, VALUE:value});
+    assert.equal((await set(HASHVAL+1, ELEMENTS[1])).STATUS.RESULT,'INVALID_PARAMETER');
+    assert.equal((await set(HASHVAL, 'invalid')).STATUS.RESULT,'INVALID_PARAMETER');
+    assert.equal((await set(HASHVAL, ELEMENTS[1])).ITEMS[0].VALUE, ELEMENTS[1]);
+  }
+  assert.deepEqual(await read(call), ['30 minutes','10 minutes']);
+  tv.devices.factoryReset('tv');
+  tv.devices.press('tv','input-volume-up');
+  assert.deepEqual(await read(await pairedTvMenu(tv)), ['Off','Off']);
+});
+
+test('picture comparison reads live signal flags, respects locked controls and restores latency', async t => {
+  const {devices, request} = await fixture(t);
+  const call = await pairedTvMenu({devices, request});
+  const info = 'system/system_information/tv_information';
+  const more = 'picture/more_picture';
+  const change = (HASHVAL, VALUE) => ({REQUEST:'MODIFY', HASHVAL, VALUE});
+  Object.assign(devices.picture, {resolution:'1080p', latency:'On', colorSpace:'Auto', colorDisabled:true});
+  const signal = async () => Object.fromEntries((await call(info)).ITEMS.map(i => [i.CNAME, i.VALUE]));
+  assert.deepEqual(await signal(), {source_type:'HDMI', resolution:'1080p', vertical_frequency:'120', hdr:'No'});
+  const read = async name => (await call(more+'/'+name)).ITEMS[0];
+  assert.deepEqual((await call(more+'/color_space', undefined, 'static')).ITEMS[0].ELEMENTS,['Auto','YCbCr','RGB']);
+  assert.equal((await read('color_space')).ENABLED,'FALSE');
+  assert.equal((await call(more+'/color_space',change(45,'RGB'))).STATUS.RESULT, 'INVALID_PARAMETER');
+  assert.equal((await read('color_space')).VALUE, 'Auto');
+  assert.equal((await read('reduce_judder')).HIDDEN, 'TRUE');
+  const modes = (await request('tv','/state/device/deviceinfo')).ITEMS[0].VALUE.SYSTEM_PICTURE_MODES;
+  for (const mode of [...modes, modes[0]]) {
+    assert.equal((await call('picture/picture_mode',change(44,mode))).ITEMS[0].VALUE,mode);
+    for (const latency of ['Off','On']) {
+      const response = await call(more+'/game_low_latency',change(46,latency));
+      assert.equal(response.ITEMS[0].VALUE, latency);
+      assert.equal((await read('reduce_judder')).ENABLED === 'FALSE', latency === 'On');
+    }
+  }
+  assert.equal((await call(more+'/game_low_latency',change(45,'Off'))).STATUS.RESULT, 'INVALID_PARAMETER');
+  assert.equal((await read('game_low_latency')).VALUE, 'On');
+  await call('devices/current_input',change(47,'SmartCast'));
+  assert.deepEqual(await signal(), {source_type:'CAST'});
+  await call('devices/current_input',change(47,'HDMI-1'));
+  assert.equal((await signal()).resolution,'1080p');
+  devices.factoryReset('tv');
+  assert.equal(devices.picture.latency, null);
+});
+
+test('TV terms are read-only, survive pairing and block launches until a user decides on TV', async t => {
+  const {devices, request} = await fixture(t);
+  devices.setLink('tv','ethernet',true);
+  devices.factoryReset('tv');
+  devices.press('tv','input-volume-up');
+  const challenge = await request('tv','/pairing/start',{});
+  const token = (await request('tv','/pairing/pair',{RESPONSE_VALUE:'0123',
+    PAIRING_REQ_TOKEN:challenge.ITEM.PAIRING_REQ_TOKEN, DEVICE_NAME:'Phone', DEVICE_ID:'phone'})).ITEM.AUTH_TOKEN;
+  const command = (path, body) => request('tv',path,body,token);
+  const path = '/menu_native/dynamic/tv_settings/cast/tos_accepted';
+  const read = async () => (await command(path)).ITEMS[0].VALUE;
+  assert.equal(await read(),'false');
+  assert.equal((await command(path,{VALUE:true})).STATUS.RESULT,'INVALID_PARAMETER');
+  assert.equal(await read(),'false');
+  const launch = () => command('/app/launch',{VALUE:{APP_ID:'17',NAME_SPACE:4,MESSAGE:'https://player.example.org/'}});
+  const foreground = async () => (await command('/app/current')).ITEM.VALUE.APP_ID;
+  await launch();
+  assert.equal(await foreground(),'1');
+  const key = (CODESET,CODE) => command('/key_command/',{KEYLIST:[{CODESET,CODE,ACTION:'KEYPRESS'}]});
+  for (const accept of [false,true]) {
+    await key(4,15);
+    await key(4,8);
+    assert.match(devices.panel().termsScreen,/Network/);
+    await key(3,2);
+    await key(3,2);
+    assert.match(devices.panel().termsScreen,/Skip/);
+    if (accept) await key(3,1);
+    assert.equal(await read(),'false');
+    await key(3,2);
+    assert.equal(await read(),String(accept));
+    await launch();
+    assert.equal(await foreground(),accept ? '17' : '1');
+  }
+  devices.factoryReset('bar');
+  assert.equal(await read(),'true');
+  devices.factoryReset('tv');
+  assert.equal(devices.panel().termsAccepted,false);
 });

@@ -1,6 +1,8 @@
 /**
- * Loads the remote roster, selects devices and refreshes the catalog on workers while visible.
- * DeviceStore owns all saved selections. Read failures are shown in the shell and can be retried.
+ * Resolves remote changes from the current selection on the main thread. Workers load and save
+ * DeviceStore pairing and handset preferences and refresh the catalog while visible. TV shortcuts
+ * respect the local switch and wait for a terms check. Missing firmware support retains the last
+ * known state. The shell reports storage errors.
  */
 package app.lumoremote
 
@@ -17,27 +19,62 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     var switching by mutableStateOf(false)
         private set
 
+    private var termsRequest = 0
+    private var checkedTv by mutableStateOf<String?>(null)
+
+    fun appsAvailable(tv: RemoteDevice) = checkedTv == tv.id && tv.appsAllowed
+
+    fun checkTerms(tvId: String) {
+        val ticket = ++termsRequest
+        run(
+            RemoteWorker.READ,
+            {
+                tvApps.check(tvId)
+                val current = roster()
+                val tv = current.activeTv
+                if (tv?.id == tvId && !tv.appsAllowed && tv.homeInput == null) {
+                    runCatching { tvHome.inputs(tvId) }
+                    roster()
+                } else current
+            },
+            { if (ticket == termsRequest) message = display(it.userMessage()) },
+        ) { saved ->
+            if (ticket == termsRequest && roster?.activeTv?.id == tvId) updateTerms(saved)
+        }
+    }
+
+    fun updateTerms(saved: DeviceRoster) {
+        val current = roster ?: return
+        val tv = saved.activeTv ?: return
+        if (current.activeTv?.id != tv.id) return
+        termsRequest++
+        checkedTv = tv.id
+        roster =
+            current.copy(
+                devices =
+                    current.devices.map {
+                        if (it.id == tv.id)
+                            it.copy(
+                                termsPending = tv.termsPending,
+                                homeInput = tv.homeInput,
+                                homePrefersInput = tv.homePrefersInput,
+                            )
+                        else it
+                    }
+            )
+    }
+
     private val identified = mutableSetOf<String>()
     private var visible = false
     private var catalogPending = false
 
-    fun resume(shortcut: Boolean, ready: () -> Unit) {
+    fun resume(ready: () -> Unit) {
         visible = true
+        dismiss()
         run(
             RemoteWorker.MUTATION,
-            {
-                val saved = roster()
-                val tv =
-                    saved.devices.find { it.kind == "tv" && it.id == saved.lastTv }
-                        ?: saved.devices.find { it.kind == "tv" }
-                if (
-                    shortcut &&
-                        tv != null &&
-                        saved.devices.none { it.id == saved.selected && it.kind == "tv" }
-                )
-                    select(tv.id)
-                else saved
-            },
+            { roster() },
+            { message = display(Guidance(R.string.saved_remotes_unreadable)) },
         ) {
             accept(it)
             ready()
@@ -45,6 +82,10 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     }
 
     fun accept(saved: DeviceRoster) {
+        if (saved.selected != roster?.selected) {
+            termsRequest++
+            checkedTv = null
+        }
         roster = saved
         val row = saved.devices.find { it.id == saved.selected && it.needsModel }
         if (row != null && identified.add(row.id))
@@ -61,6 +102,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         }
         catalogPending = true
         run(RemoteWorker.CATALOG, { catalog.refresh(false) }) {
+            if (artworkVersion != it.fetched) RemoteMonitor.changed()
             artworkVersion = it.fetched
             val delay =
                 if (it.updateFailed) 900000L
@@ -71,15 +113,47 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         }
     }
 
-    fun selectDevice(id: String) {
+    fun selectDevice(id: String) = updateRoster { select(id) }
+
+    fun cycleRemote(next: Boolean) {
+        // A gesture callback can outlive the roster that was shown when it was composed.
+        roster?.adjacentRemote(next)?.let(::selectDevice)
+    }
+
+    fun setAutoDim(enabled: Boolean) {
+        val current = roster ?: return
+        if (current.autoDim != enabled) updateRoster { autoDim(enabled) }
+    }
+
+    fun setFullScreen(enabled: Boolean) {
+        val current = roster ?: return
+        if (current.fullScreen != enabled) updateRoster { fullScreen(enabled) }
+    }
+
+    fun setTvApps(id: String, enabled: Boolean) {
+        val current = roster?.current ?: return
+        if (current.id != id || current.kind != "tv" || current.appsEnabled == enabled) return
+        updateRoster { tvApps.setEnabled(id, enabled) }
+    }
+
+    fun setChannels(id: String, show: Boolean) {
+        val current = roster?.current ?: return
+        if (current.id != id || current.kind != "tv" || current.showChannels == show) return
+        updateRoster { channels(id, show) }
+    }
+
+    private fun updateRoster(action: RemoteBackend.() -> DeviceRoster) {
         if (switching) return
+        dismiss()
         switching = true
         run(
             RemoteWorker.MUTATION,
-            { select(id) },
+            action,
             {
                 switching = false
-                message = it.localizedMessage.orEmpty()
+                message =
+                    if (it is java.io.IOException) uiString(R.string.handset_save_failed)
+                    else display(it.userMessage())
             },
         ) {
             switching = false
@@ -87,11 +161,10 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         }
     }
 
-    fun link(value: Boolean) = run(RemoteWorker.MUTATION, { link(value) }) { accept(it) }
-
     override fun leave() {
         super.leave()
         visible = false
+        checkedTv = null
         catalogPending = false
         switching = false
     }

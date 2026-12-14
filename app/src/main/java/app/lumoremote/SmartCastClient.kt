@@ -32,7 +32,7 @@ class SmartCastClient(
     private val socketFactory: SSLSocketFactory =
         SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }.socketFactory
 
-    /** Fingerprint of the certificate seen on the most recent handshake, if any. */
+    /** The single-use pairing client records the certificate from its own handshake. */
     val seenFingerprint: String?
         get() = trust.seen
 
@@ -68,8 +68,8 @@ class SmartCastClient(
 
     /**
      * Accepts exactly one leaf certificate: the pinned one, or, when no pin is set yet (first
-     * contact during pairing), whatever the device presents. The seen fingerprint is recorded
-     * either way so pairing can save it.
+     * contact during pairing), whatever the device presents. Only a first-contact client records
+     * the observed fingerprint for the pairing session.
      */
     @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
     private class PinningTrustManager(private val pin: String?) : X509TrustManager {
@@ -81,7 +81,7 @@ class SmartCastClient(
             val leaf =
                 chain.firstOrNull() ?: throw CertificateException("Device sent no certificate.")
             val fingerprint = SmartCastProtocol.sha256Hex(leaf.encoded)
-            seen = fingerprint
+            if (pin == null) seen = fingerprint
             if (
                 pin != null && !MessageDigest.isEqual(fingerprint.toByteArray(), pin.toByteArray())
             ) {

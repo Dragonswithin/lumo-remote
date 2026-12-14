@@ -1,7 +1,8 @@
 /**
- * Hosts Compose screens, launcher shortcuts, LAN permission requests and the service lifecycle.
- * Device and preference I/O runs on workers. The activity saves the open page and permission
- * request history. It reports browser launch failures on screen.
+ * Hosts Compose screens, shortcuts, permissions, window display options and the service lifecycle.
+ * Device and preference I/O runs on workers. Saves the open page and permission request history.
+ * Web links go to a browser or a separate Cast display. Unavailable dimming leaves Android in
+ * control.
  */
 package app.lumoremote
 
@@ -20,36 +21,53 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private val shell by lazy { ViewModelProvider(this)[RemoteShellModel::class.java] }
     private val remote by lazy { ViewModelProvider(this)[DeviceRemoteModel::class.java] }
     private val setup by lazy { ViewModelProvider(this)[SetupModel::class.java] }
+    private val volumeSettings by lazy { ViewModelProvider(this)[VolumeSettingsModel::class.java] }
     private val privacy by lazy { ViewModelProvider(this)[PrivacySettingsModel::class.java] }
     private val monitor by lazy { ViewModelProvider(this)[MonitorSettingsModel::class.java] }
     private val jellyfin by lazy { ViewModelProvider(this)[JellyfinSettingsModel::class.java] }
     private val apps by lazy { ViewModelProvider(this)[AppsModel::class.java] }
     private val menu by lazy { ViewModelProvider(this)[MenuSettingsModel::class.java] }
     private val picture by lazy { ViewModelProvider(this)[PictureScreenModel::class.java] }
+    private var casting by mutableStateOf<TvPageRequest?>(null)
+    private val web = WebsiteActions(::openPhone) { shortcut ->
+        shell.roster?.current?.takeIf { it.kind == "tv" }?.let {
+            casting = TvPageRequest(it.id, shortcut)
+            navigate("remote")
+        }
+    }
     private val platformWorker = Executors.newSingleThreadExecutor()
     private var route by mutableStateOf("remote")
     private var inForeground by mutableStateOf(false)
     private var ready by mutableStateOf(false)
-    private var appsShortcut = false
+    private var resumeSetup: String? = null
+    private var interruptedSetup = false
+    private var settingsRequired by mutableStateOf(false)
     private var lanAllowed by mutableStateOf(false)
     private val requestLan =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-            lanAllowed = localAccess()
+            updateAccess()
             if (it && inForeground) RemoteMonitor.attach(this)
         }
     private val requestNotifications =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            monitor.notificationsChanged()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
@@ -63,10 +81,18 @@ class MainActivity : ComponentActivity() {
             )
         super.onCreate(savedInstanceState)
         route = savedInstanceState?.getString("route") ?: "remote"
+        resumeSetup = savedInstanceState?.getString("setupStep")
+        interruptedSetup = savedInstanceState?.getBoolean("interruptedSetup") == true
         handleShortcut(intent)
         setContent {
-            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-                Screens()
+            MaterialTheme(colorScheme = remoteColors) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .imePadding()
+                ) {
+                    Screens()
+                }
             }
         }
     }
@@ -80,10 +106,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handleShortcut(intent: Intent) {
         when (intent.action?.removePrefix("app.lumoremote.shortcut.")) {
-            "apps" -> {
-                appsShortcut = true
-                route = "apps"
-            }
+            "apps" -> route = "apps"
+            "controls" -> route = "monitor"
             "devices" -> route = "welcome"
         }
         intent.action = Intent.ACTION_MAIN
@@ -91,37 +115,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("route", route)
+        if (route.substringBefore('/') in setupPages) {
+            val resume = setup.resumedStep()
+            outState.putString("setupStep", resume.name)
+            outState.putBoolean("interruptedSetup", resume != setup.step)
+        }
         super.onSaveInstanceState(outState)
     }
 
     override fun onStart() {
         super.onStart()
         inForeground = true
-        lanAllowed = localAccess()
+        updateAccess()
         load()
-        if (lanAllowed) {
-            RemoteMonitor.attach(this)
-            MonitorPreferences.worker.execute {
-                if (MonitorPreferences(applicationContext).backgroundEnabled())
-                    runOnUiThread {
-                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-                            startForegroundService(Intent(this, MonitorService::class.java))
-                    }
-            }
-        }
+        if (lanAllowed) RemoteMonitor.attach(this)
     }
 
     private fun load() {
-        val pickTv = appsShortcut
-        shell.resume(pickTv) {
-            appsShortcut = false
+        shell.resume {
             val roster = shell.roster ?: return@resume
-            if (!roster.complete && route !in setupPages) route = "welcome"
-            if (
-                route == "apps" &&
-                    roster.devices.none { it.kind == "tv" && it.id == roster.selected }
-            )
-                route = "remote"
+            if (!roster.complete && route.substringBefore('/') !in setupPages && route != "apps")
+                route = "welcome"
             ready = true
         }
     }
@@ -135,35 +149,40 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        platformWorker.shutdownNow()
+        // Let the queued light sensor cleanup finish without waiting on the UI thread.
+        platformWorker.shutdown()
         super.onDestroy()
     }
 
-    private fun localAccess() =
-        Build.VERSION.SDK_INT < 37 ||
-            checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) ==
-                PackageManager.PERMISSION_GRANTED
+    private fun updateAccess() {
+        lanAllowed = localAccess()
+        if (lanAllowed || Build.VERSION.SDK_INT < 37) return
+        RemoteMonitor.detach(this)
+        stopService(Intent(this, MonitorService::class.java))
+        val permission = android.Manifest.permission.ACCESS_LOCAL_NETWORK
+        platformWorker.execute {
+            val asked =
+                getSharedPreferences("setup", MODE_PRIVATE).getBoolean("askedForNetwork", false)
+            runOnUiThread {
+                if (!isDestroyed && !lanAllowed)
+                    settingsRequired = asked && !shouldShowRequestPermissionRationale(permission)
+            }
+        }
+    }
 
     private fun askForLan() {
         if (Build.VERSION.SDK_INT < 37 || localAccess()) return
-        val permission = android.Manifest.permission.ACCESS_LOCAL_NETWORK
-        val rationale = shouldShowRequestPermissionRationale(permission)
-        platformWorker.execute {
-            val prefs = getSharedPreferences("setup", MODE_PRIVATE)
-            val ask = !prefs.getBoolean("askedForNetwork", false) || rationale
-            if (ask) prefs.edit { putBoolean("askedForNetwork", true) }
-            runOnUiThread {
-                if (!isDestroyed && inForeground) {
-                    if (ask) requestLan.launch(permission)
-                    else
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                "package:$packageName".toUri(),
-                            )
-                        )
+        if (settingsRequired) {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
+            )
+        } else {
+            platformWorker.execute {
+                getSharedPreferences("setup", MODE_PRIVATE).edit {
+                    putBoolean("askedForNetwork", true)
                 }
             }
+            requestLan.launch(android.Manifest.permission.ACCESS_LOCAL_NETWORK)
         }
     }
 
@@ -177,17 +196,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openPhone(address: String) {
+        if (webAddressError(address) != null) return
         val uri = address.toUri()
         if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) return
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "Install a browser to open this link.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.missing_browser), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun navigate(to: String) {
-        if (route in setupPages && to !in setupPages) {
+        if (route.substringBefore('/') in setupPages && to !in setupPages) {
             ready = false
             route = to
             load()
@@ -197,47 +217,106 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Screens() {
         val roster = shell.roster
+        if (roster?.fullScreen == true)
+            DisposableEffect(window) {
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                val previous = bars.systemBarsBehavior
+                bars.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                bars.hide(WindowInsetsCompat.Type.systemBars())
+                onDispose {
+                    bars.show(WindowInsetsCompat.Type.systemBars())
+                    bars.systemBarsBehavior = previous
+                }
+            }
         if (!ready || roster == null) {
-            NativeSettingsPage("Lumo Remote", false, {}, showBack = false, showTabs = false) {
-                Text(shell.message.ifEmpty { "Loading remotes…" })
-                if (shell.message.isNotEmpty()) Button(onClick = ::load) { Text("Try again") }
+            NativeSettingsPage(stringResource(R.string.app_name), back = null) {
+                if (shell.message.isEmpty()) Text(stringResource(R.string.loading_remotes))
+                else {
+                    StatusMessage(shell.message)
+                    SettingsNote(stringResource(R.string.recovery_help))
+                    SettingsButton(
+                        stringResource(R.string.try_again),
+                        ::load,
+                        Modifier.fillMaxWidth(),
+                    )
+                    AboutLink()
+                }
             }
             return
         }
-        val row = roster.devices.find { it.id == roster.selected }
+        var lightSensorAvailable by remember { mutableStateOf(true) }
+        if (roster.autoDim)
+            LifecycleResumeEffect(window) {
+                val dimmer = AutoDimSession(window, platformWorker) { lightSensorAvailable = it }
+                dimmer.start()
+                onPauseOrDispose { dimmer.stop() }
+            }
+        val row = roster.current
         val id = roster.selected.orEmpty()
         val tv = row?.kind == "tv"
-        val page = route.substringBefore('/')
+        val page = route.substringBefore('/').substringBefore('?')
         val fullRemote = page == "remote" || page == "audio"
+        val website = rememberTvPage(casting, row?.takeIf { lanAllowed && page !in setupPages },
+            page == "remote") { casting = null }
         val observePower =
             fullRemote || tv && (page == "apps" || page == "settings" || page in tvSettingsPages)
-        LaunchedEffect(id, row?.kind, inForeground, fullRemote, observePower) {
-            if (inForeground && observePower)
+        LaunchedEffect(id, row?.kind, inForeground, fullRemote, observePower, lanAllowed) {
+            if (inForeground && observePower && lanAllowed)
                 remote.enter(id, row?.kind.orEmpty(), powerOnly = !fullRemote)
             else remote.leave()
         }
+        // Retain editor state during the power check on resume, until the route or device changes.
+        val settings =
+            when (page) {
+                "picture" -> picture
+                in menuPages -> menu
+                else -> null
+            }
+        DisposableEffect(settings, route, id) {
+            onDispose { if (!isChangingConfigurations) settings?.leave() }
+        }
+        val positions = key(route, id) { rememberSaveableStateHolder() }
+        val appPositions = key(id) { rememberSaveableStateHolder() }
         val power = if (remote.target == id) remote.power else DevicePower.UNKNOWN
-        val tvNotice = if (tv) power.tvControlsNotice else null
+        val appPage = page == "remote" || page == "apps"
+        if (tv && inForeground && lanAllowed && power == DevicePower.ON && appPage)
+            WatchTvApps(shell, row, page, remote.tv)
+        val tvNotice =
+            when {
+                !tv -> null
+                !lanAllowed -> stringResource(R.string.tv_needs_access)
+                else -> power.tvControlsNotice
+            }
+        val parent =
+            when (route) {
+                PRIVACY_RESET_ROUTE -> "privacy"
+                "privacy" -> "settings"
+                else -> "remote"
+            }
         BackHandler(enabled = page != "remote" && page !in setupPages) {
             navigate(
                 when (page) {
-                    "settings",
-                    "apps" -> "remote"
                     "jellyfin" -> "apps"
-                    else -> "settings"
+                    "volume",
+                    "monitor" -> route.substringAfter('/', "remote")
+                    else -> parent
                 }
             )
         }
         when {
             page in setupPages -> {
-                DisposableEffect(Unit) {
-                    setup.enter(page)
-                    onDispose { setup.leave() }
+                DisposableEffect(route) {
+                    setup.enter(if (lanAllowed) route else page, resumeSetup, interruptedSetup)
+                    resumeSetup = null
+                    interruptedSetup = false
+                    onDispose { if (!isChangingConfigurations) setup.leave() }
                 }
                 LaunchedEffect(setup.roster) { setup.roster?.let(shell::accept) }
                 SetupScreen(
                     setup,
                     lanAllowed,
+                    settingsRequired,
                     inForeground,
                     ::askForLan,
                     { startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) },
@@ -245,23 +324,104 @@ class MainActivity : ComponentActivity() {
                     ::finish,
                 )
             }
+            !lanAllowed && page in devicePages && roster.devices.isNotEmpty() -> {
+                val remotePage = page == "remote"
+                NativeSettingsPage(
+                    if (remotePage)
+                        row?.let { roster.label(it) } ?: stringResource(R.string.label_all_devices)
+                    else stringResource(R.string.label_nearby_devices),
+                    back = if (remotePage) null else ({ navigate("remote") }),
+                    card = true,
+                ) {
+                    NearbyAccess(
+                        if (tv) stringResource(R.string.device_tv)
+                        else if (row != null) stringResource(R.string.nearby_soundbar)
+                        else stringResource(R.string.nearby_devices),
+                        settingsRequired,
+                        ::askForLan,
+                    )
+                    if (remotePage) {
+                        if (tv) SettingsNote(stringResource(R.string.phone_links_access))
+                        SettingsLink(stringResource(R.string.shortcut_apps), { navigate("apps") })
+                        SettingsLink(
+                            stringResource(R.string.label_settings),
+                            { navigate("settings") },
+                        )
+                    }
+                }
+            }
+            page == "apps" && !tv -> {
+                NativeSettingsPage(
+                    stringResource(R.string.shortcut_apps),
+                    back = { navigate("remote") },
+                    card = true,
+                ) {
+                    Text(stringResource(R.string.label_apps_need_tv))
+                    StatusMessage(shell.message)
+                    for (device in
+                        roster.devices
+                            .filter { it.kind == "tv" }
+                            .sortedBy { it.id != roster.lastTv }) {
+                        SettingsLink(
+                            roster.label(device),
+                            { shell.selectDevice(device.id) },
+                            detail = stringResource(R.string.label_switch_to_this_tv_remote),
+                            enabled = !shell.switching,
+                        )
+                    }
+                    SettingsButton(
+                        stringResource(R.string.label_add_a_tv),
+                        { navigate("tv-setup") },
+                    )
+                }
+            }
             page == "apps" && tv -> {
                 DisposableEffect(id, inForeground) {
                     if (inForeground) apps.enter(id)
-                    onDispose { apps.leave() }
+                    onDispose { if (!isChangingConfigurations) apps.leave() }
                 }
-                AppsScreen(apps, tvNotice, ::navigate, ::openPhone)
+                appPositions.SaveableStateProvider("apps") {
+                    AppsScreen(
+                        apps,
+                        tvNotice,
+                        row,
+                        shell,
+                        roster.label(row),
+                        route == RemoteAction.PINS.route,
+                        ::navigate,
+                        web,
+                    )
+                }
             }
-            tvNotice != null && page in tvSettingsPages -> {
-                NativeSettingsPage(tvSettingsPages.getValue(page), true, ::navigate, card = true) {
-                    SettingsNote(tvNotice)
-                    SettingsButton("Go to Remote", { navigate("remote") })
+            tvNotice != null &&
+                page in tvSettingsPages &&
+                !(settings === menu && menu.resetResult != null) -> {
+                UnavailableTvSettings(
+                    if (route == PRIVACY_RESET_ROUTE) R.string.reset_admin
+                    else RemoteAction.titleFor(route) ?: tvSettingsPages.getValue(page),
+                    tvNotice,
+                    parent,
+                    ::navigate,
+                )
+            }
+            page == "volume" && row?.kind == "tv" -> {
+                DisposableEffect(id) {
+                    volumeSettings.enter(row, roster.devices)
+                    onDispose { if (!isChangingConfigurations) volumeSettings.leave() }
                 }
+                val back = { navigate(route.substringAfter('/', "remote")) }
+                LaunchedEffect(volumeSettings.saved) {
+                    volumeSettings.saved?.let {
+                        shell.accept(it)
+                        back()
+                    }
+                }
+                VolumeSettings(volumeSettings, roster, row, back)
             }
             page == "privacy" && tv -> {
                 DisposableEffect(id) {
                     privacy.enter(id)
-                    onDispose { privacy.leave() }
+                    onDispose { if (!isChangingConfigurations) privacy.leave() }
                 }
                 PrivacySettingsScreen(privacy, ::navigate)
             }
@@ -271,9 +431,17 @@ class MainActivity : ComponentActivity() {
                         route.substringAfter("jellyfin/edit/", "").takeIf(String::isNotEmpty)
                     DisposableEffect(Unit) {
                         jellyfin.enter(profile, route == "jellyfin/pin")
-                        onDispose { jellyfin.leave() }
+                        onDispose { if (!isChangingConfigurations) jellyfin.leave() }
                     }
-                    JellyfinSettingsScreen(jellyfin, ::navigate, editingServer = profile != null) {
+                    JellyfinSettingsScreen(
+                        jellyfin,
+                        ::navigate,
+                        editingServer = profile != null,
+                        saved = {
+                            apps.serverSaved(it)
+                            navigate("apps")
+                        },
+                    ) {
                         openPhone(
                             "https://github.com/Dragonswithin/lumo-remote/blob/main/docs/jellyfin-tv-helper.md"
                         )
@@ -282,41 +450,55 @@ class MainActivity : ComponentActivity() {
             page == "monitor" -> {
                 DisposableEffect(inForeground) {
                     if (inForeground) monitor.enter()
-                    onDispose { monitor.leave() }
+                    onDispose { if (!isChangingConfigurations) monitor.leave() }
                 }
-                MonitorSettingsScreen(monitor, tv, ::localAccess, ::askForNotifications, ::navigate)
+                MonitorSettingsScreen(
+                    monitor,
+                    lanAllowed,
+                    ::askForNotifications,
+                    {
+                        startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        )
+                    },
+                    ::navigate,
+                    route.substringAfter('/', "remote"),
+                )
             }
             page == "picture" && tv -> {
-                DisposableEffect(id) {
-                    picture.enter(id)
-                    onDispose { picture.leave() }
+                LaunchedEffect(id, inForeground) { if (inForeground) picture.enter(id) }
+                positions.SaveableStateProvider("picture") {
+                    PictureScreen(picture, roster.label(row), ::navigate)
                 }
-                PictureScreen(picture, ::navigate)
             }
-            page in listOf("tv-menu", "bar-menu", "bar-wifi", "audio", "bar-tuning", "tv-tuning") &&
-                row != null -> {
-                DisposableEffect(route, id) {
-                    menu.enter(id, row.kind, route)
-                    onDispose { menu.leave() }
+            page in menuPages && row != null -> {
+                LaunchedEffect(route, id, inForeground) {
+                    if (inForeground) menu.enter(id, row.kind, route)
                 }
-                MenuSettingsScreen(menu, remote, ::navigate)
+                positions.SaveableStateProvider("menu") {
+                    MenuSettingsScreen(menu, remote, roster.label(row), ::navigate)
+                }
             }
-            page == "settings" -> SettingsDirectory(row?.kind, tvNotice, ::navigate)
-            else -> {
-                DeviceRemoteScreen(roster, remote, shell, ::navigate, ::openPhone)
-            }
+            page == "settings" ->
+                SettingsDirectory(roster, shell, tvNotice, lightSensorAvailable, ::navigate)
+            else -> DeviceRemoteScreen(roster, remote, shell, ::navigate, web, website)
         }
     }
 
     companion object {
+        private val menuPages =
+            setOf("tv-menu", "bar-menu", "bar-wifi", "audio", "bar-tuning", "tv-tuning")
         private val tvSettingsPages =
             mapOf(
-                "picture" to "Picture",
-                "privacy" to "Privacy",
-                "tv-menu" to "TV settings",
-                "audio" to "Audio",
-                "tv-tuning" to "TV tuning",
+                "picture" to R.string.label_picture,
+                "privacy" to R.string.label_tv_privacy,
+                "tv-menu" to R.string.label_more_tv_settings,
+                "audio" to R.string.label_audio,
+                "tv-tuning" to R.string.label_tv_tuning,
             )
+        private val devicePages =
+            tvSettingsPages.keys + setOf("remote", "bar-menu", "bar-wifi", "bar-tuning", "volume")
         private val setupPages = setOf("welcome", "tv-setup", "setup")
     }
 }

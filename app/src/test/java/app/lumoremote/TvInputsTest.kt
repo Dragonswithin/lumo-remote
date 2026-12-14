@@ -1,6 +1,6 @@
 /**
- * Exercises per-input Full UHD Color discovery, selection and readback against in-memory firmware.
- * The tests run synchronously on the JVM and perform no disk or network I/O.
+ * Exercises input changes, visible app detection and Full UHD Color against in-memory firmware. JVM
+ * assertions check replies synchronously without disk, network or persistent state.
  */
 package app.lumoremote
 
@@ -13,9 +13,12 @@ class TvInputsTest {
     private val colors = mutableMapOf("hdmi1" to "On", "hdmi3" to "Off", "hdmi4" to "Off")
     private val writes = mutableListOf<Pair<String, String>>()
     private var selected = "hdmi1"
+    private var locked = emptySet<String>()
+    private var hiddenAfterSelection = emptySet<String>()
     private var readOnly = setOf("hdmi4")
     private var acceptInput = true
     private var acceptColor = true
+    private var appReads = 0
 
     private fun listing(vararg items: JSONObject) = json("ITEMS" to JSONArray(items.toList()))
 
@@ -26,6 +29,10 @@ class TvInputsTest {
                 val input = path.substringAfter("/devices/").substringBefore('/')
                 val response =
                     when {
+                        path == "/app/current" -> {
+                            appReads++
+                            json("ITEM" to json("VALUE" to json("APP_ID" to "44")))
+                        }
                         path == INPUT + "s" -> {
                             val rows =
                                 listOf(
@@ -84,8 +91,14 @@ class TvInputsTest {
                                     .put("VALUE", colors[input])
                                     .put("HASHVAL", 37)
                                     .put("READONLY", input in readOnly)
+                                    .put("ENABLED", if (input in locked) "FALSE" else "TRUE")
+                                    .put(
+                                        "HIDDEN",
+                                        input in locked ||
+                                            (selected == input && input in hiddenAfterSelection),
+                                    )
                             }
-                            listing(item)
+                            listing(item, json("CNAME" to "picture_size", "TYPE" to "T_MENU_V1"))
                         }
                         else -> error("Unexpected fixture path $path")
                     }
@@ -93,6 +106,33 @@ class TvInputsTest {
             },
             Endpoint("192.0.2.12", 7345, "fixture", "fixture-token"),
         )
+
+    @Test
+    fun lastAppDisappearsAsSoonAsTheTvLeavesSmartCast() {
+        selected = "cast"
+        assertEquals("44", tv.visibleApp().string("APP_ID"))
+        val conflicting = tv.inputs().map { if (it.id == "hdmi1") it.copy(selected = true) else it }
+        assertEquals(0, tv.visibleApp(conflicting).length())
+        for (id in listOf("hdmi1", "airplay", "unknown")) {
+            selected = id
+            assertEquals(0, tv.visibleApp(tv.inputs()).length())
+            assertEquals(0, tv.visibleApp().length())
+        }
+        assertEquals(1, appReads)
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun settingsKeepPictureSizeWhileOnlyTheInputPickerOffersUhd() {
+        val menu = Menus(tv, "tv")
+        assertEquals(listOf("picture_size"), menu.browse("devices/hdmi1").map { it.name })
+        assertEquals(listOf("picture_size"), menu.browse("devices/hdmi4").map { it.name })
+        assertEquals(
+            listOf(UhdColor.ON, UhdColor.OFF),
+            tv.inputOptions().filter { it.id == "hdmi1" }.map { it.uhd },
+        )
+        assertTrue(writes.isEmpty())
+    }
 
     @Test
     fun offersBothChoicesForEachWritablePortAndHighlightsOnlyTheActiveCombination() {
@@ -108,12 +148,32 @@ class TvInputsTest {
                 "HDMI5",
                 "CAST",
             ),
-            options.map { it.label },
+            options.map { it.label + (it.uhd?.let { mode -> " · UHD ${mode.value}" } ?: "") },
         )
-        assertEquals("Console (hdmi1) · UHD On", options.single { it.selected }.label)
+        assertEquals(UhdColor.ON, options.single { it.selected }.uhd)
+        assertEquals("Console (hdmi1)", options.single { it.selected }.label)
         selected = "hdmi2"
         assertEquals("HDMI2", tv.inputOptions().single { it.selected }.label)
         assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun disabledPortShowsOnlyLiveStatusAndRefusesEvenAStaleUhdRequest() {
+        val offered = tv.inputOptions().single { it.selected }
+        assertEquals(UhdColor.ON, offered.uhd)
+        locked = setOf("hdmi1")
+        val options = tv.inputOptions()
+        val status = options.single { it.id == "hdmi1" }
+        assertTrue(status.selected)
+        assertNull(status.uhd)
+        assertEquals(UhdColor.ON, status.readOnlyUhd)
+        assertEquals(UhdColor.OFF, options.single { it.id == "hdmi4" }.readOnlyUhd)
+        assertNull(options.single { it.id == "hdmi2" }.readOnlyUhd)
+        assertNull(options.single { it.id == "hdmi5" }.readOnlyUhd)
+        assertThrows(IllegalStateException::class.java) { tv.selectInput("hdmi1", UhdColor.OFF) }
+        assertTrue(writes.isEmpty())
+        assertTrue(tv.selectInput("hdmi4"))
+        assertEquals(listOf("current_input" to "HDMI4"), writes)
     }
 
     @Test
@@ -124,7 +184,7 @@ class TvInputsTest {
         assertEquals(2, writes.size)
         assertTrue(tv.selectInput("hdmi3", UhdColor.OFF))
         assertEquals("hdmi3" to "Off", writes.last())
-        assertEquals("Console (hdmi3) · UHD Off", tv.inputOptions().single { it.selected }.label)
+        assertEquals(UhdColor.OFF, tv.inputOptions().single { it.selected && it.id == "hdmi3" }.uhd)
         assertEquals("On", colors["hdmi1"])
     }
 
@@ -141,6 +201,22 @@ class TvInputsTest {
         assertFalse(tv.selectInput("hdmi3", UhdColor.ON))
         assertEquals(listOf("current_input" to "HDMI3"), writes)
         assertEquals("Off", colors["hdmi3"])
+    }
+
+    @Test
+    fun aPortCanHideColorWhenItBecomesActive() {
+        hiddenAfterSelection = setOf("hdmi3")
+        val offered = tv.inputOptions().filter { it.id == "hdmi3" }
+        assertEquals(listOf(UhdColor.ON, UhdColor.OFF), offered.map { it.uhd })
+        assertThrows(IllegalStateException::class.java) { tv.selectInput("hdmi3", UhdColor.ON) }
+        assertEquals("hdmi3", selected)
+        assertEquals(listOf("current_input" to "HDMI3"), writes)
+        val active = tv.inputOptions().single { it.selected }
+        assertEquals(UhdColor.OFF, active.readOnlyUhd)
+        assertNull(active.uhd)
+        hiddenAfterSelection = emptySet()
+        assertTrue(tv.selectInput("hdmi3", UhdColor.ON))
+        assertEquals("hdmi3" to "On", writes.last())
     }
 
     @Test
