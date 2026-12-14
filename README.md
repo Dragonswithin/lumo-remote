@@ -66,6 +66,14 @@ To change a server, choose **Apps → Shortcuts → Edit**. Leave the key blank 
 
 **Advanced options → TV helper setup guide on GitHub** opens the [installation guide](docs/jellyfin-tv-helper.md) in an external app without sending server details or keys.
 
+## Roadmap
+
+- **Custom TV web player** — Explore using Lumo Remote to control the browser and media
+  player being developed for older SmartCast TVs in the separate Lumo TV project.
+- **Phone-rendered websites** — For sites the TV can’t open, explore streaming just the selected
+  page from the Android phone to the paired TV over the home network. Lumo would stay on the
+  phone as the remote, with no PC required.
+
 ## Build and verify
 
 Use the Gradle wrapper, an Android SDK with platform 37.1, and a compatible JDK. The development build was verified with JDK 25. Set the SDK directory in your local Android Studio configuration or in an untracked local.properties file.
