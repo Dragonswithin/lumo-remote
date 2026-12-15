@@ -32,7 +32,7 @@ Captured on an Android emulator with a simulated TV. Select a screenshot to see 
 5. If **Review terms on TV** appears, you can review the SmartCast terms now or come back later. HDMI, volume and the regular remote keys work either way.
 6. Open the new remote or choose **Add another device**. Later, use **Settings → Paired devices** to review or remove a remote. Removing it from your phone leaves the TV’s own authorized-device list intact.
 
-On each newly paired TV, Lumo tries to disable Viewing Data and Ad Replacement and enable Limit Ad Tracking. The setup result counts verified values and lists unavailable or unconfirmed controls separately. Use **Settings → TV privacy** to check the current values. These controls cover what the TV reports and don’t govern individual apps.
+On each newly paired TV, Lumo tries to disable Viewing Data and Ad Replacement and enable Limit Ad Tracking. Pairing a saved TV again checks its current settings and leaves your choices intact. The setup result counts verified values and lists unavailable or unconfirmed controls separately. Use **Settings → TV privacy** to check the current values. These controls cover what the TV reports and don’t govern individual apps.
 
 ### TV apps and the Home button
 
@@ -58,13 +58,15 @@ Check **TV privacy** again after accepting the terms. Some TVs change their view
 
 When the TV confirms acceptance and offers a reset, **Factory reset options** opens **Reset & admin**. Opening the page makes no changes. The tested TV offers no separate command to clear its saved choice. A factory reset brought back the terms screen and erased TV settings and pairings. Lumo requires a separate confirmation before sending a reset.
 
-### Change Wi-Fi on a paired TV
+### Change Wi-Fi on a paired TV or soundbar
 
 1. Select the TV and turn it on. While Lumo can still reach it, open **Settings → Change Wi-Fi network**.
 2. Pick a network the TV can see, enter its password if needed, and tap **Join network**. Confirm the switch. The remote may disconnect immediately.
 3. Join the same network on your phone and return to Lumo. Lumo checks the TV’s identity and the connected network before updating its saved address. If discovery misses the TV, enter its new IP address.
 
 Lumo keeps the pairing and never saves the Wi-Fi password. If the TV fails to join, you may need its physical remote or an Ethernet connection to get back online.
+
+For a saved soundbar, open its remote, hold **Current input** and choose **Network → Change Wi-Fi network**. Once Lumo verifies the new address, it keeps the same remote and its volume links. If several devices match, enter the soundbar’s address to identify it.
 
 ### Connect a device using its setup Wi-Fi
 
@@ -94,7 +96,7 @@ Tap a button to use it. Press and hold one of the buttons below to open its sett
 | Info | System information | — |
 | Home | Home app or Home input and background controls | — |
 | A pinned app | Manage pins | — |
-| Moon or screen button | Timers | — |
+| Moon | Timers | — |
 
 The playback row appears only on **SmartCast**. Tap **Rewind** or **Fast forward** once for a single press. Hold to repeat and release to stop sending presses. The TV app controls the speed and whether playback resumes. If the video stays paused, tap **Play**. The TV doesn’t report playback status, so the **Play/Pause** icon follows your taps. **Stop** sends **Back**, which some apps use for navigation.
 
@@ -109,16 +111,23 @@ Available settings depend on the device.
 - **Auto dim.** Lumo uses the phone’s light sensor to dim its own window in a dark room, even while you press buttons. Normal brightness returns in brighter light or when you leave Lumo. This starts on for all remotes. Turn it off under **Settings → App settings → Auto dim**. The **Dark-room brightness** slider under the switch sets how bright Lumo stays in the dark, from 1% to 30% of full brightness (it starts at 3%). Dragging it previews the level on the screen. A phone already set dimmer than the chosen level keeps its own brightness. Phones without a light sensor keep their usual brightness.
 - **Full screen.** Lumo hides Android’s status and navigation bars by default, including in Apps, Settings and setup. Swipe in from the top or bottom edge to show the bars briefly. To keep them visible, turn off **Settings → App settings → Full screen**. Lumo remembers your choice on this phone.
 - **Soundbar.** Select its own remote for power, volume, mute, input and supported tuning controls.
+- **Screen.** Tap the screen icon to listen with the picture off. A red button with a white check shows that the TV accepted the request. Tap the same button again or press **Exit** to bring the picture back. A brief amber flash means the TV didn’t confirm the change. Lumo remembers the last confirmed request for each TV even after you close the app. The TV doesn’t report its screen state, so changes made with another remote can leave the indicator out of date.
 - **Picture and device menus.** Hold **PIC** for presets, custom modes, calibration and screen size. If the TV disables a picture setting, Lumo shows the value without letting you change it. See the [picture comparison](docs/picture-compatibility.md) for Game Low Latency, Color Space and steps to recover from green bars at 4K and 60 Hz. **More TV settings** and **Soundbar settings** show additional controls reported by that device.
 - **Help and privacy.** Open **Settings → About Lumo Remote** for connection help, version and the offline app privacy policy. The policy is also available before pairing.
+
+### Picture modes and timers
+
+Tap **PIC** to see the current picture mode or tap the moon to check the sleep timer. Lumo refreshes both readings after an input change and every 15 seconds while the handset is visible. Opening either list also fetches its current value.
+
+Before deleting or resetting a mode, check its name in the confirmation. Lumo cancels if the TV changes input or mode. If saving a new mode is interrupted and Lumo can’t verify restoration, check the preset and settings listed in the warning.
 
 ### Choose what the TV remote controls for volume
 
 With one soundbar paired, a TV without a saved volume preference defaults to that soundbar. On each TV, tap the label above the volume keys to select **TV**, **Soundbar** or **Both**. You can also hold **Mute** and open **Volume controls**. When the TV is off and the keys still control a soundbar, holding a volume key opens **Volume controls** directly.
 
-Select the intended soundbar if you have several. Removing that soundbar returns the affected TV to its own speakers for volume commands. Lumo won’t switch it to a different room’s soundbar.
+Select the intended soundbar if you have several. Removing that soundbar returns the affected TV to its own speakers for volume commands. A TV already using its own speakers keeps that destination even when only one soundbar remains.
 
-With **Both**, each volume press adjusts both devices by one step while the TV and its speakers are on. Otherwise only the soundbar changes. Proportional sync starts off. To use it, select **Both**, turn on **Keep TV volume in sync with soundbar**, adjust the percentage and review the proposed TV level before confirming **Start sync**. Sync follows the soundbar’s relative volume while that individual TV is selected. The **All devices** remote always uses group commands.
+With **Both**, each volume press adjusts both devices by one step while the TV and its speakers are on. Otherwise only the soundbar changes. Proportional sync starts off. To use it, select **Both**, turn on **Keep TV volume in sync with soundbar**, adjust the percentage and review the proposed TV level before confirming **Start sync**. Sync follows the soundbar’s relative volume while that individual TV is selected. Lumo waits for stable readings and checks the selected devices and sync setting again before each adjustment. The **All devices** remote always uses group commands.
 
 ### Apps, shortcuts and Home
 
@@ -138,7 +147,7 @@ For a site the TV’s own browser can’t open, Lumo can run the page on your ph
 3. Check that the TV says “Ready for a TV page”, then tap **Show page on TV**.
 4. The arrows, **OK**, **Back** and the keyboard now drive the page, and the source display shows its name. The other keys still control the TV. Tap the page name or its highlighted pin for the page options. **Close page** closes it and opens Cast settings so you can disconnect.
 
-The page stays on its saved site, downloads are off, and it gets no pairing data, keys or file access from Lumo. Its cookies and sign-ins are saved on your phone, and people watching the TV can see what you enter. TV apps must be allowed for that TV, and the automatic Home return pauses while a page is cast.
+The main page stays on its saved site. Embedded frames and resources can load from other HTTPS sites. Downloads are off, and the page gets no pairing data, keys or file access from Lumo. Its cookies and sign-ins are saved on your phone, and people watching the TV can see what you enter. TV apps must be allowed for that TV, and the automatic Home return pauses while a page is cast.
 
 ## Jellyfin setup
 
@@ -154,7 +163,9 @@ The page stays on its saved site, downloads are off, and it gets no pairing data
 6. Open the shortcut. Lumo may show **Jellyfin** while the TV is still loading. Wait for the sign-in screen or your library. If the TV shows a code, enter it under **Settings → Quick Connect** in a signed-in Jellyfin client.
 7. Start a video. The timeline appears automatically once Jellyfin reports playback on this TV. While you sign in or browse, the regular TV keys stay available. If Lumo loses the player, tap **Check player** or choose **Use TV keys**. Switching inputs clears the playback panel.
 
-Lumo checks the paired TV address first. If a proxy hides that address, Lumo can recognize the TV model reported by Jellyfin Web. That model must identify a single paired TV and a single browser session. Under **Advanced options**, add only addresses unique to this TV. Leave shared router and proxy addresses out.
+Lumo checks the paired TV address first. If a proxy hides that address, Lumo can recognize the TV model reported by Jellyfin Web. That model must identify a single paired TV and a single browser session.
+
+Under **Advanced options**, add only addresses unique to the selected TV. Leave shared router and proxy addresses out. When two TVs use the same server, select each TV and edit the shortcut to enter its own addresses. If you upgrade with multiple TVs paired, older server-wide addresses stay inactive until you enter them for the right TV.
 
 To change a server, choose **Apps → Shortcuts → Edit**. Leave the key blank to keep it for the same server address. Use **Add Jellyfin server** there to create a separate shortcut for another server. **Remove server from this phone** removes its shortcut and saved key. Revoke the key in Jellyfin to invalidate it.
 
