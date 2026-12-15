@@ -1,5 +1,5 @@
 /**
- * Runs one scheduled worker only while a visible activity or opted-in service owns a Home app, a
+ * Runs one scheduled worker only while a resumed activity or opted-in service owns a Home app, a
  * Home input or volume sync. Main-thread owner changes never wait for storage or a device. Workers
  * read private preferences and report service start failures without logging identifiers.
  */

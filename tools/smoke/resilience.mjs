@@ -54,6 +54,29 @@ async function duringReply(context, kind, path, trigger, check) {
   } finally { gate.release(); }
 }
 
+// Release the very last read as soon as the launcher has focus. Waiting for onStop would
+// miss adjustments that slip through during the transition away from Lumo.
+export async function checkSyncPause(context) {
+  const {devices, shell, pkg, until} = context;
+  const target = devices.tvAudio.volume;
+  const count = devices.keys.length;
+  assert(target > 0);
+  await duringReply(context, 'tv', '/menu_native/dynamic/tv_settings/audio/volume',
+    () => { devices.tvAudio.volume = 0; },
+    async gate => {
+      await shell('input','keyevent','KEYCODE_HOME');
+      await until('launcher during volume sync', async () =>
+        /mCurrentFocus=Window[^\n]+launcher/i.test(await shell('dumpsys','window','displays')));
+      assert(gate.waiting);
+    });
+  await delay(2200);
+  assert.equal(devices.keys.length,count,'A sync key arrived after phone Home');
+  assert.equal(devices.tvAudio.volume,0);
+  await shell('am','start','-W','-n',pkg+'/.MainActivity');
+  await until('sync resumes with the activity', () => devices.tvAudio.volume === target);
+  console.log('PASS: phone Home cancels a pending volume adjustment and reopening resumes sync.');
+}
+
 export async function checkHandset({devices, ui, tap, until, shell, pkg, capture}) {
   const readings = async (input, mode, timer) => {
     const nodes = await ui();

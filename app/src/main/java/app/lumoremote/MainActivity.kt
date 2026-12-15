@@ -28,6 +28,7 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.util.concurrent.Executors
@@ -61,7 +62,8 @@ class MainActivity : ComponentActivity() {
     private val requestLan =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             updateAccess()
-            if (it && inForeground) RemoteMonitor.attach(this)
+            if (it && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                RemoteMonitor.attach(this)
         }
     private val requestNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -127,7 +129,18 @@ class MainActivity : ComponentActivity() {
         inForeground = true
         updateAccess()
         load()
+    }
+
+    override fun onResume() {
+        super.onResume()
         if (lanAllowed) RemoteMonitor.attach(this)
+    }
+
+    override fun onPause() {
+        // The launcher can take focus well before onStop. Invalidate in-flight Home and volume
+        // work immediately. An opted-in background service keeps its own monitor ownership.
+        RemoteMonitor.detach(this)
+        super.onPause()
     }
 
     private fun load() {
@@ -143,7 +156,6 @@ class MainActivity : ComponentActivity() {
         inForeground = false
         shell.leave()
         remote.leave()
-        RemoteMonitor.detach(this)
         super.onStop()
     }
 

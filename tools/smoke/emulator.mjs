@@ -13,7 +13,7 @@ import { checkSetupTerms, checkTerms } from './termsChecks.mjs';
 import { checkSettings } from './settingsChecks.mjs';
 import {
   checkAccess, checkChannels, checkKeys, checkFocus, checkFullScreen, checkLayout, checkDamagedFile,
-  checkHandset, checkWifiRetry, dismissFullScreenTip, systemBars,
+  checkHandset, checkSyncPause, checkWifiRetry, dismissFullScreenTip, systemBars,
 } from './resilience.mjs';
 import { startAccessPoints } from './accessPoints.mjs';
 import { homePassword, networkNames, startDevices } from './devices.mjs';
@@ -450,6 +450,7 @@ async function exerciseApp(context) {
   await tap('Start sync');
   await until('TV speaker follows the bar only after opt-in', () =>
     devices.tvAudio.volume === Math.round((startLevel + 2) * 50 / 35));
+  await checkSyncPause(context);
   await tap('Volume · Both · Sync on');
   await tap('TV');
   await tap('Save volume controls');
