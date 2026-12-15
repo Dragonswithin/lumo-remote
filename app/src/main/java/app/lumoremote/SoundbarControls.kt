@@ -1,6 +1,6 @@
 /**
- * Renders one soundbar’s handset or audio controls on the main thread. The remote model runs
- * commands and owns temporary readings. Offline and standby states change available controls. No
+ * Renders one soundbar’s handset, audio and network controls on the main thread. ViewModels run
+ * commands and own temporary readings. Offline and standby states change available controls. No
  * device access or persistence here. Command failures appear on the enclosing screen.
  */
 package app.lumoremote
@@ -8,7 +8,7 @@ package app.lumoremote
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -36,11 +36,11 @@ internal fun SoundbarControls(
                     style = MaterialTheme.typography.titleMedium,
                 )
             else
-                RemoteMenu(bar?.inputs.orEmpty(), bar?.input, model::selectInput) { open ->
+                RemoteMenu(bar?.inputs.orEmpty(), bar?.selected, { model.selectInput(it.id) }, { it.label }) { open ->
                     InputDisplay(
-                        bar?.input,
+                        bar?.inputLabel,
                         enabled && !bar?.inputs.isNullOrEmpty(),
-                        RemoteAction.BAR_MENU,
+                        RemoteAction.BAR_INPUTS,
                         open,
                     )
                 }
@@ -152,16 +152,22 @@ internal fun SoundbarControls(
         ChoiceButton(
             stringResource(R.string.label_input),
             bar?.inputs.orEmpty(),
-            bar?.input,
+            bar?.inputLabel,
             enabled,
-            select = model::selectInput,
+            optionLabel = { it.label },
+            select = { model.selectInput(it.id) },
         )
         SettingsLink(
             stringResource(R.string.label_soundbar_tuning),
             { navigate("bar-tuning?audio") },
             enabled = enabled,
         )
-    } else
+        SettingsLink(
+            stringResource(RemoteAction.BAR_MENU.title),
+            { navigate(RemoteAction.BAR_MENU.route + "?audio") },
+            enabled = enabled,
+        )
+    } else {
         RemoteKey(
             stringResource(R.string.label_soundbar_tuning),
             modifier = Modifier.fillMaxWidth(),
@@ -169,6 +175,14 @@ internal fun SoundbarControls(
         ) {
             navigate("bar-tuning")
         }
+        RemoteKey(
+            stringResource(RemoteAction.BAR_MENU.title),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+        ) {
+            navigate(RemoteAction.BAR_MENU.route)
+        }
+    }
     model.sleep.entry?.let { timer ->
         ChoiceButton(
             stringResource(R.string.label_sleep_timer),
@@ -179,4 +193,51 @@ internal fun SoundbarControls(
             model.changeSetting("system", "sleep_timer", it)
         }
     }
+}
+
+@Composable
+internal fun SoundbarNetwork(model: MenuSettingsModel, target: String, navigate: (String) -> Unit) {
+    model.wifi?.let { state ->
+        val active = state.hotspot
+        Text(
+            stringResource(
+                when (active) {
+                    true -> R.string.label_setup_wifi_is_on
+                    false -> R.string.label_setup_wifi_is_off
+                    null -> R.string.label_wifi_unknown
+                }
+            ),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        SettingsNote(stringResource(R.string.bar_access_point_detail))
+        state.connection?.let {
+            SettingsNote(listOf(it.link, it.status, it.ssid).filter(String::isNotEmpty).joinToString(" · "))
+        }
+        if (active != null) {
+            val action = stringResource(
+                if (active) R.string.label_stop_setup_wifi else R.string.label_start_setup_wifi
+            )
+            var confirm by remember(target, active) { mutableStateOf(false) }
+            SettingsButton(action, { confirm = true }, enabled = !model.busy)
+            if (confirm)
+                ConfirmAction(
+                    stringResource(R.string.confirm_action, action),
+                    stringResource(R.string.hotspot_disconnect, target),
+                    action,
+                    { confirm = false },
+                    {
+                        confirm = false
+                        model.setHotspot(!active)
+                    },
+                )
+        }
+    }
+    SettingsLink(stringResource(R.string.label_network_details), model::networkDetails)
+    SettingsLink(
+        stringResource(R.string.label_change_wifi_network),
+        { navigate("setup/change") },
+        detail = stringResource(R.string.bar_wifi_change, target),
+    )
+    if (model.status.isNotEmpty())
+        SettingsLink(stringResource(R.string.shortcut_devices), { navigate("welcome") })
 }

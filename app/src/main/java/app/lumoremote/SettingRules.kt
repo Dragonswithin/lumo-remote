@@ -53,7 +53,8 @@ internal fun MenuEntry.inputError(input: String): Guidance? {
         }
         ControlKind.CHOICE -> if (input in choices) null else Guidance(R.string.issue_select_value)
         ControlKind.TEXT ->
-            if (printableName(input.trim())) null else Guidance(R.string.issue_input_name)
+            if (allowEmpty && input.isEmpty() || printableName(input.trim())) null
+            else Guidance(R.string.issue_input_name)
         ControlKind.ACTION ->
             when {
                 typed != null && input != typed -> guidance(R.string.issue_confirm_text, typed)

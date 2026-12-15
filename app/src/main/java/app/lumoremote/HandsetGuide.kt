@@ -56,7 +56,7 @@ internal fun HandsetGuide(tv: Boolean) {
                         GuideItem(R.string.guide_phone) {
                             Text("↗", color = keyInk, fontSize = 20.sp)
                         }
-                    }
+                    } else SettingsNote(stringResource(R.string.guide_soundbar))
                     GuideItem(R.string.guide_apps) { RemoteIcon(R.drawable.remote_apps) }
                     GuideItem(R.string.guide_settings) { RemoteIcon(R.drawable.remote_settings) }
                 }

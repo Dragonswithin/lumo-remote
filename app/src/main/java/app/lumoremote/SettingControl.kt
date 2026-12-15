@@ -94,6 +94,8 @@ internal fun SettingControl(
                     SettingsLink(
                         label,
                         { entry.path?.let(open) },
+                        detail = if (kind == "soundbar" && entry.path == "network")
+                            stringResource(R.string.bar_network_hint) else "",
                         enabled = writable,
                         modifier = Modifier.weight(1f),
                     )
@@ -142,7 +144,7 @@ internal fun SettingControl(
                 SettingsChoices(entry.choices, value, writable, change)
             entry.kind == ControlKind.TEXT ->
                 SettingsButton(
-                    stringResource(R.string.rename_value, value.orEmpty()),
+                    stringResource(R.string.rename_value, value?.ifBlank { label } ?: label),
                     prompt,
                     enabled = writable,
                 )

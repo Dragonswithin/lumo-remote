@@ -91,8 +91,16 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
 
     fun open(control: MenuEntry) {
         val page = route.substringBefore('/') + "/" + control.path
+        if (page == "bar-menu/network") {
+            show(target, kind, "bar-wifi")
+            return
+        }
         labels[page] = titleOf(control)
         show(target, kind, page)
+    }
+
+    fun networkDetails() {
+        if (route == "bar-wifi") show(target, kind, "bar-menu/network")
     }
 
     private fun folder() =
@@ -114,7 +122,8 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         val page = route
         val folder = folder()
         if (page == "bar-wifi") {
-            work({ Soundbar(backend.device(id, device)).wifiStatus() }) { wifi = it }
+            wifi = null
+            work({ Soundbar(backend.device(id, "soundbar")).wifiStatus() }) { wifi = it }
             return
         }
         if (page == "audio" && device == "soundbar") return
@@ -146,6 +155,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
                             page == "tv-tuning" ->
                                 entry.name == "audio_mode" || entry.kind == ControlKind.RANGE
                             device == "soundbar" && folder.isEmpty() -> entry.name != "input"
+                            device == "soundbar" && folder == "input" -> entry.kind == ControlKind.TEXT
                             device == "soundbar" && folder == "system" ->
                                 entry.name != "sleep_timer"
                             device == "soundbar" && folder == "cast" ->
@@ -239,19 +249,20 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         }
     }
 
-    fun hotspot() {
+    fun setHotspot(enabled: Boolean) {
+        if (busy || route != "bar-wifi" || kind != "soundbar" || wifi?.hotspot != enabled.not()) return
         val id = target
         progress = uiString(R.string.label_changing_setup_wifi)
         checkingWrite = true
-        val action = if (wifi?.hotspot == "on") "hotspot-off" else "hotspot-on"
-        work({ Soundbar(backend.device(id, "soundbar")).hotspot(action) }) {
+        wifi = null
+        work({ Soundbar(backend.device(id, "soundbar")).setHotspot(enabled) }) {
             wifi = it
             checkingWrite = false
         }
     }
 
     val backToRemote
-        get() = route == origin && route !in listOf("tv-tuning", "bar-wifi", "bar-menu/network")
+        get() = route == origin && route != "tv-tuning"
 
     val backToPrivacy
         get() = origin == PRIVACY_RESET_ROUTE && route == TV_ADMIN_ROUTE
@@ -260,9 +271,9 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         when {
             backToPrivacy -> navigate("privacy")
             backToRemote -> navigate("remote")
-            route == "bar-menu/network" -> navigate("bar-wifi")
+            route == "bar-wifi" -> show(target, kind, "bar-menu")
+            route == "bar-menu/network" -> show(target, kind, "bar-wifi")
             '/' in route -> show(target, kind, route.substringBeforeLast('/'))
-            route == "bar-wifi" -> navigate("bar-menu")
             else -> navigate("audio")
         }
     }
@@ -299,6 +310,8 @@ internal fun MenuSettingsScreen(
         }
         StatusMessage(model.status)
         if (model.route == "tv-menu/network") TvWifiLink(navigate, !model.busy)
+        if (model.route == RemoteAction.BAR_INPUTS.route && model.rows.isNotEmpty())
+            SettingsNote(stringResource(R.string.bar_input_hint))
         if (model.route == "audio" && model.kind == "soundbar") {
             SoundbarControls(remote, navigate, settings = true)
         }
@@ -385,54 +398,7 @@ internal fun MenuSettingsScreen(
                 )
             }
         }
-        if (model.route == "bar-wifi") {
-            model.wifi?.let { state ->
-                Text(
-                    listOf(state.connection.link, state.connection.status, state.connection.ssid)
-                        .filter(String::isNotEmpty)
-                        .joinToString(" · ")
-                )
-                val active = state.hotspot == "on"
-                SettingsNote(
-                    when (state.hotspot) {
-                        "on" -> stringResource(R.string.label_setup_wifi_is_on)
-                        "off" -> stringResource(R.string.label_setup_wifi_is_off)
-                        else -> stringResource(R.string.label_wifi_unknown)
-                    }
-                )
-                val action =
-                    if (active) stringResource(R.string.label_stop_setup_wifi)
-                    else stringResource(R.string.label_start_setup_wifi)
-                var confirm by remember { mutableStateOf(false) }
-                SettingsButton(
-                    action,
-                    { confirm = true },
-                    enabled = !model.busy && state.hotspot != "unknown",
-                )
-                if (confirm)
-                    ConfirmAction(
-                        stringResource(R.string.confirm_action, action),
-                        stringResource(R.string.hotspot_disconnect, target),
-                        action,
-                        { confirm = false },
-                        {
-                            confirm = false
-                            model.hotspot()
-                        },
-                    )
-            }
-            SettingsLink(
-                stringResource(R.string.label_network_details),
-                { navigate("bar-menu/network") },
-            )
-            SettingsLink(
-                stringResource(R.string.label_change_wifi_network),
-                { navigate("setup/change") },
-                detail = stringResource(R.string.bar_wifi_change, target),
-            )
-            if (model.status.isNotEmpty())
-                SettingsLink(stringResource(R.string.shortcut_devices), { navigate("welcome") })
-        }
+        if (model.route == "bar-wifi") SoundbarNetwork(model, target, navigate)
         val off =
             model.route == "audio" &&
                 model.rows.any { it.entry.name == "tv_speakers" && it.entry.value == "Off" }
@@ -479,12 +445,7 @@ internal fun MenuSettingsScreen(
                 enabled,
                 { model.set(item, it) },
                 { confirm, name -> model.act(item, confirm, name) },
-                {
-                    when {
-                        model.route == "bar-menu" && entry.name == "network" -> navigate("bar-wifi")
-                        else -> model.open(entry)
-                    }
-                },
+                { model.open(entry) },
                 model.editor,
                 target,
             )

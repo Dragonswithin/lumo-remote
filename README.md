@@ -98,7 +98,9 @@ Automatic recovery needs local device discovery and a unique serial number. For 
 
 Lumo keeps the pairing and never saves the Wi-Fi password. If the TV fails to join, you may need its physical remote or an Ethernet connection to get back online.
 
-For a saved soundbar, open its remote, hold **Current input** and choose **Network → Change Wi-Fi network**. Once Lumo verifies the new address, it keeps the same remote and its volume links. If several devices match, enter the soundbar’s address to identify it.
+For a saved soundbar, tap **Soundbar settings** directly below **Soundbar tuning** on its remote. Choose **Network → Change Wi-Fi network**. Once Lumo verifies the new address, it keeps the same remote and its volume links. If several devices match, enter the soundbar’s address to identify it.
+
+To control the setup network the soundbar broadcasts, open **Soundbar settings → Network**. Lumo reads the current Wi-Fi access point status. Choose **Turn off access point** or **Turn on access point** and confirm. Turning the broadcast off keeps the soundbar’s home network settings.
 
 ### Connect a device using its setup Wi-Fi
 
@@ -121,7 +123,7 @@ Tap a button to use it. Press and hold one of the buttons below to open its sett
 | Hold | On a TV | On a soundbar |
 |---|---|---|
 | Volume +, Volume − or Mute | Audio, including volume routing | Audio and tuning |
-| Current input | Input settings | Soundbar settings, including network and pairing |
+| Current input | Input settings | Rename soundbar inputs |
 | Power | System, including Power Mode | System, including Eco Power |
 | PIC | Picture | — |
 | Menu | More TV settings | — |
@@ -129,6 +131,8 @@ Tap a button to use it. Press and hold one of the buttons below to open its sett
 | Home | Home app or Home input and background controls | — |
 | A pinned app | Manage pins | — |
 | Moon | Timers | — |
+
+On a soundbar that supports naming, hold **Current input**, tap **Rename** for the port and enter up to 24 characters. Clear the field to go back to the original label. Names are stored on the soundbar. A normal tap still selects the input.
 
 The playback row appears only on **SmartCast**. Tap **Rewind** or **Fast forward** once for a single press. Hold to repeat and release to stop sending presses. The TV app controls the speed and whether playback resumes. If the video stays paused, tap **Play**. The TV doesn’t report playback status, so the **Play/Pause** icon follows your taps. **Stop** sends **Back**, which some apps use for navigation.
 

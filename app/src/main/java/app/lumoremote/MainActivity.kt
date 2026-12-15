@@ -556,7 +556,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private val menuPages =
-            setOf("tv-menu", "bar-menu", "bar-wifi", "audio", "bar-tuning", "tv-tuning")
+            setOf("tv-menu", "bar-menu", "audio", "bar-tuning", "tv-tuning")
         private val tvSettingsPages =
             mapOf(
                 "picture" to R.string.label_picture,
@@ -566,7 +566,7 @@ class MainActivity : ComponentActivity() {
                 "tv-tuning" to R.string.label_tv_tuning,
             )
         private val devicePages =
-            tvSettingsPages.keys + setOf("remote", "bar-menu", "bar-wifi", "bar-tuning", "volume")
+            tvSettingsPages.keys + setOf("remote", "bar-menu", "bar-tuning", "volume")
         private val setupPages = setOf("welcome", "tv-setup", "setup")
     }
 }

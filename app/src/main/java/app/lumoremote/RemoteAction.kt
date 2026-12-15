@@ -1,5 +1,5 @@
 /**
- * Maps long presses to settings screens and their accessibility labels on the main thread. Routes
+ * Maps remote controls to settings screens and their accessibility labels on the main thread. Routes
  * have no I/O or saved state. The destination handles offline devices and unsupported menus.
  */
 package app.lumoremote
@@ -28,6 +28,7 @@ internal enum class RemoteAction(val route: String, @get:StringRes val title: In
     HOME("monitor/remote", R.string.label_background_controls),
     PINS("apps/pinned", R.string.label_pinned_apps),
     BAR_MENU("bar-menu", R.string.label_soundbar_settings),
+    BAR_INPUTS("bar-menu/input", R.string.input_settings),
     BAR_SYSTEM("bar-menu/system", R.string.system_settings);
 
     companion object {

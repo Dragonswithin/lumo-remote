@@ -24,6 +24,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
   const launched = [];
   const tvAudio = {volume: 6, mute: 'Off', tv_speakers: 'Off'};
   const barAudio = {volume: 12, mute: 'Off'};
+  const barNames = barInputs.map(() => '');
   const audioWrites = [];
   const picture = createPicture();
   const timers = {sleep_timer:'Off', auto_power_off_timer:'Off'};
@@ -129,6 +130,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       barHotspotRequested = false;
       Object.assign(barSystem, barDefaults);
       Object.assign(barAudio, {volume:12, mute:'Off'});
+      barNames.fill('');
       barPower = 1;
       barInput = 'Optical';
       barMessage = 'Factory settings restored';
@@ -411,9 +413,23 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       }
       return items({CNAME:'current_input', VALUE:barInput, HASHVAL:61});
     }
-    if (bar && path.endsWith('/input')) return items(...barInputs.map((NAME, i) => ({CNAME:'input'+i, NAME})));
+    if (bar && (path.endsWith('/input') || path.includes('/input/'))) {
+      const input = i => ({
+        CNAME:'input'+i, NAME:barInputs[i], TYPE:'T_DEVICE_V1', HASHVAL:70+i,
+        VALUE:{NAME:barNames[i], METADATA:'port-'+i},
+      });
+      if (path.endsWith('/input') && method === 'GET') return items(...barInputs.map((_,i) => input(i)));
+      const i = barInputs.findIndex((_,n) => path.endsWith('/input/input'+n));
+      if (i < 0) throw Error('URI_NOT_FOUND');
+      if (method === 'PUT') {
+        if (body.REQUEST !== 'MODIFY' || body.HASHVAL !== 70+i || body.VALUE?.METADATA !== 'port-'+i ||
+            typeof body.VALUE.NAME !== 'string' || [...body.VALUE.NAME].length > 24) throw Error('INVALID_PARAMETER');
+        barNames[i] = body.VALUE.NAME;
+      }
+      return items(input(i));
+    }
     if (bar && path.endsWith('/audio_settings')) return items(
-      ...['audio','input','system'].map(CNAME => ({CNAME, NAME:CNAME, TYPE:'T_MENU_V1'})));
+      ...['audio','input','system','network'].map(CNAME => ({CNAME, NAME:CNAME, TYPE:'T_MENU_V1'})));
     if (bar && path.includes('/audio_settings/system')) {
       const leaf = path.split('/').at(-1);
       if (method === 'PUT') {
@@ -469,7 +485,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     }
     players = await startPlayers(servers);
   } catch (e) { for (const server of servers) server.close(); throw e; }
-  return { ports:boundPorts, keys, pairing, settings, picture, hdmiColor, sizes, launched, tvAudio, barAudio,
+  return { ports:boundPorts, keys, pairing, settings, picture, hdmiColor, sizes, launched, tvAudio, barAudio, barNames,
     audioWrites, timers, selectSource, get screenOffRequests() { return screenOffRequests; }, ...players,
     panel() {
       return {tvPower, barPower, source, powerMode, paired:Boolean(pairedPhone),

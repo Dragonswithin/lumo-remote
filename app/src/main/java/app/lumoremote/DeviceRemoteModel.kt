@@ -444,7 +444,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
         if (
             deviceKind == "soundbar" &&
-                (power != DevicePower.ON || barOffline || name !in bar?.inputs.orEmpty())
+                (power != DevicePower.ON || barOffline || bar?.inputs.orEmpty().none { it.id == name })
         )
             return
         run(

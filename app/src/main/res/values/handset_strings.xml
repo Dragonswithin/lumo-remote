@@ -40,6 +40,7 @@
     <string name="system_info">System information</string>
     <string name="timers">Timers</string>
     <string name="guide_intro">Press and hold a remote button to open its settings.</string>
+    <string name="guide_soundbar">Hold Current input to rename inputs. Tap Soundbar settings below Soundbar tuning for network, pairing and system controls.</string>
     <string name="guide_apps">Tap the grid at the top left for TV apps and shortcuts.</string>
     <string name="guide_settings">Tap the gear at the top right to add devices or change app settings.</string>
     <string name="stop_tv_back">Stop (sends Back on TV)</string>

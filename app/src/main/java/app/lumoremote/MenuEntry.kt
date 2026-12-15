@@ -28,6 +28,7 @@ internal data class MenuEntry(
     @param:androidx.annotation.StringRes val confirm: Int? = null,
     val typed: String? = null,
     val named: Int? = null,
+    val allowEmpty: Boolean = false,
     @param:androidx.annotation.StringRes val valueLabel: Int? = null,
 ) {
     val titleResource

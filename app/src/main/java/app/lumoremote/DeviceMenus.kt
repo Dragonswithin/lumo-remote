@@ -81,6 +81,12 @@ internal class Menus(val device: Device, private val kind: String) {
             "$path/$name" == TV_TERMS_PATH ||
             (kind == "soundbar" && path.substringBefore('/') == "cast")
 
+    private fun barInput(path: String, name: String, item: JSONObject) =
+        kind == "soundbar" && path == "input" && name != "current_input" &&
+            Regex("[a-z0-9_]{1,64}").matches(name) && item.string("CNAME") == name &&
+            item.string("TYPE") == "T_DEVICE_V1" && item.optJSONObject("VALUE")?.opt("NAME") is String &&
+            !item.isNull("HASHVAL")
+
     fun items(path: String): Map<String, AdvertisedSetting> {
         val folder = folder(path)
         fun listing(view: String) =
@@ -111,9 +117,10 @@ internal class Menus(val device: Device, private val kind: String) {
         val enabled = writable(item)
         if (type in listOf("T_MENU_V1", "T_MATRIX_V1", "T_ROW_V1", "T_HEADER_V1"))
             return MenuEntry(name, label, enabled, ControlKind.MENU, path = full)
+        val port = setting.live?.let { barInput(path, name, it) } == true
         if (
-            type == "T_DEVICE_V1" &&
-                kind == "tv" &&
+            port && !item.flag("READONLY") ||
+                type == "T_DEVICE_V1" && kind == "tv" &&
                 (path == "devices/name_input" && !item.flag("READONLY") ||
                     name == "name_input" && Regex("devices/[a-z0-9_]+").matches(path))
         )
@@ -124,6 +131,7 @@ internal class Menus(val device: Device, private val kind: String) {
                 ControlKind.TEXT,
                 value = item.optJSONObject("VALUE")?.string("NAME").orEmpty(),
                 max = 24,
+                allowEmpty = port,
             )
         if (type == "T_ACTION_V1") {
             val resetAction = full == reset
@@ -229,22 +237,28 @@ internal class Menus(val device: Device, private val kind: String) {
         val setting =
             known ?: items(path)[name] ?: unavailable(Guidance(R.string.issue_missing_setting))
         val item = setting.wire
+        val port = setting.live?.let { barInput(path, name, it) } == true
         if (
-            item.string("TYPE") == "T_DEVICE_V1" &&
-                kind == "tv" &&
+            port || item.string("TYPE") == "T_DEVICE_V1" && kind == "tv" &&
                 (name == "name_input" || path == "devices/name_input")
         ) {
-            requireInput(!item.flag("READONLY")) { Guidance(R.string.issue_rename_input) }
-            val inputPath = if (path == "devices/name_input") "devices/$name" else path
-            requireInput(Regex("devices/[a-z0-9_]+").matches(inputPath)) {
-                Guidance(R.string.issue_rename_input_only)
+            requireInput(writable(item)) { Guidance(R.string.issue_rename_input) }
+            val endpoint = if (port) BAR_AUDIO + "input/$name" else {
+                val inputPath = if (path == "devices/name_input") "devices/$name" else path
+                requireInput(Regex("devices/[a-z0-9_]+").matches(inputPath)) {
+                    Guidance(R.string.issue_rename_input_only)
+                }
+                "/menu_native/dynamic/${folder(inputPath)}/name_input"
             }
             val text = value.toString().trim()
-            requireInput(printableName(text)) { Guidance(R.string.issue_input_name) }
-            val endpoint = "/menu_native/dynamic/${folder(inputPath)}/name_input"
+            requireInput(port && value == "" || printableName(text)) { Guidance(R.string.issue_input_name) }
             val leaf = device.leaf(endpoint)
-            requireInput(writable(leaf)) { Guidance(R.string.issue_name_read_only) }
-            beforeWrite(leaf.optJSONObject("VALUE")?.string("NAME").orEmpty())
+            requireInput(writable(leaf) && (!port || barInput(path, name, leaf))) {
+                Guidance(R.string.issue_name_read_only)
+            }
+            val previous = leaf.optJSONObject("VALUE")?.string("NAME").orEmpty()
+            if (previous == text) return text
+            beforeWrite(previous)
             device.modify(
                 endpoint,
                 leaf,
@@ -253,11 +267,12 @@ internal class Menus(val device: Device, private val kind: String) {
                     "METADATA" to leaf.optJSONObject("VALUE")?.opt("METADATA").let { it ?: "" },
                 ),
             )
-            requireInput((device.value(endpoint) as? JSONObject)?.string("NAME") == text) {
+            requireInput((device.value(endpoint) as? JSONObject)?.opt("NAME") == text) {
                 Guidance(R.string.issue_name_unconfirmed)
             }
             return text
         }
+        requireInput(kind != "soundbar" || path != "input") { Guidance(R.string.issue_rename_input) }
         requireInput(setting.live != null && (known != null || item.string("TYPE") in editable)) {
             Guidance(R.string.issue_not_editable)
         }

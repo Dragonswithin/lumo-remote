@@ -294,6 +294,21 @@ test('soundbar controls work offline and share inputs, volume and system setting
   assert.equal(devices.panel().source,'HDMI-1');
 });
 
+test('soundbar input names use per-port metadata, survive reads and leave the current input alone', async t => {
+  const {devices, request} = await fixture(t);
+  devices.setLink('bar','ethernet',true);
+  const input = (leaf, body) => request('bar','/menu_native/dynamic/audio_settings/input'+leaf,body);
+  const source = devices.panel().barInput;
+  const port = (await input('/input1')).ITEMS[0];
+  const rename = name => ({REQUEST:'MODIFY', HASHVAL:port.HASHVAL, VALUE:{...port.VALUE, NAME:name}});
+  assert.equal((await input('/input1',{...rename('Wrong'),HASHVAL:0})).STATUS.RESULT,'INVALID_PARAMETER');
+  assert.equal((await input('/input1',rename('Radio'))).STATUS.RESULT,'SUCCESS');
+  assert.equal((await input('')).ITEMS[1].VALUE.NAME,'Radio');
+  assert.equal((await input('/input1',rename(''))).STATUS.RESULT,'SUCCESS');
+  assert.equal(devices.barNames[1],'');
+  assert.equal(devices.panel().barInput,source);
+});
+
 test('provisioning Wi-Fi on a setup hotspot brings only the selected device onto the home LAN', async t => {
   const {devices, request} = await fixture(t);
   for (const kind of ['tv','bar']) {
