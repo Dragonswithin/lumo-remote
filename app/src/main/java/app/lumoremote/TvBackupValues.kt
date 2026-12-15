@@ -101,7 +101,7 @@ internal data class TvProfile(val identity: String, val model: String, val pairi
         }
 
         private fun deviceKey(number: String) =
-            stableTvSerial(number)?.let { SmartCastProtocol.sha256Hex("tv:$it".toByteArray()) }
+            stableDeviceSerial(number)?.let { SmartCastProtocol.sha256Hex("tv:$it".toByteArray()) }
     }
 }
 

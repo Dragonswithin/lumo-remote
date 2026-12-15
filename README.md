@@ -82,11 +82,13 @@ Captured on an Android 17 emulator with simulated TVs.
 
 </details>
 
-### When the TV’s address changes
+### When a TV or soundbar changes address
 
-Switching between Ethernet and Wi-Fi or renewing a router lease can give a TV a different IP address. Leave its remote open on the same home network. If the saved address stops responding, Lumo searches for the TV automatically. It checks the saved certificate, serial number and pairing before updating the address. Your shortcuts, volume links and TV settings backups stay in place.
+Switching between Ethernet and Wi-Fi or renewing a router lease can give a device a different IP address. Leave its remote open on the same home network. If the saved address stops responding, Lumo searches for the device automatically. A TV remote that controls a soundbar’s volume also looks for that soundbar. You can stay on the TV remote even if both addresses change.
 
-Automatic recovery needs local device discovery and a TV that reports a unique serial number. If Lumo can’t verify a single match, it leaves the existing remote alone. A factory reset can erase the pairing and requires a new PIN.
+Lumo checks the saved certificate and serial number, then reads the soundbar’s power state or checks the TV’s pairing before saving the new address. Your shortcuts, volume links and TV settings backups stay in place. Lumo never repeats a missed key press.
+
+Automatic recovery needs local device discovery and a unique serial number. For older pairings, open the remote once while the device is reachable so Lumo can learn its serial number. If Lumo can’t verify a single match, it leaves the existing remote alone. A factory reset can erase a TV pairing and requires a new PIN.
 
 ### Change Wi-Fi on a paired TV or soundbar
 
@@ -242,7 +244,7 @@ node --test tools/smoke/*.test.mjs
 node tools/smoke/emulator.mjs TEST_AVD_NAME app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The Android test APK adds a discovery check to the full run. It takes the simulated TV’s address offline, advertises the same TV at a new address and checks that the open remote reconnects automatically. It also checks the saved pairing and restarts Lumo to verify the change.
+The Android test APK adds discovery checks to the full run. It takes the simulated TV and soundbar offline at their old addresses, advertises them at new ones and checks automatic recovery on both remotes, including a soundbar timeout while the TV stays connected. It checks that only the addresses changed and restarts Lumo to verify the saved pairings.
 
 ### Try the setup wizard on a desktop
 

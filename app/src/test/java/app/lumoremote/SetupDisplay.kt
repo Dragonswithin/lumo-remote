@@ -25,7 +25,7 @@ internal class SetupDisplay : SetupNetwork {
 
     var discovered = emptyList<DiscoveredDevice>()
 
-    override fun discover(type: String) = discovered
+    override fun discover(type: WifiDevice) = discovered
 
     override fun lanAddress(input: String) = input
 

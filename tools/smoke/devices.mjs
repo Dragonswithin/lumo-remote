@@ -203,8 +203,10 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       SETTINGS_ROOT: bar ? 'audio_settings' : 'tv_settings',
       MODEL_NAME: bar ? 'Test Soundbar' : 'Test Display',
       ...(!bar && picture.resolution ? {SYSTEM_PICTURE_MODES:picturePresets} : {}),
-      SERIAL_NUMBER: bar ? 'fixture-b' : 'fixture-a'
+      ...(!bar ? {SERIAL_NUMBER:'fixture-a'} : {})
     });
+    if (bar && path === '/menu_native/dynamic/audio_settings/system/system_information/speaker_information/serial_number')
+      return value('fixture-b');
     if (path === '/pairing/start' || path === '/pairing/cancel') {
       if (bar) throw Error('URI_NOT_FOUND');
       pairing.push(path);

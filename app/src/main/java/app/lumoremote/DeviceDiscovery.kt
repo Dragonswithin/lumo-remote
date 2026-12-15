@@ -7,37 +7,68 @@ package app.lumoremote
 
 import org.json.JSONObject
 
-internal fun SetupNetwork.discoverDevices(kind: String) =
-    discover(if (kind == "tv") "_viziocast._tcp." else "_googlecast._tcp.")
+/** Only a hint for discovery. The saved certificate and firmware identity decide any move. */
+internal enum class RemoteService(val type: String) {
+    DISPLAY("_viziocast._tcp"),
+    SOUNDBAR("_viziocast._tcp"),
+    CAST_AUDIO("_googlecast._tcp");
+
+    fun label(port: Int, txt: Map<String, String>, fallback: String): String? =
+        when (this) {
+            DISPLAY ->
+                if (port in listOf(7345, 9000) && (txt["dt"] == "0" || "dt" !in txt && "mdl" in txt))
+                    txt["mdl"] ?: fallback
+                else null
+            SOUNDBAR ->
+                if (port == 9000 && txt["dt"] == "2")
+                    txt["mdl"] ?: txt["name"]?.takeIf(::safeDeviceText) ?: fallback
+                else null
+            CAST_AUDIO -> txt["md"]?.takeIf(barModel::containsMatchIn)
+        }
+
+    companion object {
+        private val barModel = Regex("""sound\s*bar|\bSB\d""", RegexOption.IGNORE_CASE)
+
+        fun forDevice(device: WifiDevice) =
+            if (device == WifiDevice.TV) listOf(DISPLAY) else listOf(SOUNDBAR, CAST_AUDIO)
+    }
+}
 
 /**
- * After a failed foreground power check, look for this paired TV on a new LAN address. Ethernet
- * and Wi-Fi can have different leases. A matching name, model or address alone proves nothing.
+ * Look for the visible remote or its volume soundbar after a failed foreground read.
+ * Ethernet and Wi-Fi can have different leases. A name, model or address alone proves nothing.
  */
-internal fun SetupNetwork.reconnectTv(
+internal fun SetupNetwork.reconnectDevice(
     store: DeviceStore,
     target: String,
     host: String,
+    selected: String,
     active: () -> Boolean,
 ): String? {
+    val version = store.revision
     val initial = store.snapshot()
-    val row = selectedTvRecord(initial, target)
+    val roster = publicDevices(initial)
+    if (roster.selected != selected || target != selected && roster.volumeBar?.id != target) return null
+    val rows = initial.rows("devices")
+    val row = rows.singleOrNull { it.string("id") == target } ?: return null
     val saved = PairedDevice.read(row)
     val peer = saved.endpoint
-    val number = stableTvSerial(row.string("serial")) ?: return null
-    if (peer.host != host || peer.pin.isNullOrBlank() || peer.auth.isNullOrBlank()) return null
-    val epoch = row.string(BACKUP_PAIR)
+    val type = if (saved.kind == "tv") WifiDevice.TV else WifiDevice.SOUNDBAR
+    val number = stableDeviceSerial(row.string("serial")) ?: return null
+    if (peer.host != host || peer.pin.isNullOrBlank() || type == WifiDevice.TV && peer.auth.isNullOrBlank())
+        return null
     val deadline = System.nanoTime() + 20_000_000_000L
-    fun current() = active() && System.nanoTime() < deadline && store.currentTv(saved, epoch)
+    // Discard late results even if the user changed a route or pairing and then changed it back.
+    fun current() = active() && System.nanoTime() < deadline && store.revision == version
     if (!current()) return null
 
-    val known = initial.rows("devices").map { it.string("host") }.toSet()
-    val candidates = discoverDevices("tv").map { it.host }.distinct().filter { it !in known && isLanIpv4(it) }
+    val known = rows.filter { it.string("kind") == saved.kind }.map { it.string("host") }.toSet()
+    val candidates = discover(type).map { it.host }.distinct().filter { it !in known && isLanIpv4(it) }
     var match: String? = null
     for (address in candidates) {
         if (!current()) return null
         val verified = try {
-            val (device, info) = inspectDevice(peer.copy(host = address, auth = null), WifiDevice.TV)
+            val (device, info) = inspectDevice(peer.copy(host = address, auth = null), type)
             device.peer.pin == peer.pin && serial(info) == number
         } catch (_: Exception) {
             false
@@ -48,34 +79,33 @@ internal fun SetupNetwork.reconnectTv(
     }
     val address = match ?: return null
     if (!current()) return null
-    // Device information and power can be public. Check a paired, read-only endpoint before
-    // publishing the move. Never pair anew, replay a failed command or change the TV here.
-    Device(this, peer.copy(host = address)).inputs()
+    // Check a read-only control before publishing the move. Only the verified TV gets its
+    // token. Soundbars use pinned HTTPS without a token. Never replay a failed command.
+    val device = Device(this, peer.copy(host = address))
+    if (type == WifiDevice.TV) device.inputs() else if (device.power() == DevicePower.UNKNOWN) return null
     if (!current()) return null
     return store.update { state ->
-        val live = checkedWifiRecord(state, target, WifiDevice.TV, peer, number, target)
+        val live = checkedWifiRecord(state, target, type, peer, number, selected)
         if (!current() || live.string("serial") != number) unavailable(Guidance(R.string.issue_pairing_changed))
         moveDeviceAddress(state, live, address, number)
         address
     }
 }
 
-/** Learn a missing model or a legacy TV's serial at its saved, pinned address. */
+/** Learn a missing model or serial at the device's existing, pinned address. */
 internal fun SetupNetwork.identify(store: DeviceStore, id: String): DeviceRoster {
     val state = store.snapshot()
     val row = state.rows("devices").find { it.string("id") == id } ?: return publicDevices(state)
     val tv = row.string("kind") == "tv"
-    val needsNumber = tv && row.string("serial").isEmpty()
+    val needsNumber = row.string("serial").isEmpty()
     if (!needsNumber && row.string("model").isNotEmpty()) return publicDevices(state)
-    val device = PairedDevice.read(row).connect(this)
-    val info = device.value(INFO) as JSONObject
-    val name = if (tv) model(info) else barModel(info, row.getString("host"))
-    val number =
-        if (needsNumber && info.string("SETTINGS_ROOT") == WifiDevice.TV.root)
-            stableTvSerial(serial(info))
-        else null
+    val type = if (tv) WifiDevice.TV else WifiDevice.SOUNDBAR
+    val saved = PairedDevice.read(row).connect(this)
+    val (device, info) = inspectDevice(saved.peer, type)
+    val name = row.string("model").ifEmpty { if (tv) model(info) else barModel(info, row.getString("host")) }
+    val number = if (needsNumber) stableDeviceSerial(serial(info)) else null
     if (number == null && (name.isEmpty() || row.string("model").isNotEmpty())) return publicDevices(store.snapshot())
-    if (number != null) device.inputs()
+    if (tv && number != null) device.inputs()
     return store.update { latest ->
         val saved = latest.rows("devices").find { it.string("id") == id }
         if (saved != null && saved.toString() == row.toString()) {
@@ -90,7 +120,7 @@ internal fun SetupNetwork.identify(store: DeviceStore, id: String): DeviceRoster
 internal fun SetupNetwork.nearby(kind: String, state: JSONObject): List<SetupCandidate> {
     val saved = state.rows("devices").filter { it.string("kind") == kind }
     val type = if (kind == "tv") WifiDevice.TV else WifiDevice.SOUNDBAR
-    return discoverDevices(kind)
+    return discover(type)
         .filter { isLanIpv4(it.host) }
         .map { found ->
             val row = saved.singleOrNull { it.string("host") == found.host }
@@ -121,7 +151,7 @@ internal fun SetupNetwork.barModel(info: JSONObject, host: String, hint: String 
                 info.string("MODEL_NAME").isEmpty() &&
                 info.optJSONObject("SYSTEM_INFO")?.string("MODEL_NAME").isNullOrEmpty()
         )
-            runCatching { discoverDevices("soundbar").find { it.host == host }?.name }
+            runCatching { discover(WifiDevice.SOUNDBAR).find { it.host == host }?.name }
                 .getOrNull()
                 .orEmpty()
         else hint
@@ -133,9 +163,18 @@ internal fun DeviceTransport.inspectDevice(
     type: WifiDevice,
 ): Pair<Device, JSONObject> {
     val reply = exchange(peer, "GET", INFO, null)
+    requireInput(peer.pin == null || peer.pin == reply.pin) { Guidance(R.string.issue_certificate_changed) }
     val info = reply.data.firstItem().getJSONObject("VALUE")
     requireInput(info.string("SETTINGS_ROOT") == type.root) {
         guidance(R.string.issue_device_kind, type.label)
     }
-    return Device(this, peer.copy(pin = reply.pin)) to info
+    val device = Device(this, peer.copy(pin = reply.pin))
+    // Some soundbars expose their serial only in Speaker Information. Query that optional
+    // field only on a pinned connection, after confirming the device type.
+    if (type == WifiDevice.SOUNDBAR && !peer.pin.isNullOrBlank() && serial(info).isEmpty()) {
+        val path = BAR_AUDIO + "system/system_information/speaker_information/serial_number"
+        val number = runCatching { device.value(path) as? String }.getOrNull()?.trim()
+        if (number != null && stableDeviceSerial(number) != null) info.put("SERIAL_NUMBER", number)
+    }
+    return device to info
 }

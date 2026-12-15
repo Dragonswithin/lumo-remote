@@ -16,7 +16,7 @@ import {
   checkHandset, checkSyncPause, checkWifiRetry, dismissFullScreenTip, systemBars,
 } from './resilience.mjs';
 import { startAccessPoints } from './accessPoints.mjs';
-import { checkMovedTv } from './discovery.mjs';
+import { checkMovedDevices } from './discovery.mjs';
 import { homePassword, networkNames, startDevices } from './devices.mjs';
 
 const [avd, apk, mode] = process.argv.slice(2);
@@ -515,6 +515,6 @@ async function exerciseApp(context) {
     await checkHome(context);
     await checkLayout(context);
     await checkDamagedFile(context);
-    await checkMovedTv(context);
+    await checkMovedDevices(context);
   }
 }

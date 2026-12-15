@@ -78,7 +78,11 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     var audio by mutableStateOf<VolumeReading?>(null)
         private set
 
+    var volumeOffline by mutableStateOf(false)
+        private set
+
     private var pollRevision = 0
+    private var volumeRevision = 0
     val screenButton = ScreenButton(main)
 
     val keyboard =
@@ -139,17 +143,29 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         groupResult = GroupResult()
         members = emptyMap()
         audio = null
+        volumeOffline = false
         keyboard.clear()
     }
 
     private val powerPoll = Runnable { readPower() }
     private var powerRevision = 0
 
-    fun addressChanged(id: String) {
-        if (target != id || kind != "tv" || changingPower) return
+    fun addressChanged(selected: String, moved: String) {
+        if (target != selected) return
+        if (moved != selected) {
+            volumeRevision = pollRevision
+            volumeOffline = false
+            refresh()
+            return
+        }
+        if (changingPower) return
         failedPower = null
         checkingPower = true
         readPower()
+        if (kind == "soundbar") {
+            loadOptions(fresh = true)
+            refresh()
+        }
     }
 
     private fun readPower() {
@@ -211,21 +227,21 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                     next()
                 }
             }
+            // A soundbar timeout can take longer than a TV poll. Only a newer completed
+            // volume read supersedes it, otherwise an unreachable bar would never be found.
+            fun volumeResult(value: DeviceVolume?, failed: Boolean) {
+                if (revision <= volumeRevision) return
+                volumeRevision = revision
+                volumeOffline = failed
+                audio = value?.reading
+                if (failed) recent.invalidate(power = false)
+                if (value != null) recent.recordLevel(value.id, value.reading.level, value.reading.muted)
+            }
             run(
                 RemoteWorker.READ,
                 { tvRemoteVolume(id, locked) },
-                {
-                    if (revision == pollRevision) {
-                        audio = null
-                        recent.invalidate(power = false)
-                    }
-                },
-            ) {
-                if (revision == pollRevision) {
-                    audio = it?.reading
-                    if (it != null) recent.recordLevel(it.id, it.reading.level, it.reading.muted)
-                }
-            }
+                { volumeResult(null, failed = true) },
+            ) { volumeResult(it, failed = false) }
         } else {
             run(
                 RemoteWorker.READ,

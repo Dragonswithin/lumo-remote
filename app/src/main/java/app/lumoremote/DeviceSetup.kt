@@ -417,7 +417,7 @@ internal class DeviceSetup(
                 manual.isNotEmpty() -> listOf(net.lanAddress(manual))
                 session.hotspot == null && session.ssid == null -> listOf(original.host)
                 else ->
-                    net.discoverDevices(if (type == WifiDevice.TV) "tv" else "soundbar")
+                    net.discover(type)
                         .map { it.host }
                         .filter { session.savedId == null || isLanIpv4(it) } +
                         if (session.hotspot != null) emptyList() else listOf(original.host)

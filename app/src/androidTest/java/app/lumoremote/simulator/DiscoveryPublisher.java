@@ -1,7 +1,7 @@
 /**
  * Advertises the reachable desktop fixtures on the emulator LAN. Each device has its own
  * asynchronous registration on the main thread. The service saves nothing. A failed registration
- * stops the publisher, and stopping it releases both registrations.
+ * stops the publisher, and stopping it releases all registrations.
  */
 package app.lumoremote.simulator;
 
@@ -14,8 +14,9 @@ import android.os.IBinder;
 
 public final class DiscoveryPublisher extends Service {
     private NsdManager manager;
-    private final Advertisement tv = new Advertisement("Test Display", "_viziocast._tcp", 7345, "mdl");
-    private final Advertisement bar = new Advertisement("Test Soundbar", "_googlecast._tcp", 9000, "md");
+    private final Advertisement tv = new Advertisement("Test Display", "_viziocast._tcp", 7345, "mdl", "Test Display");
+    private final Advertisement bar = new Advertisement("Test Soundbar", "_googlecast._tcp", 8009, "md", "Test Soundbar");
+    private final Advertisement nativeBar = new Advertisement("Test Soundbar", "_viziocast._tcp", 9000, "dt", "2");
 
     @Override public void onCreate() {
         super.onCreate();
@@ -28,6 +29,7 @@ public final class DiscoveryPublisher extends Service {
         } else {
             tv.show(intent.getBooleanExtra("tv", false));
             bar.show(intent.getBooleanExtra("bar", false));
+            nativeBar.show(intent.getBooleanExtra("nativeBar", false));
         }
         return START_NOT_STICKY;
     }
@@ -38,11 +40,11 @@ public final class DiscoveryPublisher extends Service {
         private boolean registered;
         private boolean pending;
 
-        Advertisement(String name, String type, int port, String attribute) {
+        Advertisement(String name, String type, int port, String attribute, String value) {
             info.setServiceName(name);
             info.setServiceType(type);
             info.setPort(port);
-            info.setAttribute(attribute, name);
+            info.setAttribute(attribute, value);
         }
 
         void show(boolean visible) {
@@ -70,6 +72,7 @@ public final class DiscoveryPublisher extends Service {
     @Override public void onDestroy() {
         tv.show(false);
         bar.show(false);
+        nativeBar.show(false);
         super.onDestroy();
     }
 }

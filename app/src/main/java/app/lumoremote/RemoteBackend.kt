@@ -49,10 +49,7 @@ internal class RemoteBackend(context: Context) {
                 .rows("devices")
                 .find { it.string("kind") == "tv" && it.string("id") == selected }
                 ?.let { volumeRoute(state, it) }
-        val volumeBar =
-            route
-                ?.takeUnless { it.output == VolumeOutput.TV }
-                ?.let { choice -> paired.find { it.id == choice.barId && it.kind == "soundbar" } }
+        val volumeBar = route?.activeBarId?.let { id -> paired.find { it.id == id && it.kind == "soundbar" } }
 
         fun preview(barId: String): SyncPreview {
             val soundbar =
@@ -270,7 +267,8 @@ internal class RemoteBackend(context: Context) {
 
     fun identify(id: String) = net.identify(store, id)
 
-    fun reconnectTv(id: String, host: String, active: () -> Boolean) = net.reconnectTv(store, id, host, active)
+    fun reconnectDevice(selected: String, row: RemoteDevice, active: () -> Boolean) =
+        net.reconnectDevice(store, row.id, row.host, selected, active)
 
     fun select(id: String) =
         store.update {

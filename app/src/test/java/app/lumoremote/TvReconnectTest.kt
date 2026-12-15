@@ -33,9 +33,9 @@ class TvReconnectTest {
     private var certificate = display.pin
     private var root = "tv_settings"
     private val net = object : SetupNetwork by display {
-        override fun discover(type: String): List<DiscoveredDevice> {
+        override fun discover(type: WifiDevice): List<DiscoveredDevice> {
             discoveries++
-            assertEquals("_viziocast._tcp.", type)
+            assertEquals(WifiDevice.TV, type)
             return announced.map { DiscoveredDevice(it, "Display") }
         }
 
@@ -65,7 +65,7 @@ class TvReconnectTest {
         }
     }
 
-    private fun reconnect(host: String = wifi) = net.reconnectTv(store, id, host) { active }
+    private fun reconnect(host: String = wifi) = net.reconnectDevice(store, id, host, id) { active }
 
     @Test
     fun wifiToEthernetAndBackChangesOnlyTheHostAndSurvivesRestart() {

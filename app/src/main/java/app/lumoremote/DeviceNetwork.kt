@@ -54,7 +54,7 @@ internal interface SetupNetwork : DeviceTransport {
 
     fun setupHotspot(): SetupHotspot
 
-    fun discover(type: String): List<DiscoveredDevice>
+    fun discover(type: WifiDevice): List<DiscoveredDevice>
 
     fun lanAddress(input: String): String
 }
@@ -251,12 +251,14 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
 
     /** Keep discovery scans and their service resolutions together on the setup worker. */
     @Synchronized
-    override fun discover(type: String): List<DiscoveredDevice> {
+    override fun discover(type: WifiDevice): List<DiscoveredDevice> {
         try {
             checkPermission()
-            val found = ConcurrentHashMap<String, NsdServiceInfo>()
-            val stopped = CountDownLatch(1)
-            val search =
+            // Listen for both kinds of soundbar advertisement in the same discovery window.
+            // The native SmartCast service can remain available when Cast is offline.
+            val found = RemoteService.forDevice(type).associateWith { ConcurrentHashMap<String, NsdServiceInfo>() }
+            val stopped = CountDownLatch(found.size)
+            fun listener(results: ConcurrentHashMap<String, NsdServiceInfo>) =
                 object : NsdManager.DiscoveryListener {
                     override fun onDiscoveryStarted(t: String) = Unit
 
@@ -267,44 +269,43 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
                     override fun onStopDiscoveryFailed(t: String, code: Int) = Unit
 
                     override fun onServiceFound(info: NsdServiceInfo) {
-                        found[info.serviceName] = info
+                        results[info.serviceName] = info
                     }
 
                     override fun onServiceLost(info: NsdServiceInfo) {
-                        found.remove(info.serviceName)
+                        results.remove(info.serviceName)
                     }
                 }
             val multicast =
                 context
                     .getSystemService(WifiManager::class.java)
                     ?.createMulticastLock("vizio:discovery")
+            val searches = mutableListOf<NsdManager.DiscoveryListener>()
             multicast?.acquire()
             try {
-                nsd.discoverServices(type.trimEnd('.'), NsdManager.PROTOCOL_DNS_SD, search)
-                try {
-                    stopped.await(1800, TimeUnit.MILLISECONDS)
-                } finally {
-                    runCatching { nsd.stopServiceDiscovery(search) }
+                for ((service, results) in found) {
+                    val search = listener(results)
+                    nsd.discoverServices(service.type, NsdManager.PROTOCOL_DNS_SD, search)
+                    searches.add(search)
                 }
+                stopped.await(1800, TimeUnit.MILLISECONDS)
             } finally {
+                searches.forEach { runCatching { nsd.stopServiceDiscovery(it) } }
                 multicast?.release()
             }
 
             val devices = mutableMapOf<String, DiscoveredDevice>()
-            for (service in found.values.sortedBy { it.serviceName }) {
-                val info = resolve(service) ?: continue
-                val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
-                val name = when {
-                    type.startsWith("_viziocast") && info.port in listOf(7345, 9000) &&
-                        (txt["dt"] == "0" || ("dt" !in txt && "mdl" in txt)) -> txt["mdl"] ?: info.serviceName
-                    type.startsWith("_googlecast") && BAR_MODEL.containsMatchIn(txt["md"].orEmpty()) ->
-                        txt.getValue("md")
-                    else -> continue
-                }
-                // A TV switching interfaces can advertise both its old and new addresses.
-                for (address in info.hostAddresses.filterIsInstance<Inet4Address>()) {
-                    val ip = address.hostAddress ?: continue
-                    devices[ip] = DiscoveredDevice(ip, name)
+            for ((source, results) in found) {
+                for (service in results.values.sortedBy { it.serviceName }) {
+                    val info = resolve(service) ?: continue
+                    val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
+                    val name = source.label(info.port, txt, info.serviceName) ?: continue
+                    // A device switching interfaces can advertise both addresses. Merge
+                    // duplicate IPs, preferring the Cast model name when both are present.
+                    for (address in info.hostAddresses.filterIsInstance<Inet4Address>()) {
+                        val ip = address.hostAddress ?: continue
+                        devices[ip] = DiscoveredDevice(ip, name)
+                    }
                 }
             }
             return devices.values.toList()
@@ -340,6 +341,5 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
          * case, so a device using another prefix needs the Wi-Fi settings fallback.
          */
         private const val SETUP_SSID_PREFIX = "VIZIO"
-        private val BAR_MODEL = Regex("""sound\s*bar|\bSB\d""", RegexOption.IGNORE_CASE)
     }
 }

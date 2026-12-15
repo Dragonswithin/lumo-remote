@@ -6,7 +6,7 @@ The developer collects no personal information through this app. The app contain
 
 ## Data stored on your phone
 
-Pairing sends commands directly between your phone and the device you choose on your local network. Your phone stores paired-device addresses, certificate fingerprints, TV authorization tokens, preferences, and cached app listings and artwork in app-private storage. Android backup is disabled for this data. Remove a device in Paired devices to delete its saved pairing. Clearing app storage deletes all local data. The TV may retain its own authorized-device entry, which you can remove in its settings.
+Pairing sends commands directly between your phone and the device you choose on your local network. Your phone stores paired-device addresses, serial numbers, certificate fingerprints, TV authorization tokens, preferences, and cached app listings and artwork in app-private storage. Lumo uses the serial number and certificate to recognize a TV or soundbar when its local address changes. Android backup is disabled for this data. Remove a device in Paired devices to delete its saved pairing. Clearing app storage deletes all local data. The TV may retain its own authorized-device entry, which you can remove in its settings.
 
 If a TV reports that its SmartCast terms are pending, Lumo remembers this with the pairing so it can disable TV app launches. It clears the reminder when the TV confirms acceptance. You review the terms and make your choices on the TV. Lumo stores the TV app switch and Home input on your phone for each TV.
 

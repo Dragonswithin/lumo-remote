@@ -18,7 +18,10 @@ internal data class VolumeRoute(
     val barId: String? = null,
     val sync: Boolean = false,
     val share: Int = 50,
-)
+) {
+    val activeBarId
+        get() = barId.takeUnless { output == VolumeOutput.TV }
+}
 
 internal fun volumeRoute(state: JSONObject, tv: JSONObject): VolumeRoute {
     val bars = state.rows("devices").filter { it.string("kind") == "soundbar" }

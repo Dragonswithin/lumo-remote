@@ -38,13 +38,22 @@ pairing, mode edits, soundbar hotspot control and reset confirmations have dedic
 
 ## Transport and commands
 
-Discovery looks for `_viziocast._tcp.` and `_googlecast._tcp.`. The HTTPS ports Lumo checks are
-7345 and 9000. Paired traffic uses the saved certificate pin. A TV session sends its pairing
+Discovery uses `_viziocast._tcp.` for displays and soundbars. Soundbars can advertise device
+type `dt=2` on port 9000 or identify their model through `_googlecast._tcp.`. Lumo listens for
+both and combines results at the same address. The HTTPS ports Lumo checks are 7345 and 9000.
+Paired traffic uses the saved certificate pin. A TV session sends its pairing
 credential only to that TV. Never put pairing material, PINs or raw device reports in a bug report.
+
+After a failed power or linked volume read, the open remote can look for a new address.
+DeviceDiscovery checks the saved certificate, settings root and serial number without sending
+pairing credentials. Some soundbars omit the serial from device info and expose it under Speaker
+Information instead. A single match must also answer a power read for a soundbar or a paired
+input-list read for a TV. The move preserves the device ID, volume links and TV backups.
 
 | Purpose | Request or relative setting | Kotlin owner |
 | --- | --- | --- |
 | Confirm the device and settings root | GET `/state/device/deviceinfo` | DeviceDiscovery, DeviceSetup |
+| Read a missing soundbar serial | Soundbar `system/system_information/speaker_information/serial_number` | DeviceDiscovery |
 | Start, complete or cancel a TV challenge | PUT `/pairing/start`, `/pairing/pair`, `/pairing/cancel` | DeviceSetup |
 | Read power | GET `/state/device/power_mode` | Device |
 | Send button presses and live text | PUT `/key_command/` | DeviceKeys, SmartCastProtocol |

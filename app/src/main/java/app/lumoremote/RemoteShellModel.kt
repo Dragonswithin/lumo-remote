@@ -2,8 +2,8 @@
  * Resolves remote changes from the current selection on the main thread. Workers load and save
  * DeviceStore pairing and handset preferences and refresh the catalog while visible. TV shortcuts
  * respect the local switch and wait for a terms check. Missing firmware support retains the last
- * known state. An unreachable selected TV gets a foreground address check. The shell reports
- * storage errors.
+ * known state. An unreachable remote or linked volume soundbar gets a foreground address
+ * check. The shell reports storage errors.
  */
 package app.lumoremote
 
@@ -89,46 +89,57 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
             checkedTv = null
         }
         roster = saved
-        val row = saved.devices.find { it.id == saved.selected && it.needsIdentity }
-        if (row != null && identified.add(row.id))
-            run(RemoteWorker.READ, { identify(row.id) }, {}) {
-                if (roster?.selected == row.id) roster = it
+        for (row in listOfNotNull(saved.current, saved.volumeBar)) {
+            if (!row.needsIdentity || !identified.add(row.id)) continue
+            run(RemoteWorker.READ, { identify(row.id) }, { identified.remove(row.id) }) { result ->
+                val learned = result.devices.find { it.id == row.id } ?: return@run
+                val current = roster ?: return@run
+                // An independent lookup can finish while the other device changes address.
+                roster = current.copy(devices = current.devices.map {
+                    if (it == row) it.copy(model = learned.model, needsIdentity = learned.needsIdentity) else it
+                })
             }
+        }
         if (saved.devices.any { it.kind == "tv" } && !catalogPending) sync()
     }
 
-    fun findMovedTv(tv: RemoteDevice, connected: () -> Unit): AutoCloseable {
+    fun findMovedDevice(selected: String, row: RemoteDevice, connected: () -> Unit): AutoCloseable {
         val active = AtomicBoolean(true)
         var attempts = 0
-        fun search() {
-            if (!active.get()) return
+        lateinit var search: Runnable
+        search = Runnable {
+            if (!active.get()) return@Runnable
             fun retry() {
-                // A TV can drop Wi-Fi several seconds before its Ethernet lease is ready.
+                // Wi-Fi can drop several seconds before the Ethernet lease is ready.
                 val delay = when (attempts++) {
                     0 -> 3000L
                     1 -> 8000L
                     else -> 30_000L
                 }
-                if (active.get()) main.postDelayed(::search, delay)
+                if (active.get()) main.postDelayed(search, delay)
             }
             run(
                 RemoteWorker.SETUP,
-                { reconnectTv(tv.id, tv.host, active::get) },
+                { reconnectDevice(selected, row, active::get) },
                 { retry() },
             ) { host ->
                 val current = roster ?: return@run
-                if (!active.get() || current.selected != tv.id || current.current?.host != tv.host) return@run
+                if (!active.get() || current.selected != selected) return@run
+                if (current.devices.none { it.id == row.id && it.host == row.host }) return@run
                 if (host == null) {
                     retry()
                     return@run
                 }
-                val devices = current.devices.map { if (it.id == tv.id) it.copy(host = host) else it }
+                val devices = current.devices.map { if (it.id == row.id) it.copy(host = host) else it }
                 roster = current.copy(devices = devices)
                 connected()
             }
         }
-        search()
-        return AutoCloseable { active.set(false) }
+        search.run()
+        return AutoCloseable {
+            active.set(false)
+            main.removeCallbacks(search)
+        }
     }
 
     private fun sync() {
@@ -205,6 +216,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
 
     override fun leave() {
         super.leave()
+        identified.clear()
         visible = false
         checkedTv = null
         catalogPending = false

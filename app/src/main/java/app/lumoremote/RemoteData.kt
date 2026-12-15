@@ -58,8 +58,8 @@ internal fun safeDeviceText(text: String) =
     text.length in 1..100 && text.isNotBlank() &&
         text.none { it.isISOControl() || it.category == CharCategory.FORMAT }
 
-/** A missing or placeholder serial must never identify a TV across LAN changes or resets. */
-internal fun stableTvSerial(number: String) = number.takeIf {
+/** A missing or placeholder serial must never identify a device across LAN changes or resets. */
+internal fun stableDeviceSerial(number: String) = number.takeIf {
     safeDeviceText(it) && it.any { c -> c != '0' } && it.lowercase() !in setOf("unknown", "none", "n/a", "null")
 }
 
@@ -100,6 +100,12 @@ internal data class DeviceRoster(
     val current
         get() = devices.find { it.id == selected }
 
+    val volumeBar: RemoteDevice?
+        get() {
+            val id = current?.volume?.activeBarId ?: return null
+            return devices.singleOrNull { it.kind == "soundbar" && it.id == id }
+        }
+
     val activeTv
         get() = devices.singleOrNull { it.kind == "tv" && (selected == "all" || selected == it.id) }
 
@@ -133,7 +139,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                     if (kind == "tv") WifiDevice.TV.genericModel
                     else WifiDevice.SOUNDBAR.genericModel
                 },
-                model.isEmpty() || kind == "tv" && row.string("serial").isEmpty(),
+                model.isEmpty() || row.string("serial").isEmpty(),
                 privacy?.savedPrivacy(),
                 if (kind == "tv") volumeRoute(state, row) else null,
                 showChannels = kind == "tv" && row.optBoolean("show_channels"),

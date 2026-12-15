@@ -255,6 +255,16 @@ test('TV reset is two-stage, revokes pairing, and masks PINs until first-time se
   assert.equal(devices.panel().overlay,'');
 });
 
+test('soundbar identity can be read from Speaker Information when device info omits it', async t => {
+  const {devices, request} = await fixture(t);
+  devices.setLink('bar','ethernet',true);
+  const info = (await request('bar','/state/device/deviceinfo')).ITEMS[0].VALUE;
+  assert.equal(info.SETTINGS_ROOT,'audio_settings');
+  assert(!('SERIAL_NUMBER' in info));
+  const path = '/menu_native/dynamic/audio_settings/system/system_information/speaker_information/serial_number';
+  assert.equal((await request('bar',path)).ITEMS[0].VALUE,'fixture-b');
+});
+
 test('soundbar controls work offline and share inputs, volume and system settings with Lumo', async t => {
   const {devices, request} = await fixture(t);
   const read = async leaf => (await request('bar','/menu_native/dynamic/audio_settings/'+leaf)).ITEMS[0].VALUE;

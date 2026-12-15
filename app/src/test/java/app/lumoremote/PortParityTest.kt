@@ -203,8 +203,8 @@ class PortParityTest {
                         }
                     }
 
-                override fun discover(type: String): List<DiscoveredDevice> {
-                    assertEquals("_viziocast._tcp.", type)
+                override fun discover(type: WifiDevice): List<DiscoveredDevice> {
+                    assertEquals(WifiDevice.TV, type)
                     return listOf(DiscoveredDevice(home, "Display"))
                 }
 
