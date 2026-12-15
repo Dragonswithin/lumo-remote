@@ -339,7 +339,25 @@ export async function checkHome(context) {
   await shell('cmd','statusbar','expand-notifications');
   await delay(1150);
   await capture('service');
-  await tap('Stop');
+  // AOSP can collapse the silent service notification. Expose its actions first.
+  const shade = await ui();
+  if (!shade.some(n => n.text?.toLowerCase() === 'stop')) {
+    const title = shade.find(n => n.text === 'Lumo Remote' && n.package === 'com.android.systemui')
+      ?? shade.find(n => n.text === 'Lumo Remote');
+    assert(title, 'No Lumo service notification');
+    const y = Number(context.center(title)[1]);
+    const expand = shade.filter(n => n['resource-id']?.includes('expand_button'))
+      .find(n => Math.abs(Number(context.center(n)[1]) - y) < 150);
+    if (expand) await context.touch(expand);
+    else {
+      const width = Number((await shell('wm','size')).match(/(\d+)x\d+/)[1]);
+      await shell('input','tap',String(Math.round(width * 0.89)),String(y + 12));
+    }
+    await delay(1100);
+    await capture('expanded-controls');
+  }
+  const action = (await ui()).find(n => n.text?.toLowerCase() === 'stop');
+  await tap(action?.text ?? 'Stop');
   await until('notification Stop',async () => !(await service()));
   await shell('cmd','statusbar','collapse');
   await catalog();

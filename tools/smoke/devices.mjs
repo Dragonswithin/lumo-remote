@@ -27,6 +27,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
   const audioWrites = [];
   const picture = createPicture();
   const timers = {sleep_timer:'Off', auto_power_off_timer:'Off'};
+  let screenOffRequests = 0;
   const sizes = {hdmi1:0, hdmi3:5};
   const hdmiColor = {hdmi1:'On', hdmi3:'Off'};
   let source = 'HDMI-1', pairedPhone, pendingPin = false, tvPower = 1, barPower = 1;
@@ -296,6 +297,13 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     }
     if (path.endsWith('/tv_settings')) return items(
       ...['system','audio','timers','devices'].map(CNAME => ({CNAME, TYPE:'T_MENU_V1'})));
+    if (!bar && path.endsWith('/tv_settings/timers/blank_screen')) {
+      if (method === 'PUT') {
+        if (body.REQUEST !== 'ACTION' || body.HASHVAL !== 97) throw Error('INVALID_PARAMETER');
+        screenOffRequests++;
+      }
+      return items({CNAME:'blank_screen', TYPE:'T_ACTION_V1', ENABLED:'TRUE', HASHVAL:97, VALUE:0});
+    }
     if (!bar && path.includes('/tv_settings/timers')) {
       const leaf = path.split('/').at(-1);
       const rows = Object.entries(timers).map(([CNAME,VALUE],i) => ({CNAME, VALUE, TYPE:'T_LIST_V1',
@@ -456,7 +464,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     players = await startPlayers(servers);
   } catch (e) { for (const server of servers) server.close(); throw e; }
   return { ports:boundPorts, keys, pairing, settings, picture, hdmiColor, sizes, launched, tvAudio, barAudio,
-    audioWrites, ...players,
+    audioWrites, timers, selectSource, get screenOffRequests() { return screenOffRequests; }, ...players,
     panel() {
       return {tvPower, barPower, source, powerMode, paired:Boolean(pairedPhone),
         termsAccepted:terms.accepted, termsScreen:source === 'SmartCast' ? terms.screen : '',

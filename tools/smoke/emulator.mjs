@@ -13,7 +13,7 @@ import { checkSetupTerms, checkTerms } from './termsChecks.mjs';
 import { checkSettings } from './settingsChecks.mjs';
 import {
   checkAccess, checkChannels, checkKeys, checkFocus, checkFullScreen, checkLayout, checkDamagedFile,
-  checkWifiRetry, dismissFullScreenTip, systemBars,
+  checkHandset, checkWifiRetry, dismissFullScreenTip, systemBars,
 } from './resilience.mjs';
 import { startAccessPoints } from './accessPoints.mjs';
 import { homePassword, networkNames, startDevices } from './devices.mjs';
@@ -54,8 +54,15 @@ async function until(label, check, timeout = 30000) {
   throw Error('Timed out waiting for '+label);
 }
 async function ui() {
-  await shell('uiautomator','dump','/data/local/tmp/remote-smoke-window.xml');
-  const xml = await shell('cat','/data/local/tmp/remote-smoke-window.xml');
+  // During a window transition Android may return success without writing a UI hierarchy.
+  // Never use an earlier view of the same screen for the next input.
+  const file = '/data/local/tmp/remote-smoke-window.xml';
+  const xml = await until('fresh UI dump',async () => {
+    await shell('rm','-f',file);
+    await shell('uiautomator','dump',file);
+    const snapshot = await shell('cat',file).catch(()=>'');
+    return snapshot.endsWith('</hierarchy>') && snapshot;
+  },15000);
   const nodes = [], ancestors = [];
   for (const [tag] of xml.matchAll(/<node\b[^>]+>|<\/node>/g)) {
     if (tag.startsWith('</')) { ancestors.pop(); continue; }
@@ -279,6 +286,13 @@ try {
 }
 
 async function exerciseApp(context) {
+  // sys.boot_completed can arrive before AOSP's first launcher window and its keyboard.
+  await until('first interactive AVD window',async () => {
+    const state=await shell('getprop','init.svc.bootanim');
+    const focus=await shell('dumpsys','window','displays');
+    return state === 'stopped' && /mCurrentFocus=Window[^\n]+launcher/i.test(focus);
+  },60000);
+  await delay(8000);
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
   await until('setup choices',async () => (await ui()).some(n => n.text === 'Add a soundbar'));
   await systemBars(context,false);
@@ -476,6 +490,7 @@ async function exerciseApp(context) {
     await capture('picture-picker');
     await tap('Movie');
     await until('picture mode selected',() => devices.picture.mode === 'Movie');
+    await checkHandset(context);
     await shell('settings','put','secure','show_ime_with_hard_keyboard','1');
     await reveal('Keyboard',true);
     await type('Keyboard','abc');

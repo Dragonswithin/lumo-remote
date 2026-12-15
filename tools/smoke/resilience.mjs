@@ -54,6 +54,67 @@ async function duringReply(context, kind, path, trigger, check) {
   } finally { gate.release(); }
 }
 
+export async function checkHandset({devices, ui, tap, until, shell, pkg, capture}) {
+  const readings = async (input, mode, timer) => {
+    const nodes = await ui();
+    return nodes.some(n => n.text === input) &&
+      nodes.some(n => n['content-desc'] === 'Picture mode · '+mode) &&
+      nodes.some(n => n['content-desc'] === 'Sleep timer · '+timer);
+  };
+  await until('initial handset readings', () => readings('HDMI-2','Movie','Off'));
+  devices.picture.mode = 'Game';
+  devices.timers.sleep_timer = '30 minutes';
+  devices.selectSource('HDMI-1');
+  await until('external source and settings', () => readings('HDMI-1','Game','30 minutes'), 12000);
+  devices.picture.mode = 'Movie';
+  devices.timers.sleep_timer = 'Off';
+  await until('external settings on the same source', () => readings('HDMI-1','Movie','Off'));
+  devices.selectSource('HDMI-2');
+  await until('original source', () => readings('HDMI-2','Movie','Off'));
+  console.log('PASS: handset picture mode and sleep timer track external changes.');
+
+  async function screen(off) {
+    const label = off ? 'Screen on' : 'Screen off';
+    const rows = await until(label,async () => {
+      const nodes = await ui();
+      return nodes.some(n => n['content-desc'] === label && n.enabled === 'true') && nodes;
+    });
+    // Compose can expose the label in a child of the checkable switch.
+    const bounds = rows.find(n => n['content-desc'] === label).bounds;
+    const key = rows.find(n => n.bounds === bounds && n.checkable === 'true');
+    assert(key,'The screen button must expose its switch state');
+    assert.equal(key.checked,String(!off));
+    assert.equal(key['long-clickable'],'false');
+    assert(!rows.some(n => /Screen off requested|Tap Exit to restore/i.test(n.text)));
+    return key.bounds;
+  }
+  const bounds = await screen(false);
+  const before = devices.screenOffRequests;
+  await tap('Screen off');
+  assert.equal(await screen(true),bounds);
+  await capture('screen-off');
+  await tap('Settings');
+  await tap('Back to Remote');
+  await capture('screen-after-settings','Screen on');
+  await shell('input','keyevent','KEYCODE_HOME');
+  await until('phone launcher', async () =>
+    /mCurrentFocus=Window[^\n]+launcher/i.test(await shell('dumpsys','window','displays')));
+  await shell('am','start','-W','-n',pkg+'/.MainActivity');
+  assert.equal(await screen(true),bounds);
+  await shell('am','force-stop',pkg);
+  await shell('am','start','-W','-n',pkg+'/.MainActivity');
+  assert.equal(await screen(true),bounds);
+  await capture('screen-after-restart');
+  const start = devices.keys.length;
+  await tap('Screen on');
+  await until('restore key', () => devices.keys.length > start);
+  assert.deepEqual(devices.keys.slice(start), [['tv',9,0]]);
+  assert.equal(devices.screenOffRequests,before+1);
+  assert.equal(await screen(false),bounds);
+  await capture('screen-restored');
+  console.log('PASS: screen toggle survives Settings, phone Home and a cold start, then sends one Exit.');
+}
+
 export async function checkKeys(context) {
   const {devices, shell, ui, tap, until, center, labelMatches, capture} = context;
   const right = ['tv',3,7];
@@ -158,6 +219,10 @@ export async function checkFocus(context) {
   try {
     await shell('settings','put','secure','show_ime_with_hard_keyboard','0');
     await tap('Keyboard');
+    // Wait for the input connection and any post-rotation IME animation before sending Tab.
+    await until('keyboard acquired focus',async () => (await ui()).some(n =>
+      n.class === 'android.widget.EditText' && n.focused === 'true'));
+    await delay(400);
     // Use Android's actual focus traversal, including hardware keyboard activation.
     for (const label of ['Backspace on the TV', ...tvPlaybackKeys]) {
       await shell('input','keyevent','KEYCODE_TAB');

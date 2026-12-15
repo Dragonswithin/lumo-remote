@@ -176,8 +176,6 @@ export async function checkNavigation(context) {
   await tap('Back');
   await capture('routing-back','Audio');
   await tap('Back to Remote');
-  await open('Screen off','Timers');
-  await tap('Back to Remote');
   await open('Sleep timer','Timers',false);
   await tap('Back to Remote');
   await checkGuide(context,true);
