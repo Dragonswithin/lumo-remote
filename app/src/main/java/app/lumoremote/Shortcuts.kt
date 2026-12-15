@@ -46,9 +46,12 @@ internal fun saveShortcuts(
     val ids = mutableSetOf<String>()
     draft.limitError()?.let(::invalidInput)
     val original = state.rows("custom_apps").associateBy { it.string("id") }
-    val custom = draft.custom
-    val apps =
-        custom.map { row ->
+    val prior = shortcuts(state)
+    val existing = prior.custom.associateBy { it.id }
+    val saved =
+        draft.custom.map { row ->
+            // Leave unrelated legacy records intact. Every new or changed row is validated.
+            if (existing[row.id] == row && ids.add(row.id)) return@map original.getValue(row.id)
             row.errors().first?.let(::invalidInput)
             val name = shortcutName(row.name)
             val url = row.url.trim()
@@ -57,9 +60,12 @@ internal fun saveShortcuts(
             if (!Regex("(?=.*[a-z-])[a-z0-9-]{1,40}").matches(id) || id in ids)
                 id = "custom-" + uid().take(8)
             ids.add(id)
-            CustomShortcut(id, name, url, opens)
+            CustomShortcut(id, name, url, opens).toJson().apply {
+                if (opens == "tv")
+                    original[id]?.optJSONObject("jellyfin")?.let { put("jellyfin", it) }
+            }
         }
-    val kept = shortcuts(state).pins.map { it.app }.filter { it.matches(Regex("[0-9]+")) }
+    val kept = prior.pins.map { it.app }.filter { it.matches(Regex("[0-9]+")) }
     val pins = draft.pins
     val normalized =
         pins.map { row ->
@@ -70,19 +76,31 @@ internal fun saveShortcuts(
             shortcutNameError(row.label)?.let(::invalidInput)
             PinnedShortcut(id, shortcutName(row.label))
         }
-    val saved =
-        apps.map { app ->
-            app.toJson().apply {
-                if (app.opens == "tv")
-                    original[app.id]?.optJSONObject("jellyfin")?.let { put("jellyfin", it) }
-            }
-        }
-    val home = state.string("home_app")
-    if (home in original && apps.none { it.id == home && it.opens == "tv" })
-        state.put("home_app", "")
+    val tvIds = saved.filter { it.string("opens") == "tv" }.map { it.string("id") }
+    clearShortcutReferences(state, original.keys - tvIds.toSet())
     state.put("custom_apps", JSONArray(saved))
     state.put("shortcuts", JSONArray(normalized.map { it.toJson() }))
     return ShortcutList(normalized, customApps(state))
+}
+
+private fun clearShortcutReferences(state: JSONObject, removed: Set<String>) {
+    if (state.string("home_app") in removed) state.put("home_app", "")
+    for (device in state.rows("devices")) {
+        if (device.string("last_jellyfin") in removed) device.remove("last_jellyfin")
+    }
+}
+
+/** Disconnect a server even if another shortcut or pin cannot pass today's form validation. */
+internal fun removeServerShortcut(state: JSONObject, id: String) {
+    val apps = state.rows("custom_apps")
+    requireInput(apps.any { it.string("id") == id && it.optJSONObject("jellyfin") != null }) {
+        Guidance(R.string.issue_jellyfin_removed)
+    }
+    state.put("custom_apps", JSONArray(apps.filterNot { it.string("id") == id }))
+    state.optJSONArray("shortcuts")?.let { pins ->
+        state.put("shortcuts", JSONArray(pins.rows().filterNot { it.string("app") == id }))
+    }
+    clearShortcutReferences(state, setOf(id))
 }
 
 internal fun launchable(

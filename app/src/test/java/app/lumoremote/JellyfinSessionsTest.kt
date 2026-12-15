@@ -100,6 +100,31 @@ class JellyfinSessionsTest {
     }
 
     @Test
+    fun directSessionOverridesAliasesAndAnotherTvsAddressIsNeverEligible() {
+        val direct = browser(address = target.host)
+        val alias = browser()
+        fun pick() = target.selectSession(listOf(alias, direct)) { it == "192.0.2.2" }
+        assertSame(direct, pick())
+        direct.remove("NowPlayingItem")
+        assertNull(pick())
+        val other = tv.copy(id = "elsewhere", model = "Other", endpoint = Endpoint("192.0.2.2", 7345))
+        val both = JellyfinTarget(tv, listOf(tv, other))
+        assertNull(both.selectSession(listOf(alias)) { true })
+        assertNull(both.match(alias))
+    }
+
+    @Test
+    fun modelFallbackCannotClaimAnotherTvsReservedAlias() {
+        val other = tv.copy(id = "other", model = "Other", endpoint = Endpoint("192.0.2.8", 7345))
+        val aliases = setOfNotNull(numericAddress("192.0.2.2"), numericAddress("2001:db8::3"))
+        val scoped = JellyfinTarget(tv, listOf(tv, other), aliases)
+        assertNull(scoped.match(browser()))
+        assertNull(scoped.match(browser(address = "[2001:db8:0::3]:443")))
+        val own = browser(address = tv.endpoint.host)
+        assertSame(own, scoped.match(browser(), own))
+    }
+
+    @Test
     fun directOrExplicitTvAddressTakesPriorityButNeverSelectsAConflictingModel() {
         val fromTv = browser(address = target.host)
         val fromProxy = browser()

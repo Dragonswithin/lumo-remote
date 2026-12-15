@@ -16,6 +16,8 @@ internal data class JellyfinProfile(
     val name: String,
     val player: String,
     val connection: JellyfinSettings,
+    val tvId: String? = null,
+    val tvLabel: String? = null,
 )
 
 internal class JellyfinPreferences(private val store: DeviceStore) {
@@ -27,11 +29,15 @@ internal class JellyfinPreferences(private val store: DeviceStore) {
     }
 
     fun settings(id: String?): JellyfinProfile {
-        val row = profile(store.snapshot(), id)
+        val state = store.snapshot()
+        val addresses = JellyfinAddresses(state)
+        val row = addresses.forTv(profile(state, id))
         return JellyfinProfile(
             row.string("name").ifEmpty { "Jellyfin" },
             row.string("url"),
             Jellyfin.settings(row),
+            addresses.id,
+            addresses.label,
         )
     }
 
@@ -41,6 +47,7 @@ internal class JellyfinPreferences(private val store: DeviceStore) {
         playerUrl: String,
         form: JellyfinForm,
         pin: Boolean,
+        expectedTv: String? = publicDevices(store.snapshot()).activeTv?.id,
     ): String {
         val url = playerUrl.trim()
         webAddressError(url)?.let(::invalidInput)
@@ -51,6 +58,9 @@ internal class JellyfinPreferences(private val store: DeviceStore) {
             jellyfinNameError(name, others)?.let(::invalidInput)
             val connection = profile(state, id)
             validateConnection(connection)
+            val addresses = JellyfinAddresses(state)
+            requireInput(addresses.id == expectedTv) { Guidance(R.string.issue_remote_changed) }
+            addresses.save(connection.getJSONObject("jellyfin"), form.addresses)
             requireInput(
                 !url.contains(
                     connection.getJSONObject("jellyfin").getString("key"),
@@ -77,11 +87,7 @@ internal class JellyfinPreferences(private val store: DeviceStore) {
     fun disconnect(id: String?) {
         store.update { state ->
             if (id == null) state.remove("pending_jellyfin")
-            else {
-                profile(state, id)
-                val saved = shortcuts(state)
-                saveShortcuts(state, saved.withoutShortcut(id), emptySet())
-            }
+            else removeServerShortcut(state, id)
         }
     }
 }
@@ -92,10 +98,14 @@ internal fun playbackProfile(
     lastLaunch: String,
     foreground: () -> JSONObject,
 ): JSONObject? {
-    val rows = state.rows("custom_apps").filter { it.optJSONObject("jellyfin") != null }
+    val rows = state.rows("custom_apps").filter {
+        it.optJSONObject("jellyfin") != null && it.string("opens") == "tv" &&
+            webAddressError(it.string("url")) == null
+    }
     if (rows.isEmpty()) return null
     val app = foreground()
     if (app.string("APP_ID") != "17" || app.string("NAME_SPACE") != "4") return null
     val candidates = matchPlayer(app.string("MESSAGE"), rows) { it.string("url") }
-    return candidates.singleOrNull() ?: candidates.find { it.string("id") == lastLaunch }
+    val row = candidates.singleOrNull() ?: candidates.find { it.string("id") == lastLaunch }
+    return row?.let { JellyfinAddresses(state).forTv(it) }
 }

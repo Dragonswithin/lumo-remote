@@ -5,7 +5,6 @@
  */
 package app.lumoremote
 
-import android.net.InetAddresses
 import android.net.Uri
 import java.net.URI
 import org.json.JSONArray
@@ -44,22 +43,12 @@ internal object Jellyfin {
         val url = form.url.trim().trimEnd('/')
         apiAddressError(form.url)?.let(::invalidInput)
         transport.destination(URI(url))
-        val addresses = parseTvAddresses(form.addresses.take(ADDRESS_LIST_LIMIT + 1))
         return { state ->
             val c = state.optJSONObject("jellyfin") ?: JSONObject()
             val prior = if (c.string("key").isNotEmpty()) c.string("url") else ""
             form.errors(prior).first?.let(::invalidInput)
             val key = form.key.trim().ifBlank { c.string("key") }
-            state.put(
-                "jellyfin",
-                c.merge(
-                    json(
-                        "url" to url,
-                        "key" to key.lowercase(),
-                        "addresses" to JSONArray(addresses),
-                    )
-                ),
-            )
+            state.put("jellyfin", c.put("url", url).put("key", key.lowercase()))
         }
     }
 
@@ -81,13 +70,10 @@ internal object Jellyfin {
     private fun request(c: JellyfinServer, method: String, path: String) =
         transport.request(c.url, c.key, method, path)
 
-    private fun numeric(text: String) =
-        if (InetAddresses.isNumericAddress(text)) InetAddresses.parseNumericAddress(text) else null
-
     private fun session(c: JellyfinServer, target: JellyfinTarget): JSONObject? {
-        val addresses = (c.addresses + target.host).mapNotNull(::numeric).toSet()
+        val aliases = c.addresses.mapNotNull(::numericAddress).toSet()
         val sessions = JSONArray(request(c, "GET", "/Sessions?activeWithinSeconds=900")).rows()
-        return target.selectSession(sessions) { numeric(it) in addresses }
+        return target.selectSession(sessions) { numericAddress(it) in aliases }
     }
 
     private fun summarize(session: JSONObject): PlayingSession {
@@ -125,12 +111,14 @@ internal object Jellyfin {
         target: JellyfinTarget,
         command: PlayerCommand,
         expected: PlayingSession,
+        stillSelected: () -> Boolean,
     ): PlayingSession? {
         val c = config(state) ?: unavailable(Guidance(R.string.issue_player_setup))
         val playing =
             session(c, target)?.let(::summarize)
                 ?: unavailable(Guidance(R.string.issue_nothing_playing))
         val action = command.prepare(playing, expected)
+        requireInput(stillSelected()) { Guidance(R.string.issue_server_changed) }
         request(c, "POST", "/Sessions/${Uri.encode(playing.id)}/Playing/${action.path}")
         return action.next
     }

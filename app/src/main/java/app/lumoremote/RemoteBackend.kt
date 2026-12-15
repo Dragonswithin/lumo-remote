@@ -66,7 +66,8 @@ internal class RemoteBackend(context: Context) {
                     )
                 )
 
-        fun playbackTarget() = JellyfinTarget(row("tv"), paired)
+        fun playbackTarget(profileId: String) =
+            JellyfinTarget(row("tv"), paired, JellyfinAddresses(state).otherAliases(profileId))
 
         fun device(kind: String) = row(kind).connect(net)
 
@@ -367,7 +368,7 @@ internal class RemoteBackend(context: Context) {
         val name = profile.string("name")
         return try {
             val session =
-                Jellyfin.playing(profile, s::playbackTarget)
+                Jellyfin.playing(profile) { s.playbackTarget(profileId) }
                     ?.copy(profileId = profile.string("id"), serverName = name)
             PlayerRead(name, session)
         } catch (_: Exception) {
@@ -380,12 +381,17 @@ internal class RemoteBackend(context: Context) {
         command: PlayerCommand,
         expected: PlayingSession,
     ): PlayingSession? {
+        val revision = store.revision
         val s = selection(target)
         val profile = s.playbackSource()
         requireInput(profile != null && profile.string("id") == expected.profileId) {
             Guidance(R.string.issue_server_changed)
         }
-        return Jellyfin.control(profile, s.playbackTarget(), command, expected)
+        return Jellyfin.control(profile, s.playbackTarget(expected.profileId), command, expected) {
+                store.revision == revision &&
+                    s.playbackSource()?.string("id") == expected.profileId &&
+                    store.revision == revision
+            }
             ?.copy(profileId = expected.profileId, serverName = expected.serverName)
     }
 

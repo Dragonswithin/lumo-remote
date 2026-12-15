@@ -1,0 +1,81 @@
+/**
+ * Scopes optional Jellyfin addresses to one paired TV on a worker. Only DeviceStore commits edits.
+ * A legacy address list is usable with a sole TV. Ambiguous or conflicting addresses never grant
+ * playback controls. Parsing accepts numeric addresses only and cannot look up hostnames.
+ */
+package app.lumoremote
+
+import java.net.InetAddress
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val BY_TV = "addresses_by_tv"
+
+internal fun numericAddress(value: String): InetAddress? =
+    if (isNumericIp(value)) runCatching { InetAddress.getByName(value) }.getOrNull() else null
+
+internal class JellyfinAddresses(private val state: JSONObject) {
+    private val roster = publicDevices(state)
+    private val tvs = roster.devices.filter { it.kind == "tv" }
+    private val selected = roster.activeTv
+    val id = selected?.id
+    val label = selected?.let(roster::label)
+
+    private val others = tvs.filter { it.id != id }
+
+    private fun aliases(book: JSONObject?): Set<InetAddress> =
+        others.flatMap { tv -> book?.optJSONArray(tv.id)?.values().orEmpty().filterIsInstance<String>() }
+            .mapNotNull(::numericAddress)
+            .toSet()
+
+    private fun occupied(book: JSONObject?) = aliases(book) + others.mapNotNull { numericAddress(it.host) }
+
+    fun otherAliases(profileId: String): Set<InetAddress> {
+        val row = state.rows("custom_apps").firstOrNull { it.string("id") == profileId }
+        return aliases(row?.optJSONObject("jellyfin")?.optJSONObject(BY_TV))
+    }
+
+    /** Pass only this TV's addresses to the editor and session matcher, never the entire book. */
+    fun forTv(row: JSONObject): JSONObject {
+        val connection = row.optJSONObject("jellyfin") ?: return row
+        val book = connection.optJSONObject(BY_TV)
+        val saved =
+            when {
+                id == null -> null
+                book != null -> book.optJSONArray(id)
+                tvs.size == 1 -> connection.optJSONArray("addresses")
+                else -> null
+            }
+        val occupied = occupied(book)
+        val aliases = saved?.values().orEmpty().filterIsInstance<String>().filter { address ->
+            numericAddress(address)?.let { it !in occupied } == true
+        }
+        val scoped = connection.fields("url", "key").put("addresses", JSONArray(aliases))
+        return row.fields("id", "name", "url").put("jellyfin", scoped)
+    }
+
+    fun save(connection: JSONObject, addresses: String) {
+        val aliases = parseTvAddresses(addresses)
+        if (id == null) {
+            requireInput(aliases.isEmpty()) { Guidance(R.string.issue_select_tv) }
+            return
+        }
+        val book = connection.optJSONObject(BY_TV) ?: JSONObject()
+        val occupied = occupied(book)
+        requireInput(aliases.all { numericAddress(it)?.let { ip -> ip !in occupied } == true }) {
+            Guidance(R.string.issue_tv_address_conflict)
+        }
+        if (aliases.isEmpty()) book.remove(id) else book.put(id, JSONArray(aliases))
+        connection.put(BY_TV, book)
+        connection.remove("addresses")
+    }
+}
+
+/** Removing a TV must not transfer its addresses to a newly sole TV. */
+internal fun forgetJellyfinAddresses(state: JSONObject, tvId: String) {
+    val connections = state.rows("custom_apps").mapNotNull { it.optJSONObject("jellyfin") }
+    for (connection in connections + listOfNotNull(state.optJSONObject("pending_jellyfin"))) {
+        connection.optJSONObject(BY_TV)?.remove(tvId)
+        connection.remove("addresses")
+    }
+}

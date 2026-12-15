@@ -45,6 +45,24 @@ class ShortcutRulesTest {
     }
 
     @Test
+    fun damagedLinksCanBeRepairedOneAtATimeWithoutAcceptingNewInvalidEdits() {
+        val links = listOf(site.copy(id = "one", url = "https://"), site.copy(id = "two", url = "bad"))
+        val state = json("custom_apps" to org.json.JSONArray(links.map { it.toJson() }))
+        val first = links.first().copy(url = site.url)
+        val partlyFixed = saveShortcuts(state, shortcuts(state).editShortcut(first, false), emptySet())
+        assertEquals(site.url, partlyFixed.phoneUrl("one"))
+        assertNull(partlyFixed.phoneUrl("two"))
+        assertEquals("bad", partlyFixed.custom.last().url)
+        assertThrows(IllegalArgumentException::class.java) {
+            val modified = partlyFixed.custom.last().copy(url = "still broken")
+            saveShortcuts(state, partlyFixed.copy(custom = listOf(first, modified)), emptySet())
+        }
+        val second = links.last().copy(url = "https://example.org/second")
+        val fixed = saveShortcuts(state, partlyFixed.editShortcut(second, false), emptySet())
+        assertEquals(second.url, fixed.phoneUrl("two"))
+    }
+
+    @Test
     fun checksAuthorityAndCredentialsWithoutEchoingPrivateText() {
         for (value in
             listOf(

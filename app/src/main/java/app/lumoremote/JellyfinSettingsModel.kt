@@ -65,6 +65,9 @@ internal class JellyfinSettingsModel(app: Application) : ScreenWorkerModel(app) 
     val currentName
         get() = original?.name.orEmpty()
 
+    val tvLabel
+        get() = original?.tvLabel
+
     fun enter(id: String?, pinShortcut: Boolean) =
         enterPage("jellyfin/${id.orEmpty()}/$pinShortcut") {
             profileId = id
@@ -176,8 +179,9 @@ internal class JellyfinSettingsModel(app: Application) : ScreenWorkerModel(app) 
         val title = name
         val page = player
         val pinShortcut = pin
+        val tv = original?.tvId
         work({
-            RemoteBackend.get(getApplication()).jellyfin.save(id, title, page, form, pinShortcut)
+            RemoteBackend.get(getApplication()).jellyfin.save(id, title, page, form, pinShortcut, tv)
         }) {
             key.clearText()
             result = it

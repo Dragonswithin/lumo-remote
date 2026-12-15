@@ -4,6 +4,7 @@
  */
 package app.lumoremote
 
+import java.net.InetAddress
 import java.util.Base64
 import org.json.JSONObject
 
@@ -36,8 +37,16 @@ private fun JSONObject.clientAddress(): String {
 
 private fun JSONObject.hasMedia() = (optJSONObject("NowPlayingItem")?.length() ?: 0) > 0
 
-internal class JellyfinTarget(tv: PairedDevice, paired: List<PairedDevice>) {
+internal class JellyfinTarget(
+    tv: PairedDevice,
+    paired: List<PairedDevice>,
+    private val otherAliases: Set<InetAddress> = emptySet(),
+) {
     val host = tv.endpoint.host
+    private val direct = numericAddress(host)
+    private val otherHosts =
+        paired.filter { it.kind == "tv" && it.id != tv.id }
+            .mapNotNull { numericAddress(it.endpoint.host) }.toSet()
     private val model =
         tv.model.trim().takeUnless { it.isEmpty() || it.equals(WifiDevice.TV.genericModel, true) }
     private val uniqueModel =
@@ -48,7 +57,13 @@ internal class JellyfinTarget(tv: PairedDevice, paired: List<PairedDevice>) {
         sessions: List<JSONObject>,
         matchesAddress: (String) -> Boolean,
     ): JSONObject? {
-        val addressed = sessions.filter { matchesAddress(it.clientAddress()) }
+        val eligible = sessions.filterNot {
+            val address = numericAddress(it.clientAddress())
+            address in otherHosts || address != direct && address in otherAliases
+        }
+        // An idle direct session also takes precedence over playing aliases and model matches.
+        val addressed = eligible.filter { direct != null && numericAddress(it.clientAddress()) == direct }
+            .ifEmpty { eligible.filter { matchesAddress(it.clientAddress()) } }
         if (addressed.isNotEmpty()) {
             // An address shared by an idle TV and an active desktop is not a TV identifier.
             val player = addressed.singleOrNull()?.takeIf { it.hasMedia() } ?: return null
@@ -60,7 +75,7 @@ internal class JellyfinTarget(tv: PairedDevice, paired: List<PairedDevice>) {
         // A reverse proxy can make every client share one address. Never guess from the sole
         // active stream. Another browser of the same model, even if idle, makes this unsafe.
         if (!uniqueModel) return null
-        return sessions
+        return eligible
             .singleOrNull { model.equals(it.browserModel(), true) }
             ?.takeIf { it.hasMedia() }
     }

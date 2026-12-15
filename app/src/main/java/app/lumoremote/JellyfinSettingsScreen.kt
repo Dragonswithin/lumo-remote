@@ -134,12 +134,16 @@ internal fun JellyfinSettingsScreen(
             enabled,
         )
         if (model.advanced) {
-            SettingsNote(stringResource(R.string.extra_address_help))
+            val tv = model.tvLabel
+            SettingsNote(
+                if (tv != null) stringResource(R.string.extra_address_help, tv)
+                else stringResource(R.string.addresses_need_tv)
+            )
             ServerField(
                 stringResource(R.string.label_additional_tv_addresses),
                 model.addresses,
                 model::editAddresses,
-                enabled,
+                enabled && tv != null,
                 problem.addresses,
                 example = stringResource(R.string.example_tv_ip),
             )

@@ -217,6 +217,7 @@ internal fun removeDevice(state: JSONObject, id: String) {
     val rows = state.getJSONArray("devices")
     val index = rows.rows().indexOfFirst { it.string("id") == id }
     requireInput(index >= 0) { Guidance(R.string.issue_remove_device) }
+    if (rows.getJSONObject(index).string("kind") == "tv") forgetJellyfinAddresses(state, id)
     clearVolumeRoutes(state, id)
     rows.remove(index)
     state.put("linked_volume", false)

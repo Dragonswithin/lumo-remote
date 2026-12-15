@@ -20,6 +20,91 @@ class JellyfinProfilesTest {
     private fun open(legacyHome: Boolean = false) =
         DeviceStore(file, { "fixture" }, { null }, {}, { legacyHome })
 
+    private fun DeviceStore.addTv(host: String) = update {
+        remember(it, "tv", json("host" to host, "model" to "Example", "auth" to "test", "pin" to "p"))
+    }
+
+    private fun activeAddresses(store: DeviceStore): String {
+        val profile = playbackProfile(store.snapshot(), "") {
+            json("NAME_SPACE" to 4, "APP_ID" to "17", "MESSAGE" to player)
+        }
+        return Jellyfin.settings(checkNotNull(profile)).addresses
+    }
+
+    @Test
+    fun eachPairedTvKeepsItsOwnAliasesWhenEditingTheSameServer() {
+        val store = open()
+        val a = store.addTv("192.0.2.1")
+        val b = store.addTv("192.0.2.2")
+        val prefs = JellyfinPreferences(store)
+        val form = JellyfinForm(firstApi, firstKey, "192.0.2.23, 2001:db8::5")
+        val id = prefs.save(null, "Library", player, form, false)
+        assertEquals(form.addresses, activeAddresses(store))
+        assertEquals(b, prefs.settings(id).tvId)
+        store.update { selectDevice(it, a) }
+        assertEquals("", activeAddresses(store))
+        assertEquals("", prefs.settings(id).connection.addresses)
+        val reserved = JellyfinAddresses(store.snapshot()).otherAliases(id)
+        assertTrue(numericAddress("2001:db8:0::5") in reserved)
+        assertTrue(JellyfinAddresses(store.snapshot()).otherAliases("other").isEmpty())
+        for (address in listOf("192.0.2.2", "192.0.2.23", "2001:db8:0::5")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                prefs.save(id, "Library", player, JellyfinForm(firstApi, "", address), false)
+            }
+        }
+        val edited = JellyfinForm(firstApi, "", "192.0.2.24")
+        assertThrows(IllegalArgumentException::class.java) {
+            prefs.save(id, "Library", player, edited, false, expectedTv = b)
+        }
+        prefs.save(id, "Library", player, edited, false, expectedTv = a)
+        val reopened = open()
+        assertEquals(edited.addresses, activeAddresses(reopened))
+        reopened.update { selectDevice(it, b) }
+        assertEquals(form.addresses, activeAddresses(reopened))
+        reopened.update { removeDevice(it, a) }
+        assertEquals(form.addresses, activeAddresses(reopened))
+        assertFalse(reopened.snapshot().toString().contains(edited.addresses))
+    }
+
+    @Test
+    fun legacyAliasIsInactiveWithTwoTvsAndCannotTransferWhenOneIsRemoved() {
+        val store = open()
+        val a = store.addTv("192.0.2.1")
+        val old = "192.0.2.3"
+        store.update {
+            val connection = json("key" to firstKey, "url" to firstApi, "addresses" to JSONArray().put(old))
+            val row = CustomShortcut("server", "Library", player, "tv").toJson()
+            it.put("custom_apps", JSONArray().put(row.put("jellyfin", connection)))
+        }
+        assertEquals(old, activeAddresses(store))
+        store.addTv("192.0.2.2")
+        assertEquals("", activeAddresses(store))
+        store.update { removeDevice(it, a) }
+        assertEquals("", activeAddresses(store))
+    }
+
+    @Test
+    fun disconnectRemovesCredentialsAndPinsDespiteUnrelatedDamagedEntries() {
+        val store = open()
+        store.addTv("192.0.2.1")
+        val prefs = JellyfinPreferences(store)
+        val id = prefs.save(null, "Library", player, JellyfinForm(firstApi, firstKey, ""), true)
+        store.update {
+            it.put("home_app", id)
+            it.rows("devices").single().put("last_jellyfin", id)
+            it.getJSONArray("custom_apps").put(CustomShortcut("old", "Old", "https://", "phone").toJson())
+            it.getJSONArray("shortcuts").put(PinnedShortcut("old", "").toJson())
+        }
+        prefs.disconnect(id)
+        val state = open().snapshot()
+        assertFalse(state.toString().contains(firstKey))
+        assertFalse(state.rows("devices").single().has("last_jellyfin"))
+        assertEquals("", state.string("home_app"))
+        assertEquals("old", customApps(state).single().id)
+        assertEquals("old", shortcuts(state).pins.last().app)
+        assertTrue(shortcuts(state).pins.none { it.app == id })
+    }
+
     @Test
     fun catalogListsOneJellyfinInStreamingEvenOffline() {
         val duplicate = ListedApp("17", "JELLYFIN", R.string.category_other)
