@@ -377,6 +377,11 @@ internal fun SettingsDirectory(
         }
         DirectoryGroup(stringResource(R.string.label_device_setup)) {
             SettingsLink(
+                stringResource(R.string.backup_title),
+                { navigate("tv-backups") },
+                detail = stringResource(R.string.backup_summary),
+            )
+            SettingsLink(
                 stringResource(R.string.label_add_a_tv),
                 { navigate("tv-setup") },
                 detail = stringResource(R.string.label_pair_tv_hint),

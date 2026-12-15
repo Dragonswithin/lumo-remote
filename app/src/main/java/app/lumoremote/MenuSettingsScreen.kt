@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TV_ADMIN_ROUTE = "tv-menu/$TV_ADMIN"
 internal const val PRIVACY_RESET_ROUTE = "$TV_ADMIN_ROUTE?privacy"
@@ -40,10 +41,14 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
 
     var resetResult by mutableStateOf<String?>(null)
         private set
+    var saveBeforeReset by mutableStateOf(true)
+    private var resetActive = AtomicBoolean()
 
     override fun clearDraft() {
         super.clearDraft()
         resetResult = null
+        saveBeforeReset = true
+        resetActive.set(false)
     }
 
     private var target = ""
@@ -214,11 +219,14 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         if (!canApply(entry.entry, if (reset) confirm else name)) return
         val id = target
         val device = kind
+        val save = device == "tv" && reset && saveBeforeReset
+        val active = AtomicBoolean(true).also { resetActive = it }
         progress =
-            if (reset) uiString(R.string.label_sending_factory_reset)
+            if (save) uiString(R.string.backup_saving_reset)
+            else if (reset) uiString(R.string.label_sending_factory_reset)
             else uiString(R.string.sending_action, titleOf(entry.entry))
         checkingWrite = true
-        work({ backend.action(id, device, entry.folder, entry.entry.name, confirm, name) }) {
+        work({ backend.action(id, device, entry.folder, entry.entry.name, confirm, name, save, active::get) }) {
             accepted ->
             if (reset) {
                 resetResult =
@@ -456,6 +464,14 @@ internal fun MenuSettingsScreen(
                     (!off ||
                         entry.name !in
                             listOf("surround_sound", "volume_leveling", "balance", "equalizer"))
+            if (model.kind == "tv" && entry.typed != null) {
+                PreferenceSwitch(
+                    stringResource(R.string.backup_before_reset),
+                    stringResource(R.string.backup_reset_detail),
+                    model.saveBeforeReset,
+                    enabled,
+                ) { model.saveBeforeReset = it }
+            }
             SettingControl(
                 model.kind,
                 item.folder,

@@ -7,6 +7,7 @@ package app.lumoremote
 
 import android.content.Context
 import android.os.SystemClock
+import java.io.File
 import java.util.concurrent.Executors
 import org.json.JSONObject
 
@@ -33,6 +34,9 @@ internal class RemoteBackend(context: Context) {
     val catalog = Catalog(context.filesDir)
     private val group = GroupRemote(net, Executors.newFixedThreadPool(16))
     private val pictureLock = Any()
+    val backups = TvBackups(
+        store, net, TvBackupStore(PrivateFile(File(context.filesDir, "tv-settings.json"))), pictureLock,
+    )
     private val launchLock = Any()
     private var nextHome = 0L
 
@@ -92,7 +96,7 @@ internal class RemoteBackend(context: Context) {
         synchronized(pictureLock) {
             val device = device(target, "tv")
             if (writing) device.requirePower()
-            PictureModes(device).read()
+            PictureModes(device).read().also { if (writing) backups.changed() }
         }
 
     fun browse(target: String, kind: String, folder: String): List<MenuEntry> {
@@ -134,7 +138,7 @@ internal class RemoteBackend(context: Context) {
                 if (kind == "soundbar") volume.exclusive { menu.change(folder, name, value, known) }
                 else menu.change(folder, name, value, known)
             } else menu.change(folder, name, value)
-        }
+        }.also { if (kind == "tv") backups.changed() }
 
     fun action(
         target: String,
@@ -143,11 +147,22 @@ internal class RemoteBackend(context: Context) {
         name: String,
         confirmation: String,
         text: String,
+        saveBeforeReset: Boolean = false,
+        active: () -> Boolean = { true },
     ) =
         synchronized(pictureLock) {
             val device = device(target, kind)
             if (kind == "tv") device.requirePower()
-            Menus(device, kind).action(folder, name, confirmation, text)
+            if (saveBeforeReset && kind == "tv" && folder == TV_ADMIN && name == TV_FACTORY_RESET &&
+                confirmation == "RESET"
+            ) {
+                backups.save(target, active, reset = true)
+            }
+            Menus(device, kind).action(folder, name, confirmation, text) {
+                requireInput((!saveBeforeReset || active()) && device(target, kind).peer == device.peer) {
+                    Guidance(R.string.issue_active_pairing_changed)
+                }
+            }
         }
 
     fun privacyMenu(target: String) = Menus(selection(target).tv, "tv")
@@ -370,7 +385,7 @@ internal class RemoteBackend(context: Context) {
         synchronized(pictureLock) {
             val tv = device(target, "tv")
             tv.requirePower()
-            tv.selectInput(id, uhd)
+            tv.selectInput(id, uhd).also { if (uhd != null) backups.changed() }
         }
 
     private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): Boolean {

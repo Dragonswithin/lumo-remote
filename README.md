@@ -58,6 +58,19 @@ Check **TV privacy** again after accepting the terms. Some TVs change their view
 
 When the TV confirms acceptance and offers a reset, **Factory reset options** opens **Reset & admin**. Opening the page makes no changes. The tested TV offers no separate command to clear its saved choice. A factory reset brought back the terms screen and erased TV settings and pairings. Lumo requires a separate confirmation before sending a reset.
 
+### Back up or restore TV settings
+
+Open a TV remote and choose **Settings → TV settings backups**. Lumo keeps a local automatic copy for each TV and active input. It checks while the remote is open, on input changes, daily and after edits in Lumo. Keep the remote open while it reads the TV. **Save a copy now** keeps a separate copy you can return to later. You can turn off **Automatic backups** or delete copies on this page.
+
+- **Before a reset**, leave **Back up before resetting** on in **Reset &amp; admin**. Lumo saves a copy before sending your confirmed reset request. A failed save cancels the request. If you plan to reset using the TV itself, save and check a copy first.
+- **After a reset**, connect the TV to the network, pair it with the same phone and open its remote. If the TV certificate changed, remove the old pairing before adding the TV again. Lumo keeps the copies. When it recognizes the serial number from a previous pairing, choose **Review settings** or **Later**. Re-pairing for other reasons can also bring up this prompt.
+- **To copy to another TV**, pair it with this phone, open its remote and go to **TV settings backups → Another TV of this model**. Choose the source copy. Both TVs must report the same model. Different models have no restore button.
+- **To restore**, check the destination and active input. Expand a group to compare values. Choose **Restore all** or **Clear selection**, check the desired groups or individual settings and choose **Restore selected**. Confirm to start. Keep Lumo open. It saves a **Before restore** copy first and reports what changed, what already matched and what it couldn’t confirm.
+
+Lumo saves the settings SmartCast exposes, including the active picture preset and its adjustments, audio, input names, supported per-port options, captions, privacy and power preferences. To preserve several picture setups, select each input and preset on the TV and save a copy. Lumo applies picture settings to the active input without switching sources. A missing custom preset must be created separately. The TV can lock controls depending on input, signal, firmware or mode. Check skipped controls again after changing modes.
+
+Wi-Fi credentials, PINs, accounts, pairings, terms acceptance, system information, service and reset commands, test patterns and temporary playback state such as volume, mute and the sleep countdown are excluded. Copies stay on this phone. Clearing app storage or uninstalling Lumo removes them.
+
 ### Change Wi-Fi on a paired TV or soundbar
 
 1. Select the TV and turn it on. While Lumo can still reach it, open **Settings → Change Wi-Fi network**.

@@ -1,0 +1,154 @@
+/**
+ * Plans and verifies a user-selected restore on a single TV worker. Before writing it compares
+ * the reviewed values again and persists a recovery copy through TvBackupStore. Each change uses
+ * the destination menu and a fresh hash. A lost connection stops subsequent changes. No actions
+ * or pairing data can be restored. Only values confirmed on the TV count as successful.
+ */
+package app.lumoremote
+
+import java.io.IOException
+
+internal data class RestoreField(val saved: TvSettingValue, val current: TvSettingValue?, val available: Boolean) {
+    val matches get() = current?.let(saved::sameValue) == true
+}
+
+internal data class TvRestorePlan(
+    val source: TvSettingsCopy,
+    val destination: TvProfile,
+    val input: String,
+    val preset: String?,
+    val fields: List<RestoreField>,
+) {
+    val selectable = fields.filter { it.available }.map { it.saved.path }.toSet()
+
+    fun selection(paths: Set<String>): List<RestoreField> {
+        requireInput(paths.isNotEmpty() && selectable.containsAll(paths)) { Guidance(R.string.backup_select) }
+        return fields.filter { it.saved.path in paths }
+    }
+}
+
+internal fun TvSettingsScan.plan(source: TvSettingsCopy, destination: TvProfile): TvRestorePlan {
+    requireInput(destination.accepts(source.owner)) { Guidance(R.string.backup_other_model) }
+    val fields = source.settings.map { saved ->
+        val live = settings[saved.path]
+        val sameInputKnown = !saved.modeDependent && saved.path != BACKUP_MODE || input.isNotEmpty()
+        RestoreField(saved, live?.saved, sameInputKnown && live?.accepts(saved) == true)
+    }
+    return TvRestorePlan(source, destination, input, settings[BACKUP_MODE]?.saved?.value, fields)
+}
+
+internal data class TvRestoreReport(
+    val updated: Int,
+    val matched: Int,
+    val problems: List<TvSettingValue>,
+    val recoverySaved: Boolean,
+)
+
+internal class TvRestore(
+    private val device: Device,
+    private val archive: TvBackupStore,
+    private val owner: TvProfile,
+    private val guard: () -> Unit,
+) {
+    private val menus = Menus(device, "tv")
+
+    fun apply(
+        preview: TvRestorePlan,
+        selected: Set<String>,
+        onRead: (Int, Boolean) -> Unit,
+        progress: (Int, Int) -> Unit,
+    ): TvRestoreReport {
+        val source = archive.get(preview.source.id)
+        requireInput(source == preview.source && preview.destination == owner && owner.accepts(source.owner)) {
+            Guidance(R.string.issue_active_pairing_changed)
+        }
+        val requested = preview.selection(selected).sortedBy { it.saved.order }
+        val before = device.scanSettings { onRead(it, false) }
+        val fresh = before.plan(source, owner)
+        requireInput(
+            fresh.input == preview.input && fresh.preset == preview.preset &&
+                fresh.fields.filter { it.saved.path in selected } == preview.fields.filter { it.saved.path in selected }
+        ) { Guidance(R.string.backup_changed) }
+        if (requested.all { it.matches }) {
+            return TvRestoreReport(0, requested.size, emptyList(), false)
+        }
+        guard()
+        archive.save(before.copyFor(owner, TvCopyKind.BEFORE_RESTORE))
+        var expectedPreset = preview.preset
+        var stop = false
+        val changed = mutableSetOf<String>()
+        val confirmed = mutableSetOf<String>()
+        val invalidated = mutableSetOf<String>()
+        for ((index, field) in requested.withIndex()) {
+            if (stop) break
+            progress(index + 1, requested.size)
+            val setting = field.saved
+            try {
+                guard()
+                if (field.matches && setting.group !in invalidated) {
+                    confirmed += setting.path
+                    continue
+                }
+                val result = update(setting, preview.input, expectedPreset)
+                if (result) {
+                    changed += setting.path
+                    if (setting.order < 2) invalidated += setting.group
+                }
+                confirmed += setting.path
+                if (setting.path == BACKUP_MODE) expectedPreset = setting.value
+            } catch (failure: Exception) {
+                val stale = (failure as? GuidedFailure)?.reason?.id
+                if (failure is IOException || failure is SecurityException || setting.path == BACKUP_MODE ||
+                    failure is RemoteException && failure.result in setOf("AUTH_TOKEN_INVALID", "UNAUTHORIZED") ||
+                    stale in setOf(R.string.issue_active_pairing_changed, R.string.issue_picture_context)
+                ) stop = true
+            }
+        }
+        // One setting can alter another. Verify again when the device is still reachable.
+        if (!stop) {
+            val final = runCatching {
+                guard()
+                device.scanSettings { onRead(it, true) }.also { check(it.input == preview.input) }
+            }.getOrNull()
+            if (final != null) {
+                for (field in requested) {
+                    val actual = final.settings[field.saved.path]?.saved
+                    if (actual == null || !field.saved.sameValue(actual)) confirmed -= field.saved.path
+                }
+            }
+        }
+        val problems = requested.map { it.saved }.filter { it.path !in confirmed }
+        val updates = confirmed.count { it in changed }
+        return TvRestoreReport(updates, confirmed.size - updates, problems, true)
+    }
+
+    private fun update(value: TvSettingValue, input: String, preset: String?): Boolean {
+        val folder = value.folder
+        val name = value.name
+        val item = menus.items(folder)[name] ?: unavailable(Guidance(R.string.issue_missing_setting))
+        val current = menus.liveSetting(folder, name, item, true)
+        requireInput(current != null && current.accepts(value)) { Guidance(R.string.issue_setting_disabled) }
+        if (value.sameValue(current.saved)) return false
+
+        fun beforeWrite() {
+            guard()
+            requireInput(
+                input == device.backupInput() &&
+                    (!value.modeDependent || preset == null || device.picturePreset().equals(preset, true))
+            ) { Guidance(R.string.issue_picture_context) }
+            guard()
+        }
+
+        if (value.path == BACKUP_MODE) {
+            PictureModes(device).select(value.value) { currentMode ->
+                requireInput(preset == null || currentMode.removeSuffix("*").equals(preset, true)) {
+                    Guidance(R.string.issue_picture_context)
+                }
+                beforeWrite()
+            }
+        } else {
+            menus.change(folder, name, value.value, item) { beforeWrite() }
+        }
+        return true
+    }
+}

@@ -31,6 +31,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private val jellyfin by lazy { ViewModelProvider(this)[JellyfinSettingsModel::class.java] }
     private val apps by lazy { ViewModelProvider(this)[AppsModel::class.java] }
     private val menu by lazy { ViewModelProvider(this)[MenuSettingsModel::class.java] }
+    private val backup by lazy { ViewModelProvider(this)[TvBackupModel::class.java] }
     private val picture by lazy { ViewModelProvider(this)[PictureScreenModel::class.java] }
     private var casting by mutableStateOf<TvPageRequest?>(null)
     private val platformWorker = Executors.newSingleThreadExecutor()
@@ -289,7 +291,7 @@ class MainActivity : ComponentActivity() {
         val website = rememberTvPage(casting, row?.takeIf { lanAllowed && page !in setupPages },
             page == "remote") { casting = null }
         val observePower =
-            fullRemote || tv && (page == "apps" || page == "settings" || page in tvSettingsPages)
+            fullRemote || tv && (page in setOf("apps", "settings", "tv-backups") || page in tvSettingsPages)
         LaunchedEffect(id, row?.kind, inForeground, fullRemote, observePower, lanAllowed) {
             if (inForeground && observePower && lanAllowed)
                 remote.enter(id, row?.kind.orEmpty(), powerOnly = !fullRemote)
@@ -317,10 +319,19 @@ class MainActivity : ComponentActivity() {
                 !lanAllowed -> stringResource(R.string.tv_needs_access)
                 else -> power.tvControlsNotice
             }
+        val backupReady = tv && inForeground && tvNotice == null && casting == null
+        if (page == "remote" && backupReady) {
+            val input = remote.tv?.selected?.id.orEmpty()
+            LifecycleStartEffect(id, input) {
+                backup.watch(id, input)
+                onStopOrDispose { backup.leave() }
+            }
+            BackupOffer(backup, roster.label(row), ::navigate)
+        }
         val parent =
             when (route) {
                 PRIVACY_RESET_ROUTE -> "privacy"
-                "privacy" -> "settings"
+                "privacy", "tv-backups" -> "settings"
                 else -> "remote"
             }
         BackHandler(enabled = page != "remote" && page !in setupPages) {
@@ -446,6 +457,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 VolumeSettings(volumeSettings, roster, row, back)
+            }
+            page == "tv-backups" -> {
+                val tvId = id.takeIf { backupReady }
+                LifecycleStartEffect(route, id, tvId) {
+                    backup.enter(tvId, route.substringAfter('/', "").ifBlank { null })
+                    onStopOrDispose { backup.leave() }
+                }
+                TvBackupScreen(backup, row?.takeIf { backupReady }?.let(roster::label)) { navigate("settings") }
             }
             page == "privacy" && tv -> {
                 DisposableEffect(id) {

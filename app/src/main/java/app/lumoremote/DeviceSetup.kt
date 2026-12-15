@@ -259,7 +259,7 @@ internal class DeviceSetup(
 
     private fun saveTv(session: TvSession, details: Television, previous: String?): String {
         val device = Device(net, details.peer.copy(auth = session.auth))
-        val row = details.record().put("auth", session.auth)
+        val row = details.record().put("auth", session.auth).put(BACKUP_PAIR, uid())
         val inputs = device.inputs()
         if (!session.quickStartVerified) session.quickStartVerified = device.enableQuickStart()
         requireInput(matching(store.snapshot(), "tv", row)?.toString() == previous) {

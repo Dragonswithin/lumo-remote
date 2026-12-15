@@ -244,6 +244,7 @@ internal class Menus(val device: Device, private val kind: String) {
             val endpoint = "/menu_native/dynamic/${folder(inputPath)}/name_input"
             val leaf = device.leaf(endpoint)
             requireInput(writable(leaf)) { Guidance(R.string.issue_name_read_only) }
+            beforeWrite(leaf.optJSONObject("VALUE")?.string("NAME").orEmpty())
             device.modify(
                 endpoint,
                 leaf,

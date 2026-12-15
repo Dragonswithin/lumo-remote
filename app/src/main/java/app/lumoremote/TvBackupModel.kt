@@ -1,0 +1,228 @@
+/**
+ * Owns the foreground backup check, saved-copy list and restore selection for one remote. The
+ * main thread changes presentation state only. A dedicated worker performs all device and file
+ * I/O. Leaving invalidates callbacks and stops subsequent commands. Failures use fixed guidance.
+ */
+package app.lumoremote
+
+import android.app.Application
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.util.concurrent.atomic.AtomicBoolean
+
+internal class TvBackupModel(app: Application) : RemoteScreenModel(app) {
+    var offer by mutableStateOf<BackupSuggestion?>(null)
+        private set
+    var copies by mutableStateOf(emptyList<TvSettingsCopy>())
+        private set
+    var addresses by mutableStateOf(emptyMap<String, String>())
+        private set
+    var destination by mutableStateOf<TvProfile?>(null)
+        private set
+    var automatic by mutableStateOf<Boolean?>(null)
+        private set
+    var plan by mutableStateOf<TvRestorePlan?>(null)
+        private set
+    var checked by mutableStateOf(emptySet<String>())
+        private set
+    var report by mutableStateOf<TvRestoreReport?>(null)
+        private set
+    var progress by mutableStateOf("")
+        private set
+    val busy get() = progress.isNotEmpty()
+    var restoring by mutableStateOf(false)
+        private set
+    private var live = AtomicBoolean()
+    private var target: String? = null
+    private var interrupted: String? = null
+    private var autoProblem: Pair<String, Guidance>? = null
+
+    fun watch(id: String, input: String) {
+        leave()
+        if (id.isBlank()) return
+        target = id
+        val active = AtomicBoolean(true).also { live = it }
+        fun poll() {
+            run(
+                RemoteWorker.TV_BACKUPS,
+                { backups.observe(id, input, active::get) },
+                {
+                    autoProblem = id to it.userMessage()
+                    main.postDelayed(::poll, 60_000)
+                },
+            ) {
+                autoProblem = null
+                offer = it
+                if (it == null) main.postDelayed(::poll, 30_000)
+            }
+        }
+        main.postDelayed(::poll, 1000)
+    }
+
+    fun answer(suggestion: BackupSuggestion, review: Boolean, navigate: (String) -> Unit) {
+        if (offer != suggestion) return
+        val id = target ?: return
+        offer = null
+        run(RemoteWorker.TV_BACKUPS, { backups.archive.acknowledge(suggestion.owner) }, {
+            autoProblem = id to it.userMessage()
+        }) {
+            if (!review) watch(id, suggestion.copy.input)
+        }
+        if (review) navigate("tv-backups/${suggestion.copy.id}")
+    }
+
+    fun enter(tv: String?, requested: String?) {
+        leave()
+        target = tv?.takeIf { it.isNotBlank() }
+        live = AtomicBoolean(true)
+        val id = target
+        task(R.string.backup_loading, {
+            Triple(backups.archive.all(), backups.archive.automatic(), backups.sourceAddresses())
+        }) { (list, enabled, hosts) ->
+            copies = list
+            addresses = hosts
+            automatic = enabled
+            if (id != null) {
+                task(R.string.backup_loading, { alive -> backups.profile(id, alive) }) {
+                    destination = it
+                    if (interrupted == id) {
+                        message = uiString(R.string.backup_cancelled)
+                        interrupted = null
+                    } else if (requested != null) {
+                        review(requested)
+                    } else {
+                        val problem = autoProblem?.takeIf { failure -> failure.first == id }
+                        message = problem?.second?.let(::display).orEmpty()
+                    }
+                }
+            }
+        }
+    }
+
+    fun automatic(enabled: Boolean) {
+        if (automatic == null || enabled == automatic) return
+        task(R.string.backup_loading, {
+            backups.archive.setAutomatic(enabled)
+            backups.changed()
+        }) {
+            automatic = enabled
+            autoProblem = null
+        }
+    }
+
+    fun save() {
+        val tv = target ?: return
+        if (destination == null) return
+        task(R.string.backup_scanning, { active ->
+            backups.save(tv, active, onRead = { scanned(active, it) })
+            backups.archive.all()
+        }) {
+            copies = it
+            message = uiString(R.string.backup_saved)
+        }
+    }
+
+    fun delete(id: String) {
+        if (copies.none { it.id == id }) return
+        task(R.string.backup_loading, {
+            backups.archive.delete(id)
+            backups.archive.all()
+        }) { copies = it }
+    }
+
+    fun review(id: String) {
+        val tv = target ?: return
+        val copy = copies.find { it.id == id } ?: return
+        if (destination?.accepts(copy.owner) != true) return
+        task(R.string.backup_scanning, { active ->
+            backups.preview(tv, id, { scanned(active, it) }, active)
+        }) {
+            plan = it
+            checked = it.selectable
+        }
+    }
+
+    fun select(paths: Set<String>, add: Boolean) {
+        val current = plan ?: return
+        if (busy || !current.selectable.containsAll(paths)) return
+        checked = if (add) checked + paths else checked - paths
+    }
+
+    fun apply() {
+        val tv = target ?: return
+        val preview = plan ?: return
+        val paths = checked
+        if (busy || paths.isEmpty() || !preview.selectable.containsAll(paths)) return
+        restoring = true
+        task(R.string.backup_preparing, { active ->
+            val reading = { count: Int, verify: Boolean -> scanned(active, count, verify) }
+            val result = backups.restore(tv, preview, paths, active, reading) { index, total ->
+                main.post { if (active()) progress = uiString(R.string.backup_progress, index, total) }
+            }
+            result to backups.archive.all()
+        }) { (result, list) ->
+            restoring = false
+            copies = list
+            report = result
+            plan = null
+        }
+    }
+
+    private fun scanned(active: () -> Boolean, count: Int, verify: Boolean = false) {
+        main.post {
+            val label = if (verify) R.string.backup_verifying else R.string.backup_found_count
+            if (active()) progress = uiString(label, count)
+        }
+    }
+
+    fun list() {
+        if (busy) return
+        dismiss()
+        plan = null
+        report = null
+        checked = emptySet()
+    }
+
+    private fun <T> task(
+        @StringRes label: Int,
+        action: RemoteBackend.(() -> Boolean) -> T,
+        receive: (T) -> Unit,
+    ) {
+        if (busy) return
+        val current = live
+        progress = uiString(label)
+        dismiss()
+        run(
+            RemoteWorker.TV_BACKUPS,
+            {
+                check(current.get())
+                action(current::get)
+            },
+            {
+                restoring = false
+                progress = ""
+                message = display(it.userMessage())
+            },
+        ) {
+            progress = ""
+            receive(it)
+        }
+    }
+
+    override fun leave() {
+        live.set(false)
+        super.leave()
+        if (restoring) interrupted = target
+        restoring = false
+        progress = ""
+        target = null
+        automatic = null
+        offer = null
+        copies = emptyList()
+        addresses = emptyMap()
+        destination = null
+        list()
+    }
+}

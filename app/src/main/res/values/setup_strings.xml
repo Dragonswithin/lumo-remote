@@ -95,7 +95,7 @@
     <string name="reconnect_timer">Lumo checks automatically for up to 3 minutes.</string>
     <string name="reconnect_tv_help">If SmartCast is updating, wait for it to finish, then check again.</string>
     <string name="removal_bar_effect">" Volume returns to the TV for %1$s. Sync stops. Choose a soundbar again in Volume controls."</string>
-    <string name="removal_pairing">" To remove the phone on the TV too, open Mobile Devices on the TV."</string>
+    <string name="removal_pairing">" Saved settings stay under TV settings backups for use after pairing again. To remove the phone on the TV too, open Mobile Devices on the TV."</string>
     <string name="removal_tv_effect">" This TV’s volume sync will stop."</string>
     <string name="return_home_network">Switch your phone back to this network in Wi-Fi settings, then return here.</string>
     <string name="saved_address">%1$s · Open remote</string>

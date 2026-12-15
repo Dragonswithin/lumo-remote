@@ -193,6 +193,13 @@ internal class DeviceStore(
 
     @Synchronized fun snapshot() = state.copyJson()
 
+    @Synchronized
+    fun currentTv(expected: PairedDevice, epoch: String): Boolean {
+        if (state.string("selected") != expected.id || expected.kind != "tv") return false
+        val row = state.rows("devices").singleOrNull { it.string("id") == expected.id } ?: return false
+        return row.string(BACKUP_PAIR) == epoch && PairedDevice.read(row) == expected
+    }
+
     private fun JSONObject.tv(id: String) =
         rows("devices").firstOrNull { it.string("id") == id && it.string("kind") == "tv" }
 
