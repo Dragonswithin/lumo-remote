@@ -2,21 +2,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startWizardWifi } from './wizardWifi.mjs';
+import { startPublisher } from './discovery.mjs';
 
 export async function desktopWizard({adb, shell, pkg, emulator, devices, identity, sync}) {
-  const helper = 'app.lumoremote.test';
-  const path = '../../app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk';
-  const apk = fileURLToPath(new URL(path, import.meta.url));
-  await access(apk);
-  await adb('install','-r','--no-streaming',apk);
-  await shell('pm','grant',helper,'android.permission.ACCESS_LOCAL_NETWORK');
-  // Keep the discovery publisher running while the tester uses Lumo in this disposable AVD.
-  await shell('cmd','deviceidle','whitelist','+'+helper);
+  const publish = await startPublisher(adb,shell);
   const launch = () => shell('am','start','-W','-n',pkg+'/.MainActivity');
   devices.factoryReset('tv');
   devices.factoryReset('bar');
@@ -51,9 +44,7 @@ export async function desktopWizard({adb, shell, pkg, emulator, devices, identit
       const bar = phoneNetwork === 'home' && links.bar.reachable;
       const mask = Number(tv) + 2 * Number(bar);
       if (mask !== advertised) {
-        const started = await shell('am','startservice','-n',helper+'/app.lumoremote.simulator.DiscoveryPublisher',
-          '--ez','tv',String(tv),'--ez','bar',String(bar));
-        assert(!started.includes('Error'),started);
+        await publish(tv,bar);
         advertised = mask;
       }
       draw();

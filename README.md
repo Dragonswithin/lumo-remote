@@ -227,9 +227,11 @@ The smoke test uses an isolated, read-only Android Virtual Device and loopback S
 
 ```sh
 node --test tools/smoke/*.test.mjs
-./gradlew assembleDebug
+./gradlew assembleDebug assembleDebugAndroidTest
 node tools/smoke/emulator.mjs TEST_AVD_NAME app/build/outputs/apk/debug/app-debug.apk
 ```
+
+The Android test APK adds a discovery check to the full run. It takes the simulated TV’s address offline, advertises the same TV at a new address and checks that the open remote reconnects automatically. It also checks the saved pairing and restarts Lumo to verify the change.
 
 ### Try the setup wizard on a desktop
 
