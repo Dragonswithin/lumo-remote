@@ -431,22 +431,21 @@ internal class RemoteBackend(context: Context) {
         }
 
     fun monitor(active: () -> Boolean) {
+        val revision = store.revision
         val s = Selection(store.snapshot())
         if (s.linked())
             volume.monitor(s.tv, checkNotNull(s.volumeBar).connect(net), s.route) {
-                val latest = Selection(store.snapshot())
-                active() &&
-                    latest.linked() &&
-                    latest.members == s.members &&
-                    latest.route == s.route &&
-                    latest.volumeBar == s.volumeBar
+                store.revision == revision && active()
             }
         else volume.monitor(null, null, null) { false }
+        if (store.revision != revision || !active()) return
         val target = publicDevices(s.state).activeTv ?: return
         if (HomePause.appliesTo(target.id)) return
         if (target.returnInput != null) {
             // A launch in progress must settle before SmartCast Home can send the TV to an input.
-            synchronized(launchLock) { tvHome.go(target, automatic = true, active) }
+            synchronized(launchLock) {
+                tvHome.go(target, automatic = true) { active() && store.revision == revision }
+            }
             return
         }
         if (!target.appsAllowed) return
@@ -459,16 +458,10 @@ internal class RemoteBackend(context: Context) {
         synchronized(launchLock) {
             if (!tv.visibleApp().isStockHome()) return
             if (tvApps.launchBlock(target.id) != null) return
-            val latest = Selection(store.snapshot())
-            if (
-                !active() ||
-                    HomePause.appliesTo(target.id) ||
-                    publicDevices(latest.state).activeTv?.appsAllowed != true ||
-                    latest.state.string("home_app") != shortcut ||
-                    latest.members != s.members
-            )
-                return
-            val confirmed = launchOnTv(tv, shortcut, latest.apps())
+            // Looking up the catalog and reading terms can outlast the stock Home screen.
+            if (!tv.visibleApp().isStockHome()) return
+            if (!active() || HomePause.appliesTo(target.id) || store.revision != revision) return
+            val confirmed = launchOnTv(tv, shortcut, apps)
             nextHome = SystemClock.elapsedRealtime() + if (confirmed) 4000 else 30000
         }
     }

@@ -357,6 +357,20 @@ class TvHomeTest {
     }
 
     @Test
+    fun openingAnAppWhileAutomaticHomeReadsTheInputHashWins() {
+        val id = add("first", false)
+        home.choose(id, "hdmi2")
+        selected = "cast"
+        accepted = true
+        beforeHash = { foreground = "3" }
+        assertFalse(home.go(active(), automatic = true) { true })
+        assertEquals("3", foreground)
+        assertTrue(writes.isEmpty())
+        assertTrue(home.go(active(), automatic = false) { true })
+        assertEquals(listOf("hdmi2"), writes)
+    }
+
+    @Test
     fun onlySmartCastsOwnHomeScreenCountsAsStockHome() {
         fun app(space: Int, id: String, message: String) =
             json("NAME_SPACE" to space, "APP_ID" to id, "MESSAGE" to message)

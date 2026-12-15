@@ -191,6 +191,12 @@ internal class DeviceStore(
 
     @Synchronized fun snapshot() = state.copyJson()
 
+    // A request started before a change must not regain permission just because the viewer
+    // switched back to the old remote or route while its network reads were outstanding.
+    @get:Synchronized
+    var revision = 0L
+        private set
+
     fun saveAutoDim(enabled: Boolean) = saveDisplaySwitch("auto_dim", enabled)
 
     fun saveFullScreen(enabled: Boolean) = saveDisplaySwitch("full_screen", enabled)
@@ -211,6 +217,7 @@ internal class DeviceStore(
         val result = change(next)
         file.replace(next.toString().toByteArray())
         state = next
+        revision++
         updated()
         return result
     }

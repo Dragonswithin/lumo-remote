@@ -5,7 +5,6 @@
  */
 package app.lumoremote
 
-import android.os.SystemClock
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.math.abs
 import kotlin.math.round
@@ -49,38 +48,27 @@ internal fun volumeTarget(
 internal fun syncPreview(tv: Device, bar: Device) =
     SyncPreview(tv.readVolume("tv"), bar.readVolume("soundbar"), tv.speakers())
 
-private fun Device.setVolume(target: Int): Int {
-    var current = level()
-    repeat(2) {
-        val count = (target - current).coerceIn(-100, 100)
-        if (count == 0) return current
-        presses(List(abs(count)) { TvKey.codes(if (count > 0) "volume-up" else "volume-down") })
-        val start = SystemClock.elapsedRealtime()
-        var lastChange = start
-        current = level()
-        while (current != target && SystemClock.elapsedRealtime() - start < 12_000) {
-            Thread.sleep(150)
-            val latest = level()
-            if (latest != current) lastChange = SystemClock.elapsedRealtime()
-            current = latest
-            if (SystemClock.elapsedRealtime() - lastChange >= 600) break
-        }
-    }
-    return current
-}
-
 internal class VolumeControls {
     private val lock = ReentrantLock()
 
-    private data class Levels(val tv: Endpoint, val bar: Endpoint, val preview: SyncPreview)
+    private data class Levels(
+        val tv: Endpoint,
+        val bar: Endpoint,
+        val route: VolumeRoute,
+        val preview: SyncPreview,
+    )
 
-    private var previous: Levels? = null
+    private class Candidate(val levels: Levels, val valid: () -> Boolean)
+
+    private var previous: Candidate? = null
+    @Volatile private var manualRevision = 0L
 
     fun <T> exclusive(block: () -> T): T {
         requireInput(lock.tryLock()) { Guidance(R.string.issue_volume_busy) }
         try {
             return block()
         } finally {
+            ++manualRevision
             lock.unlock()
         }
     }
@@ -126,26 +114,38 @@ internal class VolumeControls {
         }
 
     fun monitor(tv: Device?, bar: Device?, route: VolumeRoute?, stillLinked: () -> Boolean) {
-        if (tv == null || bar == null || route?.sync != true || route.output != VolumeOutput.BOTH) {
-            previous = null
+        val prior = previous
+        previous = null
+        if (tv == null || bar == null || route?.sync != true || route.output != VolumeOutput.BOTH)
             return
-        }
         try {
+            val revision = manualRevision
+            val valid = { stillLinked() && revision == manualRevision }
             val preview = syncPreview(tv, bar)
-            val current = Levels(tv.peer, bar.peer, preview)
-            val stable = previous == current
-            previous = current
             val target = preview.target(route.share) ?: return
-            if (!stable || preview.television.level == target || !lock.tryLock()) return
+            if (preview.television.level == target || !valid()) return
+            // Both samples must belong to the same uninterrupted monitor and route. A correction
+            // consumes the pair even if it fails or only some keys get through.
+            val current = Levels(tv.peer, bar.peer, route, preview)
+            if (prior?.levels != current || !prior.valid()) {
+                previous = Candidate(current, valid)
+                return
+            }
+            // Keep manual controls available during slow reads. Any intervening press invalidates
+            // this adjustment, even if the TV has not yet reported its new level.
+            if (tv.power() != DevicePower.ON || !tv.speakers()) return
+            if (!valid() || bar.readVolume("soundbar") != preview.bar) return
+            val level = tv.level()
+            if (level != preview.television.level || !lock.tryLock()) return
             try {
-                if (stillLinked() && tv.power() == DevicePower.ON && tv.speakers())
-                    tv.setVolume(target)
-                previous = null
+                val count = (target - level).coerceIn(-100, 100)
+                val key = TvKey.codes(if (count > 0) "volume-up" else "volume-down")
+                if (valid()) tv.presses(List(abs(count)) { key })
             } finally {
                 lock.unlock()
             }
         } catch (_: Exception) {
-            previous = null
+            // A later monitor pass starts with a fresh sample.
         }
     }
 

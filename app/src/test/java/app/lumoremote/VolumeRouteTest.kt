@@ -44,6 +44,8 @@ class VolumeRouteTest {
         assertNull(publicDevices(state).activeTv)
         removeDevice(state, b)
         assertEquals(VolumeOutput.TV, route(a).output)
+        assertEquals(VolumeRoute(), route(other))
+        assertEquals(VolumeOutput.SOUNDBAR, route(add("tv", "new")).output)
         assertEquals(linked, route(c))
         assertEquals(c, add("tv", "c"))
         assertEquals(linked, route(c))
@@ -113,6 +115,56 @@ class VolumeRouteTest {
         speakers = "On"
         assertTrue(press(soundbar).isEmpty())
         assertEquals(listOf("tv1"), press(both))
+    }
+
+    @Test
+    fun monitorDiscardsCanceledOrChangedReadingsAndWaitsForTwoFreshOnesBeforeRetry() {
+        val cases = listOf("power_mode", "tv_speakers", "volume", "tv", "bar", "manual", "restart", "none")
+        for (cancelAt in cases) {
+            val controls = VolumeControls()
+            var active = true
+            var finalReads = false
+            val batches = mutableListOf<Int>()
+            val transport = DeviceTransport { peer, _, path, body ->
+                val name = path.substringAfterLast('/')
+                if (name == "power_mode") finalReads = true
+                if (finalReads && name == cancelAt) active = false
+                if (name == "volume" && cancelAt == "manual") controls.exclusive { Unit }
+                val items = JSONArray()
+                fun value(key: String, level: Any) {
+                    items.put(json("CNAME" to key, "VALUE" to level))
+                }
+                when (name) {
+                    "power_mode" -> value(name, 1)
+                    "tv_speakers" -> value(name, "On")
+                    "volume" -> value(name, if (cancelAt == "tv") 11 else 10)
+                    "audio" -> {
+                        val changed = finalReads && cancelAt == "bar"
+                        value("volume", if (peer.host == "tv") 10 else if (changed) 20 else 28)
+                    }
+                    else -> {
+                        assertEquals("/key_command/", path)
+                        batches.add(body!!.rows("KEYLIST").size)
+                    }
+                }
+                DeviceReply(json("ITEMS" to items), "fixture")
+            }
+            val tv = Device(transport, Endpoint("tv", 7345, "fixture", "test"))
+            val bar = Device(transport, Endpoint("bar", 9000, "fixture"))
+            val route = VolumeRoute(VolumeOutput.BOTH, "bar", true, 50)
+            if (cancelAt == "restart") {
+                var oldOwner = true
+                controls.monitor(tv, bar, route) { oldOwner }
+                oldOwner = false
+                controls.monitor(tv, bar, route) { true }
+                assertFalse(finalReads)
+                assertTrue(batches.isEmpty())
+                continue
+            }
+            repeat(3) { controls.monitor(tv, bar, route) { active } }
+            assertTrue(cancelAt, finalReads)
+            assertEquals(cancelAt, if (cancelAt == "none") listOf(30) else emptyList(), batches)
+        }
     }
 
     @Test

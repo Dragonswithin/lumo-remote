@@ -128,8 +128,12 @@ internal class TvHome(private val store: DeviceStore, private val apps: TvAppAcc
         return device.switchInput(input) {
             // A manual switch while obtaining the write hash wins, even on TVs whose current_input
             // label differs from the name in current_inputs.
-            if (automatic && device.inputs().singleOrNull { it.selected }?.smartCast != true)
-                return@switchInput false
+            if (automatic) {
+                val live = device.inputs()
+                if (live.singleOrNull { it.selected }?.smartCast != true) return@switchInput false
+                if (latest.appsAllowed && !device.visibleApp(live).isStockHome())
+                    return@switchInput false
+            }
             val state = store.snapshot()
             val now = selectedTv(state, tv.id)
             now.returnInput == choice &&

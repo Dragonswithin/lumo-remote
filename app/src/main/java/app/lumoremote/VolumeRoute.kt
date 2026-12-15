@@ -71,9 +71,13 @@ internal fun retainVolumeRoutes(state: JSONObject) {
 }
 
 internal fun clearVolumeRoutes(state: JSONObject, removedId: String) {
-    for (tv in state.rows("devices").filter { it.string("kind") == "tv" }) {
+    val rows = state.rows("devices")
+    val bars = rows.filter { it.string("kind") == "soundbar" }
+    if (bars.none { it.string("id") == removedId }) return
+    for (tv in rows.filter { it.string("kind") == "tv" }) {
         val route = volumeRoute(state, tv)
-        if (route.barId != removedId) continue
+        val wouldAdoptRemainingBar = bars.size == 2 && tv.string("volume_output").isEmpty()
+        if (route.barId != removedId && !wouldAdoptRemainingBar) continue
         // Never silently transfer a TV’s volume buttons to another room after removal.
         saveVolumeRoute(state, tv.getString("id"), VolumeRoute(share = route.share))
     }
