@@ -114,7 +114,7 @@ internal fun ShortcutList.editShortcut(row: CustomShortcut, pin: Boolean): Short
 internal fun ShortcutList.withoutShortcut(id: String) =
     ShortcutList(pins.filterNot { it.app == id }, custom.filterNot { it.id == id })
 
-/** Apps manages every saved pin. The handset and its overflow show only usable destinations. */
+/** Apps manages every saved pin. The handset shows only usable destinations. */
 internal fun ShortcutList.remotePins(tvReady: Boolean): List<PinnedShortcut> =
     pins.filter { pin ->
         val shortcut = custom.find { it.id == pin.app }

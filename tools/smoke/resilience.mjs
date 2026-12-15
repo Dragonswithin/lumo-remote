@@ -515,11 +515,21 @@ export async function checkLayout(context) {
     await shell('settings','put','system','font_scale','2.0');
     await delay(1400);
     await scrollList(false);
-    await capture('large-type','Apps');
+    // At this font size the four pins need more than two rows. They share the remote's scroll.
+    const pins = ['Open YouTube on TV','Open Prime Video on TV','Open Cinema on TV','Open Requests on phone'];
+    const top = await until('all pins on the remote at large text', async () => {
+      const rows = await ui();
+      return rows.some(n => n['content-desc'] === 'Apps') &&
+        pins.every(label => rows.some(n => n['content-desc'] === label)) && rows;
+    });
+    assert.equal(top.filter(n => n.scrollable === 'true').length,1,'Pins and controls should scroll together');
+    await capture('large-type');
     // Android clips accessibility bounds at the screen edge. Scroll to the row below the
     // wheel before measuring all five touch targets, even when part of Down is already visible.
     await reveal('Keyboard',true);
     const nodes = await ui();
+    const firstPin = rows => rows.find(n => n['content-desc'] === pins[0])?.bounds;
+    assert.notEqual(firstPin(nodes),firstPin(top),'Pins stayed fixed when scrolling to the keyboard');
     checkPad(nodes,labelMatches);
     for (const label of ['Up','Left','Right','Down','OK']) {
       const node = nodes.find(n => labelMatches(n,label,true));

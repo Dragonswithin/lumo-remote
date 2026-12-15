@@ -1,17 +1,14 @@
 /**
- * Lays out available favorites and a lazy overflow picker on the UI thread. Filtering never changes
- * saved pins. The picker keeps only scroll and visibility state. The remote model handles launches
- * and failures on its workers.
+ * Lays out every available pin in the remote's scrolling content on the UI thread. Filtering
+ * leaves saved pins untouched. The remote model handles launches and failures on its workers.
  */
 package app.lumoremote
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 
 private val pinPadding = 5.dp
+private val pinGap = 6.dp
 private val iconGap = 4.dp
 private val minIcon = 18.dp
 private val maxIcon = 36.dp
@@ -41,10 +39,10 @@ private fun pinColumns(pins: List<PinnedShortcut>, width: Dp): Int {
         with(density) {
             // Reserve space for icon and padding. Long labels can wrap at word boundaries.
             (minOf(3, pins.size) downTo 2).firstOrNull { count ->
-                val keyWidth = (width - 6.dp * (count - 1)) / count
+                val keyWidth = (width - pinGap * (count - 1)) / count
                 val available = (keyWidth - pinPadding * 2 - iconGap - minIcon).roundToPx()
                 available > 0 &&
-                    pins.take(count * 2).all { pin ->
+                    pins.all { pin ->
                         val result =
                             measurer.measure(
                                 pin.label,
@@ -78,48 +76,31 @@ internal fun PinnedKeys(
         TextButton(onClick = { navigate("apps") }) { Text(stringResource(R.string.label_pin_apps)) }
         return
     }
-    var show by rememberSaveable(model.target, tvReady) { mutableStateOf(false) }
-    val launch: @Composable (PinnedShortcut, Modifier) -> Unit = { pin, modifier ->
-        val casting = website?.shortcut == pin.app
-        PinKey(pin, model, casting || website == null && state?.app == pin.app, artworkVersion, modifier) {
-            show = false
-            if (casting) website.options() else model.openApp(pin.app, web)
-        }
-    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = pinColumns(pins, maxWidth)
-        val count = columns * 2
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (row in pins.take(count).chunked(columns)) {
+        val rows = remember(pins, columns) { pins.chunked(columns) }
+        Column(verticalArrangement = Arrangement.spacedBy(pinGap)) {
+            for (row in rows) {
                 Row(
                     Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(pinGap),
                 ) {
-                    for (pin in row) launch(pin, Modifier.weight(1f).fillMaxHeight())
-                }
-            }
-            if (pins.size > count)
-                TextButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.all_pinned_apps, pins.size))
-                }
-        }
-    }
-    if (show)
-        AlertDialog(
-            onDismissRequest = { show = false },
-            title = { Text(stringResource(R.string.label_pinned_apps)) },
-            text = {
-                val keys = remember(pins) { pinKeys(pins) }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(pins, key = { index, _ -> keys[index] }) { _, pin ->
-                        launch(pin, Modifier.fillMaxWidth())
+                    for (pin in row) {
+                        val casting = website?.shortcut == pin.app
+                        PinKey(
+                            pin,
+                            model,
+                            casting || website == null && state?.app == pin.app,
+                            artworkVersion,
+                            Modifier.weight(1f).fillMaxHeight(),
+                        ) {
+                            if (casting) website.options() else model.openApp(pin.app, web)
+                        }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { show = false }) { Text(stringResource(R.string.close)) }
-            },
-        )
+            }
+        }
+    }
 }
 
 /** Grow into the label's unused width without changing the grid or wrapping another line. */

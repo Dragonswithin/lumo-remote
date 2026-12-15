@@ -131,6 +131,8 @@ With **Both**, each volume press adjusts both devices by one step while the TV a
 
 ### Apps, shortcuts and Home
 
+The remote shows all available pins in their saved order. Extra pins add rows. Swipe up to reach the lower controls when the remote extends past the bottom of the screen.
+
 - Use **Apps** to search or browse TV apps. The first TV pairing starts the U.S. catalog download. Lumo checks for changes daily while in use and caches icons as they appear. **Update app list** checks immediately. Without internet the last downloaded catalog stays available. A soundbar-only setup skips the catalog.
 - Choose **Apps → Shortcuts → Add shortcut**. Select **TV web page**, **Phone browser** or **TV mode via Cast** and enter the name and web address. Phone links have an arrow and can open while the TV is off. Hold a pinned app or open **Apps → On the Remote**, then choose **Reorder pins** to change their order. New installs have no custom websites or servers.
 - **Apps → Home app** lets you replace SmartCast Home with a catalog app, a TV shortcut or one of the TV’s inputs. Select a choice and tap **Apply**. Choose **Use SmartCast Home** to restore the default. The choice follows the selected TV. With **All devices**, it runs only if the group includes exactly one TV.

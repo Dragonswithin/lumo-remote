@@ -17,7 +17,6 @@
     <string name="input_uhd_off">%1$s · UHD Off</string>
     <string name="check_tv_power">Could not verify the new power state for the TV.</string>
     <string name="check_bar_power">Could not verify the new power state for the soundbar.</string>
-    <string name="all_pinned_apps">All pinned apps · %1$s</string>
     <string name="bar_checking">Checking soundbar power and controls…</string>
     <string name="bar_disconnected">Soundbar unavailable. Check its power and network connection.</string>
     <string name="bar_standby">Soundbar in standby. Volume buttons may wake it. Turn it on for input and tuning.</string>
