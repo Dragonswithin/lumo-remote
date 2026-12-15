@@ -15,6 +15,14 @@ This Android app controls compatible devices over their local SmartCast API.
 
 The app's source code is licensed under the [Apache License, Version 2.0](LICENSE).
 
+## Screenshots
+
+| TV remote | Picture settings | TV privacy |
+| :---: | :---: | :---: |
+| [![Remote with app shortcuts, navigation, volume and channel controls](docs/screenshots/remote.png)](docs/screenshots/remote.png) | [![Picture mode, calibration and input settings](docs/screenshots/picture.png)](docs/screenshots/picture.png) | [![Viewing data, ad tracking and ad replacement controls](docs/screenshots/privacy.png)](docs/screenshots/privacy.png) |
+
+Captured on an Android emulator with a simulated TV. Select a screenshot to see it at full size.
+
 ## First use
 
 1. Install the APK on a phone running Android 10 or newer. Join your home Wi-Fi. The TV and soundbar can use Wi-Fi or Ethernet.
