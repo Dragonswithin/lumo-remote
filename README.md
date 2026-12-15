@@ -92,6 +92,17 @@ Open the soundbar remote and tap **Settings → Soundbar settings backups**. Lum
 - **To restore**, review the destination. Use **Restore all** or **Clear selection** and choose groups or individual settings. Lumo saves a **Before restore** copy before making changes and checks the result. You can restore that copy to undo changes.
 - **To copy to another soundbar**, open the other remote and choose **Settings → Soundbar settings backups → Another soundbar of this model**. Lumo requires a matching model number. A shared display name is insufficient.
 
+<details>
+<summary>See the soundbar remote, input names and restore prompt</summary>
+
+| Soundbar remote | Hold Current input to rename a port | After a reset |
+| --- | --- | --- |
+| [![Soundbar settings below Soundbar tuning](docs/screenshots/soundbar.png)](docs/screenshots/soundbar.png) | [![Input settings with AUX 2 named Radio](docs/screenshots/soundbar-inputs.png)](docs/screenshots/soundbar-inputs.png) | [![Prompt to review saved soundbar settings after a reset](docs/screenshots/soundbar-restore.png)](docs/screenshots/soundbar-restore.png) |
+
+Captured on an Android 17 emulator with a simulated soundbar. Available settings vary by model.
+
+</details>
+
 ### When a TV or soundbar changes address
 
 Switching between Ethernet and Wi-Fi or renewing a router lease can give a device a different IP address. Leave its remote open on the same home network. If the saved address stops responding, Lumo searches for the device automatically. A TV remote that controls a soundbar’s volume also looks for that soundbar. You can stay on the TV remote even if both addresses change.
@@ -110,7 +121,7 @@ Lumo keeps the pairing and never saves the Wi-Fi password. If the TV fails to jo
 
 For a saved soundbar, tap **Soundbar settings** directly below **Soundbar tuning** on its remote. Choose **Network → Change Wi-Fi network**. Once Lumo verifies the new address, it keeps the same remote and its volume links. If several devices match, enter the soundbar’s address to identify it.
 
-To control the setup network the soundbar broadcasts, open **Soundbar settings → Network**. Lumo reads the current Wi-Fi access point status. Choose **Turn off access point** or **Turn on access point** and confirm. Turning the broadcast off keeps the soundbar’s home network settings.
+To control the setup network the soundbar broadcasts, open **Soundbar settings → Network**. The [network screen](docs/screenshots/soundbar-network.png) shows whether the Wi-Fi access point is on or off. Choose **Turn off access point** or **Turn on access point** and confirm. Turning the broadcast off keeps the soundbar’s home network settings.
 
 ### Connect a device using its setup Wi-Fi
 
