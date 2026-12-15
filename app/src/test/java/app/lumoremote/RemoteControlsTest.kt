@@ -273,7 +273,7 @@ class RemoteControlsTest {
                 )
             }
         }
-        val summary = tv.privacyDefaults()
+        val summary = tv.setupPrivacy(applyDefaults = true)
         assertEquals(listOf("smart_interactivity", "limit_ad_tracking"), written)
         assertEquals("private", summary.getString("Viewing Data"))
         assertEquals("unverified", summary.getString("Limit Ad Tracking"))
@@ -316,7 +316,7 @@ class RemoteControlsTest {
             assertEquals("/state/device/power_mode", path)
             listing(json("CNAME" to "power_mode", "VALUE" to 0))
         }
-        val summary = tv.privacyDefaults()
+        val summary = tv.setupPrivacy(applyDefaults = true)
         assertTrue(summary.keys().asSequence().all { summary.string(it) == "unverified" })
         assertEquals(3, summary.length())
     }

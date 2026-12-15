@@ -332,11 +332,15 @@ class PortParityTest {
         val saved = setup.finishTv(token, "0123")
         assertEquals(saved, setup.finishTv(token, "0123"))
         assertEquals("Off", tv.viewing)
+        assertEquals(1, publicDevices(store.snapshot()).activeTv?.privacy?.confirmed)
         tv.viewing = "On"
         val moved = setup.startTv("192.0.2.9", "")
         assertEquals(saved, setup.finishTv(moved.session, "0123"))
         assertEquals("On", tv.viewing)
         assertEquals(1, tv.writes)
+        val report = checkNotNull(publicDevices(store.snapshot()).activeTv?.privacy)
+        assertEquals(0, report.confirmed)
+        assertEquals(PrivacyState.SHARED, report.states[privacyControls.first()])
         assertEquals("192.0.2.9", store.snapshot().rows("devices").single().string("host"))
     }
 

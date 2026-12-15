@@ -172,14 +172,35 @@ internal fun selectedTvRecord(state: JSONObject, id: String): JSONObject =
         }
     ) { Guidance(R.string.issue_active_pairing_changed) }
 
-/** Update only the verified TV's address, retaining its identity, credentials and preferences. */
-internal fun moveTvAddress(state: JSONObject, row: JSONObject, host: String) {
+internal fun checkedWifiRecord(
+    state: JSONObject,
+    id: String,
+    type: WifiDevice,
+    peer: Endpoint,
+    serial: String,
+    selectedAtOpen: String?,
+): JSONObject {
+    val tv = type == WifiDevice.TV
+    val kind = if (tv) "tv" else "soundbar"
+    val row = state.rows("devices").singleOrNull { it.string("id") == id && it.string("kind") == kind }
+    requireInput(
+        row != null && state.string("selected") == selectedAtOpen &&
+            PairedDevice.read(row).endpoint == peer &&
+            (row.string("serial").isEmpty() || row.string("serial") == serial)
+    ) { Guidance(if (tv) R.string.issue_pairing_changed else R.string.issue_soundbar_changed) }
+    return row
+}
+
+/** A verified move keeps the row and its links. Never merge it into a different saved remote. */
+internal fun moveDeviceAddress(state: JSONObject, row: JSONObject, host: String, serial: String) {
     requireInput(
         state.rows("devices").none {
-            it !== row && it.string("kind") == "tv" && it.string("host") == host
+            it !== row && it.string("kind") == row.string("kind") &&
+                (it.string("host") == host || serial.isNotBlank() && it.string("serial") == serial)
         }
     ) { Guidance(R.string.issue_address_conflict) }
     row.put("host", host)
+    if (row.string("kind") == "soundbar" && serial.isNotBlank()) row.put("serial", serial)
 }
 
 internal fun selectDevice(state: JSONObject, id: String) {

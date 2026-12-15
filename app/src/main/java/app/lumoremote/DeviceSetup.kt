@@ -1,9 +1,8 @@
 /**
  * Coordinates expiring setup sessions on workers. Hotspot provisioning stays on the selected Wi-Fi.
  * TV pairing enables Quick Start, checks terms and seeds the Home input when needed. DeviceStore
- * saves verified home LAN pairings. Moving a saved TV changes only its verified address.
- * Expired sessions, certificate changes and firmware errors reach
- * the setup screen.
+ * saves verified home LAN pairings. Moving a saved device preserves its ID and volume routes.
+ * Expired sessions, certificate changes and firmware errors reach the setup screen.
  */
 package app.lumoremote
 
@@ -62,7 +61,9 @@ internal class DeviceSetup(
         val pairing: TvSession?,
         var expires: Long,
         var ssid: String? = null,
-        val savedTvId: String? = null,
+        val type: WifiDevice = WifiDevice.TV,
+        val savedId: String? = null,
+        val selectedAtOpen: String? = savedId,
     )
 
     private var tv: TvSession? = null
@@ -261,8 +262,10 @@ internal class DeviceSetup(
         val row = details.record().put("auth", session.auth)
         val inputs = device.inputs()
         if (!session.quickStartVerified) session.quickStartVerified = device.enableQuickStart()
-        if (previous == null && matching(store.snapshot(), "tv", row) == null)
-            row.put("privacy_setup", device.privacyDefaults())
+        requireInput(matching(store.snapshot(), "tv", row)?.toString() == previous) {
+            Guidance(R.string.issue_active_pairing_changed)
+        }
+        row.put("privacy_setup", device.setupPrivacy(applyDefaults = previous == null))
         val terms = device.readTvTerms()
         return store.update { state ->
             requireInput(matching(state, "tv", row)?.toString() == previous) {
@@ -300,19 +303,13 @@ internal class DeviceSetup(
         val token = uid()
         wireless =
             WifiSession(
-                token, device, identity, saved.model, null, null, now() + 600_000, savedTvId = id
+                token, device, identity, saved.model, null, null, now() + 600_000, savedId = id
             )
         return token
     }
 
-    private fun WifiSession.checkSavedTv(state: JSONObject, id: String): JSONObject {
-        val row = selectedTvRecord(state, id)
-        requireInput(
-            PairedDevice.read(row).endpoint == device.peer &&
-                (row.string("serial").isEmpty() || row.string("serial") == serial)
-        ) { Guidance(R.string.issue_pairing_changed) }
-        return row
-    }
+    private fun WifiSession.savedRow(state: JSONObject) =
+        checkedWifiRecord(state, checkNotNull(savedId), type, device.peer, serial, selectedAtOpen)
 
     @Synchronized
     fun openBar(
@@ -326,12 +323,13 @@ internal class DeviceSetup(
         requireInput(wireless == null) { Guidance(R.string.issue_setup_open) }
         val wifi = if (hotspot) joined ?: net.setupHotspot() else null
         val host = wifi?.host ?: net.lanAddress(address)
+        val state = store.snapshot()
         val saved =
-            store.snapshot().rows("devices").find {
+            state.rows("devices").find {
                 it.string("kind") == "soundbar" && it.string("host") == host
             }
         if (expectedId != null)
-            requireInput(saved?.string("id") == expectedId) {
+            requireInput(!hotspot && saved?.string("id") == expectedId && state.string("selected") == expectedId) {
                 Guidance(R.string.issue_soundbar_changed)
             }
         val (device, info) =
@@ -359,6 +357,9 @@ internal class DeviceSetup(
                 wifi,
                 null,
                 now() + 600_000,
+                type = WifiDevice.SOUNDBAR,
+                savedId = if (hotspot) null else saved?.string("id"),
+                selectedAtOpen = state.string("selected"),
             )
         val connection = if (hotspot) null else DeviceWifi(device, WifiDevice.SOUNDBAR).connection()
         wireless = session
@@ -378,7 +379,7 @@ internal class DeviceSetup(
                 Guidance(R.string.issue_wifi_expired)
             }
         session.expires = now() + 600_000
-        session.savedTvId?.let { session.checkSavedTv(store.snapshot(), it) }
+        if (session.savedId != null) session.savedRow(store.snapshot())
         return session
     }
 
@@ -387,27 +388,24 @@ internal class DeviceSetup(
             requireInput(it.ssid == null) { Guidance(R.string.issue_wifi_pending) }
         }
 
-    private fun WifiSession.type() =
-        if (pairing != null || savedTvId != null) WifiDevice.TV else WifiDevice.SOUNDBAR
-
     @Synchronized
     fun scanNetworks(token: String): List<HomeNetwork> {
         val session = availableWifi(token)
-        return DeviceWifi(session.device, session.type()).scan()
+        return DeviceWifi(session.device, session.type).scan()
     }
 
     @Synchronized
     fun joinNetwork(token: String, ssid: String, password: String) {
         val session = availableWifi(token)
-        DeviceWifi(session.device, session.type()).join(ssid, password)
+        DeviceWifi(session.device, session.type).join(ssid, password)
         session.ssid = ssid
     }
 
     @Synchronized
     fun verifyDevice(token: String, manual: String, save: Boolean): VerifiedDevice {
         val session = activeWifi(token)
-        val type = session.type()
-        requireInput((session.hotspot == null && session.savedTvId == null) || session.ssid != null) {
+        val type = session.type
+        requireInput((session.hotspot == null && type == WifiDevice.SOUNDBAR) || session.ssid != null) {
             guidance(R.string.issue_join_home_wifi, type.label)
         }
         requireInput(session.hotspot?.isConnected?.invoke() != true) {
@@ -421,7 +419,7 @@ internal class DeviceSetup(
                 else ->
                     net.discoverDevices(if (type == WifiDevice.TV) "tv" else "soundbar")
                         .map { it.host }
-                        .filter { session.savedTvId == null || isLanIpv4(it) } +
+                        .filter { session.savedId == null || isLanIpv4(it) } +
                         if (session.hotspot != null) emptyList() else listOf(original.host)
             }
         val matches =
@@ -455,10 +453,11 @@ internal class DeviceSetup(
         val name = model(info, session.model).ifEmpty { type.genericModel }
         if (save) {
             val pairing = session.pairing
-            if (session.savedTvId != null) {
+            if (session.savedId != null) {
                 store.update { state ->
-                    val row = session.checkSavedTv(state, session.savedTvId)
-                    moveTvAddress(state, row, host)
+                    val row = session.savedRow(state)
+                    moveDeviceAddress(state, row, host, serial(info))
+                    if (type == WifiDevice.SOUNDBAR) selectDevice(state, session.savedId)
                 }
             } else if (pairing != null) {
                 val details =

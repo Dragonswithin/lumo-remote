@@ -134,12 +134,13 @@ internal fun Menus.privacy(
     return PrivacySnapshot(readings, terms, reset?.typed != null && reset.enabled)
 }
 
-internal fun Device.privacyDefaults(): JSONObject {
+/** First pairing can apply private defaults. Repeat pairing only reads the current choices. */
+internal fun Device.setupPrivacy(applyDefaults: Boolean): JSONObject {
     val standby = runCatching { power() == DevicePower.OFF }.getOrDefault(false)
     return JSONObject().apply {
         if (standby) privacyControls.forEach { put(it.savedKey, PrivacyState.UNVERIFIED.saved) }
         else
-            Menus(this@privacyDefaults, "tv").privacy(apply = true).readings.forEach {
+            Menus(this@setupPrivacy, "tv").privacy(apply = applyDefaults).readings.forEach {
                 put(it.control.savedKey, it.state.saved)
             }
     }
