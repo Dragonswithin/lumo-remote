@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 internal val keyInk = Color(0xFFFAFBF3)
@@ -99,15 +101,35 @@ internal fun ConsoleButton(
 }
 
 @Composable
-internal fun KeyLabel(label: String, modifier: Modifier = Modifier, color: Color = keyInk) {
-    Text(
-        label,
-        modifier,
-        color = color,
+internal fun keyLabelStyle() =
+    LocalTextStyle.current.copy(
         fontSize = 14.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Center,
+    )
+
+@Composable
+internal fun KeyLabel(label: String, modifier: Modifier = Modifier, color: Color = keyInk) {
+    Text(label, modifier, color = color, style = keyLabelStyle())
+}
+
+/** Share the keyboard field's single-line space across the four larger labels. */
+@Composable
+internal fun LargeKeyLabel(label: String, modifier: Modifier = Modifier) {
+    val style = keyLabelStyle()
+    // At large accessibility scales the regular label already fills the space. Let it grow freely.
+    if (with(LocalDensity.current) { style.fontSize.toDp() >= 20.dp }) {
+        KeyLabel(label, modifier)
+        return
+    }
+    Text(
+        label,
+        modifier.heightIn(max = 24.dp),
+        color = keyInk,
+        autoSize = TextAutoSize.StepBased(style.fontSize, 20.sp, 1.sp),
+        maxLines = 1,
+        style = style.copy(lineHeight = 1.15.em),
     )
 }
 
@@ -118,6 +140,7 @@ internal fun RemoteKey(
     description: String = label,
     enabled: Boolean = true,
     hold: RemoteAction? = null,
+    largeLabel: Boolean = false,
     click: () -> Unit,
 ) {
     ConsoleButton(
@@ -128,7 +151,9 @@ internal fun RemoteKey(
         hold = hold,
     ) {
         val semantics = if (description == label) Modifier else Modifier.clearAndSetSemantics {}
-        KeyLabel(label, semantics.padding(horizontal = 7.dp, vertical = 4.dp))
+        val inset = semantics.padding(horizontal = 7.dp, vertical = 4.dp)
+        if (largeLabel) LargeKeyLabel(label, inset)
+        else KeyLabel(label, inset)
     }
 }
 

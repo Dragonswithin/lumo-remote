@@ -214,7 +214,13 @@ private fun MenuKeys(model: DeviceRemoteModel, enabled: Boolean) {
                 Triple("exit", R.string.key_exit, null),
                 Triple("info", R.string.key_info, RemoteAction.TV_INFO),
             )) {
-            RemoteKey(stringResource(label), Modifier.weight(1f), enabled = enabled, hold = hold) {
+            RemoteKey(
+                stringResource(label),
+                Modifier.weight(1f),
+                enabled = enabled,
+                hold = hold,
+                largeLabel = true,
+            ) {
                 model.key(key)
             }
         }
@@ -342,7 +348,7 @@ internal fun KeyboardRow(keyboard: RemoteTyping, enabled: Boolean, onClosed: (()
                             Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                     ) {
                         RemoteIcon(R.drawable.remote_keyboard, size = 17.dp)
-                        KeyLabel(stringResource(R.string.label_keyboard))
+                        LargeKeyLabel(stringResource(R.string.label_keyboard))
                     }
             },
         )

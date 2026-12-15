@@ -44,9 +44,10 @@ internal class ArtworkModel(app: Application) : AndroidViewModel(app) {
                                 BitmapFactory.Options().apply { inJustDecodeBounds = true }
                             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                             options.inSampleSize = 1
+                            // Keep 288–320 px catalog artwork sharp on high-density 36 dp keys.
                             while (
                                 maxOf(options.outWidth, options.outHeight) / options.inSampleSize >
-                                    128
+                                    160
                             ) options.inSampleSize *= 2
                             options.inJustDecodeBounds = false
                             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
