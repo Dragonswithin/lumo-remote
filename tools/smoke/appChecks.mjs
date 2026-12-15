@@ -48,6 +48,26 @@ export async function checkApps(context) {
     return false;
   },90000);
   await tap('Shortcuts');
+  // This offline fixture has an authenticated TV and no available Cast display. A pin should
+  // try that receiver first and must never silently give SmartCast the original website.
+  const launches = devices.launched.length;
+  await tap('Add shortcut');
+  await tap('TV mode via Cast');
+  await type('Name','Library');
+  await type('Web address','https://fixture.invalid/library');
+  await tap('Save shortcut');
+  await capture('saved-cast','TV mode via Cast · fixture.invalid');
+  await context.goRemote();
+  await tap('Cast Library in TV mode');
+  await capture('cast-unavailable','Use Android’s display picker');
+  assert((await ui()).some(n => n.text?.includes('Google Cast receiver')));
+  assert.equal(devices.launched.length,launches);
+  await tap('Cancel');
+  await catalog();
+  await tap('Shortcuts');
+  await tap('Remove Library');
+  await tap('Remove');
+  console.log('PASS: a Cast pin tries the paired receiver without launching a TV browser or Android Settings.');
   await tap('Add shortcut');
   await capture('shortcut-destination','TV web page');
   const destinations = await ui();

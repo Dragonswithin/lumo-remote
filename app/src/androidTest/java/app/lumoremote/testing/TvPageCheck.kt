@@ -1,7 +1,7 @@
 /**
- * Offline Android instrumentation for a TV-mode page on a private virtual display. The emulator
- * supplies an isolated, empty app install. UI calls run on the main thread. Bounded waits run on
- * the instrumentation thread. No pairing, credentials, external accounts or saved test data.
+ * Runs an offline page and an emulator-local Cast session on a private virtual display. The
+ * emulator supplies an empty app install with local network access. UI calls run on main and
+ * bounded waits on the test thread. No pairing, external accounts or saved test data.
  */
 package app.lumoremote.testing
 
@@ -69,6 +69,7 @@ class TvPageCheck : Instrumentation() {
             ImageReader.newInstance(1280, 720, PixelFormat.RGBA_8888, 3).use { sink ->
                 try {
                     exercise(activity, sink, launch)
+                    CastVideoCheck(activity) { operation -> ui(operation) }.run()
                 } finally {
                     ui {
                         if (::tv.isInitialized) tv.dismiss()

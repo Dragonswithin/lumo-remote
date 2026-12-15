@@ -189,6 +189,33 @@ internal class RemoteBackend(context: Context) {
         return TvPage.from(shortcuts(checkedLaunch(target).state), id)
     }
 
+    fun castPage(
+        target: String,
+        id: String,
+        active: () -> Boolean,
+        ready: (TvPage, CastMedia) -> Unit,
+    ) {
+        requireInput(target != "all") { Guidance(R.string.issue_remote_changed) }
+        val before = checkedLaunch(target)
+        val page = TvPage.from(shortcuts(before.state), id)
+        val receiver = CastReceiver(before.tv.peer.host, before.tv.googleCastId())
+        if (!active()) return
+        val channel = net.castChannel(receiver)
+        if (!active()) return
+        channel.run(
+            active,
+            {
+                val current = checkedLaunch(target)
+                val latest = TvPage.from(shortcuts(current.state), id)
+                requireInput(
+                    current.members == before.members && latest.address == page.address &&
+                        current.tv.googleCastId() == receiver.id && selection(target).members == before.members
+                ) { Guidance(R.string.issue_remote_changed) }
+            },
+            { media -> ready(page, media) },
+        )
+    }
+
     fun roster() = publicDevices(store.snapshot())
 
     fun autoDim(enabled: Boolean) = store.saveAutoDim(enabled)

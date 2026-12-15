@@ -67,6 +67,9 @@ android {
         compose = true
         buildConfig = true
     }
+    // The receiver fixture issues ephemeral test certificates entirely in memory.
+    sourceSets.getByName("test").kotlin.directories.add("src/castTest/java")
+    sourceSets.getByName("androidTest").kotlin.directories.add("src/castTest/java")
     defaultConfig {
         applicationId = "app.lumoremote"
         minSdk = 37

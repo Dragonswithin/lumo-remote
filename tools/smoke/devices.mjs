@@ -238,6 +238,10 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       if (method !== 'GET') throw Error('READ_ONLY');
       return value(String(terms.accepted));
     }
+    if (!bar && path === '/menu_native/dynamic/tv_settings/cast/google_cast_id') {
+      if (method !== 'GET') throw Error('READ_ONLY');
+      return value('12345678-90ab-cdef-1234-567890abcdef');
+    }
     if (path === '/key_command/') {
       for (const key of body.KEYLIST) {
         keys.push([bar ? 'bar' : 'tv', key.CODESET, key.CODE]);

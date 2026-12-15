@@ -93,12 +93,13 @@ No behaviour changes during the refactor unless Ken approves them.
   storage. Never log, display, export or send them anywhere except their own
   device or server. Keep `allowBackup="false"` and the data-extraction
   exclusions.
-- **Cleartext HTTP:** blocked everywhere except a user-configured Jellyfin
-  server at a private LAN address: RFC 1918 IPv4, IPv6 ULA or link-local, or a
-  `.local` name that resolves to one. One code owner enforces this rule
-  before every plain-HTTP request, including after DNS resolution and on
-  redirects. The Jellyfin setup screen warns that the key travels unencrypted
-  over HTTP. The catalog, artwork and custom-shortcut icons stay HTTPS-only.
+- **Cleartext HTTP:** limit it to explicitly chosen local integrations on the
+  private LAN. Only use destinations allowed in section 6. Require RFC 1918
+  IPv4, IPv6 ULA or link-local, or a `.local` name that resolves to one.
+  Enforce the address check after DNS resolution and on every redirect.
+  Explain what crosses the LAN unencrypted before use. The Jellyfin setup
+  screen warns that its key travels unencrypted over HTTP. SmartCast device
+  control, the catalog, artwork and custom-shortcut icons stay HTTPS-only.
 - **TV page browser:** `TvPageDisplay` hosts the app's only WebView, for a page the user casts.
   It loads HTTPS only, keeps documents on the saved site, and has no JavaScript bridge, file or
   content access, third-party cookies or downloads. Never pass it pairing data, tokens or keys.

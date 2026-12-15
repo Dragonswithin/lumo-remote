@@ -1,0 +1,182 @@
+/**
+ * Exercises one authenticated Cast control exchange, identity matching and bounded framing on
+ * the JVM. No network, storage or real receiver. JUnit reports routing or protocol regressions.
+ */
+package app.lumoremote
+
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class CastSessionTest {
+    private val id = "1234567890abcdef1234567890abcdef"
+    private val host = "192.168.2.9"
+    private val receiver = CastReceiver(host, id)
+    private val sent = mutableListOf<CastMessage>()
+    private var active = ""
+    private val commands get() = sent.map { it.jsonBody().getString("type") }
+
+    @Test
+    fun onlyPairedHostWithMatchingVideoIdAndPortCanReceive() {
+        assertTrue(receiver.matches(listOf(host), 8009, id.uppercase(), "5"))
+        assertTrue(receiver.matches(listOf(host), 8009, "12345678-90ab-cdef-1234-567890abcdef", "1"))
+        assertFalse(receiver.matches(listOf(host), 8009, "a".repeat(32), "1"))
+        assertFalse(receiver.matches(listOf(host), 8009, id, "4"))
+        assertFalse(receiver.matches(listOf(host), 8009, id, "-1"))
+        assertFalse(receiver.matches(listOf(host), 8009, id, ""))
+        assertFalse(receiver.matches(listOf(host), 7345, id, "1"))
+        assertFalse(receiver.matches(listOf("192.168.2.8"), 8009, id, "1"))
+        assertNull(castId("0".repeat(32)))
+        assertNull(castId("not an id"))
+        assertThrows(IllegalArgumentException::class.java) { CastReceiver("example.org", id) }
+        assertThrows(IllegalArgumentException::class.java) { CastReceiver("8.8.8.8", id) }
+    }
+
+    @Test
+    fun messagesRoundTripAndTruncatedOrOversizedInputIsRejected() {
+        val message = CastMessage("from", "to", "tp.deviceauth", ByteArray(300) { it.toByte() }, true)
+        val bytes = ByteArrayOutputStream().also { message.write(DataOutputStream(it)) }.toByteArray()
+        val decoded = read(bytes)
+        assertEquals(message.source, decoded.source)
+        assertEquals(message.destination, decoded.destination)
+        assertEquals(message.namespace, decoded.namespace)
+        assertTrue(decoded.binary)
+        assertArrayEquals(message.payload, decoded.payload)
+        assertThrows(EOFException::class.java) { read(bytes.copyOf(bytes.size - 1)) }
+        assertThrows(IllegalArgumentException::class.java) { read(byteArrayOf(0, 1, 0, 1)) }
+        assertThrows(IllegalArgumentException::class.java) { read(byteArrayOf(-1, -1, -1, -1)) }
+        for (bad in listOf(byteArrayOf(8, 0, 8, 1), byteArrayOf(10, 127), ByteArray(12) { -1 })) {
+            assertThrows(IllegalArgumentException::class.java) { CastFields(bad) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CastFields(castProto { bytes(1, byteArrayOf(1)); bytes(1, byteArrayOf(2)) }).bytes(1)
+        }
+    }
+
+    @Test
+    fun explicitLaunchNegotiatesVideoOnlyWithItsOwnTransportAndStopsItsOwnSessionOnce() {
+        val session = session()
+        val destination = session.start { assertEquals(listOf("CONNECT", "GET_STATUS"), commands) }
+        assertEquals(42001, destination.port)
+        assertEquals(88, destination.receiver)
+        assertEquals(listOf("CONNECT", "GET_STATUS", "LAUNCH", "CONNECT", "OFFER"), commands)
+        assertEquals("transport", sent.last().destination)
+        val streams = sent.last().jsonBody().getJSONObject("offer").rows("supportedStreams")
+        val stream = streams.single { it.string("type") == "video_source" }
+        val sound = streams.single { it.string("type") == "audio_source" }
+        assertEquals("opus", sound.getString("codecName"))
+        assertNotEquals(stream.getString("aesKey"), sound.getString("aesKey"))
+        assertNotEquals(stream.getInt("ssrc"), sound.getInt("ssrc"))
+        assertNull(destination.soundReceiver)
+        assertEquals("h264", stream.getString("codecName"))
+        assertEquals(32, stream.getString("aesKey").length)
+        assertEquals(32, stream.getString("aesIvMask").length)
+        assertNotEquals(CastStream().offer().string("aesKey"), stream.string("aesKey"))
+        assertEquals(CAST_MIRROR, sent[2].jsonBody().getString("appId"))
+        assertTrue(sent.none { it.payload.decodeToString().contains("://") })
+        session.handle(event("tp.heartbeat", json("type" to "PING")))
+        assertEquals("PONG", commands.last())
+        session.stop()
+        session.stop()
+        assertEquals(1, commands.count { it == "STOP" })
+        assertEquals("ours", sent.last().jsonBody().string("sessionId"))
+    }
+
+    @Test
+    fun receiverCanChooseBothStreamsInEitherOrderButCannotAliasThem() {
+        val destination = session("reversed").start {}
+        assertEquals(88, destination.receiver)
+        assertEquals(99, destination.soundReceiver)
+        for (invalid in listOf("duplicate", "collision")) {
+            active = ""
+            sent.clear()
+            assertThrows(IllegalArgumentException::class.java) { session(invalid).start {} }
+        }
+    }
+
+    @Test
+    fun stopsBeforeLaunchIfRemoteChangesOrAnotherMirrorIsAlreadyActive() {
+        val session = session()
+        assertThrows(IllegalStateException::class.java) { session.start { error("changed") } }
+        assertFalse("LAUNCH" in commands)
+        sent.clear()
+        active = "already running"
+        assertThrows(IllegalStateException::class.java) { session.start { fail() } }
+        session.stop()
+        assertFalse("LAUNCH" in commands || "STOP" in commands)
+    }
+
+    @Test
+    fun neverStopsAnotherSendersSession() {
+        val session = session()
+        session.start {}
+        active = "replacement"
+        assertThrows(IllegalStateException::class.java) { session.handle(status(0)) }
+        session.stop()
+        assertFalse("STOP" in commands)
+    }
+
+    @Test
+    fun wrongSourceSequenceOrPortCannotRedirectVideo() {
+        for (wrong in listOf("source", "sequence", "port", "index", "receiver")) {
+            sent.clear()
+            active = ""
+            assertThrows(RuntimeException::class.java) { session(wrong).start {} }
+        }
+    }
+
+    private fun session(wrong: String = "") = CastSession({ sent.add(it) }) {
+        when (commands.last()) {
+            "GET_STATUS" -> status(1)
+            "LAUNCH" -> {
+                active = "ours"
+                status(2)
+            }
+            "OFFER" -> {
+                val answer = json(
+                    "udpPort" to if (wrong == "port") 443 else 42001,
+                    "ssrcs" to JSONArray().put(if (wrong == "receiver") 0 else 88),
+                    "sendIndexes" to JSONArray().put(if (wrong == "index") 1 else 0),
+                )
+                if (wrong in listOf("reversed", "collision", "duplicate")) {
+                    answer.put("sendIndexes", JSONArray().put(if (wrong == "duplicate") 0 else 1).put(0))
+                    answer.put("ssrcs", JSONArray().put(if (wrong == "collision") 88 else 99).put(88))
+                }
+                event(
+                    "webrtc",
+                    json(
+                        "type" to "ANSWER",
+                        "seqNum" to if (wrong == "sequence") 99 else 3,
+                        "result" to "ok",
+                        "answer" to answer,
+                    ),
+                    if (wrong == "source") "other" else "transport",
+                )
+            }
+            else -> error("Unexpected request")
+        }
+    }
+
+    private fun status(request: Int): CastMessage {
+        val apps = JSONArray()
+        if (active.isNotEmpty()) {
+            apps.put(json("appId" to CAST_MIRROR, "sessionId" to active, "transportId" to "transport"))
+        }
+        return event(
+            "receiver",
+            json("type" to "RECEIVER_STATUS", "requestId" to request, "status" to json("applications" to apps)),
+        )
+    }
+
+    private fun event(namespace: String, json: JSONObject, source: String = PLATFORM_RECEIVER) =
+        CastMessage(source, sent.first().source, namespace, json.toString().toByteArray())
+
+    private fun read(input: ByteArray) = CastMessage.read(DataInputStream(input.inputStream()))
+
+    private fun CastMessage.jsonBody() = JSONObject(payload.decodeToString())
+}

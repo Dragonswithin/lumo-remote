@@ -142,14 +142,19 @@ The remote shows all available pins in their saved order. Extra pins add rows. S
 
 ### TV mode via Cast (experimental)
 
-For a site the TV’s own browser can’t open, Lumo can run the page on your phone and show it on the TV through Android’s Cast. Lumo stays on the phone as the remote. This needs an Android version that offers **Cast one app**. Phones that only mirror the whole screen can’t use it. It has not been verified on a TV yet.
+Use **TV mode via Cast** for a site that’s too demanding for the TV’s browser. Lumo runs the site on your phone. Its remote controls stay on the phone while the selected TV’s built-in Google Cast receiver displays the page. This needs a working video receiver that supports mirroring. Existing Cast pins work without editing.
 
-1. Save the site under **Apps → Shortcuts → Add shortcut → TV mode via Cast**. The address must start with `https://`. A saved HTTPS **TV web page** shortcut also has a **Cast TV page** button.
-2. Tap the shortcut or its pin. In the **TV page** dialog, open **Cast settings**, choose the TV, select **Cast one app**, then choose **Lumo Remote**. Return to Lumo with Back and leave Cast connected.
-3. Check that the TV says “Ready for a TV page”, then tap **Show page on TV**.
-4. The arrows, **OK**, **Back** and the keyboard now drive the page, and the source display shows its name. The other keys still control the TV. Tap the page name or its highlighted pin for the page options. **Close page** closes it and opens Cast settings so you can disconnect.
+1. Select the TV’s remote. In **Apps → Shortcuts → Add shortcut**, choose **TV mode via Cast** and enter an HTTPS page designed for keyboard or TV navigation. A saved HTTPS **TV web page** shortcut also offers **Cast TV page**.
+2. Tap the shortcut or its pin. Lumo checks the TV’s Cast ID and network address and connects directly. It opens the site only after that receiver acknowledges video. Speakers, other displays and groups are skipped.
+3. Use the arrows, **OK**, **Back** and the keyboard to control the site. Tap its name above the pins or its highlighted pin and choose **Close page** to stop. Keep Lumo open. Leaving the app, switching TVs or losing the receiver ends direct sharing.
 
-The main page stays on its saved site. Embedded frames and resources can load from other HTTPS sites. Downloads are off, and the page gets no pairing data, keys or file access from Lumo. Its cookies and sign-ins are saved on your phone, and people watching the TV can see what you enter. TV apps must be allowed for that TV, and the automatic Home return pauses while a page is cast.
+The picture starts with sound on your phone. To share sound too, tap the page name or highlighted pin and choose **Send sound to TV**. Allow audio recording, choose **Lumo Remote** in Android’s sharing prompt and include audio if asked. Lumo only captures its own playback. You can decline or tap **Stop TV sound** and keep watching. Your phone may still play the sound. A receiver that accepts only video leaves audio on your phone.
+
+People watching the TV can see what you enter. The site can save cookies and sign-ins on this phone and load embedded resources over HTTPS. The main page stays on the saved site. Lumo disables downloads, file access and third-party cookies. Protected media may be blank or silent. TV apps must be allowed for that TV, and automatic Home return pauses while casting.
+
+**If the TV doesn’t answer**, check its internet connection, Cast settings and software updates, then restart the TV. Discovery can still work when the receiver can’t start a session. See [Vizio’s Cast troubleshooting steps](https://www.vizio.com/en/blogs/2025/apr/google-cast-update). Lumo doesn’t send the website to the TV browser or try another screen on its own.
+
+**Use Android’s display picker** is an optional fallback if direct casting fails. It requires a separate Android presentation display. In Cast settings select your display and share Lumo Remote only. Return to Lumo and check the display before choosing **Show page on TV**. This manual connection must be disconnected through Android.
 
 ## Jellyfin setup
 
@@ -181,9 +186,8 @@ See the [local commands and menu reference](docs/smartcast.md) for keys, pairing
 
 - **Custom TV web player** — Explore using Lumo Remote to control the browser and media
   player being developed for older SmartCast TVs in the separate Lumo TV project.
-- **Phone-rendered websites** — **TV mode via Cast** is a first, experimental version that
-  shows the selected page through Android’s Cast. Still to explore: verifying it on TVs and
-  streaming the page to the paired TV over the home network without Android’s Cast picker.
+- **Phone-rendered websites** — Check native Cast mirroring on more TV receivers and sites.
+  See [Cast implementation and verification](docs/casting.md) for current coverage.
 
 ## Build and verify
 

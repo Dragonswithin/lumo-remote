@@ -1,5 +1,5 @@
 /**
- * Selects LAN routes, binds device setup to its Wi-Fi network and sends HTTPS requests on workers.
+ * Selects LAN routes, locates a paired Cast receiver and sends device HTTPS requests on workers.
  * Setup can either ask Android to join a device's setup Wi-Fi for this app or notice one the user
  * joined in Wi-Fi settings; network callbacks arrive on ConnectivityManager threads. Clients stay
  * in memory. Each request owns its connection, so polling cannot lock out keys. Permission,
@@ -233,6 +233,20 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
             Guidance(R.string.issue_same_network)
         }
         return input
+    }
+
+    fun castChannel(receiver: CastReceiver): CastChannel {
+        checkPermission()
+        val address = InetAddress.getByName(receiver.host)
+        val route = networkFor(address) ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
+        receiver.find(nsd, route)
+        checkPermission()
+        val trust = context.resources.openRawResource(R.raw.cast_roots).use { roots ->
+            context.resources.openRawResource(R.raw.cast_crl_root).use { revocation ->
+                CastTrust(roots, revocation)
+            }
+        }
+        return CastChannel(trust, route, address)
     }
 
     /** Keep discovery scans and their service resolutions together on the setup worker. */

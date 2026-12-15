@@ -1,11 +1,13 @@
 /**
- * Keeps one website on a separate Android display while the standard remote stays on the handset.
- * The window and browser live on the UI thread and survive switching apps for Quick Connect. A new
- * display, different TV or closed page revokes the session. No URL or page state is saved here.
+ * Keeps the remote on the handset and one site on a separate display. UI-thread windows for a
+ * native session close when Lumo stops. A manually chosen Android presentation may survive app
+ * switching. Changing TVs or losing a display revokes the page. No page state or URL is saved.
  */
 package app.lumoremote
 
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
 import android.view.Display
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
@@ -20,6 +22,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 internal data class TvPageRequest(val tv: String, val shortcut: String)
@@ -43,11 +48,130 @@ internal fun rememberTvPage(
         LaunchedEffect(request) { close() }
         return null
     }
-    return key(request) { pageSession(request, tv, onRemote, close) }
+    return key(request) {
+        val activity = checkNotNull(LocalActivity.current)
+        DisposableEffect(activity) {
+            val window = activity.window
+            val flags = (FLAG_SECURE or FLAG_KEEP_SCREEN_ON) and window.attributes.flags.inv()
+            window.addFlags(flags)
+            HomePause.casting = tv.id
+            onDispose {
+                HomePause.casting = null
+                window.clearFlags(flags)
+            }
+        }
+        var manual by remember { mutableStateOf(false) }
+        if (manual) manualSession(request, tv, onRemote, close)
+        else directSession(request, tv, onRemote, close) { manual = true }
+    }
 }
 
 @Composable
-private fun pageSession(
+private fun directSession(
+    request: TvPageRequest,
+    tv: RemoteDevice,
+    onRemote: Boolean,
+    close: () -> Unit,
+    manual: () -> Unit,
+): TvPageControls? {
+    val model = viewModel<TvPageModel>()
+    val owner = LocalLifecycleOwner.current
+    val activity = checkNotNull(LocalActivity.current)
+    var options by remember { mutableStateOf(false) }
+    DisposableEffect(owner, request) {
+        val main = Handler(Looper.getMainLooper())
+        val stop = Runnable {
+            model.leave()
+            close()
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            // Android may put its consent picker in a separate full-screen activity.
+            if (event == Lifecycle.Event.ON_START) main.removeCallbacks(stop)
+            else if (event == Lifecycle.Event.ON_STOP) {
+                if (model.sound?.state == SoundState.REQUESTING) main.postDelayed(stop, 60_000)
+                else stop.run()
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        model.cast(request)
+        onDispose {
+            main.removeCallbacks(stop)
+            owner.lifecycle.removeObserver(observer)
+            model.leave()
+        }
+    }
+    val output = model.output
+    val display = rememberPageDisplay(activity, output, model::lostDisplay)
+    val page = model.page
+    val active = display != null && page != null && model.confirmed
+    LaunchedEffect(display, page) {
+        if (display != null && page != null && model.confirmed) display.open(page)
+    }
+    val error = display?.problem
+    val failed = model.message.isNotEmpty()
+    if (onRemote && (!active || options || error != null)) {
+        val dismiss = {
+            if (active && error == null) options = false else close()
+        }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+            title = { Text(stringResource(R.string.cast_title)) },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    when {
+                        failed -> {
+                            StatusMessage(model.message)
+                            SettingsButton(stringResource(R.string.cast_manual), manual)
+                        }
+                        active -> {
+                            Text(checkNotNull(page).name, color = litInk)
+                            SettingsNote(stringResource(R.string.cast_direct, tv.model))
+                            if (error != null) StatusMessage(stringResource(error))
+                            else PageSoundControl(model.sound)
+                        }
+                        else -> {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Text(
+                                if (output == null) stringResource(R.string.cast_connecting, tv.model)
+                                else stringResource(R.string.cast_starting)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (failed || error != null) {
+                    Button(onClick = {
+                        options = false
+                        if (active) checkNotNull(display).open(checkNotNull(page)) else model.cast(request)
+                    }) { Text(stringResource(R.string.label_retry)) }
+                } else if (active) {
+                    TextButton(onClick = close) { Text(stringResource(R.string.cast_close)) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = dismiss) {
+                    Text(stringResource(when {
+                        !active -> R.string.label_cancel
+                        error != null -> R.string.cast_close
+                        else -> R.string.label_remote
+                    }))
+                }
+            },
+        )
+    }
+    if (display == null || page == null || !model.confirmed) return null
+    return remember(display, page) {
+        TvPageControls(request.shortcut, page.name, display) { options = true }
+    }
+}
+
+@Composable
+private fun manualSession(
     request: TvPageRequest,
     tv: RemoteDevice,
     onRemote: Boolean,
@@ -57,17 +181,8 @@ private fun pageSession(
     val model = viewModel<TvPageModel>()
     val cast = remember(activity) { TvPageRoute(activity) }
     DisposableEffect(cast) {
-        // Protect the handset during the gaps before and after Android attaches the TV window.
-        val window = activity.window
-        val flags = (FLAG_SECURE or FLAG_KEEP_SCREEN_ON) and window.attributes.flags.inv()
-        window.addFlags(flags)
-        HomePause.casting = tv.id
         cast.start()
-        onDispose {
-            cast.stop()
-            HomePause.casting = null
-            window.clearFlags(flags)
-        }
+        onDispose { cast.stop() }
     }
     val output = cast.output
     val display = rememberPageDisplay(activity, output)
@@ -178,14 +293,21 @@ private fun PageSetup(tv: RemoteDevice, model: TvPageModel, cast: TvPageRoute, d
 }
 
 @Composable
-private fun rememberPageDisplay(activity: Activity, output: Display?): TvPageDisplay? {
+private fun rememberPageDisplay(
+    activity: Activity,
+    output: Display?,
+    lost: () -> Unit = {},
+): TvPageDisplay? {
     if (output == null) return null
     var display by remember(output) { mutableStateOf<TvPageDisplay?>(null) }
     DisposableEffect(output) {
         val dialog =
             try {
                 TvPageDisplay(activity, output).apply {
-                    setOnDismissListener { display = null }
+                    setOnDismissListener {
+                        display = null
+                        lost()
+                    }
                     show()
                 }
             } catch (_: RuntimeException) {
@@ -193,6 +315,7 @@ private fun rememberPageDisplay(activity: Activity, output: Display?): TvPageDis
                 null
             }
         display = dialog
+        if (dialog == null) lost()
         onDispose {
             dialog?.setOnDismissListener(null)
             dialog?.dismiss()

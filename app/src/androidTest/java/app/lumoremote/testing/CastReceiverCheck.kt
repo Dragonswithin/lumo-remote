@@ -1,0 +1,211 @@
+/**
+ * Runs a synthetic Cast video receiver on an isolated Android emulator. The instrumentation
+ * worker verifies control messages and decrypts RTP, while two workers run the production sender.
+ * Keys and sockets last only for the test. Timeouts, mismatched sessions and bad frames fail it.
+ */
+package app.lumoremote.testing
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Build
+import android.view.Display
+import app.lumoremote.*
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal class CastReceiverCheck(private val context: Context) {
+    private val identity = TestCastIdentity()
+    private val id = "1234567890abcdef1234567890abcdef"
+    private val connection = checkNotNull(context.getSystemService(ConnectivityManager::class.java))
+    private val network = checkNotNull(connection.activeNetwork)
+    private val address = checkNotNull(connection.getLinkProperties(network)).linkAddresses
+        .map { it.address }.filterIsInstance<Inet4Address>().first()
+    private val running = AtomicBoolean(true)
+    private val executor = Executors.newFixedThreadPool(2)
+
+    fun run(
+        screen: (Display) -> Unit,
+        ready: () -> Unit,
+        consume: (ByteArray, Boolean, Long) -> Boolean,
+    ) {
+        check(Build.HARDWARE in setOf("ranchu", "goldfish"))
+        try {
+            server().use { server ->
+                server.soTimeout = 8000
+                server.bind(InetSocketAddress(address, CAST_PORT))
+                discover(network)
+                val opened = AtomicBoolean()
+                val client = executor.submit {
+                    CastChannel(identity.trust(), network, address).run(running::get, { opened.set(true) }) { media ->
+                        val worker = executor.submit { media.play(context, running::get, screen, ready) }
+                        video = worker
+                    }
+                }
+                try {
+                    server.accept().use { peer ->
+                        check(peer.inetAddress == address)
+                        peer.soTimeout = 7000
+                        exchange(peer, consume)
+                    }
+                } finally {
+                    running.set(false)
+                    client.get(8, TimeUnit.SECONDS)
+                    checkNotNull(video).get(8, TimeUnit.SECONDS)
+                }
+                check(opened.get())
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Volatile private var video: java.util.concurrent.Future<*>? = null
+
+    private fun discover(network: Network) {
+        val name = checkNotNull(context.getSystemService(NsdManager::class.java))
+        val registered = CountDownLatch(1)
+        val callback = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(info: NsdServiceInfo) = registered.countDown()
+            override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
+            override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) = Unit
+            override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) = Unit
+        }
+        val info = NsdServiceInfo().apply {
+            setNetwork(network)
+            serviceName = "Lumo test display"
+            serviceType = "_googlecast._tcp"
+            port = CAST_PORT
+            setAttribute("id", id)
+            setAttribute("ca", "5")
+        }
+        name.registerService(info, NsdManager.PROTOCOL_DNS_SD, context.mainExecutor, callback)
+        try {
+            check(registered.await(6, TimeUnit.SECONDS)) { "Test receiver registration" }
+            CastReceiver(checkNotNull(address.hostAddress), id).find(name, network)
+        } finally {
+            name.unregisterService(callback)
+        }
+    }
+
+    private fun server(): ServerSocket {
+        val store = KeyStore.getInstance(KeyStore.getDefaultType())
+        store.load(null)
+        val password = charArrayOf()
+        store.setKeyEntry("fixture", identity.tls.private, password, arrayOf(identity.peer, identity.root))
+        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+        managers.init(store, password)
+        val context = SSLContext.getInstance("TLS")
+        context.init(managers.keyManagers, null, null)
+        return context.serverSocketFactory.createServerSocket()
+    }
+
+    private fun exchange(peer: Socket, consume: (ByteArray, Boolean, Long) -> Boolean) {
+        val input = DataInputStream(peer.inputStream)
+        val output = DataOutputStream(peer.outputStream)
+        identity.reply(CastMessage.read(input)).write(output)
+        val first = CastMessage.read(input)
+        val sender = first.source
+        fun body(event: CastMessage) = JSONObject(event.payload.decodeToString())
+        fun expect(type: String): JSONObject {
+            val event = CastMessage.read(input)
+            val data = body(event)
+            check(event.source == sender && data.string("type") == type) { "Expected $type" }
+            return data
+        }
+        fun reply(namespace: String, data: JSONObject, source: String = PLATFORM_RECEIVER) {
+            CastMessage(source, sender, namespace, data.toString().toByteArray()).write(output)
+        }
+        val apps = JSONArray()
+        fun status(command: JSONObject) = reply(
+            "receiver",
+            json(
+                "type" to "RECEIVER_STATUS",
+                "requestId" to command.getInt("requestId"),
+                "status" to json("applications" to apps),
+            ),
+        )
+        check(body(first).string("type") == "CONNECT")
+        status(expect("GET_STATUS"))
+        val launch = expect("LAUNCH")
+        check(launch.string("appId") == CAST_MIRROR)
+        apps.put(json("appId" to CAST_MIRROR, "sessionId" to "fixture", "transportId" to "fixture"))
+        status(launch)
+        expect("CONNECT")
+        val offer = expect("OFFER")
+        val stream =
+            offer.getJSONObject("offer").rows("supportedStreams").single { it.string("type") == "video_source" }
+        DatagramSocket(0, address).use { socket ->
+            socket.soTimeout = 5000
+            val answer = json(
+                "udpPort" to socket.localPort,
+                "ssrcs" to JSONArray().put(517),
+                "sendIndexes" to JSONArray().put(stream.getInt("index")),
+            )
+            reply(
+                "webrtc",
+                json("type" to "ANSWER", "seqNum" to offer.getInt("seqNum"), "result" to "ok", "answer" to answer),
+                "fixture",
+            )
+            expect("PING")
+            reply("tp.heartbeat", json("type" to "PONG"))
+            receive(socket, stream, consume)
+        }
+        running.set(false)
+        var command = body(CastMessage.read(input))
+        if (command.string("type") == "PING") command = body(CastMessage.read(input))
+        check(command.string("type") == "STOP" && command.string("sessionId") == "fixture")
+    }
+
+    private fun receive(socket: DatagramSocket, stream: JSONObject, consume: (ByteArray, Boolean, Long) -> Boolean) {
+        val key = SecretKeySpec(stream.string("aesKey").hexToByteArray(), "AES")
+        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        val bytes = ByteArray(1500)
+        val streamId = stream.getInt("ssrc")
+        var id = 0
+        val frame = ByteBuffer.allocate(1_048_576)
+        repeat(10000) {
+            val packet = DatagramPacket(bytes, bytes.size)
+            socket.receive(packet)
+            check(packet.address == address)
+            val data = ByteBuffer.wrap(bytes, 0, packet.length)
+            if (data[1].toInt() and 255 == 200) return@repeat
+            check(data[1].toInt() and 127 == 101)
+            check(data.getInt(8) == streamId && (data[13].toInt() and 255) == id % 256)
+            frame.put(bytes, 19, packet.length - 19)
+            if (data[1].toInt() and 128 == 0) return@repeat
+            val iv = ByteBuffer.wrap(stream.string("aesIvMask").hexToByteArray())
+            iv.putInt(8, iv.getInt(8) xor id)
+            cipher.init(Cipher.DECRYPT_MODE, key, IvParameterSpec(iv.array()))
+            val video = cipher.doFinal(frame.array(), 0, frame.position())
+            frame.clear()
+            val response = ByteBuffer.allocate(20).putInt(0x8fce0004.toInt()).putInt(517)
+                .putInt(streamId).putInt(0x43415354).put(id.toByte()).put(0).putShort(250).array()
+            socket.send(DatagramPacket(response, response.size, packet.socketAddress))
+            id++
+            if (consume(video, data[12].toInt() and 128 != 0, data.getInt(4) * 1000L / 90)) return
+        }
+        error("No decodable Cast picture")
+    }
+}

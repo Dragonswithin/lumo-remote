@@ -109,6 +109,9 @@ internal class TvPageDisplay(
                 allowContentAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 javaScriptCanOpenWindowsAutomatically = false
+                // Opening a Cast shortcut is the user's playback action. There is no touch
+                // surface on the TV where the user could dismiss a site's autoplay overlay.
+                mediaPlaybackRequiresUserGesture = false
                 setSupportMultipleWindows(true)
                 domStorageEnabled = true
                 javaScriptEnabled = true

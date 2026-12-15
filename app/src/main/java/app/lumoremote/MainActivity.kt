@@ -45,12 +45,6 @@ class MainActivity : ComponentActivity() {
     private val menu by lazy { ViewModelProvider(this)[MenuSettingsModel::class.java] }
     private val picture by lazy { ViewModelProvider(this)[PictureScreenModel::class.java] }
     private var casting by mutableStateOf<TvPageRequest?>(null)
-    private val web = WebsiteActions(::openPhone) { shortcut ->
-        shell.roster?.current?.takeIf { it.kind == "tv" }?.let {
-            casting = TvPageRequest(it.id, shortcut)
-            navigate("remote")
-        }
-    }
     private val platformWorker = Executors.newSingleThreadExecutor()
     private var route by mutableStateOf("remote")
     private var inForeground by mutableStateOf(false)
@@ -81,6 +75,12 @@ class MainActivity : ComponentActivity() {
                     .build()
             )
         super.onCreate(savedInstanceState)
+        // Android's app-sharing picker can launch a second copy above its own consent activity.
+        // Return to the existing remote without clearing the pending permission result.
+        if (!isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish()
+            return
+        }
         route = savedInstanceState?.getString("route") ?: "remote"
         resumeSetup = savedInstanceState?.getString("setupStep")
         interruptedSetup = savedInstanceState?.getBoolean("interruptedSetup") == true
@@ -273,6 +273,17 @@ class MainActivity : ComponentActivity() {
         val row = roster.current
         val id = roster.selected.orEmpty()
         val tv = row?.kind == "tv"
+        // Capture the visible remote. A delayed tap from a previous layout cannot follow a
+        // subsequent selection to a different TV.
+        val web = remember(id, tv) {
+            WebsiteActions(::openPhone) { shortcut ->
+                val current = shell.roster?.current
+                if (tv && current?.id == id && current.appsAllowed) {
+                    casting = TvPageRequest(id, shortcut)
+                    navigate("remote")
+                }
+            }
+        }
         val page = route.substringBefore('/').substringBefore('?')
         val fullRemote = page == "remote" || page == "audio"
         val website = rememberTvPage(casting, row?.takeIf { lanAllowed && page !in setupPages },
