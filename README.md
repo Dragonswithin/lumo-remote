@@ -71,6 +71,17 @@ Lumo saves the settings SmartCast exposes, including the active picture preset a
 
 Wi-Fi credentials, PINs, accounts, pairings, terms acceptance, system information, service and reset commands, test patterns and temporary playback state such as volume, mute and the sleep countdown are excluded. Copies stay on this phone. Clearing app storage or uninstalling Lumo removes them.
 
+<details>
+<summary>See the backup and restore screens</summary>
+
+| After pairing again | Saved copies | Choose individual settings |
+| --- | --- | --- |
+| [![Prompt to review saved TV settings after pairing](docs/screenshots/restore-prompt.png)](docs/screenshots/restore-prompt.png) | [![Copies for this TV and another TV of the same model](docs/screenshots/tv-backups.png)](docs/screenshots/tv-backups.png) | [![Brightness selected with current and saved values side by side](docs/screenshots/choose-settings.png)](docs/screenshots/choose-settings.png) |
+
+Captured on an Android 17 emulator with simulated TVs.
+
+</details>
+
 ### When the TV’s address changes
 
 Switching between Ethernet and Wi-Fi or renewing a router lease can give a TV a different IP address. Leave its remote open on the same home network. If the saved address stops responding, Lumo searches for the TV automatically. It checks the saved certificate, serial number and pairing before updating the address. Your shortcuts, volume links and TV settings backups stay in place.
