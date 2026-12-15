@@ -12,22 +12,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal class TvBackupModel(app: Application) : RemoteScreenModel(app) {
+internal val WifiDevice.backupRoute get() = if (this == WifiDevice.TV) "tv-backups" else "bar-backups"
+
+internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScreenModel(app) {
+    private val RemoteBackend.backups get() = backupsFor(type)
+    val soundbar get() = type == WifiDevice.SOUNDBAR
+
     var offer by mutableStateOf<BackupSuggestion?>(null)
         private set
-    var copies by mutableStateOf(emptyList<TvSettingsCopy>())
+    var copies by mutableStateOf(emptyList<SettingsCopy>())
         private set
     var addresses by mutableStateOf(emptyMap<String, String>())
         private set
-    var destination by mutableStateOf<TvProfile?>(null)
+    var destination by mutableStateOf<BackupProfile?>(null)
         private set
     var automatic by mutableStateOf<Boolean?>(null)
         private set
-    var plan by mutableStateOf<TvRestorePlan?>(null)
+    var plan by mutableStateOf<RestorePlan?>(null)
         private set
     var checked by mutableStateOf(emptySet<String>())
         private set
-    var report by mutableStateOf<TvRestoreReport?>(null)
+    var report by mutableStateOf<RestoreReport?>(null)
         private set
     var progress by mutableStateOf("")
         private set
@@ -39,22 +44,24 @@ internal class TvBackupModel(app: Application) : RemoteScreenModel(app) {
     private var interrupted: String? = null
     private var autoProblem: Pair<String, Guidance>? = null
 
-    fun watch(id: String, input: String) {
+    fun watch(id: String, input: String, volumeFor: String? = null) {
         leave()
         if (id.isBlank()) return
         target = id
         val active = AtomicBoolean(true).also { live = it }
         fun poll() {
             run(
-                RemoteWorker.TV_BACKUPS,
-                { backups.observe(id, input, active::get) },
+                RemoteWorker.BACKUPS,
+                { backups.observe(id, input, volumeFor, active::get) },
                 {
                     autoProblem = id to it.userMessage()
                     main.postDelayed(::poll, 60_000)
                 },
             ) {
                 autoProblem = null
-                offer = it
+                // A linked bar with a pending recovery waits for its own remote. Leave the
+                // original copies intact and do not interrupt the TV remote with a prompt.
+                if (volumeFor == null) offer = it
                 if (it == null) main.postDelayed(::poll, 30_000)
             }
         }
@@ -65,17 +72,17 @@ internal class TvBackupModel(app: Application) : RemoteScreenModel(app) {
         if (offer != suggestion) return
         val id = target ?: return
         offer = null
-        run(RemoteWorker.TV_BACKUPS, { backups.archive.acknowledge(suggestion.owner) }, {
+        run(RemoteWorker.BACKUPS, { backups.archive.acknowledge(suggestion.owner) }, {
             autoProblem = id to it.userMessage()
         }) {
             if (!review) watch(id, suggestion.copy.input)
         }
-        if (review) navigate("tv-backups/${suggestion.copy.id}")
+        if (review) navigate("${type.backupRoute}/${suggestion.copy.id}")
     }
 
-    fun enter(tv: String?, requested: String?) {
+    fun enter(remoteId: String?, requested: String?) {
         leave()
-        target = tv?.takeIf { it.isNotBlank() }
+        target = remoteId?.takeIf { it.isNotBlank() }
         live = AtomicBoolean(true)
         val id = target
         task(R.string.backup_loading, {
@@ -112,11 +119,15 @@ internal class TvBackupModel(app: Application) : RemoteScreenModel(app) {
         }
     }
 
+    fun previousAutomatic(copy: SettingsCopy) = soundbar && copies.firstOrNull {
+        it.kind == CopyKind.AUTOMATIC && it.owner == copy.owner
+    }?.id != copy.id
+
     fun save() {
-        val tv = target ?: return
+        val remoteId = target ?: return
         if (destination == null) return
         task(R.string.backup_scanning, { active ->
-            backups.save(tv, active, onRead = { scanned(active, it) })
+            backups.save(remoteId, active, onRead = { scanned(active, it) })
             backups.archive.all()
         }) {
             copies = it
@@ -133,11 +144,11 @@ internal class TvBackupModel(app: Application) : RemoteScreenModel(app) {
     }
 
     fun review(id: String) {
-        val tv = target ?: return
+        val remoteId = target ?: return
         val copy = copies.find { it.id == id } ?: return
         if (destination?.accepts(copy.owner) != true) return
         task(R.string.backup_scanning, { active ->
-            backups.preview(tv, id, { scanned(active, it) }, active)
+            backups.preview(remoteId, id, { scanned(active, it) }, active)
         }) {
             plan = it
             checked = it.selectable
@@ -151,14 +162,14 @@ internal class TvBackupModel(app: Application) : RemoteScreenModel(app) {
     }
 
     fun apply() {
-        val tv = target ?: return
+        val remoteId = target ?: return
         val preview = plan ?: return
         val paths = checked
         if (busy || paths.isEmpty() || !preview.selectable.containsAll(paths)) return
         restoring = true
         task(R.string.backup_preparing, { active ->
             val reading = { count: Int, verify: Boolean -> scanned(active, count, verify) }
-            val result = backups.restore(tv, preview, paths, active, reading) { index, total ->
+            val result = backups.restore(remoteId, preview, paths, active, reading) { index, total ->
                 main.post { if (active()) progress = uiString(R.string.backup_progress, index, total) }
             }
             result to backups.archive.all()
@@ -195,7 +206,7 @@ internal class TvBackupModel(app: Application) : RemoteScreenModel(app) {
         progress = uiString(label)
         dismiss()
         run(
-            RemoteWorker.TV_BACKUPS,
+            RemoteWorker.BACKUPS,
             {
                 check(current.get())
                 action(current::get)

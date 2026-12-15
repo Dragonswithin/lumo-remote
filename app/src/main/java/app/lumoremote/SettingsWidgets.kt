@@ -376,11 +376,15 @@ internal fun SettingsDirectory(
             }
         }
         DirectoryGroup(stringResource(R.string.label_device_setup)) {
-            SettingsLink(
-                stringResource(R.string.backup_title),
-                { navigate("tv-backups") },
-                detail = stringResource(R.string.backup_summary),
-            )
+            for (type in WifiDevice.entries.sortedByDescending { it.kind == current?.kind }) {
+                SettingsLink(
+                    stringResource(type.backupTitle),
+                    { navigate(type.backupRoute) },
+                    detail = stringResource(
+                        if (type == WifiDevice.TV) R.string.backup_summary else R.string.bar_backup_summary
+                    ),
+                )
+            }
             SettingsLink(
                 stringResource(R.string.label_add_a_tv),
                 { navigate("tv-setup") },

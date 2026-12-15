@@ -37,11 +37,14 @@ internal class Device(private val network: DeviceTransport, val peer: Endpoint) 
     fun modify(path: String, item: JSONObject, value: Any, request: String = "MODIFY") =
         put(path, json("REQUEST" to request, "HASHVAL" to item.get("HASHVAL"), "VALUE" to value))
 
-    fun requirePower() {
+    @JvmOverloads
+    fun requirePower(type: WifiDevice = WifiDevice.TV) {
+        val tv = type == WifiDevice.TV
         when (power()) {
             DevicePower.ON -> Unit
-            DevicePower.OFF -> unavailable(Guidance(R.string.issue_tv_off))
-            DevicePower.UNKNOWN -> unavailable(Guidance(R.string.issue_tv_power))
+            DevicePower.OFF -> unavailable(Guidance(if (tv) R.string.issue_tv_off else R.string.bar_standby))
+            DevicePower.UNKNOWN ->
+                unavailable(Guidance(if (tv) R.string.issue_tv_power else R.string.bar_unknown_power))
         }
     }
 

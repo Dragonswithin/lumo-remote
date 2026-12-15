@@ -65,7 +65,7 @@ internal data class SetupHotspot(
     val transport: DeviceTransport,
 )
 
-internal data class DiscoveredDevice(val host: String, val name: String)
+internal data class DiscoveredDevice(val host: String, val name: String, val model: String = "")
 
 /** Android LAN services called only from the remote's worker threads. */
 @Suppress("DEPRECATION")
@@ -300,11 +300,12 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
                     val info = resolve(service) ?: continue
                     val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
                     val name = source.label(info.port, txt, info.serviceName) ?: continue
+                    val model = source.advertisedModel(txt)
                     // A device switching interfaces can advertise both addresses. Merge
                     // duplicate IPs, preferring the Cast model name when both are present.
                     for (address in info.hostAddresses.filterIsInstance<Inet4Address>()) {
                         val ip = address.hostAddress ?: continue
-                        devices[ip] = DiscoveredDevice(ip, name)
+                        devices[ip] = DiscoveredDevice(ip, name, model.ifEmpty { devices[ip]?.model.orEmpty() })
                     }
                 }
             }

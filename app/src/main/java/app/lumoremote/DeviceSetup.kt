@@ -64,6 +64,7 @@ internal class DeviceSetup(
         val type: WifiDevice = WifiDevice.TV,
         val savedId: String? = null,
         val selectedAtOpen: String? = savedId,
+        val addingSoundbar: Boolean = false,
     )
 
     private var tv: TvSession? = null
@@ -291,7 +292,7 @@ internal class DeviceSetup(
     fun openSavedTvWifi(id: String): String {
         expireWifi()
         requireInput(wireless == null && tv == null) { Guidance(R.string.issue_setup_open) }
-        val row = selectedTvRecord(store.snapshot(), id)
+        val row = selectedDeviceRecord(store.snapshot(), id)
         val saved = PairedDevice.read(row)
         val device = saved.connect(net)
         val (verified, info) = net.inspectDevice(saved.endpoint.copy(auth = null), WifiDevice.TV)
@@ -360,6 +361,7 @@ internal class DeviceSetup(
                 type = WifiDevice.SOUNDBAR,
                 savedId = if (hotspot) null else saved?.string("id"),
                 selectedAtOpen = state.string("selected"),
+                addingSoundbar = expectedId == null,
             )
         val connection = if (hotspot) null else DeviceWifi(device, WifiDevice.SOUNDBAR).connection()
         wireless = session
@@ -457,7 +459,10 @@ internal class DeviceSetup(
                 store.update { state ->
                     val row = session.savedRow(state)
                     moveDeviceAddress(state, row, host, serial(info))
-                    if (type == WifiDevice.SOUNDBAR) selectDevice(state, session.savedId)
+                    if (type == WifiDevice.SOUNDBAR) {
+                        if (session.addingSoundbar) row.put(BACKUP_PAIR, uid())
+                        selectDevice(state, session.savedId)
+                    }
                 }
             } else if (pairing != null) {
                 val details =
@@ -481,6 +486,7 @@ internal class DeviceSetup(
                             "pin" to original.pin,
                             "model" to name,
                             "serial" to serial(info),
+                            BACKUP_PAIR to uid(),
                         ),
                     )
                 }

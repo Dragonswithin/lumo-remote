@@ -229,7 +229,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         if (!canApply(entry.entry, if (reset) confirm else name)) return
         val id = target
         val device = kind
-        val save = device == "tv" && reset && saveBeforeReset
+        val save = reset && saveBeforeReset
         val active = AtomicBoolean(true).also { resetActive = it }
         progress =
             if (save) uiString(R.string.backup_saving_reset)
@@ -250,7 +250,8 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
     }
 
     fun setHotspot(enabled: Boolean) {
-        if (busy || route != "bar-wifi" || kind != "soundbar" || wifi?.hotspot != enabled.not()) return
+        val current = wifi?.hotspot ?: return
+        if (busy || route != "bar-wifi" || kind != "soundbar" || current == enabled) return
         val id = target
         progress = uiString(R.string.label_changing_setup_wifi)
         checkingWrite = true
@@ -430,7 +431,7 @@ internal fun MenuSettingsScreen(
                     (!off ||
                         entry.name !in
                             listOf("surround_sound", "volume_leveling", "balance", "equalizer"))
-            if (model.kind == "tv" && entry.typed != null) {
+            if (entry.typed != null) {
                 PreferenceSwitch(
                     stringResource(R.string.backup_before_reset),
                     stringResource(R.string.backup_reset_detail),

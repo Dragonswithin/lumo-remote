@@ -75,6 +75,21 @@ class SavedSoundbarWifiTest {
     }
 
     @Test
+    fun explicitlyAddingTheSameSoundbarAgainStartsANewBackupPairing() {
+        open()
+        setup.close()
+        val token = setup.openBar(old, "Example", false).session
+        setup.verifyDevice(token, "", true)
+        val saved = store.snapshot()
+        val first = selectedDeviceRecord(saved, bar, WifiDevice.SOUNDBAR).string(BACKUP_PAIR)
+        assertTrue(first.isNotBlank())
+        assertEquals(route, volumeRoute(saved, saved.rows("devices").single { it.string("id") == tv }))
+        val repeat = setup.openBar(old, "Example", false).session
+        setup.verifyDevice(repeat, "", true)
+        assertNotEquals(first, selectedDeviceRecord(store.snapshot(), bar, WifiDevice.SOUNDBAR).string(BACKUP_PAIR))
+    }
+
+    @Test
     fun aDifferentSelectionBlocksCredentialsAndAConflictingAddressBlocksSaving() {
         add("soundbar", next)
         val token = open()

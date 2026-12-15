@@ -91,7 +91,7 @@
     <string name="issue_mode_save_changed">The active picture mode changed during the save.</string>
     <string name="issue_picture_changed">The active picture mode or input changed. Check the current selection and try again.</string>
     <string name="issue_new_mode_changed">The active TV, input or mode changed. Reopen New custom mode.</string>
-    <string name="issue_active_pairing_changed">The active TV pairing changed during setup. Choose the TV again.</string>
+    <string name="issue_active_pairing_changed">The pairing changed. Choose the device again.</string>
     <string name="issue_readback_failed">The device acknowledged the request but reported a different value. Refresh to check.</string>
     <string name="issue_certificate_changed">The device certificate changed. Remove its saved remote before adding it again.</string>
     <string name="issue_device_declined">The device declined this action. Check its settings and try again.</string>

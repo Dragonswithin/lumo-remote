@@ -11,6 +11,7 @@ const tvInputs = ['HDMI-1', 'HDMI-2', 'HDMI-3', 'Antenna', 'SmartCast'];
 const barInputs = ['AUX 1', 'AUX 2', 'Digital', 'Optical', 'Bluetooth', 'USB'];
 const privacyDefaults = {smart_interactivity:'On', limit_ad_tracking:'Off', ad_replacement:'On'};
 const barDefaults = {vizio_tv_remote:'On', eco_power:'On'};
+const barTuning = {eq:'Music', bass:1, treble:0, subwoofer:2, trusurround:'Off', truvolume:'On'};
 export const networkNames = {home:'Test Wi-Fi', tv:'VIZIO TV Setup', bar:'VIZIO Soundbar Setup'};
 export const homePassword = 'fixture-only';
 const toggle = value => value === 'On' ? 'Off' : 'On';
@@ -23,7 +24,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
   const pairing = [];
   const launched = [];
   const tvAudio = {volume: 6, mute: 'Off', tv_speakers: 'Off'};
-  const barAudio = {volume: 12, mute: 'Off'};
+  const barAudio = {volume:12, mute:'Off', ...barTuning};
   const barNames = barInputs.map(() => '');
   const audioWrites = [];
   const picture = createPicture();
@@ -129,7 +130,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     if (kind === 'bar') {
       barHotspotRequested = false;
       Object.assign(barSystem, barDefaults);
-      Object.assign(barAudio, {volume:12, mute:'Off'});
+      Object.assign(barAudio, {volume:12, mute:'Off'}, barTuning);
       barNames.fill('');
       barPower = 1;
       barInput = 'Optical';
@@ -430,6 +431,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     }
     if (bar && path.endsWith('/audio_settings')) return items(
       ...['audio','input','system','network'].map(CNAME => ({CNAME, NAME:CNAME, TYPE:'T_MENU_V1'})));
+    if (bar && path.endsWith('/audio_settings/network')) return items(
+      {CNAME:'connection_type', TYPE:'T_STRING_V1', VALUE:networkStatus('bar').active});
     if (bar && path.includes('/audio_settings/system')) {
       const leaf = path.split('/').at(-1);
       if (method === 'PUT') {
@@ -443,17 +446,22 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
           TYPE:'T_LIST_V1', VALUE, ELEMENTS:['Off','On'], HASHVAL:64})));
     }
     if (path.includes('/audio')) {
+      const range = name => ['bass','treble','subwoofer'].includes(name);
+      const choices = name => name === 'eq' ? ['Movie','Music'] : ['Off','On'];
       if (method === 'PUT') {
         const name = path.split('/').at(-1);
         audioWrites.push([bar ? 'bar' : 'tv', name, body.VALUE]);
-        if (!(name === 'mute' || (!bar && name === 'tv_speakers')) ||
-            body.HASHVAL !== 42 || !['Off','On'].includes(body.VALUE)) throw Error('INVALID_PARAMETER');
+        const allowed = name === 'mute' || (bar ? Object.hasOwn(barTuning,name) : name === 'tv_speakers');
+        const valid = range(name) ? Number.isInteger(body.VALUE) && Math.abs(body.VALUE) <= 5 :
+          choices(name).includes(body.VALUE);
+        if (!allowed || body.HASHVAL !== 42 || !valid || body.REQUEST !== 'MODIFY') throw Error('INVALID_PARAMETER');
         audio[name] = body.VALUE;
       }
       return items(...Object.entries(audio).filter(([name]) => path.endsWith('/audio') || path.endsWith('/'+name))
         .map(([CNAME,VALUE]) => ({CNAME, VALUE, HASHVAL:42, ...(CNAME === 'volume'
           ? {TYPE:'T_VALUE_V1', MINIMUM:bar ? -12 : 0, MAXIMUM:bar ? 12 : 100, INCREMENT:1}
-          : {TYPE:'T_LIST_V1', ELEMENTS:['Off','On']})})));
+          : range(CNAME) ? {TYPE:'T_VALUE_ABS_V1', MINIMUM:-5, MAXIMUM:5, INCREMENT:1}
+          : {TYPE:'T_LIST_V1', ELEMENTS:choices(CNAME)})})));
     }
     return items();
   }

@@ -57,7 +57,7 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
                             }
                         }
                         .mapKeys { it.key.name }
-                if (changes.isNotEmpty()) backend.backups.changed()
+                if (changes.isNotEmpty()) backend.tvBackups.changed()
                 val terms =
                     runCatching { backend.tvApps.check(target) }.getOrDefault(TvTerms.UNKNOWN)
                 menu.privacy(terms = terms) to messages

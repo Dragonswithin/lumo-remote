@@ -48,7 +48,7 @@ After a failed power or linked volume read, the open remote can look for a new a
 DeviceDiscovery checks the saved certificate, settings root and serial number without sending
 pairing credentials. Some soundbars omit the serial from device info and expose it under Speaker
 Information instead. A single match must also answer a power read for a soundbar or a paired
-input-list read for a TV. The move preserves the device ID, volume links and TV backups.
+input-list read for a TV. The move preserves the device ID, volume links and settings backups.
 
 | Purpose | Request or relative setting | Kotlin owner |
 | --- | --- | --- |
@@ -107,6 +107,19 @@ The automatic return is narrower in this case: it runs only when `/app/current` 
 SmartCast's own Home screen, so launched apps stay open, and it waits for a launch in progress.
 Choosing an app or SmartCast Home clears the flag and keeps the source ID for a later
 restriction.
+
+Soundbar inputs use `T_DEVICE_V1` at `input/{port}`. The original `NAME` selects the source.
+The optional `VALUE.NAME` labels it on the remote. A rename reads the port’s own hash,
+preserves its `VALUE.METADATA`, writes just that port and checks the returned name.
+Clearing the name restores the original label. This was verified on an inactive input
+without switching the active source.
+
+`SettingsBackups` verifies the selected device and reads only the relevant menu tree.
+`SettingsArchive` keeps the original TV file and an independent soundbar file. Soundbar
+settings are global. Only supported tuning, input names and specific system preferences
+are eligible. An empty input name is a restorable value. When a soundbar omits its model
+from device info, Lumo can use an explicit model attribute from its LAN advertisement
+after verifying the paired certificate and serial. A display name cannot identify the model.
 
 The recorded soundbar menu has no LED brightness or light switch. Its `system/eco_power`
 setting controls standby. The TV's power indicator setting belongs to the TV alone.

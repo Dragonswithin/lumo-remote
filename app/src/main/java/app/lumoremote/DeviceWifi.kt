@@ -8,9 +8,9 @@ import java.io.IOException
 import javax.net.ssl.SSLException
 import org.json.JSONArray
 
-internal enum class WifiDevice(val label: Guidance, val root: String, val genericModel: String) {
-    TV(Guidance(R.string.device_tv), "tv_settings", "SmartCast TV"),
-    SOUNDBAR(Guidance(R.string.nearby_soundbar), "audio_settings", "SmartCast soundbar"),
+internal enum class WifiDevice(val kind: String, val label: Guidance, val root: String, val genericModel: String) {
+    TV("tv", Guidance(R.string.device_tv), "tv_settings", "SmartCast TV"),
+    SOUNDBAR("soundbar", Guidance(R.string.nearby_soundbar), "audio_settings", "SmartCast soundbar"),
 }
 
 internal data class WifiConnection(val link: String, val status: String, val ssid: String)

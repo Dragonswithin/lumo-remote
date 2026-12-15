@@ -73,18 +73,18 @@ internal class Soundbar(private val device: Device) {
         else -> null
     }
 
-    private fun status(active: Boolean?) =
+    private fun wifiStatus(active: Boolean?) =
         BarWifi(active, runCatching { DeviceWifi(device, WifiDevice.SOUNDBAR).connection() }.getOrNull())
 
-    fun wifiStatus() = status(hotspot())
+    fun wifiStatus() = wifiStatus(hotspot())
 
     fun setHotspot(enabled: Boolean): BarWifi {
         // The broadcast can expire while the confirmation is open. Never toggle a stale value.
         val current = requireInputValue(hotspot()) { Guidance(R.string.label_wifi_unknown) }
-        if (current == enabled) return status(current)
+        if (current == enabled) return wifiStatus(current)
         device.wifiAction(BAR_AUDIO + if (enabled) "cast/start_soft_ap" else "cast/stop_soft_ap")
         repeat(6) {
-            if (hotspot() == enabled) return status(enabled)
+            if (hotspot() == enabled) return wifiStatus(enabled)
             if (it < 5) Thread.sleep(500)
         }
         unavailable(Guidance(R.string.issue_hotspot_unconfirmed))

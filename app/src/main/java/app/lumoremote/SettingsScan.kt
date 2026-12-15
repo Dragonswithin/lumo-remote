@@ -1,5 +1,5 @@
 /**
- * Reads the active input and advertised TV settings over pinned SmartCast on a worker. No writes
+ * Reads advertised settings and the active TV input over pinned SmartCast on a worker. No writes
  * or persistence. Bounded traversal excludes actions and secrets. A changed input, changed preset
  * or lost connection invalidates a scan. Unsupported submenus count as partial results.
  */
@@ -7,17 +7,18 @@ package app.lumoremote
 
 import org.json.JSONException
 
-internal data class TvSettingsScan(
+internal data class SettingsScan(
     val input: String,
-    val settings: Map<String, LiveTvSetting>,
+    val settings: Map<String, LiveSetting>,
     val missed: Int,
 ) {
-    fun copyFor(owner: TvProfile, kind: TvCopyKind) = TvSettingsCopy(
+    fun copyFor(owner: BackupProfile, kind: CopyKind) = SettingsCopy(
         uid(), owner, System.currentTimeMillis(), kind, input, settings.values.map { it.saved }, missed,
     )
 }
 
-internal fun Device.backupInput(): String {
+internal fun Device.backupInput(type: WifiDevice): String {
+    if (type == WifiDevice.SOUNDBAR) return ""
     val selected = inputs().singleOrNull { it.selected } ?: return ""
     return selected.id.takeIf { Regex("[a-z0-9_]{1,64}").matches(it) }.orEmpty()
 }
@@ -26,28 +27,29 @@ internal fun Device.picturePreset(): String =
     value("/menu_native/dynamic/tv_settings/$BACKUP_MODE").toString().removeSuffix("*")
 
 internal fun Menus.liveSetting(
+    type: WifiDevice,
     folder: String,
     name: String,
     item: AdvertisedSetting,
     parentEnabled: Boolean,
-): LiveTvSetting? {
+): LiveSetting? {
     val live = item.live ?: return null
     if (live.isNull("VALUE")) return null
     val entry = describe(folder, name, item, live.get("VALUE")) ?: return null
-    val saved = TvSettingValue.from(folder, entry) ?: return null
-    return LiveTvSetting(saved, entry, parentEnabled && !item.wire.flag("HIDDEN"))
+    val saved = SavedSetting.from(type, folder, entry) ?: return null
+    return LiveSetting(saved, entry, parentEnabled && !item.wire.flag("HIDDEN"))
 }
 
-internal fun Device.scanSettings(onRead: (Int) -> Unit = {}): TvSettingsScan {
-    val menus = Menus(this, "tv")
-    val input = backupInput()
-    val settings = linkedMapOf<String, LiveTvSetting>()
+internal fun Device.scanSettings(type: WifiDevice, onRead: (Int) -> Unit = {}): SettingsScan {
+    val menus = Menus(this, type.kind)
+    val input = backupInput(type)
+    val settings = linkedMapOf<String, LiveSetting>()
     val queue = ArrayDeque<Pair<String, Boolean>>()
     val visited = mutableSetOf<String>()
     var missed = 0
 
     fun add(folder: String, enabled: Boolean) {
-        if (!validTvFolder(folder) || !visited.add(folder)) return
+        if (!type.backupFolder(folder) || !visited.add(folder)) return
         requireInput(visited.size <= 80) { Guidance(R.string.backup_too_large) }
         queue.addLast(folder to enabled)
     }
@@ -75,23 +77,23 @@ internal fun Device.scanSettings(onRead: (Int) -> Unit = {}): TvSettingsScan {
                     }
                     continue
                 }
-                val live = menus.liveSetting(folder, name, item, enabled) ?: continue
+                val live = menus.liveSetting(type, folder, name, item, enabled) ?: continue
                 settings[live.saved.path] = live
-                requireInput(settings.size <= MAX_TV_VALUES) { Guidance(R.string.backup_too_large) }
+                requireInput(settings.size <= MAX_SETTINGS) { Guidance(R.string.backup_too_large) }
             } catch (_: JSONException) {
                 missed++
             }
         }
         // Some firmware omits these folders from the parent even when their controls work
         // in the dedicated picture and privacy screens.
-        if (folder.isEmpty()) add("picture", true)
+        if (folder.isEmpty() && type == WifiDevice.TV) add("picture", true)
         if (folder == TV_ADMIN) add("$TV_ADMIN/advertising", enabled)
         if (settings.isNotEmpty()) onRead(settings.size)
     }
     requireInput(settings.isNotEmpty()) { Guidance(R.string.backup_empty) }
     val preset = settings[BACKUP_MODE]?.saved?.value
-    requireInput(input == backupInput() && (preset == null || picturePreset().equals(preset, true))) {
+    requireInput(input == backupInput(type) && (preset == null || picturePreset().equals(preset, true))) {
         Guidance(R.string.issue_picture_context)
     }
-    return TvSettingsScan(input, settings, missed.coerceAtMost(MAX_TV_VALUES))
+    return SettingsScan(input, settings, missed.coerceAtMost(MAX_SETTINGS))
 }

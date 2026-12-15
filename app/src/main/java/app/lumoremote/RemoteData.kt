@@ -180,10 +180,22 @@ internal fun matching(state: JSONObject, kind: String, details: JSONObject): JSO
     return old
 }
 
-internal fun selectedTvRecord(state: JSONObject, id: String): JSONObject =
+internal fun JSONObject.activeRemote(id: String, kind: String, volumeFor: String?): Boolean {
+    if (volumeFor == null) return string("selected") == id
+    if (kind != "soundbar" || string("selected") != volumeFor) return false
+    val tv = rows("devices").singleOrNull { it.string("kind") == "tv" && it.string("id") == volumeFor }
+    return tv != null && volumeRoute(this, tv).activeBarId == id
+}
+
+internal fun selectedDeviceRecord(
+    state: JSONObject,
+    id: String,
+    type: WifiDevice = WifiDevice.TV,
+    volumeFor: String? = null,
+): JSONObject =
     requireInputValue(
         state.rows("devices").singleOrNull {
-            it.string("id") == id && it.string("kind") == "tv" && state.string("selected") == id
+            it.string("id") == id && it.string("kind") == type.kind && state.activeRemote(id, type.kind, volumeFor)
         }
     ) { Guidance(R.string.issue_active_pairing_changed) }
 
@@ -196,8 +208,7 @@ internal fun checkedWifiRecord(
     selectedAtOpen: String?,
 ): JSONObject {
     val tv = type == WifiDevice.TV
-    val kind = if (tv) "tv" else "soundbar"
-    val row = state.rows("devices").singleOrNull { it.string("id") == id && it.string("kind") == kind }
+    val row = state.rows("devices").singleOrNull { it.string("id") == id && it.string("kind") == type.kind }
     requireInput(
         row != null && state.string("selected") == selectedAtOpen &&
             PairedDevice.read(row).endpoint == peer &&

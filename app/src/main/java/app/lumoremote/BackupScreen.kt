@@ -1,6 +1,6 @@
 /**
- * Presents local TV copies, the returning-TV prompt and grouped restore choices. Compose runs
- * on main. TvBackupModel owns all persistence, validation and background work. Failed and
+ * Presents local TV and soundbar copies, recovery prompts and grouped restore choices. Compose runs
+ * on main. BackupModel owns all persistence, validation and background work. Failed and
  * unavailable settings stay visible without issuing commands from the UI.
  */
 package app.lumoremote
@@ -28,15 +28,18 @@ import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
 
+internal val WifiDevice.backupTitle
+    get() = if (this == WifiDevice.TV) R.string.backup_title else R.string.bar_backup_title
+
 @Composable
 private fun settingCount(count: Int) = pluralStringResource(R.plurals.backup_count, count, count)
 
 @Composable
-internal fun BackupOffer(model: TvBackupModel, target: String, navigate: (String) -> Unit) {
+internal fun BackupOffer(model: BackupModel, target: String, navigate: (String) -> Unit) {
     val suggestion = model.offer ?: return
     val copy = suggestion.copy
     ConfirmAction(
-        stringResource(R.string.backup_found),
+        stringResource(if (model.soundbar) R.string.bar_backup_found else R.string.backup_found),
         stringResource(R.string.backup_found_detail, target, settingCount(copy.settings.size), copy.date()),
         stringResource(R.string.backup_review),
         { model.answer(suggestion, false, navigate) },
@@ -46,7 +49,7 @@ internal fun BackupOffer(model: TvBackupModel, target: String, navigate: (String
 }
 
 @Composable
-internal fun TvBackupScreen(model: TvBackupModel, target: String?, back: () -> Unit) {
+internal fun BackupScreen(model: BackupModel, target: String?, back: () -> Unit) {
     val plan = model.plan
     val report = model.report
     val list = plan == null && report == null
@@ -55,12 +58,12 @@ internal fun TvBackupScreen(model: TvBackupModel, target: String?, back: () -> U
     val title = when {
         plan != null -> R.string.backup_preview
         report != null -> R.string.backup_report
-        else -> R.string.backup_title
+        else -> model.type.backupTitle
     }
     NativeSettingsPage(
         stringResource(title),
         back = if (model.restoring) null else up,
-        backLabel = stringResource(if (list) R.string.label_settings else R.string.backup_title),
+        backLabel = stringResource(if (list) R.string.label_settings else model.type.backupTitle),
         scroll = false,
     ) {
         if (target != null) SettingsNote(stringResource(R.string.backup_target, target))
@@ -78,15 +81,18 @@ internal fun TvBackupScreen(model: TvBackupModel, target: String?, back: () -> U
 }
 
 @Composable
-private fun BackupList(model: TvBackupModel, target: String?) {
-    var deleting by remember { mutableStateOf<TvSettingsCopy?>(null) }
+private fun BackupList(model: BackupModel, target: String?) {
+    var deleting by remember { mutableStateOf<SettingsCopy?>(null) }
     val destination = model.destination
+    val bar = model.soundbar
+    val original = if (bar) R.string.bar_backup_this else R.string.backup_this
+    val sameModel = if (bar) R.string.bar_backup_identical else R.string.backup_identical
     val copies = remember(model.copies, destination) {
         model.copies.groupBy {
             when {
                 destination?.accepts(it.owner) != true -> R.string.backup_other
-                destination.identity == it.owner.identity -> R.string.backup_this
-                else -> R.string.backup_identical
+                destination.identity == it.owner.identity -> original
+                else -> sameModel
             }
         }
     }
@@ -96,30 +102,31 @@ private fun BackupList(model: TvBackupModel, target: String?) {
                 model.automatic?.let {
                     PreferenceSwitch(
                         stringResource(R.string.backup_auto),
-                        stringResource(R.string.backup_auto_hint),
+                        stringResource(if (bar) R.string.bar_backup_auto_hint else R.string.backup_auto_hint),
                         it,
                         !model.busy,
                         model::automatic,
                     )
                 }
-                if (target == null) SettingsNote(stringResource(R.string.backup_no_target))
+                if (target == null)
+                    SettingsNote(stringResource(if (bar) R.string.bar_backup_no_target else R.string.backup_no_target))
                 else SettingsButton(
                     stringResource(R.string.backup_new),
                     model::save,
                     Modifier.fillMaxWidth(),
                     enabled = !model.busy && destination != null,
                 )
-                SettingsNote(stringResource(R.string.backup_scope))
-                SettingsNote(stringResource(R.string.backup_apply_hint))
+                SettingsNote(stringResource(if (bar) R.string.bar_backup_scope else R.string.backup_scope))
+                SettingsNote(stringResource(if (bar) R.string.bar_backup_apply_hint else R.string.backup_apply_hint))
             }
         }
         if (model.copies.isEmpty() && !model.busy) item { SettingsNote(stringResource(R.string.backup_no_copies)) }
-        for (section in listOf(R.string.backup_this, R.string.backup_identical, R.string.backup_other)) {
+        for (section in listOf(original, sameModel, R.string.backup_other)) {
             val group = copies[section] ?: continue
             item { Text(stringResource(section), style = MaterialTheme.typography.titleMedium) }
             items(group, key = { it.id }) { copy ->
                 SettingsPanel {
-                    CopyLabel(copy, model.addresses[copy.owner.identity])
+                    CopyLabel(copy, model)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (section != R.string.backup_other) {
                             SettingsButton(
@@ -151,7 +158,7 @@ private fun BackupList(model: TvBackupModel, target: String?) {
     }
 }
 
-private fun TvSettingsCopy.date(): String =
+private fun SettingsCopy.date(): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(created))
 
 @Composable
@@ -162,24 +169,29 @@ private fun inputName(id: String) = when {
 }
 
 @Composable
-private fun CopyLabel(copy: TvSettingsCopy, address: String?) {
+private fun CopyLabel(copy: SettingsCopy, model: BackupModel) {
+    val address = model.addresses[copy.owner.identity]
     val kind = when (copy.kind) {
-        TvCopyKind.SAVED -> R.string.backup_manual_kind
-        TvCopyKind.AUTOMATIC -> R.string.backup_auto_kind
-        TvCopyKind.BEFORE_RESET -> R.string.backup_reset_kind
-        TvCopyKind.BEFORE_RESTORE -> R.string.backup_recovery_kind
+        CopyKind.SAVED -> R.string.backup_manual_kind
+        CopyKind.AUTOMATIC -> if (model.previousAutomatic(copy)) R.string.bar_backup_previous
+            else R.string.backup_auto_kind
+        CopyKind.BEFORE_RESET -> R.string.backup_reset_kind
+        CopyKind.BEFORE_RESTORE -> R.string.backup_recovery_kind
     }
     Text(stringResource(kind) + " · " + copy.date(), fontWeight = FontWeight.SemiBold)
     val name = copy.owner.model.ifEmpty { stringResource(R.string.backup_missing_model) }
-    val source = address ?: stringResource(R.string.backup_saved_from, copy.owner.identity.take(5).uppercase())
+    val tv = copy.owner.type == WifiDevice.TV
+    val from = if (tv) R.string.backup_saved_from else R.string.bar_backup_saved_from
+    val source = address ?: stringResource(from, copy.owner.identity.take(5).uppercase())
     val mode = copy.settings.firstOrNull { it.path == BACKUP_MODE }?.value
-    SettingsNote(listOfNotNull(name, source, inputName(copy.input), mode).joinToString(" · "))
+    val input = if (tv) inputName(copy.input) else null
+    SettingsNote(listOfNotNull(name, source, input, mode).joinToString(" · "))
     SettingsNote(settingCount(copy.settings.size))
     if (copy.missed > 0) SettingsNote(stringResource(R.string.backup_partial))
 }
 
 @Composable
-private fun ColumnScope.RestoreChoices(model: TvBackupModel, plan: TvRestorePlan, target: String) {
+private fun ColumnScope.RestoreChoices(model: BackupModel, plan: RestorePlan, target: String) {
     var confirm by remember(plan) { mutableStateOf(false) }
     var expanded by remember(plan) { mutableStateOf(emptySet<String>()) }
     val selection = model.checked
@@ -194,8 +206,8 @@ private fun ColumnScope.RestoreChoices(model: TvBackupModel, plan: TvRestorePlan
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         item {
             SettingsPanel {
-                CopyLabel(plan.source, model.addresses[plan.source.owner.identity])
-                SettingsNote(stringResource(R.string.backup_picture_scope, inputName(plan.input)))
+                CopyLabel(plan.source, model)
+                if (!model.soundbar) SettingsNote(stringResource(R.string.backup_picture_scope, inputName(plan.input)))
                 if (skipped > 0) SettingsNote(stringResource(R.string.backup_skips, skipped))
                 SettingsNote(stringResource(R.string.backup_choose_hint))
             }
@@ -233,7 +245,7 @@ private fun ColumnScope.RestoreChoices(model: TvBackupModel, plan: TvRestorePlan
     if (confirm) {
         val chosen = plan.fields.filter { it.saved.path in selection }
         val detail = listOfNotNull(
-            stringResource(R.string.backup_restore_help),
+            stringResource(if (model.soundbar) R.string.bar_backup_restore_help else R.string.backup_restore_help),
             if (chosen.any { it.saved.privacy }) stringResource(R.string.backup_restore_privacy) else null,
             if (chosen.any { it.saved.group == "devices" }) stringResource(R.string.backup_restore_input) else null,
             if (chosen.any { it.saved.folder.startsWith("picture/color_calibration") } &&
@@ -267,6 +279,7 @@ private fun RestoreGroup(
         "calibration" -> stringResource(R.string.label_calibration)
         "privacy" -> stringResource(R.string.label_tv_privacy)
         "devices" -> stringResource(R.string.label_tv_inputs)
+        "input" -> stringResource(R.string.bar_backup_inputs)
         else -> settingLabel(group, "")
     }
     val state = when (count) {
@@ -300,7 +313,7 @@ private fun RestoreGroup(
     }
 }
 
-private fun valueName(value: TvSettingValue): String {
+private fun valueName(value: SavedSetting): String {
     val prefix = value.folder.split('/').drop(1).joinToString(" · ") { settingLabel(it, "") }
     return if (prefix.isBlank()) value.label else "$prefix · ${value.label}"
 }
@@ -318,11 +331,14 @@ private fun RestoreOption(field: RestoreField, checked: Boolean, enabled: Boolea
         Checkbox(checked, onCheckedChange = null, enabled = enabled)
         Column {
             Text(valueName(saved))
+            val original = stringResource(R.string.bar_backup_original)
+            val wanted = saved.value.ifEmpty { original }
+            val current = field.current?.value.orEmpty().ifEmpty { original }
             SettingsNote(
                 when {
-                    !field.available -> stringResource(R.string.backup_cannot, saved.value)
-                    field.matches -> stringResource(R.string.backup_equal, saved.value)
-                    else -> stringResource(R.string.backup_current, field.current?.value.orEmpty(), saved.value)
+                    !field.available -> stringResource(R.string.backup_cannot, wanted)
+                    field.matches -> stringResource(R.string.backup_equal, wanted)
+                    else -> stringResource(R.string.backup_current, current, wanted)
                 }
             )
         }
@@ -330,7 +346,7 @@ private fun RestoreOption(field: RestoreField, checked: Boolean, enabled: Boolea
 }
 
 @Composable
-private fun RestoreSummary(report: TvRestoreReport, done: () -> Unit) {
+private fun RestoreSummary(report: RestoreReport, done: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SettingsPanel {

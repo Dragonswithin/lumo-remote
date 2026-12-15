@@ -29,14 +29,14 @@ class TvBackupsTest {
         for (private in listOf("private-", "STATIC", "METADATA", "HASHVAL", tv.serial, tv.peer.host + ":")) {
             assertFalse(stored.contains(private))
         }
-        assertEquals(listOf(copy), TvBackupStore(tv.file).all())
+        assertEquals(listOf(copy), SettingsArchive(tv.file).all())
     }
 
     @Test
     fun pairingTheSameTvAgainOffersTheOldCopyBeforeSavingFactoryDefaults() {
         assertNull(observe())
         val first = archive.all().single()
-        assertEquals(TvCopyKind.AUTOMATIC, first.kind)
+        assertEquals(CopyKind.AUTOMATIC, first.kind)
         assertNull(observe())
         assertEquals(first, archive.all().single())
         tv.values[brightness] = 30
@@ -49,7 +49,7 @@ class TvBackupsTest {
         assertNull(observe())
         assertEquals(2, archive.all().size)
         assertEquals(first, archive.all().last())
-        assertNull(TvBackupStore(tv.file).returning(offer.owner, tv.input))
+        assertNull(SettingsArchive(tv.file).returning(offer.owner, tv.input))
     }
 
     @Test
@@ -58,7 +58,7 @@ class TvBackupsTest {
         val display = SetupDisplay()
         val setup = DeviceSetup(display, state) { 1000L }
         val info = json("SETTINGS_ROOT" to "tv_settings", "SERIAL_NUMBER" to "fixture", "MODEL_NAME" to "Display")
-        fun paired(id: String) = TvProfile.verified(selectedTvRecord(state.snapshot(), id), info)
+        fun paired(id: String) = BackupProfile.verified(selectedDeviceRecord(state.snapshot(), id), info)
         val initial = setup.startTv("192.0.2.10", "")
         val id = setup.finishTv(initial.session, "0123")
         val first = paired(id)
@@ -105,9 +105,9 @@ class TvBackupsTest {
         val report = tv.restore(plan, setOf(brightness))
         assertEquals(listOf(brightness), tv.writes)
         assertEquals("On", tv.values["audio/tv_speakers"])
-        assertEquals(TvRestoreReport(1, 0, emptyList(), true), report)
+        assertEquals(RestoreReport(1, 0, emptyList(), true), report)
         val recovery = archive.all().first()
-        assertEquals(TvCopyKind.BEFORE_RESTORE, recovery.kind)
+        assertEquals(CopyKind.BEFORE_RESTORE, recovery.kind)
         assertEquals(plan.destination, recovery.owner)
         assertEquals("18", recovery.settings.single { it.path == brightness }.value)
         tv.restore(tv.preview(recovery))
@@ -130,7 +130,7 @@ class TvBackupsTest {
         assertEquals("system/power_mode", tv.writes.last())
         assertEquals(6, report.updated)
         assertEquals(4, report.matched)
-        assertEquals(emptyList<TvSettingValue>(), report.problems)
+        assertEquals(emptyList<SavedSetting>(), report.problems)
         assertEquals(original, tv.values)
     }
 
@@ -177,7 +177,7 @@ class TvBackupsTest {
             assertThrows(IllegalArgumentException::class.java) { tv.restore(plan, setOf(path)) }
         }
         assertThrows(IllegalArgumentException::class.java) { tv.restore(plan, emptySet()) }
-        assertEquals(TvRestoreReport(0, plan.selectable.size, emptyList(), false), tv.restore(plan))
+        assertEquals(RestoreReport(0, plan.selectable.size, emptyList(), false), tv.restore(plan))
         assertTrue(tv.writes.isEmpty())
     }
 
@@ -265,23 +265,23 @@ class TvBackupsTest {
         assertTrue(user in archive.all())
         tv.missingFolder = ""
         val reset = backups.save(tv.target, { true }, reset = true)
-        assertEquals(TvCopyKind.BEFORE_RESET, reset.kind)
+        assertEquals(CopyKind.BEFORE_RESET, reset.kind)
         archive.delete(user.id)
-        assertFalse(user in TvBackupStore(tv.file).all())
+        assertFalse(user in SettingsArchive(tv.file).all())
         assertThrows(IllegalArgumentException::class.java) { archive.get(user.id) }
     }
 
     @Test
     fun disablingAutomaticBackupsPersistsAndTheUserCanStillSaveManually() {
         archive.setAutomatic(false)
-        assertFalse(TvBackupStore(tv.file).automatic())
+        assertFalse(SettingsArchive(tv.file).automatic())
         assertNull(observe())
         assertTrue(tv.reads.isEmpty())
         val manual = tv.save()
         tv.pair()
         assertEquals(manual, observe()?.copy)
         archive.delete(manual.id)
-        val restored = TvBackupStore(tv.file)
+        val restored = SettingsArchive(tv.file)
         assertFalse(restored.automatic())
         assertTrue(restored.all().isEmpty())
     }
@@ -332,7 +332,7 @@ class TvBackupsTest {
             .put("path", "system/reset_and_admin/factory_reset")
         for (bytes in listOf(row.toString().toByteArray(), byteArrayOf(1), good + byteArrayOf(40))) {
             tv.file.replace(bytes)
-            val restored = TvBackupStore(tv.file)
+            val restored = SettingsArchive(tv.file)
             assertThrows(IllegalStateException::class.java) { restored.all() }
             assertThrows(IllegalStateException::class.java) { restored.setAutomatic(false) }
             assertArrayEquals(bytes, tv.file.read())

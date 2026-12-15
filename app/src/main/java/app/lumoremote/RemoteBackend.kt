@@ -33,10 +33,16 @@ internal class RemoteBackend(context: Context) {
     private val volume = VolumeControls()
     val catalog = Catalog(context.filesDir)
     private val group = GroupRemote(net, Executors.newFixedThreadPool(16))
-    private val pictureLock = Any()
-    val backups = TvBackups(
-        store, net, TvBackupStore(PrivateFile(File(context.filesDir, "tv-settings.json"))), pictureLock,
-    )
+    private val settingsLock = Any()
+    private val filesDir = context.filesDir
+    private fun archive(type: WifiDevice) =
+        SettingsArchive(PrivateFile(File(filesDir, "${type.kind}-settings.json")), type)
+    val tvBackups = SettingsBackups(store, net, archive(WifiDevice.TV), settingsLock)
+    private val soundbarBackups = SettingsBackups(store, net, archive(WifiDevice.SOUNDBAR), settingsLock) { host ->
+        net.discover(WifiDevice.SOUNDBAR).singleOrNull { it.host == host }?.model.orEmpty()
+    }
+
+    fun backupsFor(type: WifiDevice) = if (type == WifiDevice.TV) tvBackups else soundbarBackups
     private val launchLock = Any()
     private var nextHome = 0L
 
@@ -90,10 +96,10 @@ internal class RemoteBackend(context: Context) {
     fun device(target: String, kind: String) = selection(target).device(kind)
 
     fun <T> picture(target: String, writing: Boolean = false, read: PictureModes.() -> T): T =
-        synchronized(pictureLock) {
+        synchronized(settingsLock) {
             val device = device(target, "tv")
             if (writing) device.requirePower()
-            PictureModes(device).read().also { if (writing) backups.changed() }
+            PictureModes(device).read().also { if (writing) tvBackups.changed() }
         }
 
     fun browse(target: String, kind: String, folder: String): List<MenuEntry> {
@@ -104,7 +110,7 @@ internal class RemoteBackend(context: Context) {
             return menu.mobileDevices(pairing.string("device_id").ifEmpty { store.deviceId() })
         }
         return if (kind == "tv" && folder.substringBefore('/') == "picture")
-            synchronized(pictureLock) { menu.browse(folder) }
+            synchronized(settingsLock) { menu.browse(folder) }
         else menu.browse(folder)
     }
 
@@ -116,7 +122,7 @@ internal class RemoteBackend(context: Context) {
         value: String,
         context: String?,
     ) =
-        synchronized(pictureLock) {
+        synchronized(settingsLock) {
             val device = device(target, kind)
             if (kind == "tv") device.requirePower()
             if (context != null)
@@ -135,7 +141,10 @@ internal class RemoteBackend(context: Context) {
                 if (kind == "soundbar") volume.exclusive { menu.change(folder, name, value, known) }
                 else menu.change(folder, name, value, known)
             } else menu.change(folder, name, value)
-        }.also { if (kind == "tv") backups.changed() }
+        }.also {
+            if (kind == "tv") tvBackups.changed()
+            else if (name !in setOf("mute", "volume", "sleep_timer")) soundbarBackups.changed()
+        }
 
     fun action(
         target: String,
@@ -147,17 +156,27 @@ internal class RemoteBackend(context: Context) {
         saveBeforeReset: Boolean = false,
         active: () -> Boolean = { true },
     ) =
-        synchronized(pictureLock) {
+        synchronized(settingsLock) {
             val device = device(target, kind)
             if (kind == "tv") device.requirePower()
-            if (saveBeforeReset && kind == "tv" && folder == TV_ADMIN && name == TV_FACTORY_RESET &&
-                confirmation == "RESET"
-            ) {
-                backups.save(target, active, reset = true)
+            val barReset = kind == "soundbar" && "$folder/$name" == BAR_RESET
+            val reset = barReset || kind == "tv" && folder == TV_ADMIN && name == TV_FACTORY_RESET
+            if (saveBeforeReset && reset && confirmation == "RESET") {
+                val type = if (barReset) WifiDevice.SOUNDBAR else WifiDevice.TV
+                backupsFor(type).save(target, active, reset = true)
             }
             Menus(device, kind).action(folder, name, confirmation, text) {
                 requireInput((!saveBeforeReset || active()) && device(target, kind).peer == device.peer) {
                     Guidance(R.string.issue_active_pairing_changed)
+                }
+            }.also {
+                // A wired soundbar can restart with the same address and certificate, without
+                // asking to pair again. A lost reset reply may also mean it already restarted.
+                if (barReset) store.update { state ->
+                    val row = state.rows("devices").singleOrNull {
+                        it.string("id") == target && it.string("kind") == kind
+                    }
+                    if (row != null && PairedDevice.read(row).endpoint == device.peer) row.put(BACKUP_PAIR, uid())
                 }
             }
         }
@@ -257,7 +276,7 @@ internal class RemoteBackend(context: Context) {
         net.requestSetupWifi(manual, state)
 
     fun finishTv(setup: DeviceSetup, token: String, code: String) =
-        synchronized(pictureLock) { setup.finishTv(token, code) }
+        synchronized(settingsLock) { setup.finishTv(token, code) }
 
     fun icon(id: String) =
         catalog.icon(
@@ -368,10 +387,10 @@ internal class RemoteBackend(context: Context) {
     }
 
     fun input(target: String, id: String, uhd: UhdColor?) =
-        synchronized(pictureLock) {
+        synchronized(settingsLock) {
             val tv = device(target, "tv")
             tv.requirePower()
-            tv.selectInput(id, uhd).also { if (uhd != null) backups.changed() }
+            tv.selectInput(id, uhd).also { if (uhd != null) tvBackups.changed() }
         }
 
     private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): Boolean {

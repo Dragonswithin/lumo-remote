@@ -26,6 +26,12 @@ internal enum class RemoteService(val type: String) {
             CAST_AUDIO -> txt["md"]?.takeIf(barModel::containsMatchIn)
         }
 
+    // Service names and "name" are user-editable. Only model attributes can identify a product.
+    fun advertisedModel(txt: Map<String, String>): String {
+        val field = if (this == CAST_AUDIO) "md" else "mdl"
+        return txt[field]?.trim()?.takeIf { safeDeviceText(it) && it.any(Char::isDigit) }.orEmpty()
+    }
+
     companion object {
         private val barModel = Regex("""sound\s*bar|\bSB\d""", RegexOption.IGNORE_CASE)
 

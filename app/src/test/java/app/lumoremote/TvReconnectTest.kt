@@ -70,7 +70,7 @@ class TvReconnectTest {
     @Test
     fun wifiToEthernetAndBackChangesOnlyTheHostAndSurvivesRestart() {
         store.update { state ->
-            selectedTvRecord(state, id).put("show_channels", true).put("screen_off_input", "hdmi1")
+            selectedDeviceRecord(state, id).put("show_channels", true).put("screen_off_input", "hdmi1")
             state.put("shortcuts", JSONArray().put(json("id" to "example")))
         }
         val expected = store.snapshot()
@@ -79,12 +79,12 @@ class TvReconnectTest {
         assertEquals(wired, reconnect())
         assertEquals(listOf(other, wired), inspected)
         assertEquals(listOf(wired), authorized)
-        selectedTvRecord(expected, id).put("host", wired)
+        selectedDeviceRecord(expected, id).put("host", wired)
         assertEquals(expected.toString(), load().snapshot().toString())
         numbers.remove(wired)
         numbers[wifi] = "fixture"
         assertEquals(wifi, reconnect(wired))
-        selectedTvRecord(expected, id).put("host", wifi)
+        selectedDeviceRecord(expected, id).put("host", wifi)
         assertEquals(expected.toString(), load().snapshot().toString())
         assertEquals(listOf(wired, wifi), authorized)
     }
@@ -123,7 +123,7 @@ class TvReconnectTest {
     @Test
     fun anAddressAlreadyUsedByAnotherRemoteIsSkipped() {
         store.update { state ->
-            val second = selectedTvRecord(state, id).copyJson()
+            val second = selectedDeviceRecord(state, id).copyJson()
                 .put("id", "second").put("serial", "another").put("host", wired)
             state.getJSONArray("devices").put(second)
         }
@@ -142,7 +142,7 @@ class TvReconnectTest {
         afterInfo = { active = false }
         assertNull(reconnect())
         active = true
-        afterInfo = { store.update { selectedTvRecord(it, id).put(BACKUP_PAIR, uid()) } }
+        afterInfo = { store.update { selectedDeviceRecord(it, id).put(BACKUP_PAIR, uid()) } }
         assertNull(reconnect())
         afterInfo = { store.update { it.put("selected", "all") } }
         assertNull(reconnect())
@@ -168,18 +168,18 @@ class TvReconnectTest {
     @Test
     fun legacyPairingLearnsSerialOnlyAtThePinnedAddressWithWorkingAuthorization() {
         for (number in listOf("000000", "unknown", "N/A", "", "x\u0001")) {
-            store.update { selectedTvRecord(it, id).put("serial", number) }
+            store.update { selectedDeviceRecord(it, id).put("serial", number) }
             assertNull(reconnect())
         }
         assertEquals(0, discoveries)
-        store.update { selectedTvRecord(it, id).remove("serial") }
+        store.update { selectedDeviceRecord(it, id).remove("serial") }
         numbers[wifi] = "fixture"
         display.authenticate = false
         assertThrows(RemoteException::class.java) { net.identify(store, id) }
         assertTrue(publicDevices(store.snapshot()).current!!.needsIdentity)
         display.authenticate = true
         assertFalse(net.identify(store, id).current!!.needsIdentity)
-        assertEquals("fixture", selectedTvRecord(load().snapshot(), id).string("serial"))
+        assertEquals("fixture", selectedDeviceRecord(load().snapshot(), id).string("serial"))
         assertEquals(wired, reconnect())
     }
 }

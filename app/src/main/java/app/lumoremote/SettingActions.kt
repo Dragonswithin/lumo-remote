@@ -40,7 +40,7 @@ internal val barActions =
 internal val resetActions =
     mapOf(
         "$TV_ADMIN/$TV_FACTORY_RESET" to (R.string.confirm_system_reset_and_admin_factory_reset),
-        "system/reset_defaults" to (R.string.confirm_system_reset_defaults),
+        BAR_RESET to (R.string.confirm_system_reset_defaults),
     )
 internal val namedActions =
     mapOf(

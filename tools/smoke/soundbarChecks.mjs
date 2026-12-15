@@ -1,0 +1,116 @@
+// Checks only the disposable Android 17 AVD against the loopback soundbar. A simulated wired
+// reset keeps its address, certificate and serial, so recovery must work without re-pairing.
+import assert from 'node:assert/strict';
+
+export async function checkSoundbar(context) {
+  const {tap,hold,until,capture,goRemote,ui,devices,pkg,identity,shell,reveal,type,labelMatches} = context;
+  const source = devices.panel().barInput;
+  const initial = {...devices.barAudio};
+  const saved = async () => {
+    const text = await shell('su',identity,'cat','/data/data/'+pkg+'/files/soundbar-settings.json').catch(() => '');
+    return text && JSON.parse(text).copies;
+  };
+  const ready = async label => until(label,async () =>
+    (await ui()).some(n => labelMatches(n,label,true) && n.enabled === 'true'));
+  await goRemote();
+  await tap('Next remote');
+  await ready('Soundbar settings');
+  await until('automatic soundbar copy',async () => (await saved())?.[0]?.kind === 'AUTOMATIC');
+  await capture('bar-remote','Soundbar tuning');
+  await tap('Soundbar settings');
+  await tap('Network');
+  await tap('Turn on access point');
+  await capture('bar-hotspot-confirm','Turn on access point?');
+  assert.equal(devices.panel().links.bar.hotspot,false);
+  await tap('Cancel');
+  assert.equal(devices.panel().links.bar.hotspot,false);
+  for (const state of ['on','off']) {
+    const action = 'Turn '+state+' access point';
+    await tap(action);
+    await ready(action+'?');
+    await tap(action);
+    await ready('Wi-Fi access point is '+state);
+    assert.equal(devices.panel().links.bar.hotspot,state==='on');
+    assert.equal(devices.panel().links.bar.active,'Ethernet');
+  }
+  await tap('Network details');
+  await tap('Back');
+  await ready('Wi-Fi access point is off');
+  await tap('Back');
+  await tap('Back to Remote');
+  await hold('CURRENT INPUT:');
+  await tap('Rename · AUX 2');
+  await type('Name','Radio');
+  await tap('Apply');
+  await capture('bar-renamed','Rename · Radio');
+  assert.equal(devices.barNames[1],'Radio');
+  assert.equal(devices.panel().barInput,source);
+  await tap('Back to Remote');
+  await tap('CURRENT INPUT:');
+  await capture('bar-names-picker','Radio · AUX 2');
+  await shell('input','keyevent','BACK');
+  await until('automatic copy of the edited name',async () => (await saved())?.[0]?.settings.some(
+    item => item.path==='input/input1' && item.value==='Radio'));
+  await tap('Settings');
+  await tap('Soundbar settings backups');
+  await tap('Save a copy now');
+  await capture('bar-backups','Saved a copy on this phone.');
+  const [copy] = await saved();
+  assert.equal(copy.kind,'SAVED');
+  assert.equal(copy.model,'Test Soundbar');
+  assert.equal(copy.settings.length,14);
+  const excluded = new Set(['input/current_input','audio/volume','audio/mute','system/sleep_timer']);
+  assert(copy.settings.every(({path}) => !excluded.has(path) && /^(audio|system|input)\//.test(path)));
+  devices.barAudio.bass = -3;
+  devices.barNames[1] = 'Other';
+  await reveal('Review settings',true);
+  await tap('Review settings');
+  await capture('bar-review','Restore all');
+  assert(!(await ui()).some(n => n.text.includes('Picture changes')));
+  await tap('Clear selection');
+  await tap('Show Audio settings');
+  await reveal('Bass',true);
+  await tap('Bass');
+  await tap('Restore selected (1)');
+  await ready('Restore 1 setting to Test Soundbar?');
+  assert.equal(devices.barAudio.bass,-3,'Preview sent a command');
+  await tap('Restore selected (1)');
+  await capture('bar-result','Updated 1 · Already matched 0 · Unconfirmed 0');
+  assert.equal(devices.barAudio.bass,initial.bass);
+  assert.equal(devices.barNames[1],'Other','Changed an unchecked input name');
+  assert.equal((await saved())[0].kind,'BEFORE_RESTORE');
+  await tap('Done');
+  await goRemote();
+  console.log('PASS: soundbar access point, input names, automatic and manual copies, selective restore and undo copy.');
+
+  devices.barAudio.bass = -2;
+  await hold('Soundbar power',false);
+  await reveal('Back up before resetting',true);
+  await capture('bar-reset-option','Back up before resetting');
+  await reveal('Factory reset Test Soundbar',true);
+  await tap('Factory reset Test Soundbar');
+  await type('Type RESET','RESET');
+  await tap('Reset soundbar');
+  await ready('Factory reset requested. Wait for the device to restart.');
+  assert.equal(devices.barNames[1],'');
+  assert.equal(devices.barAudio.bass,initial.bass);
+  assert.equal((await saved())[0].kind,'BEFORE_RESET');
+  await tap('Back to Remote');
+  await capture('bar-recovery','Restore saved soundbar settings?');
+  await tap('Review settings');
+  await tap('Restore all');
+  await ready('Restore 14 settings to Test Soundbar?');
+  await tap('Restore all');
+  await capture('bar-restored','Updated 2 · Already matched 12 · Unconfirmed 0');
+  assert.equal(devices.barAudio.bass,-2);
+  assert.equal(devices.barNames[1],'Other');
+  assert.equal(devices.panel().barInput,source);
+  assert.equal(devices.panel().links.bar.hotspot,false);
+  await tap('Done');
+  await goRemote();
+  await tap('Previous remote');
+  await ready('TV power · Turn off');
+  devices.barNames.fill('');
+  Object.assign(devices.barAudio,initial);
+  console.log('PASS: wired soundbar reset saves a copy, offers review and restores supported settings after confirmation.');
+}

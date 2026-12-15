@@ -1,5 +1,5 @@
 /**
- * Owns the app-private TV settings archive, separate from pairing and API credentials. Worker-only
+ * Owns an app-private settings archive for one device type, separate from credentials. Worker-only
  * reads and atomic writes are serialized. A damaged archive, full shelf or failed write leaves
  * previous copies intact and never prevents the remote from opening.
  */
@@ -10,31 +10,33 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-internal enum class TvCopyKind { AUTOMATIC, SAVED, BEFORE_RESET, BEFORE_RESTORE }
+internal enum class CopyKind { AUTOMATIC, SAVED, BEFORE_RESET, BEFORE_RESTORE }
 
-internal data class TvSettingsCopy(
+internal data class SettingsCopy(
     val id: String,
-    val owner: TvProfile,
+    val owner: BackupProfile,
     val created: Long,
-    val kind: TvCopyKind,
+    val kind: CopyKind,
     val input: String,
-    val settings: List<TvSettingValue>,
+    val settings: List<SavedSetting>,
     val missed: Int,
 ) {
     init {
-        require(Regex("[0-9a-f]{32}").matches(id) && created > 0 && missed in 0..MAX_TV_VALUES)
+        require(Regex("[0-9a-f]{32}").matches(id) && created > 0 && missed in 0..MAX_SETTINGS)
         require(input.isEmpty() || Regex("[a-z0-9_]{1,64}").matches(input))
-        require(settings.size in 1..MAX_TV_VALUES && settings.map { it.path }.toSet().size == settings.size)
+        require(owner.type == WifiDevice.TV || input.isEmpty())
+        require(settings.all { it.type == owner.type })
+        require(settings.size in 1..MAX_SETTINGS && settings.map { it.path }.toSet().size == settings.size)
     }
 }
 
 private data class BackupHistory(
-    val copies: List<TvSettingsCopy> = emptyList(),
+    val copies: List<SettingsCopy> = emptyList(),
     val reviewed: Set<String> = emptySet(),
     val automatic: Boolean = true,
 )
 
-internal class TvBackupStore(private val file: SavedFile) {
+internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice = WifiDevice.TV) {
     private var cache: BackupHistory? = null
 
     @Synchronized fun all() = read().copies
@@ -48,7 +50,8 @@ internal class TvBackupStore(private val file: SavedFile) {
     }
 
     /** Only a verified returning unit prompts. Other units of this model appear in the manual list. */
-    @Synchronized fun returning(owner: TvProfile, input: String): TvSettingsCopy? {
+    @Synchronized fun returning(owner: BackupProfile, input: String): SettingsCopy? {
+        require(owner.type == type)
         val history = read()
         if (owner.pairing in history.reviewed) return null
         val previous = history.copies.filter {
@@ -56,20 +59,22 @@ internal class TvBackupStore(private val file: SavedFile) {
         }
         if (previous.any { it.owner.pairing == owner.pairing }) return null
         val latest = previous.firstOrNull() ?: return null
-        if (latest.kind == TvCopyKind.BEFORE_RESET) return latest
+        if (latest.kind == CopyKind.BEFORE_RESET) return latest
         return previous.firstOrNull { it.input == input } ?: latest
     }
 
-    @Synchronized fun acknowledge(owner: TvProfile) {
+    @Synchronized fun acknowledge(owner: BackupProfile) {
+        require(owner.type == type)
         val history = read()
         if (owner.pairing !in history.reviewed) {
             write(history.copy(reviewed = (history.reviewed + owner.pairing).toList().takeLast(MAX_COPIES).toSet()))
         }
     }
 
-    @Synchronized fun save(copy: TvSettingsCopy): TvSettingsCopy {
+    @Synchronized fun save(copy: SettingsCopy): SettingsCopy {
+        require(copy.owner.type == type)
         val history = read()
-        val rolling = copy.kind == TvCopyKind.AUTOMATIC || copy.kind == TvCopyKind.BEFORE_RESTORE
+        val rolling = copy.kind == CopyKind.AUTOMATIC || copy.kind == CopyKind.BEFORE_RESTORE
         val same = history.copies.filter {
             it.kind == copy.kind && it.owner == copy.owner && it.input == copy.input
         }
@@ -77,8 +82,14 @@ internal class TvBackupStore(private val file: SavedFile) {
         // read also leaves the last complete snapshot available for recovery.
         val replace = when {
             !rolling -> emptyList()
-            copy.kind == TvCopyKind.BEFORE_RESTORE -> same.drop(1)
+            copy.kind == CopyKind.BEFORE_RESTORE -> same.drop(1)
             copy.missed > 0 -> same.filter { it.missed > 0 }
+            type == WifiDevice.SOUNDBAR -> {
+                // A physical reset can leave a wired bar reachable with the same pairing. A
+                // refresh of the factory defaults must not erase its last distinct settings.
+                val previous = same.firstOrNull { it.missed == 0 && it.settings != copy.settings }
+                same.filterNot { it === previous }
+            }
             else -> same
         }
         val retained = history.copies.filterNot { it in replace }
@@ -102,6 +113,8 @@ internal class TvBackupStore(private val file: SavedFile) {
             val input = JSONTokener(bytes.decodeToString(throwOnInvalidSequence = true))
             val json = input.nextValue() as JSONObject
             require(input.nextClean() == '\u0000' && json.getInt("version") == 1)
+            // Version 1 TV archives shipped before the separate soundbar archive existed.
+            require(json.optString("deviceType", "tv") == type.kind)
             val rows = json.getJSONArray("copies")
             val seen = json.getJSONArray("reviewed")
             require(rows.length() <= MAX_COPIES && seen.length() <= MAX_COPIES)
@@ -122,6 +135,7 @@ internal class TvBackupStore(private val file: SavedFile) {
     private fun write(next: BackupHistory) {
         val bytes = json(
             "version" to 1,
+            "deviceType" to type.kind,
             "automatic" to next.automatic,
             "reviewed" to JSONArray(next.reviewed),
             "copies" to JSONArray(next.copies.map(::encode)),
@@ -135,7 +149,7 @@ internal class TvBackupStore(private val file: SavedFile) {
         cache = next
     }
 
-    private fun encode(copy: TvSettingsCopy) = json(
+    private fun encode(copy: SettingsCopy) = json(
         "id" to copy.id,
         "device" to copy.owner.identity,
         "model" to copy.owner.model,
@@ -149,15 +163,16 @@ internal class TvBackupStore(private val file: SavedFile) {
         }),
     )
 
-    private fun decode(row: JSONObject) = TvSettingsCopy(
+    private fun decode(row: JSONObject) = SettingsCopy(
         row.getString("id"),
-        TvProfile(row.getString("device"), row.getString("model"), row.getString("pairing")),
+        BackupProfile(type, row.getString("device"), row.getString("model"), row.getString("pairing")),
         row.getLong("created"),
-        TvCopyKind.valueOf(row.getString("kind")),
+        CopyKind.valueOf(row.getString("kind")),
         row.getString("input"),
         row.getJSONArray("settings").values().map {
             val item = it as JSONObject
-            TvSettingValue(
+            SavedSetting(
+                type,
                 item.getString("path"),
                 item.getString("label"),
                 ControlKind.valueOf(item.getString("kind")),

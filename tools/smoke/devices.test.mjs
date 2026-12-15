@@ -309,6 +309,23 @@ test('soundbar input names use per-port metadata, survive reads and leave the cu
   assert.equal(devices.panel().barInput,source);
 });
 
+test('soundbar tuning has independent ranges and choices and resets to its own defaults', async t => {
+  const {devices,request} = await fixture(t);
+  devices.setLink('bar','ethernet',true);
+  const put = (leaf,VALUE) => request('bar','/menu_native/dynamic/audio_settings/audio/'+leaf,
+    {REQUEST:'MODIFY', HASHVAL:42, VALUE});
+  const initial = {...devices.barAudio};
+  for (const change of [['bass',-4], ['eq','Movie'], ['trusurround','On']]) {
+    assert.equal((await put(...change)).STATUS.RESULT,'SUCCESS');
+    assert.equal(devices.barAudio[change[0]],change[1]);
+  }
+  for (const change of [['bass',6], ['treble','2'], ['eq','On'], ['volume',99]]) {
+    assert.equal((await put(...change)).STATUS.RESULT,'INVALID_PARAMETER');
+  }
+  devices.factoryReset('bar');
+  assert.deepEqual(devices.barAudio,initial);
+});
+
 test('provisioning Wi-Fi on a setup hotspot brings only the selected device onto the home LAN', async t => {
   const {devices, request} = await fixture(t);
   for (const kind of ['tv','bar']) {

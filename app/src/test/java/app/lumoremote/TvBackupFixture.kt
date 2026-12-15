@@ -13,8 +13,8 @@ internal class TvBackupFixture : DeviceTransport {
     private val remotes = MemoryFile()
     val store = DeviceStore(remotes, { "handset" }, { null }, {})
     val file = MemoryFile()
-    val archive = TvBackupStore(file)
-    val backups = TvBackups(store, this, archive, Any())
+    val archive = SettingsArchive(file)
+    val backups = SettingsBackups(store, this, archive, Any())
     val writes = mutableListOf<String>()
     val reads = mutableListOf<String>()
     var serial = "fixture-a"
@@ -68,9 +68,9 @@ internal class TvBackupFixture : DeviceTransport {
 
     fun save() = backups.save(target, { true })
 
-    fun preview(copy: TvSettingsCopy) = backups.preview(target, copy.id) { true }
+    fun preview(copy: SettingsCopy) = backups.preview(target, copy.id) { true }
 
-    fun restore(plan: TvRestorePlan, paths: Set<String> = plan.selectable) =
+    fun restore(plan: RestorePlan, paths: Set<String> = plan.selectable) =
         backups.restore(target, plan, paths, { true }) { index, total ->
             assertTrue(index in 1..total && total == paths.size)
         }

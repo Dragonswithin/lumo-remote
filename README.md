@@ -82,11 +82,21 @@ Captured on an Android 17 emulator with simulated TVs.
 
 </details>
 
+### Back up or restore soundbar settings
+
+Open the soundbar remote and tap **Settings → Soundbar settings backups**. Lumo keeps the latest and previous distinct settings for each soundbar, shared across inputs. It checks daily and after edits while you use its remote or a TV remote that controls its volume. You can turn automatic copies off separately for TVs and soundbars. **Save a copy now** keeps a separate snapshot on this phone.
+
+- **What gets saved** includes supported equalizer, bass, treble, subwoofer, surround and volume leveling settings, input names, language, region, time preferences, TV remote compatibility and Eco Power. A blank input name restores the original port label. Restoring leaves the active source, volume, mute, sleep timer, pairings, Wi-Fi access point and network settings alone.
+- **Before a reset**, leave **Back up before resetting** on in **Soundbar settings → System**. Lumo cancels the reset if the backup fails. For a reset using the soundbar’s physical buttons, save a copy first.
+- **After a reset**, reconnect the soundbar and open its remote. A reset from Lumo or adding the same soundbar again can bring up **Restore saved soundbar settings?**. Choose **Review settings** or **Later**. A reset outside Lumo can leave a wired soundbar reachable without a new pairing. In that case, open the saved copies manually.
+- **To restore**, review the destination. Use **Restore all** or **Clear selection** and choose groups or individual settings. Lumo saves a **Before restore** copy before making changes and checks the result. You can restore that copy to undo changes.
+- **To copy to another soundbar**, open the other remote and choose **Settings → Soundbar settings backups → Another soundbar of this model**. Lumo requires a matching model number. A shared display name is insufficient.
+
 ### When a TV or soundbar changes address
 
 Switching between Ethernet and Wi-Fi or renewing a router lease can give a device a different IP address. Leave its remote open on the same home network. If the saved address stops responding, Lumo searches for the device automatically. A TV remote that controls a soundbar’s volume also looks for that soundbar. You can stay on the TV remote even if both addresses change.
 
-Lumo checks the saved certificate and serial number, then reads the soundbar’s power state or checks the TV’s pairing before saving the new address. Your shortcuts, volume links and TV settings backups stay in place. Lumo never repeats a missed key press.
+Lumo checks the saved certificate and serial number, then reads the soundbar’s power state or checks the TV’s pairing before saving the new address. Your shortcuts, volume links and saved settings copies stay in place. Lumo never repeats a missed key press.
 
 Automatic recovery needs local device discovery and a unique serial number. For older pairings, open the remote once while the device is reachable so Lumo can learn its serial number. If Lumo can’t verify a single match, it leaves the existing remote alone. A factory reset can erase a TV pairing and requires a new PIN.
 
@@ -240,7 +250,7 @@ The setup wizard, device remotes, app catalog and settings are native Jetpack Co
 
 Catalog and icon downloads require HTTPS. Jellyfin also supports HTTP for RFC 1918 IPv4 addresses, IPv6 unique-local or link-local addresses, and .local names that resolve only to those addresses. A user-saved phone shortcut opens in the user's browser. A TV mode via Cast page loads in Lumo’s own browser view over HTTPS only, and its documents stay on the saved site. Catalog requests and redirects are restricted to the catalog host, artwork to the artwork host, and custom icon requests to the saved site's origin. See [the privacy policy](PRIVACY.md) for destinations and local data retention.
 
-The smoke test uses an isolated, read-only Android Virtual Device and loopback SmartCast HTTPS and Jellyfin HTTP fixtures. A signed test APK runs the full flow, including pairing, private setup defaults, long-press shortcuts and the remote key guide, Full screen, Auto dim, group and per-TV audio, the optional antenna keys, delayed requests, offline shortcuts, playback, background controls and recovery from a damaged settings file. Use an API 37 test AVD with root shell support to exercise local network permission denial and recovery. Omitting the APK checks the device controls against the app already installed on the test AVD.
+The smoke test uses an isolated, read-only Android Virtual Device and loopback SmartCast HTTPS and Jellyfin HTTP fixtures. A signed test APK runs the full flow, including pairing, private setup defaults, long-press shortcuts and the remote key guide, Full screen, Auto dim, group and per-TV audio, soundbar input names and access point control, selective restore and wired soundbar reset recovery, the optional antenna keys, delayed requests, offline shortcuts, playback, background controls and recovery from a damaged settings file. Use an API 37 test AVD with root shell support to exercise local network permission denial and recovery. Omitting the APK checks the device controls against the app already installed on the test AVD.
 
 ```sh
 node --test tools/smoke/*.test.mjs

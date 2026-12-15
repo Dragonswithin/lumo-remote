@@ -14,6 +14,7 @@ internal const val BAR_INPUT = BAR_AUDIO + "input/current_input"
 internal const val MOBILE_DEVICES = "system/mobile_devices"
 internal const val TV_ADMIN = "system/reset_and_admin"
 internal const val TV_FACTORY_RESET = "factory_reset"
+internal const val BAR_RESET = "system/reset_defaults"
 internal val barSettings =
     listOf("volume", "mute", "eq", "bass", "treble", "subwoofer", "trusurround", "truvolume")
 internal val editable = setOf("T_LIST_V1", "T_LIST_X_V1", "T_VALUE_V1", "T_VALUE_ABS_V1")
@@ -67,7 +68,7 @@ internal class Menus(val device: Device, private val kind: String) {
             else -> unavailable(Guidance(R.string.issue_unknown_device))
         }
     private val actions = if (kind == "tv") tvActions else barActions
-    private val reset = if (kind == "tv") "$TV_ADMIN/$TV_FACTORY_RESET" else "system/reset_defaults"
+    private val reset = if (kind == "tv") "$TV_ADMIN/$TV_FACTORY_RESET" else BAR_RESET
 
     private fun folder(path: String): String {
         requireInput(path.isEmpty() || pathPattern.matches(path)) {
