@@ -18,7 +18,7 @@ See the [Open Screen streaming protocol](https://chromium.googlesource.com/opens
 ## Verification and limits
 
 - JVM tests cover destination matching, authentication, control messages, track selection, feedback, retransmission and audio buffering.
-- An Android 17 emulator test uses an isolated receiver to verify the TLS challenge, media negotiation, encrypted packets, H.264 decoding and a page responding to a remote key. Test identities are confined to test source sets.
+- An Android 17 emulator test uses an isolated receiver to verify the TLS challenge, media negotiation, encrypted packets and H.264 decoding. It leaves a static page idle past the connection timeout, presses Right and verifies that the picture changes. Lumo uses the receiver’s acknowledgements to keep a still picture connected. Test identities are confined to test source sets.
 - A separate Android 17 interoperability check used the Open Screen standalone receiver on loopback with a temporary test trust root. The receiver decoded a test page, a color change after a right-arrow press and an audio tone. It decoded silence before Android consent and again after **Stop TV sound**. The app returned to the live controls after the Android picker.
 - A physical TV advertised a matching video receiver and responded to SmartCast commands, but reset the Cast connection before TLS authentication. Picture and sound on that TV remain unverified. Discovery alone cannot establish that a receiver is working.
 

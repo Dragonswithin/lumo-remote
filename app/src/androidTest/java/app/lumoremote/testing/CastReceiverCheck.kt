@@ -11,6 +11,7 @@ import android.net.Network
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.os.SystemClock
 import android.view.Display
 import app.lumoremote.*
 import java.io.DataInputStream
@@ -170,27 +171,51 @@ internal class CastReceiverCheck(private val context: Context) {
             )
             expect("PING")
             reply("tp.heartbeat", json("type" to "PONG"))
-            receive(socket, stream, consume)
+            var heartbeat = SystemClock.elapsedRealtime() + 5200L
+            receive(socket, stream, consume) {
+                if (SystemClock.elapsedRealtime() >= heartbeat) {
+                    expect("PING")
+                    reply("tp.heartbeat", json("type" to "PONG"))
+                    heartbeat += 5000L
+                }
+            }
         }
         running.set(false)
         var command = body(CastMessage.read(input))
-        if (command.string("type") == "PING") command = body(CastMessage.read(input))
+        while (command.string("type") == "PING") command = body(CastMessage.read(input))
         check(command.string("type") == "STOP" && command.string("sessionId") == "fixture")
     }
 
-    private fun receive(socket: DatagramSocket, stream: JSONObject, consume: (ByteArray, Boolean, Long) -> Boolean) {
+    private fun receive(
+        socket: DatagramSocket,
+        stream: JSONObject,
+        consume: (ByteArray, Boolean, Long) -> Boolean,
+        heartbeat: () -> Unit,
+    ) {
         val key = SecretKeySpec(stream.string("aesKey").hexToByteArray(), "AES")
         val cipher = Cipher.getInstance("AES/CTR/NoPadding")
         val bytes = ByteArray(1500)
         val streamId = stream.getInt("ssrc")
         var id = 0
         val frame = ByteBuffer.allocate(1_048_576)
+        val end = SystemClock.elapsedRealtime() + 24000
         repeat(10000) {
+            check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for the page to change" }
             val packet = DatagramPacket(bytes, bytes.size)
             socket.receive(packet)
             check(packet.address == address)
+            heartbeat()
+            fun acknowledge(last: Int) {
+                val response = ByteBuffer.allocate(20).putInt(0x8fce0004.toInt()).putInt(517)
+                    .putInt(streamId).putInt(0x43415354).put(last.toByte()).put(0).putShort(250).array()
+                socket.send(DatagramPacket(response, response.size, packet.socketAddress))
+            }
             val data = ByteBuffer.wrap(bytes, 0, packet.length)
-            if (data[1].toInt() and 255 == 200) return@repeat
+            if (data[1].toInt() and 255 == 200) {
+                // A receiver continues acknowledging the last image when the page sits still.
+                if (id > 0) acknowledge(id - 1)
+                return@repeat
+            }
             check(data[1].toInt() and 127 == 101)
             check(data.getInt(8) == streamId && (data[13].toInt() and 255) == id % 256)
             frame.put(bytes, 19, packet.length - 19)
@@ -200,9 +225,7 @@ internal class CastReceiverCheck(private val context: Context) {
             cipher.init(Cipher.DECRYPT_MODE, key, IvParameterSpec(iv.array()))
             val video = cipher.doFinal(frame.array(), 0, frame.position())
             frame.clear()
-            val response = ByteBuffer.allocate(20).putInt(0x8fce0004.toInt()).putInt(517)
-                .putInt(streamId).putInt(0x43415354).put(id.toByte()).put(0).putShort(250).array()
-            socket.send(DatagramPacket(response, response.size, packet.socketAddress))
+            acknowledge(id)
             id++
             if (consume(video, data[12].toInt() and 128 != 0, data.getInt(4) * 1000L / 90)) return
         }

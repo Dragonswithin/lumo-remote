@@ -10,7 +10,6 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
-import android.os.SystemClock
 import android.view.Display
 import android.webkit.WebResourceResponse
 import app.lumoremote.CAST_HEIGHT
@@ -39,7 +38,6 @@ internal class CastVideoCheck(private val activity: Activity, private val ui: ((
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             decoder.configure(format, null, null, 0)
             decoder.start()
-            val end = SystemClock.elapsedRealtime() + 12000
             CastReceiverCheck(activity.applicationContext).run(
                 ::open,
                 {
@@ -57,7 +55,7 @@ internal class CastVideoCheck(private val activity: Activity, private val ui: ((
                 checkNotNull(decoder.getInputBuffer(input)).put(bytes)
                 decoder.queueInputBuffer(input, 0, bytes.size, pts, 0)
                 receive(decoder)
-                changed || SystemClock.elapsedRealtime() >= end
+                changed
             }
             check(changed) { "No remote-controlled video after $samples samples, $keys keys and $decoded images" }
         } finally {
@@ -74,12 +72,15 @@ internal class CastVideoCheck(private val activity: Activity, private val ui: ((
                 val html = """
                     <!doctype html><style>
                     html {background:#f0f0f0}
-                    div {width:10px;height:10px;background:#00f;animation:move 1s infinite}
+                    div {width:10px;height:10px;background:#00f}
                     @keyframes move {from{transform:translateX(0)}to{transform:translateX(100px)}}
                     </style><div></div>
                     <script>
                     document.addEventListener('keydown', e => {
-                        if (e?.key === 'ArrowRight') document.documentElement.style.background='#303030';
+                        if (e?.key === 'ArrowRight') {
+                            document.documentElement.style.background='#303030';
+                            document.querySelector("div").style.animation="move 1s infinite";
+                        }
                     });
                     </script>
                 """.trimIndent()
@@ -102,7 +103,8 @@ internal class CastVideoCheck(private val activity: Activity, private val ui: ((
                     val luma = plane.buffer.get(offset).toInt() and 255
                     if (!pressed && luma > 200) ui {
                         if (tv.ready) {
-                            tv.key("right")
+                            // Wait longer than the lost-feedback timeout without changing a pixel.
+                            activity.window.decorView.postDelayed({ if (tv.isShowing) tv.key("right") }, 9500L)
                             pressed = true
                         }
                     }

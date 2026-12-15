@@ -46,7 +46,6 @@ internal class CastMedia(
         private var nextAudio = 0L
         private val buffer = ByteBuffer.allocate(2048)
         private var lastFeedback = start
-        private var lastFrame = start
         private var nextReport = start
         private var nextBurst = start
         private var burst = 0
@@ -83,7 +82,9 @@ internal class CastMedia(
                     soundPackets.frame(audio.next(), true, nextAudio++ * CAST_SAMPLE_RATE / 50)
                 }
             }
-            if (now - lastFeedback > 7_000_000_000L || now - lastFrame > 7_000_000_000L) {
+            // The encoder can go quiet indefinitely on a still page. After the first video
+            // acknowledgement, the receiver's feedback tells us whether it is still connected.
+            if (now - lastFeedback > 7_000_000_000L || !connected && now - start > 7_000_000_000L) {
                 throw ConnectionProblem(Guidance(R.string.cast_lost))
             }
             return packets.needsKeyFrame
@@ -95,7 +96,6 @@ internal class CastMedia(
             val pts = timeUs - (offsetUs ?: (timeUs - elapsed).also { offsetUs = it })
             val reference = if (pts in elapsed - 250_000..elapsed + 50_000) pts else elapsed
             lastTimestamp = maxOf(lastTimestamp + 1, reference * 9 / 100)
-            lastFrame = now
             packets.frame(data, key, lastTimestamp)
         }
 
