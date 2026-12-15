@@ -32,7 +32,8 @@ export function navigation({ui, labelMatches, center, shell, until, touch, scrol
     await goRemote();
     await tap('Apps');
     await until('catalog start', async () => {
-      if ((await ui()).some(n => n.text === 'On the Remote')) return true;
+      // The pins link can be visible while the per-TV switch is still above the viewport.
+      if ((await ui()).some(n => n.text === 'Allow TV apps in Lumo')) return true;
       await scrollList(false);
       return false;
     },90000);

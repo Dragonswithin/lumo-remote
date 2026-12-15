@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 export async function checkSettings(context) {
   const {tap,capture,until,devices,ui,shell,goRemote,hold} = context;
   await goRemote();
+  await checkBackups(context);
   await hold('Menu');
   await tap('System');
   await tap('Mobile Devices');
@@ -17,6 +18,7 @@ export async function checkSettings(context) {
   await capture('mobile-devices');
   await shell('input','keyevent','BACK');
   await tap('Reset &amp; admin');
+  await capture('reset-backup-option','Back up before resetting');
   await tap('Factory reset Test Display');
   await capture('confirm-reset','Reset TV');
   assert((await ui()).some(n => n.text === 'Reset TV' && n.enabled === 'false'));
@@ -113,6 +115,43 @@ export async function checkSettings(context) {
   await shell('input','keyevent','BACK');
   console.log('PASS: ordered live typing, offline shortcut editing, pinned launch and picture adjustment.');
   await checkPrivacy(context);
+}
+
+async function checkBackups({devices,tap,reveal,capture,until,goRemote,ui}) {
+  const {brightness} = devices.picture;
+  const timer = devices.timers.auto_power_off_timer;
+  const source = devices.panel().source;
+  const privacy = {...devices.settings};
+  await tap('Settings');
+  await tap('TV settings backups');
+  await tap('Save a copy now');
+  await capture('settings-backup','Saved a copy on this phone.');
+  assert.equal(devices.picture.brightness,brightness);
+  const alternate = timer === 'Off' ? '10 minutes' : 'Off';
+  devices.timers.auto_power_off_timer = alternate;
+  devices.picture.brightness = (brightness + 11) % 100;
+  await reveal('Review settings',true);
+  await tap('Review settings');
+  await capture('settings-review','Restore all');
+  await tap('Clear selection');
+  await tap('Show Picture settings');
+  await reveal('Brightness',true);
+  await tap('Brightness');
+  await tap('Restore selected (1)');
+  await capture('settings-confirm','Restore 1 setting to Test Display?');
+  assert.notEqual(devices.picture.brightness,brightness,'Preview sent a command');
+  await tap('Restore selected (1)');
+  await until('one verified restore',async () =>
+    (await ui()).some(n => n.text === 'Updated 1 · Already matched 0 · Unconfirmed 0'));
+  assert.equal(devices.picture.brightness,brightness);
+  assert.equal(devices.timers.auto_power_off_timer,alternate,'Changed an unchecked setting');
+  assert.equal(devices.panel().source,source);
+  assert.deepEqual(devices.settings,privacy);
+  await tap('Done');
+  await reveal('Before restore ·');
+  await goRemote();
+  devices.timers.auto_power_off_timer = timer;
+  console.log('PASS: user-selected TV setting restored after confirmation with a recovery copy.');
 }
 
 async function checkPrivacy({tap,capture,devices,until,ui,shell,reveal,scrollList}) {
