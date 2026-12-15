@@ -8,6 +8,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -198,13 +200,17 @@ internal fun RoundKey(
     diameter: Dp = 50.dp,
     fill: Color = keyFill,
     hold: RemoteAction? = null,
+    checked: Boolean? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     // Keep the hit area independent of the two visually smaller auxiliary keys.
+    val press =
+        if (checked == null) Modifier.keyPress(enabled, click, hold)
+        else Modifier.toggleable(checked, enabled = enabled, role = Role.Switch) { click() }
     Box(
         Modifier.size(diameter.coerceAtLeast(48.dp))
             .focusRing()
-            .keyPress(enabled, click, hold)
+            .then(press)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

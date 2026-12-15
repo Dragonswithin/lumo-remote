@@ -17,6 +17,8 @@ import org.json.JSONTokener
 
 internal class UnreadableRemotes : IOException()
 
+private const val SCREEN_OFF_INPUT = "screen_off_input"
+
 internal class DeviceStore(
     private val file: SavedFile,
     private val phoneId: () -> String,
@@ -190,6 +192,18 @@ internal class DeviceStore(
     }
 
     @Synchronized fun snapshot() = state.copyJson()
+
+    private fun JSONObject.tv(id: String) =
+        rows("devices").firstOrNull { it.string("id") == id && it.string("kind") == "tv" }
+
+    // Absence means no outstanding request. An empty string means the input was unknown.
+    @Synchronized fun screenOffInput(id: String) = state.tv(id)?.opt(SCREEN_OFF_INPUT) as? String
+
+    @Synchronized
+    fun saveScreenOff(id: String, input: String?) {
+        if (state.tv(id) == null || screenOffInput(id) == input) return
+        update { it.tv(id)?.put(SCREEN_OFF_INPUT, input) }
+    }
 
     // A request started before a change must not regain permission just because the viewer
     // switched back to the old remote or route while its network reads were outstanding.

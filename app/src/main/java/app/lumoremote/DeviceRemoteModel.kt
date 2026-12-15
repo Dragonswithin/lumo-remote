@@ -1,9 +1,9 @@
 /**
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
- * foreground power polling. TV keys, power and source changes update playback. A screen-off request
- * lives only on the current handset because firmware cannot confirm it. Slow replies suppress extra
- * seek repeats. Errors reach the originating screen. DeviceStore owns saved state.
+ * foreground power polling. TV keys, power and source changes update playback. Screen requests
+ * follow the saved TV across restarts. Picker readings refresh on input changes and while visible.
+ * Errors reach the originating screen. DeviceStore owns saved state.
  */
 package app.lumoremote
 
@@ -56,11 +56,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     var buttons by mutableStateOf(ShortcutList(emptyList(), emptyList()))
         private set
 
-    var sleep by mutableStateOf<MenuEntry?>(null)
-        private set
-
-    var mode by mutableStateOf<MenuEntry?>(null)
-        private set
+    val sleep = HandsetOption()
+    val mode = HandsetOption()
 
     private val recent = RecentReadings(SystemClock::elapsedRealtime)
 
@@ -82,8 +79,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         private set
 
     private var pollRevision = 0
-    var blank by mutableStateOf(false)
-        private set
+    val screenButton = ScreenButton(main)
 
     val keyboard =
         RemoteTyping({ kind == "tv" && !powerOnly && !tvControlsLocked }) { text, back, done ->
@@ -119,10 +115,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
         readPower()
         if (powerOnly) return
-        if (device == "tv") {
-            run(RemoteWorker.READ, { shortcuts() }) { buttons = it }
-            if (!tvControlsLocked) loadOptions()
-        } else if (device == "soundbar") loadOptions()
+        if (device == "tv") run(RemoteWorker.READ, { shortcuts() }) { buttons = it }
+        else if (device == "soundbar") loadOptions()
         refresh()
     }
 
@@ -134,14 +128,14 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         changingPower = false
         failedPower = null
         inputResult = ""
-        blank = false
         inputOptions = null
         changingInput = false
+        screenButton.reset()
         bar = null
         barOffline = false
         buttons = ShortcutList(emptyList(), emptyList())
-        mode = null
-        sleep = null
+        mode.clear()
+        sleep.clear()
         groupResult = GroupResult()
         members = emptyMap()
         audio = null
@@ -157,19 +151,16 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val revision = ++powerRevision
         val id = target
         val deviceKind = kind
-        run(RemoteWorker.READ, { readPower(id, deviceKind) }) {
+        run(RemoteWorker.READ, { readPower(id, deviceKind) to screens.read(id) }) { (value, screen) ->
             if (changingPower || revision != powerRevision) return@run
             checkingPower = false
             val wasLocked = tvControlsLocked
-            power = it
+            power = value
+            screenButton.update(screen)
             if (!wasLocked && tvControlsLocked) keyboard.clear()
-            recent.recordPower(id, it)
-            if (power != DevicePower.ON) blank = false
+            recent.recordPower(id, value)
             if (tvControlsLocked) updateTv(null)
-            if (wasLocked && !tvControlsLocked && !powerOnly) {
-                loadOptions()
-                refresh()
-            }
+            if (wasLocked && !tvControlsLocked && !powerOnly) refresh()
             main.postDelayed(powerPoll, 4000)
         }
     }
@@ -183,8 +174,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         fun next() {
             if (revision == pollRevision) main.postDelayed(poll, 4000)
         }
-        if (id.isEmpty()) return
-        if (id == "all") return
+        if (id.isEmpty() || id == "all") return
         if (kind == "tv") {
             val locked = tvControlsLocked
             if (locked) {
@@ -193,15 +183,23 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             } else {
                 run(
                     RemoteWorker.READ,
-                    { tvState(id) },
                     {
-                        if (revision == pollRevision) updateTv(null)
+                        val before = screens.read(id)
+                        val state = tvState(id)
+                        state to screens.observeInput(id, state.selected?.id, before)
+                    },
+                    {
+                        if (revision == pollRevision) {
+                            updateTv(null)
+                            if (!main.hasCallbacks(optionPoll)) loadOptions()
+                        }
                         next()
                     },
-                ) {
-                    if (revision == pollRevision) {
-                        if (tv?.selected?.id != it.selected?.id) blank = false
-                        if (!changingInput && !tvControlsLocked) updateTv(it)
+                ) { (state, screen) ->
+                    if (revision == pollRevision && !changingInput && !tvControlsLocked) {
+                        screenButton.update(screen)
+                        if (tv == null || tv?.selected?.id != state.selected?.id) loadOptions(fresh = true)
+                        updateTv(state)
                     }
                     next()
                 }
@@ -249,28 +247,32 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     private val poll = Runnable { refresh() }
 
-    fun loadOptions() {
+    private val optionPoll = Runnable { loadOptions() }
+
+    private fun loadOptions(fresh: Boolean = false) {
+        main.removeCallbacks(optionPoll)
+        if (powerOnly || tvControlsLocked) return
+        if (kind == "tv") readOption(mode, fresh)
+        readOption(sleep, fresh)
+        main.postDelayed(optionPoll, 15_000)
+    }
+
+    fun openPicker(picture: Boolean) {
+        if (kind == "tv" && !tvControlsLocked) readOption(if (picture) mode else sleep, fresh = true)
+    }
+
+    private fun readOption(option: HandsetOption, fresh: Boolean) {
         val id = target
         val deviceKind = kind
-        if (kind == "tv")
-            run(
-                RemoteWorker.READ,
-                { browse(id, "tv", "picture").find { it.name == "picture_mode" } },
-                {},
-            ) {
-                mode = it
-            }
+        val folder = if (option === mode) "picture" else if (deviceKind == "tv") "timers" else "system"
+        val name = if (option === mode) "picture_mode" else "sleep_timer"
+        val receive = option.request(fresh)
         run(
             RemoteWorker.READ,
-            {
-                browse(id, deviceKind, if (deviceKind == "tv") "timers" else "system").find {
-                    it.name == "sleep_timer"
-                }
-            },
-            {},
-        ) {
-            sleep = it
-        }
+            { browse(id, deviceKind, folder).find { it.name == name } },
+            { receive(null) },
+            receive,
+        )
     }
 
     fun togglePower() {
@@ -312,8 +314,6 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                                     if (deviceKind == "tv") R.string.check_tv_power
                                     else R.string.check_bar_power
                                 )
-                        if (read == DevicePower.ON && deviceKind == "tv" && !powerOnly)
-                            loadOptions()
                         readPower()
                         refresh()
                     } else main.postDelayed({ verify(attempt + 1) }, 1200)
@@ -330,11 +330,11 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         if (name.startsWith("volume-")) recent.recordLevel(id, null, false)
         run(
             RemoteWorker.KEY,
-            { if (hold?.active != false) press(id, deviceKind, name) },
+            { if (hold?.active != false) press(id, deviceKind, name) else null },
             trackKey(name, hold),
         ) {
             hold?.complete()
-            if (deviceKind == "tv" && !name.startsWith("volume-")) blank = false
+            it?.let(screenButton::update)
             if (deviceKind == "soundbar") refresh()
         }
     }
@@ -427,9 +427,12 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         run(
             RemoteWorker.MUTATION,
             {
-                if (home != null) tvHome.go(home, automatic = false) { true }
-                else if (deviceKind == "tv") input(id, name, uhd)
-                else Soundbar(device(id, deviceKind)).input(name)
+                val changed =
+                    if (home != null) tvHome.go(home, automatic = false) { true }
+                    else if (deviceKind == "tv") input(id, name, uhd)
+                    else Soundbar(device(id, deviceKind)).input(name)
+                if (changed && deviceKind == "tv") screens.restored(id)
+                changed
             },
             {
                 changingInput = false
@@ -440,7 +443,6 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             changingInput = false
             if (!it) message = uiString(R.string.input_unconfirmed)
             else if (deviceKind == "tv") {
-                blank = false
                 if (uhd != null) {
                     val label = inputOptions?.find { it.id == name }?.label.orEmpty()
                     val state =
@@ -474,18 +476,17 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     }
 
     fun screen() {
-        if (tvControlsLocked) return
+        if (kind != "tv" || tvControlsLocked || screenButton.busy) return
         val id = target
-        val wake = blank
+        val input = tv?.selected?.id
+        val wake = screenButton.off
+        screenButton.begin()
         run(
             if (wake) RemoteWorker.KEY else RemoteWorker.MUTATION,
-            {
-                if (wake) press(id, "tv", "exit")
-                else action(id, "tv", "timers", "blank_screen", "", "")
-            },
-        ) {
-            blank = !wake && !tvControlsLocked
-        }
+            { toggleScreen(id, input, wake) },
+            { screenButton.complete(null) },
+            screenButton::complete,
+        )
     }
 
     fun openApp(id: String, web: WebsiteActions) {

@@ -25,6 +25,7 @@ internal class RemoteBackend(context: Context) {
 
     private val net = DeviceNetwork(context)
     private val store = DeviceStore(context) { RemoteMonitor.changed() }
+    val screens = ScreenRequests(store)
     val jellyfin = JellyfinPreferences(store)
     val tvApps = TvAppAccess(store, net)
     val tvHome = TvHome(store, tvApps)
@@ -273,17 +274,26 @@ internal class RemoteBackend(context: Context) {
 
     fun sendGroup(key: String): List<Delivery> {
         val s = selection("all")
-        return group.send(s.members, key)
+        val results = group.send(s.members, key)
+        if (key.startsWith("power-"))
+            for (delivery in results) if (delivery.error == null) screens.restored(delivery.id)
+        return results
     }
 
-    fun press(target: String, kind: String, key: String) {
+    fun press(target: String, kind: String, key: String): ScreenReading? {
         val d = device(target, kind)
-        if (key in listOf("mute", "volume-up", "volume-down")) volume.exclusive { d.key(key, kind) }
-        else d.key(key, kind)
+        if (key in listOf("mute", "volume-up", "volume-down")) {
+            volume.exclusive { d.key(key, kind) }
+            return null
+        }
+        d.key(key, kind)
+        return if (kind == "tv") screens.restored(target) else null
     }
 
     fun readPower(target: String, kind: String) =
-        runCatching { device(target, kind).power() }.getOrDefault(DevicePower.UNKNOWN)
+        runCatching { device(target, kind).power() }.getOrDefault(DevicePower.UNKNOWN).also {
+            if (kind == "tv" && it == DevicePower.OFF) screens.restored(target)
+        }
 
     fun tvRemoteVolume(target: String, tvLocked: Boolean): DeviceVolume? {
         val s = selection(target)

@@ -45,7 +45,7 @@
     <string name="guide_settings">Tap the gear at the top right to add devices or change app settings.</string>
     <string name="stop_tv_back">Stop (sends Back on TV)</string>
     <string name="guide_phone">Apps marked with this arrow open on your phone.</string>
-    <string name="guide_screen">Tap the screen icon to listen with the picture off. Tap Exit to bring it back.</string>
+    <string name="guide_screen">Tap the screen icon to listen with the picture off. A red button with a check means the picture is off. Tap again or press Exit to bring it back. Amber means the TV didn’t confirm the change.</string>
     <string name="guide_sleep">Tap the moon to choose when the TV turns off.</string>
     <string name="input_applied">%1$s · Full UHD Color %2$s</string>
     <string name="input_unconfirmed">The device did not confirm the selected input.</string>
@@ -133,7 +133,7 @@
     <string name="power_off_uncertain">Check whether the TV turned off. If it’s still on, use the power button on the TV.</string>
     <string name="power_on_manually">Use the power button on the TV to turn it on.</string>
     <string name="remote_title">%1$s Remote</string>
-    <string name="restore_picture_hint">Screen off requested. Tap Exit to restore the picture.</string>
+    <string name="screen_unconfirmed">Screen change unconfirmed. Exit restores the picture.</string>
     <string name="server_unreachable">Can’t reach %1$s. Check the server and your connection.</string>
     <string name="skip_back">Back 10 seconds</string>
     <string name="skip_forward">Forward 10 seconds</string>

@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -40,6 +41,10 @@ internal fun TvNavigationPad(
         Modifier.fillMaxWidth().padding(bottom = if (heightLimit == null) 5.dp else 0.dp)
     ) {
         var picker by remember(model.target, enabled) { mutableStateOf("") }
+        fun open(name: String) {
+            model.openPicker(name == "picture")
+            picker = name
+        }
         val density = LocalDensity.current
         // The three targets and both sides of the rim round to pixels independently.
         val minimumDisc =
@@ -72,7 +77,7 @@ internal fun TvNavigationPad(
                     if (narrow) DirectionDisc(diameter, navigating, press)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { destination() }
-                        if (headerAux) AuxiliaryKeys(model, enabled) { picker = "sleep" }
+                        if (headerAux) AuxiliaryKeys(model, enabled) { open("sleep") }
                         HandsetGuide(tv = true)
                     }
                     if (narrow) {
@@ -86,7 +91,7 @@ internal fun TvNavigationPad(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            SideKeys(model, enabled, website, home) { picker = "picture" }
+                            SideKeys(model, enabled, website, home) { open("picture") }
                         }
                     } else {
                         // Keep the 48 dp timer and screen targets clear of the disc's curved edge.
@@ -120,37 +125,37 @@ internal fun TvNavigationPad(
                                         Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                                         verticalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        AuxiliaryKeys(model, enabled) { picker = "sleep" }
+                                        AuxiliaryKeys(model, enabled) { open("sleep") }
                                     }
                             }
                             Column(
                                 Modifier.fillMaxHeight(),
                                 verticalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                SideKeys(model, enabled, website, home) { picker = "picture" }
+                                SideKeys(model, enabled, website, home) { open("picture") }
                             }
                         }
                     }
                     if (separateAux && !headerAux)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AuxiliaryKeys(model, enabled) { picker = "sleep" }
+                            AuxiliaryKeys(model, enabled) { open("sleep") }
                         }
                 }
             }
             if (showLevel && reading?.level != null) Text(volumeText(reading))
-            if (enabled && model.blank) Text(stringResource(R.string.restore_picture_hint))
-            val timer = model.sleep?.value
+            val timer = model.sleep.entry?.value
             if (enabled && timer != null && !timer.equals("Off", true))
                 Text(stringResource(R.string.sleep_timer_status, sleepLabel(timer)))
         }
         val picture = picker == "picture"
-        val menu = if (picture) model.mode else model.sleep
-        if (picker.isNotEmpty() && enabled && menu?.enabled == true)
+        val option = if (picture) model.mode else model.sleep
+        val menu = option.entry?.takeIf { it.enabled }
+        if (picker.isNotEmpty() && enabled)
             HandsetPicker(
                 if (picture) stringResource(R.string.label_picture_modes)
                 else stringResource(R.string.label_sleep_timer),
-                menu.choices,
-                menu.value,
+                if (option.loading) null else menu?.choices.orEmpty(),
+                menu?.value,
                 maxWidth,
                 true,
                 { picker = "" },
@@ -197,7 +202,7 @@ private fun SideKeys(
     ) {
         RemoteIcon(R.drawable.remote_home)
     }
-    val mode = model.mode
+    val mode = model.mode.entry
     RoundKey(
         stringResource(R.string.label_picture_mode) + (mode?.value?.let { " · $it" } ?: ""),
         enabled && mode?.enabled == true && mode.choices.isNotEmpty(),
@@ -233,25 +238,18 @@ private fun VolumeKeys(model: DeviceRemoteModel, enabled: Boolean) {
             hold = if (model.tvControlsLocked) RemoteAction.VOLUME else RemoteAction.AUDIO,
         ) {
             RemoteIcon(icon, Color(0xFFE0F5E4))
-            if (active)
-                Canvas(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(10.dp)) {
-                    val stroke = 2.dp.toPx()
-                    val center =
-                        androidx.compose.ui.geometry.Offset(size.width * .32f, size.height * .8f)
-                    drawLine(
-                        litInk,
-                        androidx.compose.ui.geometry.Offset(0f, size.height * .5f),
-                        center,
-                        stroke,
-                    )
-                    drawLine(
-                        litInk,
-                        center,
-                        androidx.compose.ui.geometry.Offset(size.width, 0f),
-                        stroke,
-                    )
-                }
+            if (active) KeyCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(10.dp), litInk)
         }
+    }
+}
+
+@Composable
+private fun KeyCheck(modifier: Modifier, ink: Color) {
+    Canvas(modifier) {
+        val stroke = 2.dp.toPx()
+        val center = Offset(size.width * .32f, size.height * .8f)
+        drawLine(ink, Offset(0f, size.height * .5f), center, stroke)
+        drawLine(ink, center, Offset(size.width, 0f), stroke)
     }
 }
 
@@ -299,7 +297,7 @@ private fun VolumeMeter(reading: VolumeReading?, showNumber: Boolean, modifier: 
 
 @Composable
 private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer: () -> Unit) {
-    val timer = model.sleep
+    val timer = model.sleep.entry
     RoundKey(
         stringResource(R.string.label_sleep_timer) +
             (timer?.value?.let { " · ${sleepLabel(it)}" } ?: ""),
@@ -311,16 +309,29 @@ private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer:
     ) {
         RemoteIcon(R.drawable.remote_sleep, size = 18.dp)
     }
+    val screen = model.screenButton
+    val fill =
+        when {
+            screen.failed -> Color(0xFF965000)
+            screen.off -> Color(0xFFB32636)
+            else -> keyFill
+        }
     RoundKey(
-        if (model.blank) stringResource(R.string.label_screen_on)
-        else stringResource(R.string.label_screen_off),
-        enabled,
+        stringResource(
+            when {
+                screen.failed -> R.string.screen_unconfirmed
+                screen.off -> R.string.label_screen_on
+                else -> R.string.label_screen_off
+            }
+        ),
+        enabled && !screen.busy,
         model::screen,
         30.dp,
-        if (model.blank) litFill else keyFill,
-        hold = RemoteAction.TIMERS,
+        fill,
+        checked = !screen.off,
     ) {
-        RemoteIcon(R.drawable.remote_screen, size = 18.dp)
+        RemoteIcon(R.drawable.remote_screen, size = 20.dp)
+        if (screen.off) KeyCheck(Modifier.offset(y = (-1.5).dp).size(7.dp, 5.dp), keyInk)
     }
 }
 

@@ -74,8 +74,11 @@ internal fun <T> HandsetPicker(
         ) {
             if (options.isNullOrEmpty())
                 KeyLabel(
-                    if (options == null) stringResource(R.string.label_reading_inputs)
-                    else stringResource(R.string.label_no_options_available)
+                    when {
+                        options != null -> stringResource(R.string.label_no_options_available)
+                        overPad -> stringResource(R.string.label_reading_settings)
+                        else -> stringResource(R.string.label_reading_inputs)
+                    }
                 )
             val columns = if (width < 296.dp || LocalDensity.current.fontScale > 1.25f) 1 else 2
             val groups =

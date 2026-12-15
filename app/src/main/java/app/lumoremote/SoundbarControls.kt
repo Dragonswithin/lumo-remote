@@ -169,7 +169,7 @@ internal fun SoundbarControls(
         ) {
             navigate("bar-tuning")
         }
-    model.sleep?.let { timer ->
+    model.sleep.entry?.let { timer ->
         ChoiceButton(
             stringResource(R.string.label_sleep_timer),
             timer.choices,
