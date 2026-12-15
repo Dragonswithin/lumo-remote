@@ -51,7 +51,7 @@ internal data class PictureOverview(
     val items: List<MenuEntry>,
     val tools: List<MenuEntry>,
     val presets: List<String>,
-    val context: String,
+    val selection: PictureContext,
 )
 
 internal data class PictureDraft(

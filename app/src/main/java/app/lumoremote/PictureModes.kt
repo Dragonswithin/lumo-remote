@@ -20,7 +20,7 @@ internal class PictureModes(private val device: Device) {
 
     private fun modes() = device.leaf(MODE)
 
-    private fun input() = device.inputs().find { it.selected }
+    private fun input() = device.inputs().singleOrNull { it.selected }
 
     private fun context(input: String?, mode: Any?) =
         SmartCastProtocol.sha256Hex(
@@ -37,17 +37,17 @@ internal class PictureModes(private val device: Device) {
                 .toByteArray()
         )
 
-    fun current(): PictureContext {
-        val selected = input()
+    private fun selection(selected: TvInput?, mode: Any?): PictureContext {
         val source = selected?.id
         val name = selected?.let { it.label.ifBlank { it.id } }
-        val mode = modes().opt("VALUE")
         return PictureContext(
             name,
             mode?.takeUnless { it == JSONObject.NULL }?.toString(),
             context(source, mode),
         )
     }
+
+    fun current() = selection(input(), modes().opt("VALUE"))
 
     private fun presets(): List<String> {
         val key = device.peer.copy(auth = null)
@@ -67,10 +67,10 @@ internal class PictureModes(private val device: Device) {
     fun overview(): PictureOverview {
         val items = menus.browse("picture")
         val mode = items.find { it.name == "picture_mode" }?.value
-        val source = input()?.id
+        val selected = selection(input(), mode)
         val tools =
             if (items.any { it.path == EDIT_MODES }) menus.browse(EDIT_MODES) else emptyList()
-        return PictureOverview(items, tools, presets(), context(source, mode))
+        return PictureOverview(items, tools, presets(), selected)
     }
 
     private fun settle(check: (JSONObject) -> Boolean): JSONObject? {
@@ -85,13 +85,15 @@ internal class PictureModes(private val device: Device) {
     private fun listed(item: JSONObject, name: String) =
         item.getJSONArray("ELEMENTS").values().any { canonical(it) == canonical(name) }
 
-    fun select(name: String): String {
+    @JvmOverloads
+    fun select(name: String, beforeWrite: (String) -> Unit = {}): String {
         val item = modes()
         val target =
             item.getJSONArray("ELEMENTS").values().find { canonical(it) == canonical(name) }
                 ?: unavailable(Guidance(R.string.issue_mode_removed))
         if (canonical(item.get("VALUE")) == canonical(target)) return item.getString("VALUE")
         requireInput(writable(item)) { Guidance(R.string.issue_missing_picture_mode) }
+        beforeWrite(item.getString("VALUE"))
         device.modify(MODE, item, target)
         val seen =
             settle { canonical(it.get("VALUE")) == canonical(target) }
@@ -99,19 +101,27 @@ internal class PictureModes(private val device: Device) {
         return seen.getString("VALUE")
     }
 
-    fun action(name: String): String {
-        val value = modes().getString("VALUE")
+    fun action(name: String, confirmed: PictureContext): String {
+        val value = confirmed.mode
+        requireInput(!value.isNullOrBlank() && !confirmed.inputName.isNullOrBlank()) {
+            Guidance(R.string.issue_picture_changed)
+        }
         val delete =
             when (name) {
                 "delete_picture_mode" -> true
                 "reset_picture_mode" -> false
                 else -> unavailable(Guidance(R.string.issue_unknown_mode_action))
             }
-        if (delete)
-            requireInput(presets().none { canonical(it) == canonical(value) }) {
+        if (delete) {
+            val builtIn = presets()
+            requireInput(builtIn.isNotEmpty()) { Guidance(R.string.issue_mode_action) }
+            requireInput(builtIn.none { canonical(it) == canonical(value) }) {
                 Guidance(R.string.issue_built_in_mode)
             }
-        else requireInput(value.endsWith("*")) { Guidance(R.string.issue_mode_unchanged) }
+        } else requireInput(value.endsWith("*")) { Guidance(R.string.issue_mode_unchanged) }
+        requireInput(menus.browse(EDIT_MODES).any { it.name == name && it.enabled }) {
+            Guidance(R.string.issue_mode_action)
+        }
         val path = "/menu_native/dynamic/tv_settings/$EDIT_MODES/$name"
         val item = device.leaf(path)
         requireInput(
@@ -119,9 +129,14 @@ internal class PictureModes(private val device: Device) {
         ) {
             Guidance(R.string.issue_mode_action)
         }
+        // Fetch the action hash first. A different input, name or modification marker cancels
+        // the confirmation. Only the exact name the viewer confirmed may go on the wire.
+        requireInput(current() == confirmed) { Guidance(R.string.issue_picture_changed) }
         device.modify(path, item, value, "ACTION")
         val result =
-            settle { if (delete) !listed(it, value) else !it.getString("VALUE").endsWith("*") }
+            settle {
+                if (delete) !listed(it, value) else it.getString("VALUE") == value.removeSuffix("*")
+            }
                 ?: unavailable(Guidance(R.string.issue_tv_readback))
         return result.getString("VALUE")
     }
@@ -195,38 +210,57 @@ internal class PictureModes(private val device: Device) {
                 Guidance(R.string.issue_mode_save_changed)
             }
         }
-        fun restore(destination: String) {
+        fun checkSelection(actual: String, expected: String) {
             onInput()
-            checkDevice(
-                canonical(modes().get("VALUE")) in listOf(original, base, name).map(::canonical)
-            ) {
+            checkDevice(canonical(actual) == canonical(expected)) {
                 Guidance(R.string.issue_mode_save_changed)
             }
-            val failed = mutableListOf<String>()
-            if (attempted.isNotEmpty()) select(base)
+        }
+        fun restore(saved: Boolean): Boolean {
+            onInput()
+            val active = modes().getString("VALUE")
+            val destination = if (saved) name else original
+            if (attempted.isEmpty() && canonical(active) == canonical(destination)) return true
+            if (saved && canonical(active) == canonical(name)) {
+                if (attempted.isNotEmpty()) select(base) { checkSelection(it, name) }
+            } else checkSelection(active, base)
+            var complete = true
             for (edit in attempted.asReversed()) {
                 onBase()
                 try {
-                    val current = menus.items(edit.folder).getValue(edit.name).wire
-                    if (canonical(current.get("VALUE")) != canonical(edit.old))
-                        menus.change(edit.folder, edit.name, edit.old)
+                    menus.change(edit.folder, edit.name, edit.old) { live ->
+                        // Do not overwrite a later adjustment from a different controller.
+                        checkDevice(canonical(live) == canonical(edit.target)) {
+                            Guidance(R.string.issue_mode_save_changed)
+                        }
+                        onBase()
+                    }
                 } catch (_: Exception) {
-                    failed.add(edit.name)
+                    complete = false
                 }
             }
             onInput()
-            select(destination)
-            checkDevice(failed.isEmpty()) {
-                guidance(R.string.check_preset_values, failed.joinToString())
-            }
+            select(destination) { checkSelection(it, base) }
+            return complete
+        }
+        fun incomplete(saved: Boolean): Nothing {
+            val affected = (listOf(base) + attempted.map { settingLabel(it.name, "") }).joinToString()
+            if (saved) throw ModeSaved(guidance(R.string.saved_check_preset, name, affected))
+            unavailable(guidance(R.string.issue_restore_picture, affected))
         }
         var saveSent = false
+        var failure: Exception? = null
         try {
-            select(base)
+            select(base) { checkSelection(it, original) }
             for (edit in edits(changes)) {
                 onBase()
-                attempted.add(edit)
-                menus.change(edit.folder, edit.name, edit.target)
+                menus.change(edit.folder, edit.name, edit.target) { live ->
+                    checkDevice(canonical(live) == canonical(edit.old)) {
+                        Guidance(R.string.issue_mode_save_changed)
+                    }
+                    onBase()
+                    attempted.add(edit)
+                }
             }
             onBase()
             requireInput(
@@ -234,28 +268,32 @@ internal class PictureModes(private val device: Device) {
             ) {
                 Guidance(R.string.issue_save_disabled)
             }
-            saveSent = true
-            menus.action(EDIT_MODES, "save_picture_mode", valueName = name)
+            menus.action(EDIT_MODES, "save_picture_mode", valueName = name) {
+                onBase()
+                saveSent = true
+            }
             requireInput(settle { listed(it, name) } != null) {
                 Guidance(R.string.issue_mode_not_listed)
             }
         } catch (e: Exception) {
-            val saved = saveSent && listed(modes(), name)
-            try {
-                restore(if (saved) name else original)
-            } catch (_: Exception) {
-                if (saved) throw ModeSaved(guidance(R.string.saved_check_preset, name))
-                unavailable(Guidance(R.string.issue_restore_picture))
-            }
-            if (!saved) throw e
-            return verify(name, attempted)
+            failure = e
         }
-        try {
-            restore(name)
-        } catch (e: Exception) {
-            throw ModeSaved(guidance(R.string.saved_select_new_mode, name))
-        }
+        // A lost save reply can mean either outcome. Retry only the read, never the save.
+        val saved = failure == null || (saveSent && (savedAfterFailure(name) ?: incomplete(false)))
+        if (!runCatching { restore(saved) }.getOrDefault(false)) incomplete(saved)
+        if (!saved) throw checkNotNull(failure)
         return verify(name, attempted)
+    }
+
+    private fun savedAfterFailure(name: String): Boolean? {
+        repeat(3) {
+            try {
+                return listed(modes(), name)
+            } catch (_: Exception) {
+                if (it < 2) Thread.sleep(150)
+            }
+        }
+        return null
     }
 
     private fun verify(name: String, edits: List<Edit>): String {

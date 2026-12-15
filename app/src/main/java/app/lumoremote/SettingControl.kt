@@ -154,6 +154,8 @@ internal fun SettingControl(
             val title =
                 when {
                     reset -> stringResource(R.string.factory_reset_confirmation, target)
+                    folder == EDIT_MODES && target.isNotBlank() ->
+                        stringResource(R.string.label_with_detail, label, target)
                     bounds != null -> "$label (${bounds.low}–${bounds.high})"
                     else -> label
                 }

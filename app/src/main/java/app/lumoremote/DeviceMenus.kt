@@ -132,6 +132,7 @@ internal class Menus(val device: Device, private val kind: String) {
                 (when {
                     resetAction -> resetActions[full]
                     named -> namedActions[full]
+                    kind == "tv" && full in pictureActions -> pictureActions[full]
                     else -> actions[full]
                 }) ?: return null
             return MenuEntry(
@@ -214,7 +215,14 @@ internal class Menus(val device: Device, private val kind: String) {
         }
     }
 
-    fun change(path: String, name: String, value: Any, known: AdvertisedSetting? = null): Any {
+    @JvmOverloads
+    fun change(
+        path: String,
+        name: String,
+        value: Any,
+        known: AdvertisedSetting? = null,
+        beforeWrite: (Any) -> Unit = {},
+    ): Any {
         requireInput(!fixed(path, name) && Regex("[a-z0-9_]+").matches(name)) {
             Guidance(R.string.issue_blocked_setting)
         }
@@ -269,6 +277,7 @@ internal class Menus(val device: Device, private val kind: String) {
             else value
         val target = settingValue(wanted.toString(), merged)
         if (current.get("VALUE") == target) return target
+        beforeWrite(current.get("VALUE"))
         device.modify(endpoint, current, target)
         val actual = leaf().get("VALUE")
         requireInput(
@@ -285,6 +294,7 @@ internal class Menus(val device: Device, private val kind: String) {
         name: String,
         confirmation: String = "",
         valueName: String = "",
+        beforeWrite: () -> Unit = {},
     ): Boolean {
         val full = listOf(path, name).filter(String::isNotEmpty).joinToString("/")
         val named = kind == "tv" && full in namedActions
@@ -303,6 +313,7 @@ internal class Menus(val device: Device, private val kind: String) {
         ) {
             Guidance(R.string.issue_unsupported_action)
         }
+        beforeWrite()
         return try {
             device.modify(endpoint, item, if (named) text else item.get("VALUE"), "ACTION")
             true

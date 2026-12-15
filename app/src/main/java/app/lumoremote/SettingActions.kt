@@ -11,6 +11,11 @@ internal val tvActions =
             R.string.confirm_network_test_connection_test_connection,
         "network/test_connection/retest" to R.string.confirm_network_test_connection_retest,
         "$TV_ADMIN/service_reset" to R.string.confirm_system_reset_and_admin_service_reset,
+    )
+
+// Only PictureModes may execute these actions with the confirmed input and mode.
+internal val pictureActions =
+    mapOf(
         "picture/picture_mode_edit/delete_picture_mode" to
             R.string.confirm_picture_picture_mode_edit_delete_picture_mode,
         "picture/picture_mode_edit/reset_picture_mode" to

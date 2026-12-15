@@ -17,7 +17,13 @@ class PictureAndWifiTest {
         val brightness = mutableMapOf("Standard" to 50, "Cinema" to 40)
         var current = "Cinema"
         var input = "hdmi1"
-        val remote = PictureModes(Device(this, Endpoint("tv", 7345, "picture-test")))
+        var lostReads = 0
+        var saves = 0
+        var onSave: () -> Unit = {}
+        var onActionRead: () -> Unit = {}
+        val actions = mutableListOf<String>()
+        val device = Device(this, Endpoint("tv", 7345, "picture-test"))
+        val remote = PictureModes(device)
 
         override fun exchange(
             device: Endpoint,
@@ -44,9 +50,9 @@ class PictureAndWifiTest {
                     "INCREMENT" to 1,
                     "TYPE" to "T_VALUE_V1",
                 )
-            val save =
+            fun tool(action: String) =
                 json(
-                    "CNAME" to "save_picture_mode",
+                    "CNAME" to action,
                     "TYPE" to "T_ACTION_V1",
                     "HASHVAL" to 43,
                     "VALUE" to "T_ACTION_V1",
@@ -78,6 +84,10 @@ class PictureAndWifiTest {
                             )
                         )
                     "picture_mode" -> {
+                        if (method == "GET" && saves > 0 && lostReads > 0) {
+                            lostReads--
+                            throw IOException("Lost mode read")
+                        }
                         if (method == "PUT") current = body!!.getString("VALUE")
                         listOf(mode)
                     }
@@ -86,9 +96,31 @@ class PictureAndWifiTest {
                         if (method == "PUT") brightness[current] = body!!.getInt("VALUE")
                         listOf(level)
                     }
-                    "picture_mode_edit" -> listOf(save)
+                    "picture_mode_edit" ->
+                        listOf(
+                            tool("save_picture_mode"),
+                            tool("delete_picture_mode"),
+                            tool("reset_picture_mode"),
+                        )
+                    "delete_picture_mode",
+                    "reset_picture_mode" -> {
+                        if (method == "PUT") {
+                            assertEquals("ACTION", body!!.getString("REQUEST"))
+                            assertEquals(43, body.getInt("HASHVAL"))
+                            actions += body.getString("VALUE")
+                            val level = brightness.remove(current)!!
+                            if (name == "delete_picture_mode") current = "Standard"
+                            else {
+                                current = current.removeSuffix("*")
+                                brightness[current] = level
+                            }
+                        } else onActionRead()
+                        listOf(tool(name))
+                    }
                     "save_picture_mode" -> {
                         if (method == "PUT") {
+                            saves++
+                            onSave()
                             if (!acceptSave) throw RemoteException("Save declined.")
                             val name = body!!.getString("VALUE")
                             brightness[name] = brightness.getValue(current)
@@ -96,7 +128,7 @@ class PictureAndWifiTest {
                             // A device can save successfully, then drop its reply.
                             throw IOException("Lost reply.")
                         }
-                        listOf(save)
+                        listOf(tool(name))
                     }
                     else -> error(path)
                 }
@@ -113,6 +145,48 @@ class PictureAndWifiTest {
     }
 
     @Test
+    fun pictureActionsUseTheExactModeNameAndConfirmReadback() {
+        val tv = PictureTv(false)
+        tv.current = "Custom*"
+        tv.brightness[tv.current] = 42
+        val action = "delete_picture_mode"
+        assertEquals("Standard", tv.remote.action(action, tv.remote.current()))
+        assertEquals(listOf("Custom*"), tv.actions)
+        assertThrows(IllegalArgumentException::class.java) {
+            tv.remote.action(action, tv.remote.current())
+        }
+        tv.current = "Cinema*"
+        tv.brightness[tv.current] = 51
+        assertEquals("Cinema", tv.remote.action("reset_picture_mode", tv.remote.current()))
+        assertEquals(listOf("Custom*", "Cinema*"), tv.actions)
+    }
+
+    @Test
+    fun modeActionsRejectLateChangesOfInputModeOrModificationMarker() {
+        for (action in listOf("delete_picture_mode", "reset_picture_mode")) {
+            val tv = PictureTv(false)
+            for (name in listOf("Day*", "Day", "Night*")) tv.brightness[name] = 42
+            tv.current = "Day*"
+            val shown = tv.remote.current()
+            for (replacement in listOf("Night*", "Day", "Day*")) {
+                tv.current = "Day*"
+                tv.onActionRead = {
+                    tv.current = replacement
+                    if (replacement == "Day*") tv.input = "hdmi2"
+                }
+                val error = assertThrows(IllegalArgumentException::class.java) {
+                    tv.remote.action(action, shown)
+                }
+                assertEquals(R.string.issue_picture_changed, error.userMessage().id)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                Menus(tv.device, "tv").action(EDIT_MODES, action)
+            }
+            assertTrue(tv.actions.isEmpty())
+        }
+    }
+
+    @Test
     fun customModeKeepsItsDraftAndRestoresStartingPresetAfterLostReply() {
         val tv = PictureTv(true)
         assertEquals("Evening", tv.remote.create(tv.draft()))
@@ -126,6 +200,37 @@ class PictureAndWifiTest {
         assertThrows(RemoteException::class.java) { tv.remote.create(tv.draft()) }
         assertEquals("Cinema", tv.current)
         assertEquals(mapOf("Standard" to 50, "Cinema" to 40), tv.brightness)
+    }
+
+    @Test
+    fun lostSaveReplyAndModeReadsNeverResendAndRestoreTheStartingPreset() {
+        for (saved in listOf(false, true)) {
+            val tv = PictureTv(saved)
+            tv.lostReads = 2
+            val outcome = runCatching { tv.remote.create(tv.draft()) }
+            assertEquals(1, tv.saves)
+            assertEquals(0, tv.lostReads)
+            assertEquals(50, tv.brightness["Standard"])
+            assertEquals(if (saved) "Evening" else "Cinema", tv.current)
+            assertEquals(saved, outcome.isSuccess)
+        }
+    }
+
+    @Test
+    fun unknownSaveOrChangedInputWarnsWithoutBlindlyRestoring() {
+        for (changedInput in listOf(false, true)) {
+            val tv = PictureTv(false)
+            tv.onSave = { if (changedInput) tv.input = "cast" else tv.lostReads = 10 }
+            val failure = assertThrows(IllegalStateException::class.java) {
+                tv.remote.create(tv.draft())
+            }
+            val message = failure.userMessage()
+            assertEquals(R.string.issue_restore_picture, message.id)
+            assertEquals("Standard, Brightness", message.arguments.single())
+            assertEquals(1, tv.saves)
+            assertEquals("Standard", tv.current)
+            assertEquals(27, tv.brightness["Standard"])
+        }
     }
 
     @Test

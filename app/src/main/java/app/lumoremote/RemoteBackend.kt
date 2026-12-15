@@ -145,14 +145,7 @@ internal class RemoteBackend(context: Context) {
         synchronized(pictureLock) {
             val device = device(target, kind)
             if (kind == "tv") device.requirePower()
-            if (
-                kind == "tv" &&
-                    folder == EDIT_MODES &&
-                    name in listOf("reset_picture_mode", "delete_picture_mode")
-            ) {
-                PictureModes(device).action(name)
-                true
-            } else Menus(device, kind).action(folder, name, confirmation, text)
+            Menus(device, kind).action(folder, name, confirmation, text)
         }
 
     fun privacyMenu(target: String) = Menus(selection(target).tv, "tv")

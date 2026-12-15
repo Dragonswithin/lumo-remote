@@ -2,7 +2,6 @@
     <string name="handset_save_failed">Couldn’t save this remote preference. Check available storage and try again.</string>
     <string name="action_failed">Couldn’t complete this action. Try again.</string>
     <string name="check_nearby_access">Check Nearby devices access in Android settings and try again.</string>
-    <string name="check_preset_values">Check %1$s on the starting preset.</string>
     <string name="choose_individual_device">Choose an individual %1$s remote.</string>
     <string name="choose_starting_preset">Choose a starting preset.</string>
     <string name="enter_step_from">Use steps of %1$s starting at %2$s.</string>
@@ -40,7 +39,7 @@
     <string name="issue_pairing_network">Continue pairing on the network where you requested the PIN.</string>
     <string name="issue_tv_power">Could not confirm that the TV is on.</string>
     <string name="issue_tv_not_found">Could not find a SmartCast TV at that address. Check its power and network connection.</string>
-    <string name="issue_restore_picture">Could not finish restoring the TV. Check its active mode and settings.</string>
+    <string name="issue_restore_picture">Couldn’t verify the save or restore the preset. Check %1$s on the TV before trying again.</string>
     <string name="issue_bar_mute_unknown">Could not read soundbar mute.</string>
     <string name="issue_unknown_pin_app">Each pinned button must name a known app.</string>
     <string name="issue_full_web_address">Enter a full web address starting with http:// or https://.</string>
@@ -173,10 +172,9 @@
     <string name="pairing_in_progress">A TV pairing is already open. Cancel it or wait for the PIN to expire.</string>
     <string name="pin_request_blocked">The TV is blocking new PIN requests. Wait about a minute for the current request to expire, then try again.</string>
     <string name="pin_request_declined">The TV declined the PIN request. Return to the TV’s setup screen and try again.</string>
-    <string name="saved_check_preset">Mode %1$s was saved. Check the starting preset before using it.</string>
+    <string name="saved_check_preset">Mode %1$s was saved. Could not confirm restoration of the starting preset. Check %2$s on the TV.</string>
     <string name="saved_check_setting">Mode %1$s was saved. Check the value of %2$s on the TV.</string>
     <string name="saved_remotes_unreadable">Lumo couldn’t read your saved remotes. Try again.</string>
-    <string name="saved_select_new_mode">Mode %1$s was saved. Check the starting preset and select the new mode.</string>
     <string name="saved_verify_changes">Mode %1$s was saved. Lumo couldn’t verify all changes. Check the mode on the TV.</string>
     <string name="secure_connection_failed">Couldn’t verify the secure connection. Check that you chose the right device or server.</string>
     <string name="soundbar_setup_unresponsive">The soundbar did not answer on its setup Wi-Fi.\n\n1. Unplug the soundbar’s power cord. Wait 30 seconds, then plug it back in.\n2. If the soundbar stays off, press Power once. When its setup Wi-Fi reappears, reconnect your phone to it.\n3. Return here and tap Connect to soundbar.</string>

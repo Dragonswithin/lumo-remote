@@ -72,11 +72,12 @@ internal fun PictureScreen(model: PictureScreenModel, target: String, navigate: 
                         "tv",
                         EDIT_MODES,
                         tool,
-                        enabled,
+                        enabled && !mode?.value.isNullOrBlank() && !data?.selection?.inputName.isNullOrBlank(),
                         {},
                         { _, _ -> model.modeAction(tool.name) },
                         {},
                         model.editor,
+                        target = mode?.value.orEmpty(),
                     )
                 }
                 val columns =

@@ -452,48 +452,4 @@ class RemoteControlsTest {
 
         assertEquals(1, writes)
     }
-
-    @Test
-    fun pictureActionsUseTheExactModeNameAndConfirmReadback() {
-        var current = "Custom*"
-        val tv = mock { method, path, body ->
-            when {
-                path == INFO ->
-                    listing(
-                        json(
-                            "VALUE" to json("SYSTEM_PICTURE_MODES" to JSONArray(listOf("Standard")))
-                        )
-                    )
-                path.endsWith("/picture_mode") ->
-                    listing(
-                        json(
-                            "VALUE" to current,
-                            "ELEMENTS" to
-                                JSONArray(
-                                    if (current.startsWith("Custom")) listOf("Standard", current)
-                                    else listOf("Standard")
-                                ),
-                        )
-                    )
-                path.endsWith("/delete_picture_mode") -> {
-                    if (method == "PUT") {
-                        assertEquals("Custom*", body!!.string("VALUE"))
-                        current = "Standard"
-                    }
-                    listing(
-                        json(
-                            "CNAME" to "delete_picture_mode",
-                            "TYPE" to "T_ACTION_V1",
-                            "HASHVAL" to 12,
-                        )
-                    )
-                }
-                else -> error(path)
-            }
-        }
-        val picture = PictureModes(tv)
-        val result = picture.action("delete_picture_mode")
-        assertEquals("Standard", result)
-        assertThrows(IllegalArgumentException::class.java) { picture.action("delete_picture_mode") }
-    }
 }

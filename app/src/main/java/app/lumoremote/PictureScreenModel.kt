@@ -155,21 +155,16 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
         val size = adjustment
         if (name == R.string.label_picture || name == R.string.label_new_custom_mode) {
             work({ backend.picture(id) { overview() } }) {
-                val prior = overview?.context
+                val prior = overview?.selection
                 overview = it
-                if (prior != null && prior != it.context) editor.close()
+                if (prior != null && prior != it.selection) editor.close()
                 if (name == R.string.label_new_custom_mode && draft == null) {
-                    val mode =
-                        it.items
-                            .find { item -> item.name == "picture_mode" }
-                            ?.value
-                            .toString()
-                            .removeSuffix("*")
+                    val mode = it.selection.mode.orEmpty().removeSuffix("*")
                     draft =
                         PictureDraft(
                             "",
                             it.presets.find { preset -> preset.equals(mode, true) }.orEmpty(),
-                            it.context,
+                            it.selection.context,
                             emptyMap(),
                         )
                 }
@@ -328,20 +323,11 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
 
     fun modeAction(name: String) {
         val id = device
-        val token = overview?.context ?: return
+        val confirmed = overview?.selection ?: return
         if (busy || overview?.tools?.none { it.name == name && it.enabled } != false) return
         checkingWrite = true
         progress = uiString(R.string.label_updating_picture_mode)
-        work({
-            backend.picture(id, true) {
-                requireInput(overview().context == token) {
-                    Guidance(R.string.issue_picture_changed)
-                }
-                action(name)
-            }
-        }) {
-            load()
-        }
+        work({ backend.picture(id, true) { action(name, confirmed) } }) { load() }
     }
 
     fun edit(form: PictureDraft) {
