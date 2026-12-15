@@ -145,6 +145,13 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     private val powerPoll = Runnable { readPower() }
     private var powerRevision = 0
 
+    fun addressChanged(id: String) {
+        if (target != id || kind != "tv" || changingPower) return
+        failedPower = null
+        checkingPower = true
+        readPower()
+    }
+
     private fun readPower() {
         if (changingPower) return
         main.removeCallbacks(powerPoll)

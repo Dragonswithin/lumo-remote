@@ -71,6 +71,12 @@ Lumo saves the settings SmartCast exposes, including the active picture preset a
 
 Wi-Fi credentials, PINs, accounts, pairings, terms acceptance, system information, service and reset commands, test patterns and temporary playback state such as volume, mute and the sleep countdown are excluded. Copies stay on this phone. Clearing app storage or uninstalling Lumo removes them.
 
+### When the TV’s address changes
+
+Switching between Ethernet and Wi-Fi or renewing a router lease can give a TV a different IP address. Leave its remote open on the same home network. If the saved address stops responding, Lumo searches for the TV automatically. It checks the saved certificate, serial number and pairing before updating the address. Your shortcuts, volume links and TV settings backups stay in place.
+
+Automatic recovery needs local device discovery and a TV that reports a unique serial number. If Lumo can’t verify a single match, it leaves the existing remote alone. A factory reset can erase the pairing and requires a new PIN.
+
 ### Change Wi-Fi on a paired TV or soundbar
 
 1. Select the TV and turn it on. While Lumo can still reach it, open **Settings → Change Wi-Fi network**.

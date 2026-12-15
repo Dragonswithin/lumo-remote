@@ -54,12 +54,21 @@ internal fun serial(info: JSONObject) =
         .ifBlank { info.optJSONObject("SYSTEM_INFO")?.string("SERIAL_NUMBER").orEmpty() }
         .trim()
 
+internal fun safeDeviceText(text: String) =
+    text.length in 1..100 && text.isNotBlank() &&
+        text.none { it.isISOControl() || it.category == CharCategory.FORMAT }
+
+/** A missing or placeholder serial must never identify a TV across LAN changes or resets. */
+internal fun stableTvSerial(number: String) = number.takeIf {
+    safeDeviceText(it) && it.any { c -> c != '0' } && it.lowercase() !in setOf("unknown", "none", "n/a", "null")
+}
+
 internal data class RemoteDevice(
     val id: String,
     val kind: String,
     val host: String,
     val model: String,
-    val needsModel: Boolean,
+    val needsIdentity: Boolean,
     val privacy: PrivacyReport?,
     val volume: VolumeRoute?,
     val showChannels: Boolean = false,
@@ -124,7 +133,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                     if (kind == "tv") WifiDevice.TV.genericModel
                     else WifiDevice.SOUNDBAR.genericModel
                 },
-                model.isEmpty(),
+                model.isEmpty() || kind == "tv" && row.string("serial").isEmpty(),
                 privacy?.savedPrivacy(),
                 if (kind == "tv") volumeRoute(state, row) else null,
                 showChannels = kind == "tv" && row.optBoolean("show_channels"),

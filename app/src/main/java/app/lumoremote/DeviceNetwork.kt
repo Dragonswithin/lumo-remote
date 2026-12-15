@@ -293,19 +293,18 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
             val devices = mutableMapOf<String, DiscoveredDevice>()
             for (service in found.values.sortedBy { it.serviceName }) {
                 val info = resolve(service) ?: continue
-                val host = info.hostAddresses.filterIsInstance<Inet4Address>().firstOrNull()
-                val ip = host?.hostAddress ?: continue
                 val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
-                if (
-                    type.startsWith("_viziocast") &&
-                        info.port in listOf(7345, 9000) &&
-                        (txt["dt"] == "0" || ("dt" !in txt && "mdl" in txt))
-                ) {
-                    devices[ip] = DiscoveredDevice(ip, txt["mdl"] ?: info.serviceName)
-                } else if (
-                    type.startsWith("_googlecast") && BAR_MODEL.containsMatchIn(txt["md"].orEmpty())
-                ) {
-                    devices[ip] = DiscoveredDevice(ip, txt.getValue("md"))
+                val name = when {
+                    type.startsWith("_viziocast") && info.port in listOf(7345, 9000) &&
+                        (txt["dt"] == "0" || ("dt" !in txt && "mdl" in txt)) -> txt["mdl"] ?: info.serviceName
+                    type.startsWith("_googlecast") && BAR_MODEL.containsMatchIn(txt["md"].orEmpty()) ->
+                        txt.getValue("md")
+                    else -> continue
+                }
+                // A TV switching interfaces can advertise both its old and new addresses.
+                for (address in info.hostAddresses.filterIsInstance<Inet4Address>()) {
+                    val ip = address.hostAddress ?: continue
+                    devices[ip] = DiscoveredDevice(ip, name)
                 }
             }
             return devices.values.toList()

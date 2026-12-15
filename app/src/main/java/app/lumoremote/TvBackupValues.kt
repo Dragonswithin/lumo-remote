@@ -61,14 +61,10 @@ private fun copyable(path: String, kind: ControlKind): Boolean {
     return true
 }
 
-internal fun safeBackupText(text: String, limit: Int = 100) =
-    text.length in 1..limit && text.isNotBlank() &&
-        text.none { it.isISOControl() || it.category == CharCategory.FORMAT }
-
 internal data class TvProfile(val identity: String, val model: String, val pairing: String) {
     init {
         require(sourceKey.matches(identity) && sourceKey.matches(pairing))
-        require(model.isEmpty() || safeBackupText(model))
+        require(model.isEmpty() || safeDeviceText(model))
     }
 
     fun accepts(source: TvProfile): Boolean {
@@ -88,7 +84,7 @@ internal data class TvProfile(val identity: String, val model: String, val pairi
             ) { Guidance(R.string.issue_active_pairing_changed) }
             val model = sequenceOf(info, info.optJSONObject("SYSTEM_INFO"))
                 .mapNotNull { it?.string("MODEL_NAME")?.trim() }
-                .firstOrNull { safeBackupText(it) }
+                .firstOrNull { safeDeviceText(it) }
                 ?.takeUnless {
                     it.lowercase() in setOf("tv", "display", "smartcast", "vizio", "vizio tv", "unknown", "n/a")
                 }.orEmpty()
@@ -104,14 +100,8 @@ internal data class TvProfile(val identity: String, val model: String, val pairi
             return SmartCastProtocol.sha256Hex("pair:$epoch".toByteArray())
         }
 
-        private fun deviceKey(number: String): String? {
-            // A missing or placeholder serial can never link a reset to a different device.
-            val stable = number.takeIf {
-                safeBackupText(it) && it.any { c -> c != '0' } &&
-                    it.lowercase() !in setOf("unknown", "none", "n/a", "null")
-            }
-            return stable?.let { SmartCastProtocol.sha256Hex("tv:$it".toByteArray()) }
-        }
+        private fun deviceKey(number: String) =
+            stableTvSerial(number)?.let { SmartCastProtocol.sha256Hex("tv:$it".toByteArray()) }
     }
 }
 
@@ -122,7 +112,7 @@ internal data class TvSettingValue(
     val value: String,
 ) {
     init {
-        require(copyable(path, kind) && safeBackupText(label) && safeBackupText(value))
+        require(copyable(path, kind) && safeDeviceText(label) && safeDeviceText(value))
         if (kind == ControlKind.RANGE) require(value.toIntOrNull() != null)
         if (kind == ControlKind.TEXT) require(printableName(value) && value == value.trim())
     }
@@ -153,10 +143,10 @@ internal data class TvSettingValue(
             if (entry.fixed || !copyable(path, entry.kind)) return null
             val raw = entry.value ?: return null
             val value = normalizeSetting(path, raw)
-            if (!safeBackupText(value)) return null
+            if (!safeDeviceText(value)) return null
             if (entry.kind == ControlKind.TEXT && (!printableName(value) || value != value.trim())) return null
             if (entry.kind == ControlKind.RANGE && value.toIntOrNull() == null) return null
-            val title = entry.label.takeIf { safeBackupText(it) } ?: settingLabel(entry.name, "")
+            val title = entry.label.takeIf { safeDeviceText(it) } ?: settingLabel(entry.name, "")
             return TvSettingValue(path, title, entry.kind, value)
         }
     }

@@ -2,12 +2,14 @@
  * Resolves remote changes from the current selection on the main thread. Workers load and save
  * DeviceStore pairing and handset preferences and refresh the catalog while visible. TV shortcuts
  * respect the local switch and wait for a terms check. Missing firmware support retains the last
- * known state. The shell reports storage errors.
+ * known state. An unreachable selected TV gets a foreground address check. The shell reports
+ * storage errors.
  */
 package app.lumoremote
 
 import android.app.Application
 import androidx.compose.runtime.*
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     var roster by mutableStateOf<DeviceRoster?>(null)
@@ -87,12 +89,46 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
             checkedTv = null
         }
         roster = saved
-        val row = saved.devices.find { it.id == saved.selected && it.needsModel }
+        val row = saved.devices.find { it.id == saved.selected && it.needsIdentity }
         if (row != null && identified.add(row.id))
             run(RemoteWorker.READ, { identify(row.id) }, {}) {
                 if (roster?.selected == row.id) roster = it
             }
         if (saved.devices.any { it.kind == "tv" } && !catalogPending) sync()
+    }
+
+    fun findMovedTv(tv: RemoteDevice, connected: () -> Unit): AutoCloseable {
+        val active = AtomicBoolean(true)
+        var attempts = 0
+        fun search() {
+            if (!active.get()) return
+            fun retry() {
+                // A TV can drop Wi-Fi several seconds before its Ethernet lease is ready.
+                val delay = when (attempts++) {
+                    0 -> 3000L
+                    1 -> 8000L
+                    else -> 30_000L
+                }
+                if (active.get()) main.postDelayed(::search, delay)
+            }
+            run(
+                RemoteWorker.SETUP,
+                { reconnectTv(tv.id, tv.host, active::get) },
+                { retry() },
+            ) { host ->
+                val current = roster ?: return@run
+                if (!active.get() || current.selected != tv.id || current.current?.host != tv.host) return@run
+                if (host == null) {
+                    retry()
+                    return@run
+                }
+                val devices = current.devices.map { if (it.id == tv.id) it.copy(host = host) else it }
+                roster = current.copy(devices = devices)
+                connected()
+            }
+        }
+        search()
+        return AutoCloseable { active.set(false) }
     }
 
     private fun sync() {

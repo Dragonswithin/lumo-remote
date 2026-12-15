@@ -310,6 +310,14 @@ class MainActivity : ComponentActivity() {
         val positions = key(route, id) { rememberSaveableStateHolder() }
         val appPositions = key(id) { rememberSaveableStateHolder() }
         val power = if (remote.target == id) remote.power else DevicePower.UNKNOWN
+        if (tv && inForeground && observePower && lanAllowed && remote.target == id &&
+            power == DevicePower.UNKNOWN && !remote.checkingPower && !remote.changingPower
+        ) {
+            LifecycleStartEffect(id, row.host) {
+                val search = shell.findMovedTv(row) { remote.addressChanged(id) }
+                onStopOrDispose { search.close() }
+            }
+        }
         val appPage = page == "remote" || page == "apps"
         if (tv && inForeground && lanAllowed && power == DevicePower.ON && appPage)
             WatchTvApps(shell, row, page, remote.tv)

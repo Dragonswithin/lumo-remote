@@ -268,21 +268,9 @@ internal class RemoteBackend(context: Context) {
             if (id.all { it in '0'..'9' }) emptyList() else customApps(store.snapshot()),
         )
 
-    fun identify(id: String): DeviceRoster {
-        val state = store.snapshot()
-        val row =
-            state.rows("devices").find { it.string("id") == id && it.string("model").isEmpty() }
-                ?: return publicDevices(state)
-        val info = PairedDevice.read(row).connect(net).value(INFO) as JSONObject
-        val model =
-            if (row.string("kind") == "tv") model(info)
-            else net.barModel(info, row.getString("host"))
-        return store.update { latest ->
-            val saved = latest.rows("devices").find { it.string("id") == id }
-            if (model.isNotEmpty() && saved?.toString() == row.toString()) saved.put("model", model)
-            publicDevices(latest)
-        }
-    }
+    fun identify(id: String) = net.identify(store, id)
+
+    fun reconnectTv(id: String, host: String, active: () -> Boolean) = net.reconnectTv(store, id, host, active)
 
     fun select(id: String) =
         store.update {
