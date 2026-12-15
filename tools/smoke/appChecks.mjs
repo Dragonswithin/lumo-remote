@@ -277,7 +277,7 @@ export async function checkPlayers(context) {
 }
 
 export async function checkHome(context) {
-  const {devices, catalog, tap, ui, type, capture, shell, pkg, sdk, reveal, until} = context;
+  const {devices, catalog, tap, ui, type, capture, shell, pkg, reveal, until} = context;
   const service = async () =>
     /isForeground=true|isForeground: true/.test(await shell('dumpsys','activity','services',pkg));
   const toggle = 'Keep controls active in the background';
@@ -296,11 +296,9 @@ export async function checkHome(context) {
   await tap('Apply');
   await capture('home-changed','Example app 44');
   await tap(toggle);
-  if (sdk >= 33) {
-    await tap('Don’t allow');
-    await reveal('Notification settings',true);
-    await capture('denied-notice','Notification settings');
-  }
+  await tap('Don’t allow');
+  await reveal('Notification settings',true);
+  await capture('denied-notice','Notification settings');
   await until('background service running',service);
   await shell('input','keyevent','HOME');
   const previousLaunches = devices.launched.length;
@@ -311,7 +309,7 @@ export async function checkHome(context) {
   await reveal(toggle,true);
   await tap(toggle);
   await until('settings Stop',async () => !(await service()));
-  if (sdk >= 33) await shell('pm','grant',pkg,'android.permission.POST_NOTIFICATIONS');
+  await shell('pm','grant',pkg,'android.permission.POST_NOTIFICATIONS');
   await catalog();
   await tap('Home app');
   await tap(toggle);

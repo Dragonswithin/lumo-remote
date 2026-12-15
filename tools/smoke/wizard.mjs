@@ -9,14 +9,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { startWizardWifi } from './wizardWifi.mjs';
 
 export async function desktopWizard({adb, shell, pkg, emulator, devices, identity, sync}) {
-  const api = Number(await shell('getprop','ro.build.version.sdk'));
-  assert(api >= 34 && await shell('getprop','ro.kernel.qemu') === '1', 'Use an API 34+ emulator.');
   const helper = 'app.lumoremote.test';
   const path = '../../app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk';
   const apk = fileURLToPath(new URL(path, import.meta.url));
   await access(apk);
   await adb('install','-r','--no-streaming',apk);
-  if (api >= 37) await shell('pm','grant',helper,'android.permission.ACCESS_LOCAL_NETWORK');
+  await shell('pm','grant',helper,'android.permission.ACCESS_LOCAL_NETWORK');
   // Keep the discovery publisher running while the tester uses Lumo in this disposable AVD.
   await shell('cmd','deviceidle','whitelist','+'+helper);
   const launch = () => shell('am','start','-W','-n',pkg+'/.MainActivity');

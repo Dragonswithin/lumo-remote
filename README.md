@@ -25,7 +25,7 @@ Captured on an Android emulator with a simulated TV. Select a screenshot to see 
 
 ## First use
 
-1. Install the APK on a phone running Android 10 or newer. Join your home Wi-Fi. The TV and soundbar can use Wi-Fi or Ethernet.
+1. Install the APK on a phone running **Android 17 or newer**. Join your home Wi-Fi. The TV and soundbar can use Wi-Fi or Ethernet.
 2. Choose **Add a TV** or **Add a soundbar**. If Android asks for Nearby devices access, allow it so Lumo can find and control your devices. If you denied access, tap **Open app settings** and grant the permission there.
 3. Select your device in the list. Wired and wireless devices appear together. If yours is missing, try **Search again** or **Enter IP address**. For a device still broadcasting setup Wi-Fi, follow the steps below.
 4. For a TV, enter the four-digit PIN shown on the screen. The fourth digit starts pairing. For a soundbar on your home network, tap **Save soundbar remote**.
@@ -185,7 +185,7 @@ See the [local commands and menu reference](docs/smartcast.md) for keys, pairing
 
 ## Build and verify
 
-Use the Gradle wrapper, an Android SDK with platform 37.1, and a compatible JDK. The build checks run with JDK 21. Set the SDK directory in your local Android Studio configuration or in an untracked local.properties file.
+Lumo requires Android 17 (API 37) or newer for installation and testing. Build with the Gradle wrapper, Android SDK platform 37.1 and JDK 21. Set the SDK directory in your local Android Studio configuration or in an untracked local.properties file.
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleRelease
@@ -208,7 +208,7 @@ node tools/smoke/emulator.mjs TEST_AVD_NAME app/build/outputs/apk/debug/app-debu
 
 ### Try the setup wizard on a desktop
 
-Use a Linux desktop with Python 3, Tk and an API 34+ Google APIs test AVD that supports root shell commands. The interactive wizard uses the Netsim access-point API, verified with Android Emulator 37.3.10.
+Use a Linux desktop with Python 3, Tk and an Android 17 or newer Google APIs test AVD that supports root shell commands. The interactive wizard uses the Netsim access-point API, verified with Android Emulator 37.3.10.
 
 ```sh
 ./gradlew assembleDebug assembleDebugAndroidTest

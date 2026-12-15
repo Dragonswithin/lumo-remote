@@ -361,9 +361,8 @@ export async function checkChannels({shell, ui, tap, until, capture, devices, la
   console.log('PASS: optional TV channel pad, direct subchannel, previous channel, restart, standby and soundbar.');
 }
 
-// Check the disposable display regardless of cutout or density. InsetsSource names changed in Android 14.
-export async function systemBars({shell, until, sdk}, visible) {
-  if (sdk < 34) return;
+// Check the disposable display regardless of cutout or density.
+export async function systemBars({shell, until}, visible) {
   await until('system bars visible: '+visible, async () => {
     const sources = await shell("dumpsys window displays | grep -E 'InsetsSource .*type=(statusBars|navigationBars) '");
     return ['statusBars','navigationBars'].every(type =>
@@ -380,7 +379,7 @@ export async function dismissFullScreenTip(nodes, touch) {
 }
 
 export async function checkFullScreen(context) {
-  const {shell, ui, tap, until, pkg, devices, reveal, capture, sdk} = context;
+  const {shell, ui, tap, until, pkg, devices, reveal, capture} = context;
   const toggle = 'Full screen';
   const keys = devices.keys.length;
   const settings = async checked => {
@@ -397,14 +396,12 @@ export async function checkFullScreen(context) {
   await settings(true);
   await tap('Back to Remote');
   await capture('full-screen','TV power · Turn off');
-  if (sdk >= 34) {
-    await systemBars(context,false);
-    const [width,height] = (await shell('wm','size')).match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
-    const x = String(width >> 1);
-    await shell('input','swipe',x,'0',x,String(height >> 2),'260');
-    await systemBars(context,true);
-    await systemBars(context,false);
-  }
+  await systemBars(context,false);
+  const [width,height] = (await shell('wm','size')).match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
+  const x = String(width >> 1);
+  await shell('input','swipe',x,'0',x,String(height >> 2),'260');
+  await systemBars(context,true);
+  await systemBars(context,false);
   await tap('Apps');
   await capture('full-screen-apps','Search TV apps');
   await systemBars(context,false);
@@ -486,7 +483,7 @@ async function checkAutoDim({adb, shell, tap, ui, capture, reveal, until, pkg}) 
 }
 
 export async function checkLayout(context) {
-  const {shell, tap, ui, capture, reveal, labelMatches, until, sdk, pkg, scrollList} = context;
+  const {shell, tap, ui, capture, reveal, labelMatches, until, pkg, scrollList} = context;
   await checkAutoDim(context);
   const density = Number((await shell('wm','density')).match(/\d+/g).at(-1))/160;
   const original = await shell('settings','get','system','font_scale');
@@ -529,15 +526,13 @@ export async function checkLayout(context) {
   await capture('privacy','Data stored on your phone');
   await shell('input','keyevent','BACK','BACK');
   await tap('Back to Remote');
-  if (sdk >= 37) {
-    await shell('am','force-stop',pkg);
-    await shell('pm','revoke',pkg,localNetwork);
-    await shell('am','start','-W','-n',pkg+'/.MainActivity');
-    await until('permission recovery on paired remote', async () =>
-      (await ui()).some(n => ['Allow nearby devices','Open app settings'].includes(n.text)));
-    await capture('access-revoked');
-    await shell('pm','grant',pkg,localNetwork);
-  }
+  await shell('am','force-stop',pkg);
+  await shell('pm','revoke',pkg,localNetwork);
+  await shell('am','start','-W','-n',pkg+'/.MainActivity');
+  await until('permission recovery on paired remote', async () =>
+    (await ui()).some(n => ['Allow nearby devices','Open app settings'].includes(n.text)));
+  await capture('access-revoked');
+  await shell('pm','grant',pkg,localNetwork);
 }
 
 // A damaged pairing file must not be replaced, displayed or copied to the Android logs.

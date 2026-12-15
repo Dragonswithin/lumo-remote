@@ -225,6 +225,8 @@ try {
     return await shell('getprop','sys.boot_completed').catch(()=>'') === '1';
   },120000);
   assert.equal(await shell('getprop','ro.kernel.qemu'),'1');
+  assert(Number(await shell('getprop','ro.build.version.sdk')) >= 37,
+    'Use an Android 17 (API 37) or newer emulator.');
   if (apk) {
     // This is a fresh setup test. A disposable image can contain a build signed by another test key.
     const installed = (await shell('pm','list','packages',pkg)).split(/\r?\n/);
@@ -267,7 +269,7 @@ try {
     await desktopWizard({adb, shell, pkg, emulator, devices, identity, sync});
   } else {
     const context = {shell, adb, ui, devices, pkg, identity, temp, tap, type, touch, center, catalog, capture,
-      hold, goRemote, reveal, scrollList, labelMatches, checkTvStandby, until, sdk:Number(await shell('getprop','ro.build.version.sdk'))};
+      hold, goRemote, reveal, scrollList, labelMatches, checkTvStandby, until};
     try {
       await exerciseApp(context);
     } catch (error) {
@@ -298,7 +300,7 @@ async function exerciseApp(context) {
   await systemBars(context,false);
   await capture('welcome','App privacy policy');
   await tap('Add a TV',false);
-  if (context.sdk >= 37) await checkAccess(context);
+  await checkAccess(context);
   if (apk) {
     await until('automatic TV search completes', async () => (await ui()).some(n =>
       ['No TVs found on your network.', 'Tap your TV.'].includes(n.text)));

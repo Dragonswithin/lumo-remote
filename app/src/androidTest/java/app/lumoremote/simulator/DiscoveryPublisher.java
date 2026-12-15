@@ -45,7 +45,6 @@ public final class DiscoveryPublisher extends Service {
             info.setAttribute(attribute, name);
         }
 
-        @android.annotation.TargetApi(34) // The desktop launcher requires an API 34+ AVD.
         void show(boolean visible) {
             wanted = visible;
             if (pending || wanted == registered) return;

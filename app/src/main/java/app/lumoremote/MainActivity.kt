@@ -9,7 +9,6 @@ package app.lumoremote
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.StrictMode
 import android.provider.Settings
@@ -156,7 +155,7 @@ class MainActivity : ComponentActivity() {
 
     private fun updateAccess() {
         lanAllowed = localAccess()
-        if (lanAllowed || Build.VERSION.SDK_INT < 37) return
+        if (lanAllowed) return
         RemoteMonitor.detach(this)
         stopService(Intent(this, MonitorService::class.java))
         val permission = android.Manifest.permission.ACCESS_LOCAL_NETWORK
@@ -171,7 +170,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askForLan() {
-        if (Build.VERSION.SDK_INT < 37 || localAccess()) return
+        if (localAccess()) return
         if (settingsRequired) {
             startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
@@ -188,9 +187,8 @@ class MainActivity : ComponentActivity() {
 
     private fun askForNotifications() {
         if (
-            Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
         )
             requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }

@@ -69,7 +69,7 @@ android {
     }
     defaultConfig {
         applicationId = "app.lumoremote"
-        minSdk = 29
+        minSdk = 37
         targetSdk = 37
         versionCode = 6
         versionName = "1.4"

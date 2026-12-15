@@ -6,10 +6,8 @@
  */
 package app.lumoremote
 
-import android.os.Build
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
@@ -274,18 +272,16 @@ internal fun KeyboardRow(keyboard: RemoteTyping, enabled: Boolean, onClosed: (()
     // only during that gap. Once visible, the keyboard handles Back and its own predictive
     // animation.
     if (focused && !imeVisible) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            val view = LocalView.current
-            DisposableEffect(view, focus) {
-                val dispatcher = view.findOnBackInvokedDispatcher()
-                val callback = OnBackInvokedCallback { focus.clearFocus() }
-                dispatcher?.registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_OVERLAY,
-                    callback,
-                )
-                onDispose { dispatcher?.unregisterOnBackInvokedCallback(callback) }
-            }
-        } else BackHandler { focus.clearFocus() }
+        val view = LocalView.current
+        DisposableEffect(view, focus) {
+            val dispatcher = view.findOnBackInvokedDispatcher()
+            val callback = OnBackInvokedCallback { focus.clearFocus() }
+            dispatcher?.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                callback,
+            )
+            onDispose { dispatcher?.unregisterOnBackInvokedCallback(callback) }
+        }
     }
     SideEffect {
         if (focused && (!enabled || sawKeyboard && !imeVisible)) focus.clearFocus()

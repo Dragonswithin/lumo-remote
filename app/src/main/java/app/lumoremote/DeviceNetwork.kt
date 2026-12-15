@@ -18,7 +18,6 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
-import android.os.Build
 import android.os.PatternMatcher
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -47,9 +46,8 @@ internal fun isLanIpv4(input: String): Boolean {
 }
 
 internal fun Context.localAccess() =
-    Build.VERSION.SDK_INT < 37 ||
-        checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) ==
-            PackageManager.PERMISSION_GRANTED
+    checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+        PackageManager.PERMISSION_GRANTED
 
 internal interface SetupNetwork : DeviceTransport {
     fun deviceName(): String
@@ -237,7 +235,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         return input
     }
 
-    /** Older Android versions support one service resolution at a time. */
+    /** Keep discovery scans and their service resolutions together on the setup worker. */
     @Synchronized
     override fun discover(type: String): List<DiscoveredDevice> {
         try {
@@ -281,10 +279,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
             val devices = mutableMapOf<String, DiscoveredDevice>()
             for (service in found.values.sortedBy { it.serviceName }) {
                 val info = resolve(service) ?: continue
-                val host =
-                    if (Build.VERSION.SDK_INT >= 34)
-                        info.hostAddresses.filterIsInstance<Inet4Address>().firstOrNull()
-                    else info.host as? Inet4Address
+                val host = info.hostAddresses.filterIsInstance<Inet4Address>().firstOrNull()
                 val ip = host?.hostAddress ?: continue
                 val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
                 if (

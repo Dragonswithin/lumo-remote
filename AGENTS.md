@@ -182,6 +182,7 @@ No behaviour changes during the refactor unless Ken approves them.
 
 ## 8. Testing and verification
 
+- Android 17 (API 37) is the minimum for builds, device tests and published compatibility information.
 - Every pure-logic function in the domain has a JVM unit test under
   `app/src/test`, including catalog parsing, setting validation, device
   matching and removal, shortcut validation, app identification, and volume
