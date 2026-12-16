@@ -64,7 +64,7 @@ On the selected TV’s remote, hold **Menu** and open **Cast Settings**. Lumo sh
 
 **Review Cast setup on TV** stays available after the TV reports the terms accepted. Opening the guide leaves the input alone. Tap **Menu** and select **Network** on the TV. If needed, **Show SmartCast** switches inputs. The TV decides whether to show a prompt. **Check again** reads both answers without submitting a choice. Use **Current input** on the remote to go back to HDMI.
 
-Tap **Check Cast connection** to find and verify the selected TV’s video receiver and ask for its current status. Lumo leaves the current input and playback alone. A response confirms that the receiver is reachable. Streaming a particular page can still fail.
+Tap **Check Cast connection** to find and verify the selected TV’s video receiver and ask for its current status. Lumo leaves the current input and playback alone. A response confirms that the receiver is reachable. Streaming a particular page can still fail. See [both Cast screens](docs/settings.md#google-cast).
 
 ### Back up or restore TV settings
 

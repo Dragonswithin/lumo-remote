@@ -34,6 +34,14 @@ To rename a port, hold **Current input**. Open **Name Input** or choose the indi
 
 If a picture control is dimmed, check the note below it. Use **Check availability** after changing the source, preset or signal. Some TVs lock motion and noise processing while Game Low Latency is on. Read the [4K RGB display warning](picture-compatibility.md#known-display-problem) before changing latency. Lumo never switches sources or changes the preset to unlock another setting.
 
+### Google Cast
+
+| [Cast settings](screenshots/cast-setup.png) | [Setup controls for this TV](screenshots/cast-review.png) |
+| --- | --- |
+| ![Cast settings with Google privacy opt-in off and the TV’s terms accepted](screenshots/cast-setup.png) | ![TV setup guide with Menu, navigation keys and Check again](screenshots/cast-review.png) |
+
+These screenshots show a simulated TV on Android 17. **Check Cast connection** asks the selected video receiver for its status, even if Android’s display picker only lists speakers. **Review Cast setup on TV** opens the guide on your phone. Only tapping **Show SmartCast** sends the TV’s Home key.
+
 ## Soundbar
 
 | To change | Open on the soundbar remote |
