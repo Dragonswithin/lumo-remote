@@ -23,6 +23,7 @@ internal enum class RemoteWorker(val executor: ExecutorService) {
     CAST_CONTROL(Executors.newSingleThreadExecutor()),
     CAST_MEDIA(Executors.newSingleThreadExecutor()),
     CAST_AUDIO(Executors.newSingleThreadExecutor()),
+    CAST_SOUNDTRACK(Executors.newSingleThreadExecutor()),
     BACKUPS(Executors.newSingleThreadExecutor()),
     SETUP(Executors.newSingleThreadExecutor()),
     VOLUME(Executors.newSingleThreadExecutor()),

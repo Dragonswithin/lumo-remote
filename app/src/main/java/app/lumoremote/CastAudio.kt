@@ -1,5 +1,6 @@
 /**
- * Carries one page's stereo samples from the UI to the encoder and Opus packets to the sender.
+ * Carries stereo samples from the page or its movie decoder to the encoder and Opus packets
+ * to the sender. Changing sources retires both queues and any outstanding codec output.
  * Only the encoder waits for input. Each in-memory queue drops old frames when full. Detached
  * pages and underruns give the sender silence. No audio is saved.
  */
@@ -19,49 +20,68 @@ internal class CastAudio {
 
     fun begin() = Source().also { current.set(it) }
 
-    fun next(): ByteArray = current.get()?.read() ?: silence
+    fun next(): ByteArray = current.get()?.track?.read() ?: silence
 
     fun stop() = current.set(null)
 
     inner class Source {
-        private val samples = ArrayBlockingQueue<ByteArray>(BUFFER_FRAMES)
-        private val frames = ArrayBlockingQueue<ByteArray>(BUFFER_FRAMES)
-        private var primingTicks = 0
+        @Volatile
+        var track = Track(movie = false)
+            private set
 
         fun active() = current.get() === this
 
         fun close() = current.compareAndSet(this, null)
 
         fun submit(pcm: ByteArray) {
-            if (pcm.size == PCM_BYTES && active()) samples.keepLatest(pcm)
+            val target = track
+            if (!target.movie) target.submit(pcm)
         }
 
-        fun input(): ByteArray? = samples.poll(20, TimeUnit.MILLISECONDS)?.takeIf { active() }
-
-        fun write(packet: ByteArray) {
-            if (active()) frames.keepLatest(packet)
+        // Only the movie worker changes tracks. A late page callback keeps its old queue.
+        fun selectMovie(playing: Boolean): Track {
+            if (track.movie != playing) track = Track(playing)
+            return track
         }
 
-        private fun ArrayBlockingQueue<ByteArray>.keepLatest(packet: ByteArray) {
-            if (!offer(packet)) {
-                poll()
-                offer(packet)
-            }
-        }
+        inner class Track(val movie: Boolean) {
+            fun active() = this@Source.active() && track === this
 
-        // The sender alone calls read, once per 20 ms tick. When WebView starts in small bursts,
-        // reserve at most 40 ms to bridge the gap between callbacks. Larger bursts can play now.
-        fun read(): ByteArray? {
-            if (frames.isEmpty()) {
-                primingTicks = 0
-                return null
+            private val samples = ArrayBlockingQueue<ByteArray>(BUFFER_FRAMES)
+            private val frames = ArrayBlockingQueue<ByteArray>(BUFFER_FRAMES)
+            private var primingTicks = 0
+
+            fun submit(pcm: ByteArray) {
+                if (pcm.size == PCM_BYTES && active()) samples.keepLatest(pcm)
             }
-            if (primingTicks < 2 && frames.size < 6) {
-                primingTicks++
-                return null
+
+            fun input(): ByteArray? = samples.poll(20, TimeUnit.MILLISECONDS)?.takeIf { active() }
+
+            fun write(packet: ByteArray) {
+                if (active()) frames.keepLatest(packet)
             }
-            primingTicks = 2
-            return frames.poll()?.takeIf { active() }
+
+            private fun ArrayBlockingQueue<ByteArray>.keepLatest(packet: ByteArray) {
+                if (!offer(packet)) {
+                    poll()
+                    offer(packet)
+                }
+            }
+
+            // The sender alone calls read, once per 20 ms tick. When WebView starts in small bursts,
+            // reserve at most 40 ms to bridge the gap between callbacks. Larger bursts can play now.
+            fun read(): ByteArray? {
+                if (frames.isEmpty()) {
+                    primingTicks = 0
+                    return null
+                }
+                if (primingTicks < 2 && frames.size < 6) {
+                    primingTicks++
+                    return null
+                }
+                primingTicks = 2
+                return frames.poll()?.takeIf { active() }
+            }
         }
     }
 }

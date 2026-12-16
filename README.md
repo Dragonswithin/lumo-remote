@@ -260,6 +260,8 @@ Use **TV mode via Cast** for a site that’s too demanding for the TV’s browse
 
 Sound goes to the selected TV automatically when the page plays audio. Lumo mutes only the cast page on your phone. It leaves the phone’s volume and other apps alone and needs no microphone or screen recording permission. If the receiver accepts only video or a site restricts audio, you’ll get a silent picture. Some embedded players and media served from other sites have this limitation.
 
+On **Spelunkr**, the guide can start with a muted preview. Press **OK** to watch. For supported public Internet Archive videos, Lumo decodes the soundtrack on the phone from the same video the player loads. It follows the player’s pause, mute, volume and playback position. There’s no separate audio download or media lookup on the TV.
+
 People watching the TV can see what you enter. The site can save cookies and sign-ins on this phone and load embedded resources over HTTPS. The main page stays on the saved site. Lumo disables downloads, file access and third-party cookies. Protected media may be blank or silent. TV apps must be allowed for that TV, and automatic Home return pauses while casting.
 
 **If the TV doesn’t answer**, [check the TV’s Cast setup](#check-google-cast-after-tv-setup), internet connection and software updates. Discovery can still work when the receiver can’t start a session. See [Vizio’s Cast troubleshooting steps](https://www.vizio.com/en/blogs/2025/apr/google-cast-update). Lumo doesn’t send the website to the TV browser or try another screen on its own.
@@ -314,26 +316,14 @@ The setup wizard, device remotes, app catalog and settings are native Jetpack Co
 
 Catalog and icon downloads require HTTPS. Jellyfin also supports HTTP for RFC 1918 IPv4 addresses, IPv6 unique-local or link-local addresses, and .local names that resolve only to those addresses. Phone shortcuts and the optional [Google Privacy Policy](https://policies.google.com/privacy) open in the phone browser. The policy link opens only when tapped and contains no pairing information. A TV mode via Cast page loads in Lumo’s own browser view over HTTPS only, and its documents stay on the saved site. Catalog requests and redirects are restricted to the catalog host, artwork to the artwork host, and custom icon requests to the saved site's origin. See [the privacy policy](PRIVACY.md) for destinations and local data retention.
 
-The smoke test uses an isolated, read-only Android Virtual Device and loopback SmartCast HTTPS and Jellyfin HTTP fixtures. A signed test APK runs the full flow, including pairing, private setup defaults, settings placement, browser review and explicit Cast opt-in on a simulated TV, device groups, linked standby and the remote key guide, Full screen, Auto dim, group and per-TV audio, soundbar input names and access point control, selective restore and wired soundbar reset recovery, the optional antenna keys, delayed requests, offline shortcuts, playback, background controls and recovery from a damaged settings file. Use an API 37 test AVD with root shell support to exercise local network permission denial and recovery. Omitting the APK checks the device controls against the app already installed on the test AVD.
+Use a physical Android 17 phone for device checks. Keep test data and pairings separate from the installed app. The [Cast verification notes](docs/casting.md#verification-and-limits) describe the phone-only audio and video checks. The [read-only audit](docs/smartcast.md#optional-read-only-audit) compares menu permissions on individually paired devices.
 
-```sh
-node --test tools/smoke/*.test.mjs
-./gradlew assembleDebug assembleDebugAndroidTest
-node tools/smoke/emulator.mjs TEST_AVD_NAME app/build/outputs/apk/debug/app-debug.apk
-```
+<details>
+<summary>Archived desktop simulator notes</summary>
 
-The full run checks disabled menus with editable controls, device and input names, soundbar modes, connection tests, IP review and canceled actions on simulated devices. The Android test APK adds discovery checks. It takes the simulated TV and soundbar offline at their old addresses, advertises them at new ones and checks automatic recovery on both remotes, including a soundbar timeout while the TV stays connected. It checks that only the addresses changed and restarts Lumo to verify the saved pairings.
+The legacy smoke harness is outside the current test workflow. Never point it at a physical phone. It assumes a disposable virtual device and can clear app data.
 
-The separate [read-only audit](docs/smartcast.md#optional-read-only-audit) compares menu permissions on individually paired devices. The normal smoke run never contacts your home devices.
-
-### Try the setup wizard on a desktop
-
-Use a Linux desktop with Python 3, Tk and an Android 17 or newer Google APIs test AVD that supports root shell commands. The interactive wizard uses the Netsim access-point API, verified with Android Emulator 37.3.10.
-
-```sh
-./gradlew assembleDebug assembleDebugAndroidTest
-node tools/smoke/emulator.mjs TEST_AVD_NAME app/build/outputs/apk/debug/app-debug.apk --interactive
-```
+It used simulated SmartCast and Jellyfin servers for setup, device controls, settings, backups, network changes and recovery. The desktop panel and its test Wi-Fi networks were confined to that environment.
 
 The emulator opens Lumo at first-time setup with two factory-reset devices, both powered on with Ethernet unplugged and Wi-Fi enabled. Select **Add a TV** or **Add a soundbar** and allow nearby access if prompted. Each device has its own cable, Wi-Fi radio, and remembered password.
 
@@ -365,6 +355,8 @@ To try the terms guide on the simulated TV, open **Review terms on TV** in setup
 To try the simulated tuner, select **Antenna** in the TV input picker and enable **Settings → Show channel controls**. The desktop TV shows the channel and any digits you enter. Try **7‑2**, **OK** and **Previous channel**. The simulated channel list is for testing. Physical tuner behavior depends on the model and available stations.
 
 The power, input, volume, soundbar Bluetooth and **Button combinations…** controls work offline. **Factory reset TV** and **Factory reset soundbar** restore the selected device’s defaults, forget its home Wi-Fi, and keep its Ethernet cable in place. The physical button sequences and the factory-reset action in Lumo’s device settings perform the same reset. **Restart wizard** clears the emulator’s Lumo data and preserves both devices. Closing either main window ends the disposable session.
+
+</details>
 
 ## Website
 

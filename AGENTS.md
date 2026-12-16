@@ -102,9 +102,12 @@ No behaviour changes during the refactor unless Ken approves them.
   control, the catalog, artwork and custom-shortcut icons stay HTTPS-only.
 - **TV page browser:** `TvPageDisplay` hosts the app's only WebView, for a page the user casts.
   It loads HTTPS only, keeps documents on the saved site and stays muted on the handset.
-  The only permitted page channel is one-way, fixed-size audio frames from the saved HTTPS
-  origin's main frame to its negotiated Cast track. No commands, replies, JavaScript interfaces,
-  file or content access, third-party cookies or downloads. Never pass it pairing data, tokens or keys.
+  Accept only fixed-size audio frames from the saved HTTPS origin's main frame and, for
+  public video playing on Spelunkr, the main player's position, playing state, mute and
+  volume for sync. Decode only the same public response the phone is already loading.
+  Never look up another source, make a second media request for audio or ask the receiver
+  to load content. No commands, replies, JavaScript interfaces, file or content access,
+  third-party cookies or downloads. Never pass the page pairing data, tokens or keys.
 - **Input validation:** the ViewModel validates every field from the UI (types,
   lengths, allowed values, IPv4 on the LAN) before any domain call. Domain code
   re-checks device-advertised limits.
@@ -187,6 +190,11 @@ No behaviour changes during the refactor unless Ken approves them.
 
 ## 8. Testing and verification
 
+- Use only the project owner's physical Android 17 phone for Android device testing.
+  Never use an emulator or Android Virtual Device for any project test, including
+  manual checks, instrumentation and smoke tests. Verify the target before running
+  a device command. If the phone is unavailable, leave the device check pending.
+  Never run disposable-device setup, reset or data-clearing scripts on the phone.
 - Android 17 (API 37) is the minimum for builds, device tests and published compatibility information.
 - Every pure-logic function in the domain has a JVM unit test under
   `app/src/test`, including catalog parsing, setting validation, device
@@ -200,8 +208,8 @@ No behaviour changes during the refactor unless Ken approves them.
   git diff --check
   ```
 
-- Report exactly what ran and what passed. Say whether the change was checked
-  on an emulator or a real TV, or only through unit tests.
+- Report exactly what ran and what passed. Distinguish host checks from verification
+  on the physical phone. Identify any separately authorized live TV checks.
 
 ## 9. Working rules
 

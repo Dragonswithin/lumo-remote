@@ -19,7 +19,19 @@ See the [Open Screen streaming protocol](https://chromium.googlesource.com/opens
 
 Lumo uses AndroidX WebKit to register a one-way message listener and a document-start script on the saved HTTPS origin. The main document mixes HTML audio and video elements and the output of Web Audio graphs. The script reads samples through an audio worklet. Where a site restricts worklets, it can read an audio track from the same mix. The listener accepts only 20 ms stereo PCM frames at 48 kHz from the active window’s main frame. It sends no replies and exposes no commands or pairing information.
 
-A worker encodes the samples as Opus. Bounded queues drop stale audio if the sender falls behind. The Cast sender keeps audio and video on the same clock and sends silence during gaps. Closing or reloading the page invalidates its pending sound.
+A worker encodes the samples as Opus. Bounded queues drop stale audio if the sender falls behind. The Cast sender keeps audio and video on the same clock and sends silence during gaps. Closing the page invalidates its pending sound.
+
+### Spelunkr playback
+
+Press **OK** to start watching from a muted preview. The main player can play a public MP4 while the browser supplies only silence to Web Audio. In that case the phone can use the soundtrack in the same file.
+
+- For Spelunkr’s anonymous HTTPS requests for public Internet Archive MP4s, Lumo handles the player’s original byte range once. The phone follows only HTTPS redirects for the same file. Other requests stay in the browser. No audio request, alternate address, second download or TV lookup is needed.
+- As the browser reads each response, it supplies a bounded window of those bytes in memory to Android’s media extractor. Lumo retains the MP4 index across seeks and discards older playback data first. The window holds up to 24 MiB of file data plus room for the index, with a 40 MiB total file data limit. The extractor has no URL or network connection. It can wait briefly for a missing range, then end that read and continue with bytes already present. Lumo skips encrypted or unsupported tracks.
+- The phone matches the main player to that file and reads its time and level while playing. A paused, muted, seeking or stalled player stops the soundtrack. A change of program retires the old queues. Mono or stereo audio is converted to 48 kHz stereo and sent through the same Opus encoder as other page sound.
+
+The site controls which ranges it loads. Missing data, unsupported playback speeds and some files can leave a silent picture. Returning to the guide can mute the preview.
+
+### Other limits
 
 Protected players, embedded frames and cross-origin media without permission to read audio may be silent. A video-only receiver, an unavailable encoder or missing WebView audio features also gives a silent picture. If Android System WebView cannot mute the page, Lumo asks for an update before loading it.
 
@@ -27,8 +39,9 @@ Protected players, embedded frames and cross-origin media without permission to 
 
 ## Verification and limits
 
-- JVM tests cover destination matching, authentication, control messages, track selection, feedback, retransmission and audio buffering.
+- Unit tests cover destination matching, authentication, control messages, track selection, feedback, retransmission, audio buffering, public video request boundaries, seeks, stale clocks and audio conversion.
 - On Android 17, `TvPageCheck` uses an isolated receiver to verify the TLS challenge, track negotiation, encrypted packets and H.264 and Opus decoding. It recognizes distinct Web Audio and HTML media tones, verifies silence for muted players, embedded frames and media without cross-origin permission, and repeats with restricted scripts and a video-only receiver. It checks WebView mute state and unchanged phone media volume. A still page stays connected past the feedback timeout and responds to the Right key. Test identities are confined to test source sets.
 - An additional Android 17 check streamed a locally generated 720p MP4 with a 1 kHz soundtrack. The receiver decoded the moving picture and its sound with both script policies.
 - An earlier loopback test verified H.264 and Opus interoperability with the Open Screen standalone receiver. The automatic page audio path was tested with the Android fixture.
-- A physical TV advertised a matching video receiver and responded to SmartCast commands, but reset the Cast connection before TLS authentication. Picture and sound on that TV remain unverified. Discovery alone cannot establish that a receiver is working.
+- On a physical Android 17 phone, a temporary test app ran the real Spelunkr player and Lumo’s private display. An in-memory receiver decoded H.264 and Opus from encrypted Cast packets. Checks covered mute, unmute, pause, resume, volume and program changes. A separate local clip alternated 440 Hz and 1,320 Hz tones. Ten seeks across gaps in the buffered data reproduced the expected pitch with the MP4 index at either end of the file.
+- The phone checks used no TV connection. Sound through a physical receiver still needs confirmation. A receiver can advertise Cast even when it cannot start a session.

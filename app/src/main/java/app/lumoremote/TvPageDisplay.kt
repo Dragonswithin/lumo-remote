@@ -1,7 +1,7 @@
 /**
  * Hosts one website in an Android Presentation on the selected external display only. The WebView
  * runs on the UI thread and owns browser requests, cookies and site storage in the app sandbox.
- * It stays muted locally. PageAudio can forward sound to the negotiated receiver. Failed loads,
+ * It stays muted locally. PageAudio and ArchivePlayback supply the negotiated track. Failed loads,
  * renderer exits and display loss stop audio and report fixed messages on the handset.
  */
 package app.lumoremote
@@ -52,6 +52,7 @@ internal class TvPageDisplay(
 
     private var browser: WebView? = null
     private var source: CastAudio.Source? = null
+    private var playback: ArchivePlayback? = null
     private val timeout = Runnable { fail(R.string.cast_timeout) }
     private val characters by lazy { KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD) }
 
@@ -126,7 +127,6 @@ internal class TvPageDisplay(
             CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
             view.importantForAutofill = WebView.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             view.setBackgroundColor(Color.BLACK)
-            view.webViewClient = PageClient(page)
             view.webChromeClient =
                 object : WebChromeClient() {
                     override fun onConsoleMessage(consoleMessage: ConsoleMessage) = true
@@ -137,8 +137,13 @@ internal class TvPageDisplay(
                     if (browser === view) pictureOnly = true
                 }
                 pictureOnly = source == null
+                if (page.webOrigin == ArchiveLink.PLAYER) {
+                    playback = source?.let { ArchivePlayback(page, it) }
+                }
             }
+            view.webViewClient = PageClient(page, playback)
             setContentView(view)
+            playback?.start(view)
             view.requestFocus()
             view.postDelayed(timeout, 30000L)
             view.loadUrl(page.address)
@@ -161,6 +166,8 @@ internal class TvPageDisplay(
 
     private fun release() {
         ready = false
+        playback?.close()
+        playback = null
         source?.close()
         source = null
         pictureOnly = true
@@ -183,7 +190,10 @@ internal class TvPageDisplay(
         super.onStop()
     }
 
-    private inner class PageClient(private val page: TvPage) : WebViewClient() {
+    private inner class PageClient(
+        private val page: TvPage,
+        private val movie: ArchivePlayback?,
+    ) : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (view !== browser) return true
             if (!request.isForMainFrame) return request.url.scheme != "https"
@@ -201,11 +211,13 @@ internal class TvPageDisplay(
             val allowed =
                 if (request.isForMainFrame) page.allowsNavigation(request.url.toString())
                 else request.url.scheme in listOf("https", "data", "blob", "about")
-            return if (allowed) intercept(request) else WebResourceResponse("text/plain", "UTF-8", null)
+            if (!allowed) return WebResourceResponse("text/plain", "UTF-8", null)
+            return intercept(request) ?: movie?.intercept(request)
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (view !== browser) return
+            movie?.reset()
             if (!page.allowsNavigation(url)) {
                 view.stopLoading()
                 fail(R.string.cast_other_site)
