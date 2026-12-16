@@ -108,6 +108,15 @@ internal class RemoteBackend(context: Context) {
         }
     }
 
+    fun changeIp(target: String, type: WifiDevice, original: IpSettings, wanted: IpSettings) =
+        synchronized(settingsLock) {
+            settingsDevice(target, type).changeIp(type, original, wanted) { host ->
+                net.localAddress(host) || store.snapshot().rows("devices").any {
+                    it.string("id") != target && it.string("host") == host
+                }
+            }
+        }
+
     fun setupWifi(target: String, type: WifiDevice, change: Boolean? = null): SetupWifiStatus {
         val device = settingsDevice(target, type)
         val wifi = DeviceWifi(device, type)

@@ -107,6 +107,11 @@ internal class Menus(val device: Device, private val kind: String) {
         val full = listOf(path, name).filter(String::isNotEmpty).joinToString("/")
         val label = settingLabel(name, item.string("NAME"))
         val enabled = writable(item)
+        if (path == "network" && name == MANUAL_SETUP) {
+            val ip = setting.live?.let(IpSettings::read) ?: return null
+            if (!enabled) return null
+            return MenuEntry(name, label, true, ControlKind.IP, ip = ip)
+        }
         if (type == "T_TEST_CONNECTION_V1" && full == "network/test_connection/test_connection_results") {
             val results = setting.live?.optJSONArray("VALUE")?.connectionResults() ?: return null
             return MenuEntry(

@@ -36,6 +36,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
     var resetResult by mutableStateOf<String?>(null)
         private set
     var saveBeforeReset by mutableStateOf(true)
+    val ipEditor = IpEditor()
     var notice by mutableStateOf("")
         private set
     private var resetActive = AtomicBoolean()
@@ -44,6 +45,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         super.clearDraft()
         resetResult = null
         saveBeforeReset = true
+        ipEditor.close()
         notice = ""
         resetActive.set(false)
     }
@@ -145,6 +147,30 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
             { backend.change(id, device, entry.folder, entry.entry.name, value, null) },
             ::refresh,
         )
+    }
+
+    fun applyIp() {
+        if (busy || route != "$menuRoot/network") return
+        val edit = ipEditor.submission() ?: return
+        if (rows.singleOrNull { it.entry.ip != null }?.entry?.ip != edit.original) {
+            ipEditor.close()
+            status = uiString(R.string.ip_settings_changed)
+            return
+        }
+        val id = target
+        val type = deviceType
+        ipEditor.close()
+        progress = uiString(R.string.applying_ip_settings)
+        notice = ""
+        work({ backend.changeIp(id, type, edit.original, edit.value) }) { confirmed ->
+            if (confirmed) {
+                refresh()
+                notice = uiString(R.string.ip_confirmed)
+            } else {
+                rows = emptyList()
+                status = uiString(R.string.ip_unconfirmed)
+            }
+        }
     }
 
     fun act(entry: LocatedControl, confirm: String, name: String) {
@@ -293,6 +319,10 @@ internal fun MenuSettingsScreen(
         for (item in model.rows) {
             val entry = item.entry
             if (model.route == "audio" && entry.name in listOf("tv_speakers", "equalizer")) continue
+            if (entry.ip != null) {
+                IpSettingsControl(model, entry.ip, target)
+                continue
+            }
             val enabled = !model.busy
             if (entry.typed != null) {
                 PreferenceSwitch(

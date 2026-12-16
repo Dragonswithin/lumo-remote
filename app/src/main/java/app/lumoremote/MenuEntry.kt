@@ -8,6 +8,7 @@ internal enum class ControlKind {
     MENU,
     TEXT,
     ACTION,
+    IP,
     CHOICE,
     RANGE,
     INFO,
@@ -30,6 +31,7 @@ internal data class MenuEntry(
     val named: Int? = null,
     val allowEmpty: Boolean = false,
     @param:androidx.annotation.StringRes val valueLabel: Int? = null,
+    val ip: IpSettings? = null,
 ) {
     val titleResource
         get() =

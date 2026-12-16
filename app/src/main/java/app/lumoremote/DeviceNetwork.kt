@@ -95,6 +95,10 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
                 caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
         }
 
+    fun localAddress(host: String) = lanNetworks().any { network ->
+        connectivity.getLinkProperties(network)?.linkAddresses?.any { it.address.hostAddress == host } == true
+    }
+
     private fun networkFor(address: InetAddress): Network? {
         val networks = lanNetworks().sortedByDescending { it == connectivity.activeNetwork }
         val direct =

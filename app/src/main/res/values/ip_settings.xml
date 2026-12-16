@@ -1,0 +1,24 @@
+<resources>
+    <string name="ip_settings">IP settings</string>
+    <string name="ip_automatic">Automatic (DHCP)</string>
+    <string name="ip_manual">Manual</string>
+    <string name="ip_automatic_detail">The router assigns the address and DNS servers. The fields show the current network details.</string>
+    <string name="ip_manual_detail">Use a free address on this network. Check the router for conflicts. DNS fields are optional.</string>
+    <string name="subnet_mask">Subnet mask</string>
+    <string name="default_gateway">Default gateway</string>
+    <string name="primary_dns">Primary DNS</string>
+    <string name="secondary_dns">Secondary DNS</string>
+    <string name="ip_review">Review changes</string>
+    <string name="apply_ip_title">Change IP settings on %1$s?</string>
+    <string name="ip_summary">Manual (DHCP off)\nAddress · %1$s\nMask · %2$s\nGateway · %3$s\nPrimary DNS · %4$s\nSecondary DNS · %5$s</string>
+    <string name="apply_ip_warning">%1$s\n\nThis can disconnect the remote. You may need the original remote or device controls to restore the network. Lumo sends the change once.</string>
+    <string name="applying_ip_settings">Applying IP settings…</string>
+    <string name="ip_confirmed">The device confirmed its IP settings.</string>
+    <string name="ip_unconfirmed">Lumo couldn’t verify the new network settings. Return to the remote and let it reconnect before trying again.</string>
+    <string name="invalid_network_mask">Use a contiguous subnet mask from /8 through /30, such as 255.255.255.0.</string>
+    <string name="invalid_network_host">Use a device address within this subnet. The network and broadcast addresses are reserved.</string>
+    <string name="invalid_network_gateway">Enter the router’s address on this subnet. It must differ from the device address.</string>
+    <string name="invalid_network_dns">Enter valid IPv4 addresses for DNS or leave the fields empty.</string>
+    <string name="address_in_use">This address belongs to the phone or another paired device.</string>
+    <string name="ip_settings_changed">The device’s IP settings changed or became unavailable. Refresh before editing.</string>
+</resources>

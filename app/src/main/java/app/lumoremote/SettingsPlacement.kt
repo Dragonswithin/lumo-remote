@@ -65,6 +65,9 @@ private fun networkDetails(
 ): List<LocatedControl> {
     // The same addresses occur in up to three menus. Keep the first live value for each field.
     val shown = mutableSetOf<String>()
+    if (rows.any { it.ip != null }) {
+        shown += setOf("ip_address", "subnet_mask", "default_gateway", "dhcp_mode", "pref_dns_server", "alt_dns_server")
+    }
     if (!connection?.link.isNullOrBlank()) shown.add("connection_type")
     if (!connection?.status.isNullOrBlank()) shown.add("connection_status")
     if (!connection?.ssid.isNullOrBlank()) shown.add("current_ssid_name")
