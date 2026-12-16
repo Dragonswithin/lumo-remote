@@ -84,7 +84,8 @@ export async function checkSoundbar(context) {
   console.log('PASS: soundbar access point, input names, automatic and manual copies, selective restore and undo copy.');
 
   devices.barAudio.bass = -2;
-  await hold('Soundbar power',false);
+  await tap('Soundbar settings');
+  await tap('System');
   await reveal('Back up before resetting',true);
   await capture('bar-reset-option','Back up before resetting');
   await reveal('Factory reset Test Soundbar',true);
@@ -95,6 +96,7 @@ export async function checkSoundbar(context) {
   assert.equal(devices.barNames[1],'');
   assert.equal(devices.barAudio.bass,initial.bass);
   assert.equal((await saved())[0].kind,'BEFORE_RESET');
+  await tap('Back');
   await tap('Back to Remote');
   await capture('bar-recovery','Restore saved soundbar settings?');
   await tap('Review settings');
@@ -113,4 +115,44 @@ export async function checkSoundbar(context) {
   devices.barNames.fill('');
   Object.assign(devices.barAudio,initial);
   console.log('PASS: wired soundbar reset saves a copy, offers review and restores supported settings after confirmation.');
+}
+
+export async function checkLinkedPower({devices, tap, until, ui, capture, labelMatches}) {
+  const ready = label => until(label, async () =>
+    (await ui()).some(n => labelMatches(n,label,true) && n.enabled === 'true'));
+  const before = devices.keys.length;
+  const system = devices.panel().barSystem;
+  await ready('Volume · Soundbar');
+  await tap('TV power · Turn off');
+  await until('one TV and assigned soundbar in standby', () =>
+    devices.panel().tvPower === 0 && devices.panel().barPower === 0);
+  await ready('TV power · Turn on');
+  await tap('TV power · Turn on');
+  await until('one TV and assigned soundbar awake', () =>
+    devices.panel().tvPower === 1 && devices.panel().barPower === 1);
+  await ready('TV power · Turn off');
+  assert.deepEqual(devices.keys.slice(before),[['tv',11,0],['bar',11,0],['tv',11,1],['bar',11,1]]);
+  await tap('Next remote');
+  await ready('Soundbar power · Standby');
+  devices.delayBarStandby(true);
+  const elapsed = Date.now();
+  await tap('Soundbar power · Standby');
+  const waiting = 'Entering standby. Wait for the soundbar to finish before waking it.';
+  await capture('bar-entering-standby',waiting);
+  await tap('Settings');
+  await tap('Back to Remote');
+  await until('slow standby check survives closing settings and a late On report', async () =>
+    Date.now()-elapsed >= 16000 && (await ui()).some(n => n.text === waiting));
+  assert(!(await ui()).some(n => n.enabled === 'true' && labelMatches(n,'Soundbar power',false)));
+  devices.delayBarStandby(false);
+  await ready('Soundbar power · Wake');
+  await capture('bar-standby','Standby');
+  await tap('Soundbar power · Wake');
+  await ready('Soundbar power · Standby');
+  assert.deepEqual(devices.keys.slice(before+4),[['bar',11,0],['bar',11,1]]);
+  assert.deepEqual(devices.panel().barSystem,system);
+  assert.equal(devices.panel().tvPower,1);
+  await tap('Previous remote');
+  await ready('TV power · Turn off');
+  console.log('PASS: TV and assigned bar power together, slow soundbar standby, independent wake and no Eco change.');
 }

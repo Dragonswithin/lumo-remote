@@ -135,8 +135,6 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
                 move(
                     restored
                         ?: when (route) {
-                            "tv-setup" -> SetupStep.TV
-                            "setup",
                             "setup/change" -> SetupStep.BAR
                             else -> SetupStep.DEVICES
                         }
@@ -432,11 +430,11 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
 
     fun remove(id: String) = work({ backend.remove(id) }) { roster = it }
 
-    fun finish(id: String? = null, privacy: Boolean = false) {
+    fun finish(id: String? = null) {
         if (id != null && roster?.devices?.none { it.id == id } != false) return
         work({ backend.finishSetup(id) }) {
             roster = it
-            destination = if (privacy) "privacy" else "remote"
+            destination = "remote"
         }
     }
 

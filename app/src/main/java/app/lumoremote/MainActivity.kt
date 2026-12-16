@@ -303,7 +303,7 @@ class MainActivity : ComponentActivity() {
         }
         val page = route.substringBefore('/').substringBefore('?')
         val backupPage = WifiDevice.entries.find { it.backupRoute == page }
-        val fullRemote = page == "remote" || page == "audio"
+        val fullRemote = page == "remote"
         val website = rememberTvPage(casting, row?.takeIf { lanAllowed && page !in setupPages },
             page == "remote") { casting = null }
         val observePower =
@@ -360,15 +360,13 @@ class MainActivity : ComponentActivity() {
         }
         val parent =
             when {
-                route == PRIVACY_RESET_ROUTE -> "privacy"
-                page == "privacy" || backupPage != null -> "settings"
+                page == "privacy" || page == "groups" || backupPage != null -> "settings"
                 else -> "remote"
             }
         BackHandler(enabled = page != "remote" && page !in setupPages) {
             navigate(
                 when (page) {
                     "jellyfin" -> "apps"
-                    "volume",
                     "monitor" -> route.substringAfter('/', "remote")
                     else -> parent
                 }
@@ -426,12 +424,14 @@ class MainActivity : ComponentActivity() {
                     back = { navigate("remote") },
                     card = true,
                 ) {
-                    Text(stringResource(R.string.label_apps_need_tv))
+                    val pairedTvs = roster.devices.filter { it.kind == "tv" }
+                    Text(
+                        stringResource(
+                            if (pairedTvs.isEmpty()) R.string.apps_add_tv_help else R.string.label_apps_need_tv
+                        )
+                    )
                     StatusMessage(shell.message)
-                    for (device in
-                        roster.devices
-                            .filter { it.kind == "tv" }
-                            .sortedBy { it.id != roster.lastTv }) {
+                    for (device in pairedTvs.sortedBy { it.id != roster.lastTv }) {
                         SettingsLink(
                             roster.label(device),
                             { shell.selectDevice(device.id) },
@@ -439,10 +439,6 @@ class MainActivity : ComponentActivity() {
                             enabled = !shell.switching,
                         )
                     }
-                    SettingsButton(
-                        stringResource(R.string.label_add_a_tv),
-                        { navigate("tv-setup") },
-                    )
                 }
             }
             page == "apps" && tv -> {
@@ -457,7 +453,6 @@ class MainActivity : ComponentActivity() {
                         row,
                         shell,
                         roster.label(row),
-                        route == RemoteAction.PINS.route,
                         ::navigate,
                         web,
                     )
@@ -467,8 +462,7 @@ class MainActivity : ComponentActivity() {
                 page in tvSettingsPages &&
                 !(settings === menu && menu.resetResult != null) -> {
                 UnavailableTvSettings(
-                    if (route == PRIVACY_RESET_ROUTE) R.string.reset_admin
-                    else RemoteAction.titleFor(route) ?: tvSettingsPages.getValue(page),
+                    RemoteAction.titleFor(route) ?: tvSettingsPages.getValue(page),
                     tvNotice,
                     parent,
                     ::navigate,
@@ -479,7 +473,7 @@ class MainActivity : ComponentActivity() {
                     volumeSettings.enter(row, roster.devices)
                     onDispose { if (!isChangingConfigurations) volumeSettings.leave() }
                 }
-                val back = { navigate(route.substringAfter('/', "remote")) }
+                val back = { navigate("remote") }
                 LaunchedEffect(volumeSettings.saved) {
                     volumeSettings.saved?.let {
                         shell.accept(it)
@@ -488,21 +482,20 @@ class MainActivity : ComponentActivity() {
                 }
                 VolumeSettings(volumeSettings, roster, row, back)
             }
-            backupPage != null -> {
+            backupPage != null && row != null && row.kind == backupPage.kind -> {
                 val backup = backups.getValue(backupPage)
-                val destination = row?.takeIf { backupReady && it.kind == backupPage.kind }
-                LifecycleStartEffect(route, id, destination?.id) {
-                    backup.enter(destination?.id, route.substringAfter('/', "").ifBlank { null })
+                LifecycleStartEffect(route, id, backupReady) {
+                    backup.enter(id, backupReady, route.substringAfter('/', "").ifBlank { null })
                     onStopOrDispose { backup.leave() }
                 }
-                BackupScreen(backup, destination?.let(roster::label)) { navigate("settings") }
+                key(id) { BackupScreen(backup, roster.label(row)) { navigate("settings") } }
             }
             page == "privacy" && tv -> {
                 DisposableEffect(id) {
                     privacy.enter(id)
                     onDispose { if (!isChangingConfigurations) privacy.leave() }
                 }
-                PrivacySettingsScreen(privacy, ::navigate)
+                PrivacySettingsScreen(privacy, roster.label(row), ::navigate)
             }
             page == "jellyfin" && tv ->
                 key(route) {
@@ -527,8 +520,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             page == "monitor" -> {
-                DisposableEffect(inForeground) {
-                    if (inForeground) monitor.enter()
+                val origin = route.substringAfter('/', "remote").takeUnless { it == "apps" && !tv } ?: "remote"
+                DisposableEffect(inForeground, id, origin) {
+                    if (inForeground) monitor.enter(id, editHome = origin == "apps")
                     onDispose { if (!isChangingConfigurations) monitor.leave() }
                 }
                 MonitorSettingsScreen(
@@ -542,7 +536,7 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     ::navigate,
-                    route.substringAfter('/', "remote"),
+                    origin,
                 )
             }
             page == "picture" && tv -> {
@@ -551,15 +545,16 @@ class MainActivity : ComponentActivity() {
                     PictureScreen(picture, roster.label(row), ::navigate)
                 }
             }
-            page in menuPages && row != null -> {
+            row != null && WifiDevice.entries.any { it.kind == row.kind && it.ownsMenu(page) } -> {
                 LaunchedEffect(route, id, inForeground) {
                     if (inForeground) menu.enter(id, row.kind, route)
                 }
                 positions.SaveableStateProvider("menu") {
-                    MenuSettingsScreen(menu, remote, roster.label(row), ::navigate)
+                    MenuSettingsScreen(menu, roster.label(row), ::navigate)
                 }
             }
-            page == "settings" ->
+            page == "groups" && roster.groupAvailable -> DeviceGroupsScreen(roster, shell) { navigate("settings") }
+            page == "settings" || page == "groups" || backupPage != null ->
                 SettingsDirectory(
                     roster,
                     shell,

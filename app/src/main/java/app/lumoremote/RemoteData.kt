@@ -96,7 +96,16 @@ internal data class DeviceRoster(
     val autoDim: Boolean = true,
     val fullScreen: Boolean = true,
     val autoDimLevel: Int = DarkRoom.DEFAULT_LEVEL,
+    val showAllDevices: Boolean = false,
+    val groups: List<DeviceGroup> = emptyList(),
+    val groupId: String = "all",
 ) {
+    val groupAvailable get() = showAllDevices && devices.size > 1
+    val groupTarget: DeviceGroup?
+        get() = if (selected == "all" && groupAvailable)
+            resolveGroup(groupId, groups, devices.map { it.id }.toSet())
+        else null
+
     val current
         get() = devices.find { it.id == selected }
 
@@ -106,16 +115,19 @@ internal data class DeviceRoster(
             return devices.singleOrNull { it.kind == "soundbar" && it.id == id }
         }
 
-    val activeTv
-        get() = devices.singleOrNull { it.kind == "tv" && (selected == "all" || selected == it.id) }
+    val activeTv: RemoteDevice?
+        get() {
+            val members = groupTarget?.members.orEmpty()
+            return devices.singleOrNull { it.kind == "tv" && (selected == it.id || it.id in members) }
+        }
 
     fun adjacentRemote(next: Boolean): String? {
         if (devices.size < 2) return null
         val index =
-            if (selected == "all") devices.size else devices.indexOfFirst { it.id == selected }
+            if (selected == "all" && groupAvailable) devices.size else devices.indexOfFirst { it.id == selected }
         if (index < 0) return null
         val step = if (next) 1 else -1
-        val destination = Math.floorMod(index + step, devices.size + 1)
+        val destination = Math.floorMod(index + step, if (groupAvailable) devices.size + 1 else devices.size)
         return devices.getOrNull(destination)?.id ?: "all"
     }
 
@@ -158,6 +170,9 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
         fullScreen = state.optBoolean("full_screen", true),
         autoDimLevel =
             state.optInt(DarkRoom.LEVEL, DarkRoom.DEFAULT_LEVEL).coerceIn(DarkRoom.LEVELS),
+        showAllDevices = state.showAllDevices,
+        groups = state.groups(),
+        groupId = state.activeGroupId(),
     )
 }
 
@@ -232,9 +247,10 @@ internal fun moveDeviceAddress(state: JSONObject, row: JSONObject, host: String,
 internal fun selectDevice(state: JSONObject, id: String) {
     val rows = state.rows("devices")
     val row = rows.find { it.string("id") == id }
-    requireInput(row != null || (id == "all" && rows.size > 1)) {
+    requireInput(row != null || (id == "all" && state.groupAvailable())) {
         Guidance(R.string.issue_remote_removed)
     }
+    state.rememberIndividual(id)
     state.put("selected", id)
     if (row?.string("kind") == "tv") state.put("last_tv", id)
 }
@@ -253,6 +269,8 @@ internal fun remember(state: JSONObject, kind: String, details: JSONObject): Str
         matching(state, kind, details)
             ?: json("id" to uid(), "kind" to kind).also {
                 if (kind == "soundbar") retainVolumeRoutes(state)
+                if (kind == "tv" && state.rows("devices").any { row -> row.string("kind") == "tv" })
+                    it.startTvPreferences(state)
                 state.getJSONArray("devices").put(it)
                 state.put("linked_volume", false)
             }
@@ -264,11 +282,19 @@ internal fun removeDevice(state: JSONObject, id: String) {
     val rows = state.getJSONArray("devices")
     val index = rows.rows().indexOfFirst { it.string("id") == id }
     requireInput(index >= 0) { Guidance(R.string.issue_remove_device) }
-    if (rows.getJSONObject(index).string("kind") == "tv") forgetJellyfinAddresses(state, id)
+    if (rows.getJSONObject(index).string("kind") == "tv") {
+        forgetJellyfinAddresses(state, id)
+        if (rows.rows().count { it.string("kind") == "tv" } == 1) {
+            // An unrelated TV added later must not inherit the last removed TV's legacy choices.
+            state.remove("home_app")
+            state.remove("shortcuts")
+        }
+    }
     clearVolumeRoutes(state, id)
     rows.remove(index)
     state.put("linked_volume", false)
     if (state.string("last_tv") == id) state.remove("last_tv")
-    if (state.string("selected") == id || (state.string("selected") == "all" && rows.length() < 2))
+    if (state.string("selected") == id)
         state.put("selected", rows.optJSONObject(0)?.get("id") ?: JSONObject.NULL)
+    state.removeGroupMember(id)
 }

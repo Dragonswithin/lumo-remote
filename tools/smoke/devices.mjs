@@ -33,6 +33,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
   const sizes = {hdmi1:0, hdmi3:5};
   const hdmiColor = {hdmi1:'On', hdmi3:'Off'};
   let source = 'HDMI-1', pairedPhone, pendingPin = false, tvPower = 1, barPower = 1;
+  let slowStandby = false, enteringStandby = false;
   let tuner = createTuner();
   function selectSource(input) {
     if (!tvInputs.includes(input)) throw Error('INVALID_PARAMETER');
@@ -48,9 +49,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
   let otherPhones = [{'DEVICE ID':'another', 'DEVICE NAME':'Tablet'}];
   let powerMode = 'Eco Mode', barInput = 'Optical', barMessage = '';
   let phoneNetwork = 'home', setupScreen = '', demoAt = 0, confirmUntil = 0;
-  const newNetwork = () => ({ethernet:false, wifi:true, savedSsid:'', selected:''});
+  const newNetwork = () => ({ethernet:false, wifi:true, savedSsid:'', selected:'', broadcast:false});
   const networks = {tv:newNetwork(), bar:newNetwork()};
-  let barHotspotRequested = false;
   const barSystem = {...barDefaults};
   let foreground = {NAME_SPACE: 5, APP_ID: '1', MESSAGE: null};
   function showSmartCastHome() {
@@ -89,7 +89,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     const awake = (kind === 'tv' ? tvPower : barPower) !== 0;
     const canUseHome = awake || kind === 'bar' || powerMode === 'Quick Start';
     const homeLink = ethernet ? 'Ethernet' : wifi && savedSsid ? 'Wireless' : '';
-    const hotspot = awake && wifi && (!homeLink || (kind === 'bar' && barHotspotRequested));
+    const hotspot = awake && wifi && (!homeLink || networks[kind].broadcast);
     return {ethernet, wifi, savedSsid, active:canUseHome ? homeLink : '', hotspot};
   }
   function checkPhoneConnection() {
@@ -103,16 +103,14 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     if (!Object.hasOwn(networks, kind) || !['ethernet','wifi'].includes(link) || typeof enabled !== 'boolean')
       throw Error('Unknown device link');
     networks[kind][link] = enabled;
-    if (kind === 'bar') barHotspotRequested = false;
+    networks[kind].broadcast = false;
     checkPhoneConnection();
   }
   function saveWifi(kind, ssid, password) {
     if (ssid !== networkNames.home || password !== homePassword) throw Error('INVALID_PARAMETER');
     networks[kind].savedSsid = ssid;
-    if (kind === 'bar') {
-      barHotspotRequested = false;
-      barMessage = '';
-    }
+    networks[kind].broadcast = false;
+    if (kind === 'bar') barMessage = '';
     checkPhoneConnection();
   }
   function forgetWifi(kind) {
@@ -128,7 +126,6 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     if (phoneNetwork === kind) phoneNetwork = 'none';
     networks[kind] = {...newNetwork(), ethernet:networks[kind].ethernet};
     if (kind === 'bar') {
-      barHotspotRequested = false;
       Object.assign(barSystem, barDefaults);
       Object.assign(barAudio, {volume:12, mute:'Off'}, barTuning);
       barNames.fill('');
@@ -251,7 +248,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       for (const key of body.KEYLIST) {
         keys.push([bar ? 'bar' : 'tv', key.CODESET, key.CODE]);
         if (key.CODESET === 11 && [0,1].includes(key.CODE)) {
-          if (bar) { barPower = key.CODE; checkPhoneConnection(); }
+          if (bar && slowStandby && key.CODE === 0) enteringStandby = true;
+          else if (bar) { barPower = key.CODE; checkPhoneConnection(); }
           else setTvPower(key.CODE);
         } else if (!bar && tvPower && !tvOverlay() && key.CODESET === 4 && key.CODE === 15) {
           showSmartCastHome();
@@ -305,7 +303,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       return port[2] ? items(uhd) : items(uhd, {CNAME:'picture_size', TYPE:'T_MENU_V1'});
     }
     if (path.endsWith('/tv_settings')) return items(
-      ...['system','audio','timers','devices'].map(CNAME => ({CNAME, TYPE:'T_MENU_V1'})));
+      ...['system','audio','timers','devices','network'].map(CNAME => ({CNAME, TYPE:'T_MENU_V1'})));
     if (!bar && path.endsWith('/tv_settings/timers/blank_screen')) {
       if (method === 'PUT') {
         if (body.REQUEST !== 'ACTION' || body.HASHVAL !== 97) throw Error('INVALID_PARAMETER');
@@ -393,18 +391,19 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       }
       return items({CNAME:name,HASHVAL:63,TYPE:'T_ACTION_V1',VALUE:1});
     }
-    if (bar && path.startsWith('/menu_native/dynamic/audio_settings/cast/')) {
+    if (path.startsWith('/menu_native/dynamic/'+(bar ? 'audio_settings' : 'tv_settings')+'/cast/')) {
+      const kind = bar ? 'bar' : 'tv';
       const name = path.split('/').at(-1);
-      if (name === 'soft_ap_status') return value(networkStatus('bar').hotspot ? 'On' : 'Off');
+      if (name === 'soft_ap_status') return value(networkStatus(kind).hotspot ? 'On' : 'Off');
       if (!['start_soft_ap','stop_soft_ap'].includes(name)) throw Error('URI_NOT_FOUND');
-      // On the home network the soundbar also offers an explicit setup-hotspot control.
-      const enabled = networks.bar.wifi && Boolean(networkStatus('bar').active);
+      const enabled = networks[kind].wifi && Boolean(networkStatus(kind).active);
+      const hash = bar ? 66 : 67;
       if (method === 'PUT') {
-        if (!enabled || body.HASHVAL !== 66 || body.REQUEST !== 'ACTION') throw Error('INVALID_PARAMETER');
-        barHotspotRequested = name === 'start_soft_ap';
+        if (!enabled || body.HASHVAL !== hash || body.REQUEST !== 'ACTION') throw Error('INVALID_PARAMETER');
+        networks[kind].broadcast = name === 'start_soft_ap';
         checkPhoneConnection();
       }
-      return items({CNAME:name, HASHVAL:66, TYPE:'T_ACTION_V1', VALUE:1, ENABLED:enabled});
+      return items({CNAME:name, HASHVAL:hash, TYPE:'T_ACTION_V1', VALUE:1, ENABLED:enabled});
     }
     if (bar && path.endsWith('/input/current_input')) {
       if (method === 'PUT') {
@@ -431,8 +430,9 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     }
     if (bar && path.endsWith('/audio_settings')) return items(
       ...['audio','input','system','network'].map(CNAME => ({CNAME, NAME:CNAME, TYPE:'T_MENU_V1'})));
-    if (bar && path.endsWith('/audio_settings/network')) return items(
-      {CNAME:'connection_type', TYPE:'T_STRING_V1', VALUE:networkStatus('bar').active});
+    if (path.endsWith('/'+(bar ? 'audio_settings' : 'tv_settings')+'/network')) return items(
+      {CNAME:'connection_type', TYPE:'T_STRING_V1', VALUE:networkStatus(bar ? 'bar' : 'tv').active},
+      {CNAME:'ip_address', TYPE:'T_IP_ADDRESS_V1', VALUE:bar ? '192.0.2.2' : '192.0.2.1'});
     if (bar && path.includes('/audio_settings/system')) {
       const leaf = path.split('/').at(-1);
       if (method === 'PUT') {
@@ -516,6 +516,14 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     ignoreNextLaunch() { ignoreLaunch = true; },
     rejectNextTvWrite(name) { rejectedWrite = name; },
     setTvPower,
+    delayBarStandby(delay) {
+      slowStandby = delay;
+      if (!delay && enteringStandby) {
+        enteringStandby = false;
+        barPower = 0;
+        checkPhoneConnection();
+      }
+    },
     showSmartCastHome, requireTerms:() => terms.reset(),
     close() {
       for (const hold of delays.values()) hold.release();

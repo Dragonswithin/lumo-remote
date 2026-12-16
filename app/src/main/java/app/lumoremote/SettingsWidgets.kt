@@ -333,16 +333,6 @@ private fun DimLevelSlider(
 }
 
 @Composable
-internal fun TvWifiLink(navigate: (String) -> Unit, enabled: Boolean) {
-    SettingsLink(
-        stringResource(R.string.label_change_wifi_network),
-        { navigate(CHANGE_TV_WIFI) },
-        detail = stringResource(R.string.tv_wifi_change),
-        enabled = enabled,
-    )
-}
-
-@Composable
 internal fun SettingsDirectory(
     roster: DeviceRoster,
     shell: RemoteShellModel,
@@ -355,46 +345,37 @@ internal fun SettingsDirectory(
     NativeSettingsPage(stringResource(R.string.label_settings), back = { navigate("remote") }) {
         if (roster.selected == "all") SettingsNote(stringResource(R.string.group_choose_one))
         StatusMessage(shell.message)
-        if (current?.kind == "tv") {
+        if (current != null) {
             DirectoryGroup(roster.label(current)) {
-                if (tvNotice != null) SettingsNote(tvNotice)
-                SettingsLink(
-                    stringResource(R.string.label_tv_privacy),
-                    { navigate("privacy") },
-                    detail = stringResource(R.string.tv_privacy_summary),
-                    enabled = tvNotice == null,
-                )
-                TvWifiLink(navigate, tvNotice == null && !shell.switching)
-                PreferenceSwitch(
-                    stringResource(R.string.show_channel_controls),
-                    stringResource(R.string.channel_controls_detail),
-                    current.showChannels,
-                    !shell.switching,
-                ) {
-                    shell.setChannels(current.id, it)
+                val type = WifiDevice.entries.single { it.kind == current.kind }
+                if (type == WifiDevice.TV) {
+                    if (tvNotice != null) SettingsNote(tvNotice)
+                    SettingsLink(
+                        stringResource(R.string.label_tv_privacy),
+                        { navigate("privacy") },
+                        detail = stringResource(R.string.tv_privacy_summary),
+                        enabled = tvNotice == null,
+                    )
+                    PreferenceSwitch(
+                        stringResource(R.string.show_channel_controls),
+                        stringResource(R.string.channel_controls_detail),
+                        current.showChannels,
+                        !shell.switching,
+                    ) {
+                        shell.setChannels(current.id, it)
+                    }
                 }
-            }
-        }
-        DirectoryGroup(stringResource(R.string.label_device_setup)) {
-            for (type in WifiDevice.entries.sortedByDescending { it.kind == current?.kind }) {
                 SettingsLink(
                     stringResource(type.backupTitle),
                     { navigate(type.backupRoute) },
                     detail = stringResource(
                         if (type == WifiDevice.TV) R.string.backup_summary else R.string.bar_backup_summary
                     ),
+                    enabled = !shell.switching,
                 )
             }
-            SettingsLink(
-                stringResource(R.string.label_add_a_tv),
-                { navigate("tv-setup") },
-                detail = stringResource(R.string.label_pair_tv_hint),
-            )
-            SettingsLink(
-                stringResource(R.string.label_add_a_soundbar),
-                { navigate("setup") },
-                detail = stringResource(R.string.label_connect_soundbar),
-            )
+        }
+        DirectoryGroup(stringResource(R.string.label_device_setup)) {
             SettingsLink(
                 stringResource(R.string.shortcut_devices),
                 { navigate("welcome") },
@@ -402,6 +383,20 @@ internal fun SettingsDirectory(
             )
         }
         DirectoryGroup(stringResource(R.string.label_app_settings)) {
+            PreferenceSwitch(
+                stringResource(R.string.show_all_devices),
+                stringResource(R.string.show_all_devices_detail),
+                roster.showAllDevices,
+                !shell.switching,
+                shell::setShowAllDevices,
+            )
+            if (roster.showAllDevices)
+                SettingsLink(
+                    stringResource(R.string.device_groups),
+                    { navigate("groups") },
+                    detail = stringResource(if (roster.groupAvailable) R.string.manage_groups else R.string.group_pair),
+                    enabled = !shell.switching && roster.groupAvailable,
+                )
             PreferenceSwitch(
                 stringResource(R.string.auto_dim),
                 stringResource(
@@ -426,12 +421,11 @@ internal fun SettingsDirectory(
                 !shell.switching,
                 shell::setFullScreen,
             )
-            if (current?.kind != "tv")
-                SettingsLink(
-                    stringResource(R.string.label_background_controls),
-                    { navigate("monitor/settings") },
-                    detail = stringResource(R.string.background_summary),
-                )
+            SettingsLink(
+                stringResource(R.string.label_background_controls),
+                { navigate("monitor/settings") },
+                detail = stringResource(R.string.background_summary),
+            )
             AboutLink()
         }
     }

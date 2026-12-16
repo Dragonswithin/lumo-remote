@@ -39,6 +39,8 @@ internal data class MenuEntry(
                 "eq" -> R.string.label_equalizer
                 "ip_address" -> R.string.ip_address_label
                 "mac_address" -> R.string.mac_address_label
+                "network" -> R.string.label_network
+                "eco_power" -> R.string.label_eco_power
                 "reset_and_admin" -> R.string.reset_admin
                 "reset_defaults",
                 TV_FACTORY_RESET -> R.string.reset_device

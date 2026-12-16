@@ -220,7 +220,9 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
                             .toList()
                     Fields(
                         current,
-                        located(calibration, root.filter { it.kind == ControlKind.INFO }),
+                        located(calibration, root.filter {
+                            it.kind == ControlKind.INFO && it.name !in setOf("picture_mode", "color_temperature")
+                        }),
                         pages,
                     )
                 }

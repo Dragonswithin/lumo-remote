@@ -197,7 +197,8 @@ internal fun RoundKey(
     description: String,
     enabled: Boolean,
     click: () -> Unit,
-    diameter: Dp = 50.dp,
+    diameter: Dp,
+    modifier: Modifier = Modifier,
     fill: Color = keyFill,
     hold: RemoteAction? = null,
     checked: Boolean? = null,
@@ -208,7 +209,7 @@ internal fun RoundKey(
         if (checked == null) Modifier.keyPress(enabled, click, hold)
         else Modifier.toggleable(checked, enabled = enabled, role = Role.Switch) { click() }
     Box(
-        Modifier.size(diameter.coerceAtLeast(48.dp))
+        modifier.size(diameter.coerceAtLeast(48.dp))
             .focusRing()
             .then(press)
             .semantics { contentDescription = description },

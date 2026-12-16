@@ -9,6 +9,7 @@ export async function checkSettings(context) {
   await goRemote();
   await checkBackups(context);
   await hold('Menu');
+  await checkTvNetwork(context);
   await tap('System');
   await tap('Mobile Devices');
   await until('TV roster identifies the local pairing',async () => {
@@ -117,6 +118,30 @@ export async function checkSettings(context) {
   await checkPrivacy(context);
 }
 
+async function checkTvNetwork({tap,capture,devices,until,ui}) {
+  const original = devices.panel().links;
+  const status = value => until('TV setup broadcast '+value, async () => (await ui())
+    .some(n=>n.text==='Wi-Fi access point is '+value));
+  await tap('Network');
+  await status('off');
+  await tap('Turn on access point');
+  await tap('Cancel');
+  assert.deepEqual(devices.panel().links,original);
+  for (const state of ['on','off']) {
+    const label = 'Turn '+state+' access point';
+    await tap(label);
+    await capture('tv-setup-wifi-confirm-'+state,label+'?');
+    await tap(label);
+    await status(state);
+    await capture('tv-setup-wifi-'+state);
+    const current = devices.panel().links;
+    assert.deepEqual(current.bar,original.bar);
+    assert.deepEqual(current.tv,{...original.tv,hotspot:state==='on'});
+  }
+  await tap('Back');
+  console.log('PASS: TV setup Wi-Fi changes require confirmation and preserve the home network and soundbar.');
+}
+
 async function checkBackups({devices,tap,reveal,capture,until,goRemote,ui}) {
   const {brightness} = devices.picture;
   const timer = devices.timers.auto_power_off_timer;
@@ -162,14 +187,12 @@ async function checkPrivacy({tap,capture,devices,until,ui,shell,reveal,scrollLis
   await reveal('Refresh',true);
   await capture('privacy-accepted','SmartCast terms · Accepted');
   const source = devices.panel().source;
-  await tap('Factory reset options');
-  await capture('privacy-reset-options','Factory reset Test Display');
-  assert(!(await ui()).some(n => n.text === 'Reset TV'),'Link opened the confirmation dialog');
-  await tap('Back to TV privacy');
-  await until('returned to privacy',async () => (await ui()).some(n => n.text === 'Verified private · 3 of 3'));
+  const terms = await ui();
+  assert(terms.some(n=>n.text.includes('For reset options, hold Menu')));
+  assert(!terms.some(n=>n.text==='Factory reset options' || n.text==='Reset TV'));
   assert(devices.panel().paired && devices.panel().termsAccepted);
   assert.equal(devices.panel().source,source);
-  console.log('PASS: reported acceptance links to the menu and returns without resetting the TV.');
+  console.log('PASS: privacy explains reset without a second route to factory reset.');
   await tap('On');
   await until('Viewing Data enabled on the fixture', () => devices.settings.smart_interactivity === 'On');
   delete devices.settings.ad_replacement;

@@ -273,8 +273,9 @@ class TvBackupsTest {
 
     @Test
     fun disablingAutomaticBackupsPersistsAndTheUserCanStillSaveManually() {
-        archive.setAutomatic(false)
-        assertFalse(SettingsArchive(tv.file).automatic())
+        val key = BackupProfile.savedIdentity(selectedDeviceRecord(tv.store.snapshot(), tv.target))
+        backups.setAutomatic(tv.target, false)
+        assertFalse(SettingsArchive(tv.file).automatic(key))
         assertNull(observe())
         assertTrue(tv.reads.isEmpty())
         val manual = tv.save()
@@ -282,8 +283,48 @@ class TvBackupsTest {
         assertEquals(manual, observe()?.copy)
         archive.delete(manual.id)
         val restored = SettingsArchive(tv.file)
-        assertFalse(restored.automatic())
+        assertFalse(restored.automatic(key))
         assertTrue(restored.all().isEmpty())
+    }
+
+    @Test
+    fun automaticChoicesFollowTheSelectedTvAcrossAddressChangesAndRePairing() {
+        val first = tv.target
+        backups.setAutomatic(first, false)
+        val second = tv.pair("fixture-b", host = "second")
+        assertNotEquals(first, second)
+        assertTrue(backups.automatic(second))
+        assertThrows(IllegalArgumentException::class.java) { backups.setAutomatic(first, true) }
+        observe()
+        val secondCopy = archive.all().single()
+        tv.pair("fixture-a", host = "moved")
+        assertFalse(backups.automatic(tv.target))
+        tv.reads.clear()
+        assertNull(observe())
+        assertTrue(tv.reads.isEmpty())
+        assertEquals(listOf(secondCopy), archive.all())
+        assertTrue(backups.sourceAddresses().containsValue("moved"))
+        assertNotEquals(secondCopy.owner.identity, tv.save().owner.identity)
+    }
+
+    @Test
+    fun legacyOptOutRemainsTheDefaultUntilChangedForAnIndividualRemote() {
+        val copy = tv.save()
+        val old = JSONObject(tv.file.read().decodeToString())
+        old.remove("deviceAutomatic")
+        old.put("automatic", false)
+        tv.file.replace(old.toString().toByteArray())
+        val loaded = SettingsArchive(tv.file)
+        val original = copy.owner.identity
+        val second = "a".repeat(64)
+        assertFalse(loaded.automatic(original))
+        loaded.setAutomatic(second, true)
+        val reloaded = SettingsArchive(tv.file)
+        assertTrue(reloaded.automatic(second))
+        assertFalse(reloaded.automatic(original))
+        assertEquals(copy, reloaded.all().single())
+        reloaded.setAutomatic(second, false)
+        assertFalse(SettingsArchive(tv.file).automatic(second))
     }
 
     @Test
@@ -334,7 +375,7 @@ class TvBackupsTest {
             tv.file.replace(bytes)
             val restored = SettingsArchive(tv.file)
             assertThrows(IllegalStateException::class.java) { restored.all() }
-            assertThrows(IllegalStateException::class.java) { restored.setAutomatic(false) }
+            assertThrows(IllegalStateException::class.java) { restored.setAutomatic("a".repeat(64), false) }
             assertArrayEquals(bytes, tv.file.read())
         }
         assertTrue(tv.writes.isEmpty())

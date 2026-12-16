@@ -60,7 +60,6 @@ internal fun TvRemoteControls(
 ) {
     val enabled = !model.tvControlsLocked
     val state = model.tv.takeIf { enabled }
-    val navigate = LocalRemoteNavigation.current
     val keyboard = website?.display?.keyboard ?: model.keyboard
     val typing = website?.display?.ready ?: enabled
     val navigationPad =
@@ -71,7 +70,7 @@ internal fun TvRemoteControls(
                 enabled || route.output != VolumeOutput.TV,
                 layout.padHeight,
                 website?.display,
-                home = { model.home(tv) { navigate(RemoteAction.HOME.route) } },
+                home = { model.home(tv) },
             ) {
                 if (hasSoundbar) VolumeDestination(route, enabled)
             }
@@ -210,11 +209,11 @@ private fun MenuKeys(model: DeviceRemoteModel, enabled: Boolean) {
             listOf(
                 Triple("menu", R.string.key_menu, RemoteAction.TV_MENU),
                 Triple("exit", R.string.key_exit, null),
-                Triple("info", R.string.key_info, RemoteAction.TV_INFO),
+                Triple("info", R.string.key_info, null),
             )) {
             RemoteKey(
                 stringResource(label),
-                Modifier.weight(1f),
+                Modifier.weight(1f).then(if (key == "info") Modifier.shortTapOnly() else Modifier),
                 enabled = enabled,
                 hold = hold,
                 largeLabel = true,

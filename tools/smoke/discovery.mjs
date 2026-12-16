@@ -81,7 +81,7 @@ export async function checkMovedDevices({adb, shell, pkg, identity, devices, ui,
 
   // Save a second starting point for the same outage with the soundbar remote selected.
   await tap('Next remote');
-  const barReady = () => visible('Soundbar power · Turn off');
+  const barReady = () => visible('Soundbar power · Standby');
   await until('soundbar ready',barReady);
   const direct = await saved();
   assert.equal(bar(direct).id,direct.selected);

@@ -19,7 +19,7 @@ export async function checkSetupTerms({devices, capture, tap, until, ui}) {
 }
 
 export async function checkTerms(context, tvLabel = 'Open YouTube on TV', phoneLabel) {
-  const {devices, capture, ui, shell, tap, touch, until, hold, goRemote, catalog, labelMatches} = context;
+  const {devices, capture, ui, shell, tap, touch, until, goRemote, catalog, labelMatches} = context;
   const launches = devices.launched.length;
   const keys = devices.keys.length;
   const button = (label, enabled) => until(label+' enabled='+enabled, async () =>
@@ -45,7 +45,8 @@ export async function checkTerms(context, tvLabel = 'Open YouTube on TV', phoneL
     assert.equal(devices.panel().termsAccepted,false);
     await goRemote();
   }
-  await hold('TV Home');
+  await catalog();
+  await tap('Home input');
   await button('Home input',true);
   await button('HDMI-1',true);
   await capture('terms-home');

@@ -93,7 +93,7 @@ class JellyfinProfilesTest {
             it.put("home_app", id)
             it.rows("devices").single().put("last_jellyfin", id)
             it.getJSONArray("custom_apps").put(CustomShortcut("old", "Old", "https://", "phone").toJson())
-            it.getJSONArray("shortcuts").put(PinnedShortcut("old", "").toJson())
+            it.rows("devices").single().getJSONArray("shortcuts").put(PinnedShortcut("old", "").toJson())
         }
         prefs.disconnect(id)
         val state = open().snapshot()

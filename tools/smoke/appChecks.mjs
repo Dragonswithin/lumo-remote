@@ -301,11 +301,21 @@ export async function checkHome(context) {
   const service = async () =>
     /isForeground=true|isForeground: true/.test(await shell('dumpsys','activity','services',pkg));
   const toggle = 'Keep controls active in the background';
+  const background = async () => {
+    await context.goRemote();
+    await tap('Settings');
+    await reveal('Background controls',true);
+    await tap('Background controls');
+    await until('background switch',async ()=>(await ui()).some(n=>n.text===toggle));
+    assert(!(await ui()).some(n=>n.text==='Use SmartCast Home'));
+  };
+  await background();
+  assert.equal((await ui()).find(n => n.text === toggle).enabled,'false');
   await catalog();
   await tap('Home app');
   await capture('background-idle','Use SmartCast Home');
   assert(!(await service()));
-  assert.equal((await ui()).find(n => n.text === toggle).enabled,'false');
+  assert(!(await ui()).some(n=>n.text===toggle),'The background preference appeared twice');
   await tap('Use SmartCast Home');
   await type('Search TV apps','nosuchapp');
   await capture('empty-home','No TV apps match.');
@@ -315,6 +325,7 @@ export async function checkHome(context) {
   assert(!(await service()));
   await tap('Apply');
   await capture('home-changed','Example app 44');
+  await background();
   await tap(toggle);
   await tap('Don’t allow');
   await reveal('Notification settings',true);
@@ -330,8 +341,6 @@ export async function checkHome(context) {
   await tap(toggle);
   await until('settings Stop',async () => !(await service()));
   await shell('pm','grant',pkg,'android.permission.POST_NOTIFICATIONS');
-  await catalog();
-  await tap('Home app');
   await tap(toggle);
   await until('service ready',service);
   await context.goRemote();
@@ -378,9 +387,10 @@ export async function checkHome(context) {
   await tap(action?.text ?? 'Stop');
   await until('notification Stop',async () => !(await service()));
   await shell('cmd','statusbar','collapse');
+  await background();
+  assert((await ui()).some(n => n.checkable === 'true' && n.checked === 'false'));
   await catalog();
   await tap('Home app');
-  assert((await ui()).some(n => n.checkable === 'true' && n.checked === 'false'));
   await tap('Example app 44');
   await tap('Use SmartCast Home');
   await tap('Apply');

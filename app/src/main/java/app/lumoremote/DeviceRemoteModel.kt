@@ -3,6 +3,7 @@
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
  * foreground power polling. TV keys, power and source changes update playback. Screen requests
  * follow the saved TV across restarts. Picker readings refresh on input changes and while visible.
+ * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
  * Errors reach the originating screen. DeviceStore owns saved state.
  */
 package app.lumoremote
@@ -21,8 +22,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     var power by mutableStateOf(DevicePower.UNKNOWN)
         private set
 
-    var changingPower by mutableStateOf(false)
-        private set
+    private var desiredPower by mutableStateOf<DevicePower?>(null)
+    @Volatile private var linkedPower: LinkedPower? = null
+    val changingPower get() = desiredPower != null
+    val enteringStandby get() = kind == "soundbar" && desiredPower == DevicePower.OFF
 
     var checkingPower by mutableStateOf(true)
         private set
@@ -129,7 +132,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         target = ""
         kind = ""
         power = DevicePower.UNKNOWN
-        changingPower = false
+        desiredPower = null
+        linkedPower = null
         failedPower = null
         inputResult = ""
         inputOptions = null
@@ -174,9 +178,16 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val revision = ++powerRevision
         val id = target
         val deviceKind = kind
-        run(RemoteWorker.READ, { readPower(id, deviceKind) to screens.read(id) }) { (value, screen) ->
+        run(RemoteWorker.READ, { readPower(id, deviceKind) to screens.read(id) }) { (reading, screen) ->
             if (changingPower || revision != powerRevision) return@run
             checkingPower = false
+            if (reading.enteringStandby) {
+                desiredPower = DevicePower.OFF
+                power = DevicePower.UNKNOWN
+                verifyPower()
+                return@run
+            }
+            val value = reading.state
             val wasLocked = tvControlsLocked
             power = value
             screenButton.update(screen)
@@ -308,7 +319,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val id = target
         val deviceKind = kind
         val wanted = if (power == DevicePower.ON) DevicePower.OFF else DevicePower.ON
-        changingPower = true
+        desiredPower = wanted
+        linkedPower = null
         updateTv(null)
         recent.recordPower(id, DevicePower.UNKNOWN)
         power = DevicePower.UNKNOWN
@@ -317,32 +329,56 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         main.removeCallbacks(powerPoll)
         run(
             RemoteWorker.KEY,
-            { press(id, deviceKind, if (wanted == DevicePower.ON) "power-on" else "power-off") },
+            { requestPower(id, deviceKind, wanted) },
             {
-                changingPower = false
+                desiredPower = null
                 if (deviceKind == "tv" && it is IOException && it !is SSLException)
                     failedPower = wanted
                 else message = display(it.userMessage())
                 readPower()
             },
-        ) {
-            fun verify(attempt: Int) {
-                run(RemoteWorker.READ, { readPower(id, deviceKind) }) { read ->
-                    if (read == wanted || attempt == 9) {
-                        changingPower = false
-                        power = read
-                        if (read != wanted)
-                            message =
-                                uiString(
-                                    if (deviceKind == "tv") R.string.check_tv_power
-                                    else R.string.check_bar_power
-                                )
-                        readPower()
-                        refresh()
-                    } else main.postDelayed({ verify(attempt + 1) }, 1200)
-                }
+        ) { link ->
+            verifyPower()
+            if (link != null) {
+                linkedPower = link
+                followPowerChange(link)
             }
-            verify(0)
+        }
+    }
+
+    private fun followPowerChange(link: LinkedPower) {
+        if (linkedPower !== link) return
+        run(
+            RemoteWorker.LINKED_POWER,
+            { followPower(link) { linkedPower === link } },
+            {
+                if (linkedPower === link) {
+                    linkedPower = null
+                    message = uiString(R.string.bar_volume_error, display(it.userMessage()))
+                }
+            },
+        ) { done ->
+            if (linkedPower !== link) return@run
+            if (done) linkedPower = null
+            else main.postDelayed({ followPowerChange(link) }, 2000)
+        }
+    }
+
+    private fun verifyPower(attempt: Int = 0) {
+        val wanted = desiredPower ?: return
+        val id = target
+        val deviceKind = kind
+        run(RemoteWorker.READ, { readPower(id, deviceKind) }) { reading ->
+            if (reading.enteringStandby || reading.state != wanted && attempt < 9) {
+                main.postDelayed({ verifyPower(attempt + 1) }, if (reading.enteringStandby) 2000 else 1200)
+                return@run
+            }
+            desiredPower = null
+            power = reading.state
+            if (power != wanted)
+                message = uiString(if (deviceKind == "tv") R.string.check_tv_power else R.string.check_bar_power)
+            readPower()
+            refresh()
         }
     }
 
@@ -362,21 +398,21 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
     }
 
-    fun group(name: String) {
+    fun group(name: String, devices: DeviceGroup) {
         if (target != "all" || groupResult.busy || name !in groupKeys) return
-        groupResult = GroupResult(name, busy = true)
+        groupResult = GroupResult(name, busy = true, target = devices)
         recent.invalidate(power = name.startsWith("power-"))
         members = recent.snapshot()
         dismiss()
         run(
             RemoteWorker.GROUP,
-            { sendGroup(name) },
+            { sendGroup(name, devices) },
             {
                 groupResult = GroupResult()
                 message = display(it.userMessage())
             },
         ) {
-            groupResult = GroupResult(name, deliveries = it)
+            groupResult = GroupResult(name, deliveries = it, target = devices)
         }
     }
 
@@ -418,12 +454,12 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
     }
 
-    fun home(row: RemoteDevice, choose: () -> Unit) {
+    fun home(row: RemoteDevice) {
         if (tvControlsLocked || changingInput || row.id != target || row.kind != "tv") return
         val choice = row.returnInput
         if (choice != null) return changeInput(choice, null, row)
         if (row.appsAllowed || row.homeInput == "") return key("home")
-        choose()
+        message = uiString(R.string.choose_home_in_apps)
     }
 
     fun selectInput(name: String, uhd: UhdColor? = null) = changeInput(name, uhd, null)

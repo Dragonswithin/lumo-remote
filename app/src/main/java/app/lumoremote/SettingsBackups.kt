@@ -26,6 +26,16 @@ internal class SettingsBackups(
         revision.incrementAndGet()
     }
 
+    private fun identity(target: String) =
+        BackupProfile.savedIdentity(selectedDeviceRecord(store.snapshot(), target, type))
+
+    fun automatic(target: String) = archive.automatic(identity(target))
+
+    fun setAutomatic(target: String, enabled: Boolean) {
+        archive.setAutomatic(identity(target), enabled)
+        changed()
+    }
+
     /** Called on the serial backup queue on entry, input change and while the remote stays open. */
     fun observe(
         target: String,
@@ -41,7 +51,12 @@ internal class SettingsBackups(
             if (it.pair == key && it.input == input && it.revision == version && now < it.next) return null
         }
         val previous = archive.all()
-        if (!archive.automatic() && (previous.isEmpty() || volumeFor != null)) return null
+        val identity = BackupProfile.savedIdentity(record)
+        val automatic = archive.automatic(identity)
+        if (!automatic && (previous.isEmpty() || volumeFor != null)) return null
+        if (!automatic && stableDeviceSerial(record.string("serial")) != null &&
+            previous.none { it.owner.identity == identity }
+        ) return null
         val session = Session(target, { active() && revision.get() == version }, volumeFor = volumeFor)
         val owner = session.profile
         val selected = session.device.backupInput(type)
@@ -51,7 +66,7 @@ internal class SettingsBackups(
         }
         val interval = 24 * 60 * 60 * 1000L
         val fresh = latest != null && now - latest.created in 0 until interval
-        if (archive.automatic() && (!fresh || version != 0L && checked?.revision != version)) {
+        if (automatic && (!fresh || version != 0L && checked?.revision != version)) {
             session.save(CopyKind.AUTOMATIC)
         }
         checked = Check(key, input, version, now + 60 * 60 * 1000)

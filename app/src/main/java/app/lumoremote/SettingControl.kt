@@ -77,7 +77,8 @@ internal fun SettingControl(
 ) {
     val reset = entry.typed != null
     val help = settingHelp(kind, folder, entry.name)
-    val inlineHelp = kind == "tv" && entry.name == "power_mode"
+    val inlineHelp = (kind == "tv" && entry.name == "power_mode") ||
+        (kind == "soundbar" && entry.name == "eco_power")
     val writable = enabled && entry.enabled && !entry.fixed
     val value = entry.value
     val prompt = { editor.open(folder, entry) }
@@ -94,8 +95,8 @@ internal fun SettingControl(
                     SettingsLink(
                         label,
                         { entry.path?.let(open) },
-                        detail = if (kind == "soundbar" && entry.path == "network")
-                            stringResource(R.string.bar_network_hint) else "",
+                        detail = if (entry.path == "network")
+                            stringResource(R.string.network_hint) else "",
                         enabled = writable,
                         modifier = Modifier.weight(1f),
                     )
@@ -113,7 +114,7 @@ internal fun SettingControl(
                     }
                 entry.kind == ControlKind.ACTION ->
                     SettingsButton(label, prompt, Modifier.weight(1f), writable)
-                entry.kind != ControlKind.CHOICE || entry.fixed || entry.name == "tv_speakers" ->
+                entry.kind != ControlKind.CHOICE || entry.fixed ->
                     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 else ->
                     Box(Modifier.weight(1f)) {
@@ -140,8 +141,6 @@ internal fun SettingControl(
         if (inlineHelp && help != null) SettingsNote(stringResource(help))
         when {
             entry.fixed -> Unit
-            entry.kind == ControlKind.CHOICE && entry.name == "tv_speakers" ->
-                SettingsChoices(entry.choices, value, writable, change)
             entry.kind == ControlKind.TEXT ->
                 SettingsButton(
                     stringResource(R.string.rename_value, value?.ifBlank { label } ?: label),

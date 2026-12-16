@@ -161,6 +161,7 @@ class TvHomeTest {
         assertEquals("tuner", active().homeInput)
         val other = add("second")
         assertThrows(IllegalArgumentException::class.java) { home.choose(first, "") }
+        store.saveGroupVisible(true)
         store.update { selectDevice(it, "all") }
         assertThrows(IllegalArgumentException::class.java) { home.choose(other, "hdmi1") }
         assertTrue(writes.isEmpty())

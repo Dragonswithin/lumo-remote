@@ -49,7 +49,7 @@ internal fun BackupOffer(model: BackupModel, target: String, navigate: (String) 
 }
 
 @Composable
-internal fun BackupScreen(model: BackupModel, target: String?, back: () -> Unit) {
+internal fun BackupScreen(model: BackupModel, target: String, back: () -> Unit) {
     val plan = model.plan
     val report = model.report
     val list = plan == null && report == null
@@ -66,22 +66,22 @@ internal fun BackupScreen(model: BackupModel, target: String?, back: () -> Unit)
         backLabel = stringResource(if (list) R.string.label_settings else model.type.backupTitle),
         scroll = false,
     ) {
-        if (target != null) SettingsNote(stringResource(R.string.backup_target, target))
+        SettingsNote(stringResource(R.string.backup_target, target))
         if (model.busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             StatusMessage(model.progress)
         }
         StatusMessage(model.message)
         when {
-            plan != null && target != null -> RestoreChoices(model, plan, target)
+            plan != null -> RestoreChoices(model, plan, target)
             report != null -> RestoreSummary(report, model::list)
-            else -> BackupList(model, target)
+            else -> BackupList(model)
         }
     }
 }
 
 @Composable
-private fun BackupList(model: BackupModel, target: String?) {
+private fun BackupList(model: BackupModel) {
     var deleting by remember { mutableStateOf<SettingsCopy?>(null) }
     val destination = model.destination
     val bar = model.soundbar
@@ -99,6 +99,14 @@ private fun BackupList(model: BackupModel, target: String?) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SettingsPanel {
+                SettingsButton(
+                    stringResource(R.string.backup_new),
+                    model::save,
+                    Modifier.fillMaxWidth(),
+                    enabled = !model.busy && destination != null,
+                )
+                if (destination == null && !model.busy)
+                    SettingsNote(stringResource(if (bar) R.string.bar_backup_no_target else R.string.backup_no_target))
                 model.automatic?.let {
                     PreferenceSwitch(
                         stringResource(R.string.backup_auto),
@@ -108,14 +116,6 @@ private fun BackupList(model: BackupModel, target: String?) {
                         model::automatic,
                     )
                 }
-                if (target == null)
-                    SettingsNote(stringResource(if (bar) R.string.bar_backup_no_target else R.string.backup_no_target))
-                else SettingsButton(
-                    stringResource(R.string.backup_new),
-                    model::save,
-                    Modifier.fillMaxWidth(),
-                    enabled = !model.busy && destination != null,
-                )
                 SettingsNote(stringResource(if (bar) R.string.bar_backup_scope else R.string.backup_scope))
                 SettingsNote(stringResource(if (bar) R.string.bar_backup_apply_hint else R.string.backup_apply_hint))
             }

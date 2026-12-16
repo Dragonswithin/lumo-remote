@@ -84,7 +84,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     }
 
     fun accept(saved: DeviceRoster) {
-        if (saved.selected != roster?.selected) {
+        if (saved.selected != roster?.selected || saved.groupTarget != roster?.groupTarget) {
             termsRequest++
             checkedTv = null
         }
@@ -183,6 +183,18 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         if (current.fullScreen != enabled) updateRoster { fullScreen(enabled) }
     }
 
+    fun setShowAllDevices(enabled: Boolean) {
+        val current = roster ?: return
+        if (current.showAllDevices != enabled) updateRoster { showAllDevices(enabled) }
+    }
+
+    fun selectGroup(id: String) = updateRoster { changeGroups { chooseGroup(id) } }
+
+    fun editGroup(original: DeviceGroup?, name: String, members: Set<String>, saved: () -> Unit) =
+        updateRoster(saved) { changeGroups { saveGroup(original, name, members) } }
+
+    fun removeGroup(group: DeviceGroup) = updateRoster { changeGroups { deleteGroup(group) } }
+
     fun setTvApps(id: String, enabled: Boolean) {
         val current = roster?.current ?: return
         if (current.id != id || current.kind != "tv" || current.appsEnabled == enabled) return
@@ -195,7 +207,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         updateRoster { channels(id, show) }
     }
 
-    private fun updateRoster(action: RemoteBackend.() -> DeviceRoster) {
+    private fun updateRoster(saved: () -> Unit = {}, action: RemoteBackend.() -> DeviceRoster) {
         if (switching) return
         dismiss()
         switching = true
@@ -211,6 +223,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         ) {
             switching = false
             accept(it)
+            saved()
         }
     }
 

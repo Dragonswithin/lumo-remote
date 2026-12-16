@@ -11,7 +11,8 @@ import { checkApps, checkPlayers, checkHome } from './appChecks.mjs';
 import { navigation, checkNavigation, dismissKeyboard, hasPlayback } from './navigation.mjs';
 import { checkSetupTerms, checkTerms } from './termsChecks.mjs';
 import { checkSettings } from './settingsChecks.mjs';
-import { checkSoundbar } from './soundbarChecks.mjs';
+import { checkSoundbar, checkLinkedPower } from './soundbarChecks.mjs';
+import { checkGroups } from './groupChecks.mjs';
 import {
   checkAccess, checkChannels, checkKeys, checkFocus, checkFullScreen, checkLayout, checkDamagedFile,
   checkHandset, checkSyncPause, checkWifiRetry, dismissFullScreenTip, systemBars,
@@ -118,6 +119,7 @@ async function checkTvStandby(phoneLabel, tvApp) {
   await capture('standby');
   const before = devices.keys.length;
   await hold('Volume up');
+  await tap('Volume · Soundbar',false);
   await capture('standby-routing','What should the volume and mute buttons control?');
   await tap('Back');
   assert.equal(devices.keys.length,before,'Holding volume sent a soundbar key');
@@ -140,10 +142,16 @@ async function checkTvStandby(phoneLabel, tvApp) {
   await goRemote();
   await tap('Settings');
   await until('Settings observes standby', async () => (await ui()).some(n => n.text.includes('The TV is off.')));
+  await tap('TV settings backups');
+  await until('manual TV backup stays visible in standby', async () => (await ui()).some(n =>
+    n.text === 'Save a copy now' && n.enabled === 'false'));
+  await capture('tv-backup-standby');
+  await tap('Back to Settings');
   devices.setTvPower(true);
   await until('Settings observes wake', async () => !(await ui()).some(n => n.text.includes('The TV is off.')));
   await tap('Back to Remote');
-  await hold('TV power · Turn off');
+  await hold('Menu');
+  await tap('System');
   await until('network wake warning is visible beside Power Mode', async () => {
     const nodes = await ui();
     return nodes.some(n => n['content-desc'] === 'Power Mode · Quick Start') &&
@@ -391,10 +399,13 @@ async function exerciseApp(context) {
   await tap('Open soundbar remote');
   await tap('Vol +');
   await until('individual soundbar volume',() => devices.keys.some(([kind,set,code]) => kind==='bar' && set===5 && code===1));
+  await checkGroups(context);
   await tap('Next remote');
+  const beforePower = devices.keys.length;
   await tap('Power on all');
   await until('group power on',() => ['tv','bar'].every(kind =>
-    devices.keys.some(([k,set,code]) => k===kind && set===11 && code===1)));
+    devices.keys.slice(beforePower).some(([k,set,code]) => k===kind && set===11 && code===1)));
+  assert.equal(devices.keys.length, beforePower + 2);
   const beforeVolume = devices.keys.length;
   await tap('Volume up on all devices');
   await until('group volume up',() => ['tv','bar'].every(kind =>
@@ -444,6 +455,7 @@ async function exerciseApp(context) {
   await until('both outputs muted with TV speakers on', () =>
     devices.tvAudio.mute === 'On' && devices.barAudio.mute === 'On');
   await tap('Volume · Both');
+  await reveal('Keep TV volume in sync with soundbar', true);
   await tap('Keep TV volume in sync with soundbar');
   await reveal('Save volume controls', true);
   await tap('Save volume controls');
@@ -455,6 +467,7 @@ async function exerciseApp(context) {
   await checkSyncPause(context);
   await tap('Volume · Both · Sync on');
   await tap('TV');
+  await reveal('Save volume controls', true);
   await tap('Save volume controls');
   const before = devices.tvAudio.volume;
   await tap('Volume down');
@@ -462,6 +475,7 @@ async function exerciseApp(context) {
   assert.equal(devices.barAudio.volume,startLevel + 2);
   await tap('Volume · TV');
   await tap('Soundbar');
+  await reveal('Save volume controls', true);
   await tap('Save volume controls');
   console.log('PASS: TV, soundbar, both and opt-in sync with a confirmed preview.');
   console.log('PASS: TV PIN, privacy settings/readback, soundbar adoption, individual keys, group power and volume.');
@@ -510,6 +524,7 @@ async function exerciseApp(context) {
     await checkChannels(context);
     await checkNavigation(context);
     await checkSoundbar(context);
+    await checkLinkedPower(context);
     await checkFullScreen(context);
     await checkApps(context);
     await checkSettings(context);

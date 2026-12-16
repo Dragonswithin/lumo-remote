@@ -441,6 +441,28 @@ async function pairedTvMenu({devices, request}) {
     request('tv', '/menu_native/'+view+'/tv_settings/'+key, body, pair.ITEM.AUTH_TOKEN);
 }
 
+test('a TV setup broadcast can stop without changing the soundbar or the wired link', async t => {
+  const target = await fixture(t);
+  const {devices,request} = target;
+  const tv = await pairedTvMenu(target);
+  const bar = (name,body) => request('bar','/menu_native/dynamic/audio_settings/cast/'+name,body);
+  for (const kind of ['tv','bar']) devices.setLink(kind,'ethernet',true);
+  const read = async () => [
+    (await tv('cast/soft_ap_status')).ITEMS[0].VALUE,
+    (await bar('soft_ap_status')).ITEMS[0].VALUE
+  ];
+  const action = {REQUEST:'ACTION', HASHVAL:67, VALUE:1};
+  assert.deepEqual(await read(),['Off','Off']);
+  assert.equal((await tv('cast/start_soft_ap',action)).STATUS.RESULT,'SUCCESS');
+  assert.deepEqual(await read(),['On','Off']);
+  assert.equal((await bar('start_soft_ap',{...action,HASHVAL:66})).STATUS.RESULT,'SUCCESS');
+  assert.equal((await tv('cast/stop_soft_ap',{...action,HASHVAL:66})).STATUS.RESULT,'INVALID_PARAMETER');
+  assert.deepEqual(await read(),['On','On']);
+  assert.equal((await tv('cast/stop_soft_ap',action)).STATUS.RESULT,'SUCCESS');
+  assert.deepEqual(await read(),['Off','On']);
+  for (const kind of ['tv','bar']) assert.equal(devices.panel().links[kind].active,'Ethernet');
+});
+
 test('timer shortcuts share the advertised values and the simulated TV clears both on reset', async t => {
   const tv = await fixture(t);
   const call = await pairedTvMenu(tv);

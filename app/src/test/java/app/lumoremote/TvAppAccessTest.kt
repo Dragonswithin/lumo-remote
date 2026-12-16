@@ -190,6 +190,7 @@ class TvAppAccessTest {
         assertTrue(publicDevices(store.snapshot()).activeTv!!.appsEnabled)
         val bar = add("speaker", "soundbar")
         assertThrows(IllegalStateException::class.java) { access.setEnabled(bar, false) }
+        store.saveGroupVisible(true)
         store.update { selectDevice(it, "all") }
         assertThrows(IllegalStateException::class.java) { access.setEnabled("all", false) }
         assertThrows(IllegalArgumentException::class.java) { access.setEnabled(first, false) }

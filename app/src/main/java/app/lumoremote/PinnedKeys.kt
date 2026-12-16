@@ -142,11 +142,10 @@ private fun PinKey(
     val opening = model.launching == pin.app
     ConsoleButton(
         click,
-        modifier.heightIn(min = 48.dp).semantics { if (!onPhone) selected = active },
+        modifier.heightIn(min = 48.dp).shortTapOnly().semantics { if (!onPhone) selected = active },
         onPhone || model.launching == null,
         description = model.buttons.openLabel(pin.app, pin.label).text(),
         fill = if (active) litFill else keyFill,
-        hold = RemoteAction.PINS,
     ) {
         Row(Modifier.padding(pinPadding), verticalAlignment = Alignment.CenterVertically) {
             if (active) SelectionCheck()

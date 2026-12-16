@@ -11,7 +11,7 @@ class MonitorPlanTest {
     private val bar = RemoteDevice("b", "soundbar", "bar", "Soundbar", false, null, null)
     private val tv = RemoteDevice("one", "tv", "tv", "TV", false, null, VolumeRoute())
     private val linked = tv.copy(volume = VolumeRoute(VolumeOutput.BOTH, bar.id, true))
-    private val group = DeviceRoster(listOf(linked, bar), "all", true, null)
+    private val group = DeviceRoster(listOf(linked, bar), "all", true, null, showAllDevices = true)
 
     @Test
     fun noIdlePollerForAnUnavailableTargetOrMissingPermission() {

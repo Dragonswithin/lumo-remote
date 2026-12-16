@@ -18,7 +18,7 @@
     <string name="backup_summary">Save settings, restore after a reset or copy to the same model.</string>
     <string name="backup_new">Save a copy now</string>
     <string name="backup_auto">Automatic backups</string>
-    <string name="backup_auto_hint">Keep a copy on this phone for each TV and input. Lumo checks daily and after settings changes while the remote is open.</string>
+    <string name="backup_auto_hint">Keep a copy for each input on this TV. Lumo checks daily and after settings changes while its remote is open.</string>
     <string name="backup_scope">Includes picture settings for the active input and preset, plus TV audio, input names, privacy and other supported controls. Wi-Fi, PINs, accounts, terms and temporary controls stay out.</string>
     <string name="backup_apply_hint">To copy settings, open the other TV’s remote and choose a saved copy here. Both TVs must report the same model.</string>
     <string name="backup_before_reset">Back up before resetting</string>

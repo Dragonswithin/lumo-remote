@@ -10,8 +10,8 @@
     <string name="connect_to_device">Connect to %1$s</string>
     <string name="connecting_device">Connecting to the %1$s…</string>
     <string name="device_hotspot">Connect using the %1$s’s setup Wi-Fi</string>
-    <string name="device_removal_message">Lumo will forget %1$s at %2$s.%3$s%4$s</string>
-    <string name="device_swipe_help">Swipe on the remote to switch devices. Choose All devices for group power and volume.</string>
+    <string name="device_removal_message">Lumo will forget %1$s at %2$s.%3$s%4$s%5$s</string>
+    <string name="device_swipe_help">Swipe on the remote to switch devices. For group power and volume, turn on Show All devices remote in Settings.</string>
     <string name="duplicate_wifi_warning">Open and secured networks share this name</string>
     <string name="enable_soundbar_now">Turn on the soundbar and put it in Wi-Fi setup mode. Tap Connect to soundbar.</string>
     <string name="enable_tv_now">Turn on the TV now. Tap Connect to TV as soon as the setup screen appears.</string>
@@ -27,12 +27,10 @@
     <string name="cancel_setup">Cancel setup</string>
     <string name="label_check_address">Check address</string>
     <string name="label_check_again">Check again</string>
-    <string name="label_check_tv_privacy">Check TV privacy</string>
+    <string name="check_tv_privacy_location">Open this TV’s remote and choose Settings → TV privacy to review or change these choices.</string>
     <string name="label_connect_by_address">Connect by address</string>
     <string name="label_first_device">Connect your first device</string>
-    <string name="label_device_details">Device details</string>
     <string name="label_enter_ip_address">Enter IP address</string>
-    <string name="label_hide_details">Hide details</string>
     <string name="label_hide_pin_help">Hide PIN help</string>
     <string name="label_hide_privacy_details">Hide privacy details</string>
     <string name="label_hide_setup_help">Hide setup help</string>
@@ -94,8 +92,10 @@
     <string name="reconnect_expired">Lumo stopped looking for your %1$s. Check that it’s on the same network as your phone.</string>
     <string name="reconnect_timer">Lumo checks automatically for up to 3 minutes.</string>
     <string name="reconnect_tv_help">If SmartCast is updating, wait for it to finish, then check again.</string>
-    <string name="removal_bar_effect">" Volume returns to the TV for %1$s. Sync stops. Choose a soundbar again in Volume controls."</string>
+    <string name="removal_bar_effect">" Power and volume will control only the TV for %1$s. Sync stops. Choose a soundbar again in Volume controls."</string>
+    <string name="removal_groups">" Lumo will remove this device from its groups and delete any groups left empty."</string>
     <string name="removal_pairing">" Saved settings stay under TV settings backups for use after pairing again. To remove the phone on the TV too, open Mobile Devices on the TV."</string>
+    <string name="removal_soundbar">" Saved settings stay on this phone. After adding a soundbar, open Soundbar settings backups to review them."</string>
     <string name="removal_tv_effect">" This TV’s volume sync will stop."</string>
     <string name="return_home_network">Switch your phone back to this network in Wi-Fi settings, then return here.</string>
     <string name="saved_address">%1$s · Open remote</string>

@@ -69,6 +69,8 @@ android {
     }
     // The receiver fixture issues ephemeral test certificates entirely in memory.
     sourceSets.getByName("test").kotlin.directories.add("src/castTest/java")
+    // Exercise menu placement against the public firmware inventories without packaging them.
+    sourceSets.getByName("test").resources.directories.add("../docs/reference")
     sourceSets.getByName("androidTest").kotlin.directories.add("src/castTest/java")
     defaultConfig {
         applicationId = "app.lumoremote"

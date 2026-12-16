@@ -40,6 +40,7 @@ class VolumeRouteTest {
         selectDevice(state, a)
         assertEquals(a, publicDevices(state).activeTv?.id)
         assertEquals("Example · a", publicDevices(state).let { it.label(it.current!!) })
+        setGroupVisible(state, true)
         selectDevice(state, "all")
         assertNull(publicDevices(state).activeTv)
         removeDevice(state, b)

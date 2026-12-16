@@ -186,6 +186,7 @@ class RemoteControlsTest {
         }
         val bar =
             remember(state, "soundbar", json("host" to peer.host, "pin" to "bar", "model" to "SB"))
+        setGroupVisible(state, true)
         selectDevice(state, "all")
         removeDevice(state, id)
         assertEquals(bar, state.getString("selected"))

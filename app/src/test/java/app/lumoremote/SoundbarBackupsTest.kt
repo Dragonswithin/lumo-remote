@@ -70,12 +70,14 @@ class SoundbarBackupsTest {
     @Test
     fun linkedReadsStopOnRouteChangesAndRespectTheSoundbarSwitch() {
         save()
+        val key = BackupProfile.savedIdentity(selectedDeviceRecord(store.snapshot(), target, type))
+        backups.setAutomatic(target, false)
         val tv = openLinkedTv()
         bar.reads.clear()
-        archive.setAutomatic(false)
         assertNull(backups.observe(target, "", tv) { true })
         assertTrue(bar.reads.isEmpty())
-        archive.setAutomatic(true)
+        assertThrows(IllegalArgumentException::class.java) { backups.setAutomatic(target, true) }
+        archive.setAutomatic(key, true)
         bar.afterRead = { folder ->
             if (folder == "audio") store.update { saveVolumeRoute(it, tv, VolumeRoute()) }
         }
@@ -294,9 +296,26 @@ class SoundbarBackupsTest {
         assertThrows(IllegalStateException::class.java) { SettingsArchive(tv.file, type).all() }
         assertThrows(IllegalArgumentException::class.java) { archive.save(tvCopy) }
         assertThrows(IllegalArgumentException::class.java) { archive.acknowledge(tvOwner) }
-        archive.setAutomatic(false)
-        assertFalse(SettingsArchive(file, type).automatic())
-        assertTrue(SettingsArchive(tv.file).automatic())
+        backups.setAutomatic(target, false)
+        assertFalse(SettingsArchive(file, type).automatic(copy.owner.identity))
+        assertTrue(SettingsArchive(tv.file).automatic(tvCopy.owner.identity))
+    }
+
+    @Test
+    fun identicalSoundbarsKeepIndependentBackupSwitches() {
+        val first = target
+        val serial = bar.number
+        backups.setAutomatic(first, false)
+        target = pair("another-bar", "second")
+        assertTrue(backups.automatic(target))
+        assertThrows(IllegalArgumentException::class.java) { backups.setAutomatic(first, true) }
+        observe()
+        val secondCopy = archive.all().single()
+        target = pair(serial, "moved")
+        assertFalse(backups.automatic(target))
+        observe()
+        assertEquals(listOf(secondCopy), archive.all())
+        assertNotEquals(save().owner.identity, secondCopy.owner.identity)
     }
 
     @Test

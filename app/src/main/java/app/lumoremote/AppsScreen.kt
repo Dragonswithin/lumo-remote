@@ -1,7 +1,6 @@
 /**
- * Displays the TV app switch, catalog, pins and shortcuts on the main thread. Direct pin management
- * returns to the remote. Lists retain scroll positions. The ViewModel handles I/O, saves and launch
- * errors.
+ * Displays the TV app switch, catalog, pins and shortcuts on the main thread. Lists retain scroll
+ * positions. The ViewModel handles I/O, saves and launch errors.
  */
 package app.lumoremote
 
@@ -32,14 +31,13 @@ internal fun AppsScreen(
     tv: RemoteDevice,
     shell: RemoteShellModel,
     target: String,
-    directPins: Boolean,
     navigate: (String) -> Unit,
     web: WebsiteActions,
 ) {
     val catalog = rememberLazyListState()
     val pins = rememberLazyListState()
     val shortcuts = rememberLazyListState()
-    val page = if (directPins) AppsPage.PINNED else model.page
+    val page = model.page
     val list =
         when (page) {
             AppsPage.CATALOG -> catalog
@@ -50,7 +48,7 @@ internal fun AppsScreen(
     val focus = LocalFocusManager.current
     LaunchedEffect(dragging) { if (dragging) focus.clearFocus() }
     val tvReady = tvNotice == null && shell.appsAvailable(tv)
-    val backToRemote = directPins || page == AppsPage.CATALOG
+    val backToRemote = page == AppsPage.CATALOG
     val back: () -> Unit = {
         if (backToRemote) navigate("remote") else model.show(AppsPage.CATALOG)
     }
@@ -153,7 +151,6 @@ internal fun AppsScreen(
                                     stringResource(R.string.label_browse_tv_apps),
                                     {
                                         model.show(AppsPage.CATALOG)
-                                        if (directPins) navigate("apps")
                                     },
                                 )
                             } else if (model.buttons.pins.size > 1) {

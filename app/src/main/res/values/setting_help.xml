@@ -32,7 +32,7 @@
     <string name="help_bar_bluetooth_pair">Makes the soundbar discoverable for a few minutes, so a phone can pair with it over Bluetooth.</string>
     <string name="help_bar_cast_name">The name phones show for the soundbar when casting to it.</string>
     <string name="help_bar_dhcp_mode">Gets a network address automatically from the router. Shown read-only.</string>
-    <string name="help_bar_eco_power">Turns the soundbar off on its own after a while with no sound, to save power.</string>
+    <string name="help_bar_eco_power">Saves power after a period without sound. If the soundbar drops off the network in standby, try turning Eco Power off so Lumo can wake it.</string>
     <string name="help_bar_eq">A sound preset for the soundbar. Direct turns its processing off.</string>
     <string name="help_bar_google_privacy_policy">Records that Google\'s data-sharing opt-in was accepted during Chromecast setup. It is read-only here. Google Home manages it.</string>
     <string name="help_bar_input_auto_detect">Asks the soundbar to look for an input that is receiving sound and switch to it.</string>

@@ -49,7 +49,7 @@ export function navigation({ui, labelMatches, center, shell, until, touch, scrol
   return {hold, goRemote, catalog, swipeGroup};
 }
 
-export const guideInstruction = 'Press and hold a remote button to open its settings.';
+export const guideInstruction = 'Hold Menu for System, Network and Timers. Hold Current input to rename inputs, PIC for picture settings, or a volume button for TV audio.';
 
 export const tvPlaybackKeys = ['Rewind','Play','Stop (sends Back on TV)','Fast forward'];
 const playbackLabels = new Set([...tvPlaybackKeys,'Pause','Stop',
@@ -58,7 +58,8 @@ export const hasPlayback = nodes => nodes.some(n => playbackLabels.has(n['conten
 
 async function checkGuide({tap, capture, ui}, tv) {
   await tap('Remote key guide');
-  await capture(tv ? 'remote-guide' : 'bar-guide',guideInstruction);
+  await capture(tv ? 'remote-guide' : 'bar-guide',tv ? guideInstruction :
+    'Hold Current input to rename inputs. Tap Soundbar settings below Soundbar tuning for network, pairing and system controls.');
   const nodes = await ui();
   const tips = nodes.map(n => n.text).filter(Boolean);
   for (const tip of ['Tap the grid','Tap the gear'])
@@ -139,7 +140,7 @@ export async function checkLandscape({shell, ui, capture, until, labelMatches}, 
 }
 
 export async function checkNavigation(context) {
-  const {ui,devices,capture,tap,goRemote,hold,shell,until} = context;
+  const {ui,devices,capture,tap,goRemote,hold,until,labelMatches} = context;
   const commands = () => [devices.keys.length,devices.launched.length,devices.audioWrites.length,devices.panel().source];
   const initial = commands();
   await checkLandscape(context,false);
@@ -156,28 +157,46 @@ export async function checkNavigation(context) {
   const header = ['Apps','Settings'].map(name => nodes.find(n => n['content-desc'] === name));
   const [apps,settings] = header.map(n => n.bounds.match(/\d+/g).map(Number));
   assert(apps[2] < settings[0] && apps[1] === settings[1]);
-  await open('Open YouTube on TV','On the Remote');
-  await capture('hold-app');
-  await shell('input','keyevent','BACK');
+  const inertHold = async (label,exact = true) => {
+    await hold(label,exact);
+    const after = await ui();
+    assert(after.some(n => n['content-desc'] === 'Settings'),label+' left the remote');
+    assert(!after.some(n => n['content-desc'] === 'Back to Remote'),label+' opened a second route');
+    assert.deepEqual(commands(),initial,'Holding '+label+' sent a device command');
+  };
+  for (const label of ['Open YouTube on TV','TV power · Turn off','Info','TV Home']) await inertHold(label);
+  await inertHold('Sleep timer',false);
   await tap('Apps');
-  await capture('apps-after-hold','Search TV apps');
-  await tap('Back to Remote');
+  await tap('On the Remote');
+  await capture('managed-pins','On the Remote');
+  await goRemote();
   await open('CURRENT INPUT:','Input settings');
   await capture('hold-input','HDMI-1');
   await tap('Back to Remote');
-  await open('Info','System information');
+  await open('Menu','More TV settings');
+  await capture('tv-settings-root','System');
+  const root = await ui();
+  for (const item of ['Network','System','Timers']) assert(root.some(n => n.text === item));
+  for (const item of ['Devices','Audio','Picture','Input settings']) assert(!root.some(n => n.text === item));
+  await tap('System');
+  await tap('System information');
   await tap('TV information');
   await tap('Back');
-  await tap('Back to Remote');
-  await open('TV Home','Background controls');
+  await tap('Back');
+  await tap('Back');
+  await tap('Timers');
+  await until('timer controls',async () => (await ui()).some(n=>labelMatches(n,'Auto Power Off',false)));
+  assert(!(await ui()).some(n => /sleep timer|blank screen/i.test(n.text+' '+n['content-desc'])));
+  await tap('Back');
+  await tap('Network');
+  await capture('tv-network','Wi-Fi access point is off');
+  await tap('Network details');
+  await tap('Back');
+  await tap('Back');
   await tap('Back to Remote');
   await open('Volume up','Audio');
-  await capture('hold-volume','Volume controls');
-  await tap('Volume controls');
-  await tap('Back');
-  await capture('routing-back','Audio');
-  await tap('Back to Remote');
-  await open('Sleep timer','Timers',false);
+  await capture('hold-volume','TV speakers');
+  assert(!(await ui()).some(n => n.text === 'Volume controls'));
   await tap('Back to Remote');
   await checkGuide(context,true);
   await open('Picture mode','Picture',false);
@@ -186,11 +205,16 @@ export async function checkNavigation(context) {
   await tap('Settings');
   await capture('settings','TV privacy');
   const gear = await ui();
-  for (const moved of ['Picture','Audio','More TV settings','Volume controls','Background controls'])
+  assert(gear.some(n=>n.text==='TV settings backups'));
+  for (const moved of ['Picture','Audio','More TV settings','Volume controls','Soundbar settings backups','Change Wi-Fi network'])
     assert(!gear.some(n => n.text === moved), moved+' duplicated in Settings');
   await tap('Back to Remote');
   await tap('Next remote');
-  await open('Vol +','Audio');
+  await inertHold('Vol +');
+  await inertHold('Soundbar power',false);
+  await tap('Settings');
+  await capture('soundbar-gear','Soundbar settings backups');
+  assert(!(await ui()).some(n=>['TV privacy','TV settings backups','Show channel controls'].includes(n.text)));
   await tap('Back to Remote');
   await open('CURRENT INPUT:','Input settings');
   await capture('bar-inputs','Rename · AUX 2');
@@ -205,8 +229,9 @@ export async function checkNavigation(context) {
   await tap('Network');
   await capture('bar-network','Wi-Fi access point is off');
   await tap('Back');
-  await tap('Back to Remote');
-  await open('Soundbar power','System',false);
+  await tap('System');
+  await capture('soundbar-system','Back up before resetting');
+  await tap('Back');
   await tap('Back to Remote');
   await checkGuide(context,false);
   await tap('Previous remote');
@@ -222,5 +247,5 @@ export async function checkNavigation(context) {
   }
   await goRemote();
   assert.deepEqual(commands(),initial,'Guide or navigation sent a device command');
-  console.log('PASS: remote header, direct holds, help without settings links, Back and no accidental device commands.');
+  console.log('PASS: device-specific settings, unique holds, visible menus and no accidental commands from retired holds.');
 }

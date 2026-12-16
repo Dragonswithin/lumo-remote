@@ -1,7 +1,7 @@
 /**
  * Displays privacy choices and the current terms status for one TV. A worker verifies writes and
- * checks terms through TvAppAccess, which maintains the saved app restriction. Failed reads never
- * offer a reset link. The link only navigates to the TV menu. No UI state is persisted here.
+ * checks terms through TvAppAccess, which maintains the saved app restriction. Reset guidance
+ * points to the single control under System. No UI state is persisted here.
  */
 package app.lumoremote
 
@@ -79,13 +79,14 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
 }
 
 @Composable
-internal fun PrivacySettingsScreen(model: PrivacySettingsModel, navigate: (String) -> Unit) {
+internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, navigate: (String) -> Unit) {
     NativeSettingsPage(
         stringResource(R.string.label_tv_privacy),
         back = { navigate("settings") },
         backLabel = stringResource(R.string.label_settings),
         card = true,
     ) {
+        SettingsNote(target)
         val snapshot = model.snapshot
         val readings = snapshot?.readings.orEmpty()
         val fixable = readings.filter { it.canMakePrivate }
@@ -154,7 +155,7 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, navigate: (Strin
                 Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
-        if (snapshot != null && !model.busy) PrivacyTerms(snapshot, navigate)
+        if (snapshot != null && !model.busy) PrivacyTerms(snapshot)
         // Keep the result in view when a refresh adds or removes the reset link.
         val refresh = remember { BringIntoViewRequester() }
         var rechecking by remember { mutableStateOf(false) }
@@ -178,7 +179,7 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, navigate: (Strin
 }
 
 @Composable
-private fun PrivacyTerms(snapshot: PrivacySnapshot, navigate: (String) -> Unit) {
+private fun PrivacyTerms(snapshot: PrivacySnapshot) {
     HorizontalDivider()
     val status =
         when (snapshot.terms) {
@@ -200,9 +201,5 @@ private fun PrivacyTerms(snapshot: PrivacySnapshot, navigate: (String) -> Unit) 
             }
         )
     )
-    if (snapshot.canClearTerms)
-        SettingsLink(
-            stringResource(R.string.privacy_reset_options),
-            { navigate(PRIVACY_RESET_ROUTE) },
-        )
+    if (snapshot.canClearTerms) SettingsNote(stringResource(R.string.privacy_reset_location))
 }

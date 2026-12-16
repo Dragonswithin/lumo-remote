@@ -8,7 +8,6 @@ package app.lumoremote
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 
@@ -42,17 +41,16 @@ internal fun SavedRemotes(
             model.move(SetupStep.DEVICES)
         }
         if (multiple) SwitchingHelp()
-        SetupPrivacy(model, active, enabled)
+        SetupPrivacy(active)
         return
     }
-    if (devices.isEmpty()) {
+    if (roster == null || devices.isEmpty()) {
         Text(
             stringResource(R.string.label_first_device),
             style = MaterialTheme.typography.titleMedium,
         )
         Text(stringResource(R.string.first_device_hint))
     } else {
-        var details by rememberSaveable { mutableStateOf<String?>(null) }
         var removing by remember { mutableStateOf<RemoteDevice?>(null) }
         for (row in devices) {
             key(row.id) {
@@ -67,24 +65,8 @@ internal fun SavedRemotes(
                     detail = stringResource(R.string.open_saved_remote, kind, row.host, current),
                     enabled = enabled,
                 )
-                val expanded = details == row.id
-                TextButton(onClick = { details = if (expanded) null else row.id }) {
-                    Text(
-                        if (expanded) stringResource(R.string.label_hide_details)
-                        else stringResource(R.string.label_device_details)
-                    )
-                }
-                if (expanded) {
-                    TvTermsHelp(
-                        row,
-                        rememberTermsGuide(row, model::updateTerms, model::checkTerms),
-                        enabled && access,
-                        details = true,
-                    )
-                    SetupPrivacy(model, row, enabled)
-                    TextButton(onClick = { removing = row }, enabled = enabled) {
-                        Text(stringResource(R.string.label_remove_from_this_phone))
-                    }
+                TextButton(onClick = { removing = row }, enabled = enabled) {
+                    Text(stringResource(R.string.label_remove_from_this_phone))
                 }
             }
         }
@@ -93,10 +75,13 @@ internal fun SavedRemotes(
                 devices.filter { it.volume?.barId == row.id && it.volume.output != VolumeOutput.TV }
             val effect =
                 if (affected.isNotEmpty())
-                    stringResource(R.string.removal_bar_effect, affected.joinToString { it.model })
+                    stringResource(R.string.removal_bar_effect, affected.joinToString { roster.label(it) })
                 else if (row.volume?.sync == true) stringResource(R.string.removal_tv_effect)
                 else ""
-            val pairing = if (row.kind == "tv") stringResource(R.string.removal_pairing) else ""
+            val pairing = stringResource(
+                if (row.kind == "tv") R.string.removal_pairing else R.string.removal_soundbar
+            )
+            val groups = if (roster.groups.any { row.id in it.members }) stringResource(R.string.removal_groups) else ""
             ConfirmAction(
                 stringResource(R.string.confirm_remove_device),
                 stringResource(
@@ -104,6 +89,7 @@ internal fun SavedRemotes(
                     row.model,
                     row.host,
                     effect,
+                    groups,
                     pairing,
                 ),
                 stringResource(R.string.label_remove),
@@ -128,7 +114,7 @@ internal fun SavedRemotes(
         ) {
             Text(stringResource(R.string.label_set_up_later))
         }
-    AboutLink(compact = true)
+    if (roster?.complete != true) AboutLink(compact = true)
 }
 
 @Composable
@@ -137,7 +123,7 @@ private fun SwitchingHelp() {
 }
 
 @Composable
-private fun SetupPrivacy(model: SetupModel, row: RemoteDevice, enabled: Boolean) {
+private fun SetupPrivacy(row: RemoteDevice) {
     if (row.kind != "tv") return
     row.privacy?.let { report ->
         val resources = androidx.compose.ui.platform.LocalResources.current
@@ -162,7 +148,5 @@ private fun SetupPrivacy(model: SetupModel, row: RemoteDevice, enabled: Boolean)
                 )
         }
     }
-    TextButton(onClick = { model.finish(row.id, privacy = true) }, enabled = enabled) {
-        Text(stringResource(R.string.label_check_tv_privacy))
-    }
+    SettingsNote(stringResource(R.string.check_tv_privacy_location))
 }

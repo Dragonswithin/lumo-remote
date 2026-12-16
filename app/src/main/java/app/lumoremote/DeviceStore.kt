@@ -112,6 +112,8 @@ internal class DeviceStore(
                     peer.endpoint.pin != null && (peer.kind != "tv" || peer.endpoint.auth != null)
                 )
             }
+            saved.validateGroups(identities)
+            if (saved.recoverGroupSelection()) changed = true
             if (changed) file.replace(saved.toString().toByteArray())
             clearLegacy()
             return saved
@@ -127,6 +129,10 @@ internal class DeviceStore(
         require(input.nextClean() == '\u0000')
         for (key in listOf("devices", "shortcuts", "custom_apps")) {
             if (record.has(key)) require(record.getJSONArray(key).values().all { it is JSONObject })
+        }
+        for (row in record.rows("devices")) {
+            if (row.has("shortcuts")) require(row.getJSONArray("shortcuts").values().all { it is JSONObject })
+            if (row.has("home_app")) require(row.get("home_app") is String)
         }
         if (!record.has("devices")) {
             // Do not erase an incomplete legacy pairing while constructing the roster.
@@ -221,6 +227,11 @@ internal class DeviceStore(
     fun saveAutoDim(enabled: Boolean) = saveDisplaySwitch("auto_dim", enabled)
 
     fun saveFullScreen(enabled: Boolean) = saveDisplaySwitch("full_screen", enabled)
+
+    fun saveGroupVisible(enabled: Boolean) = update {
+        setGroupVisible(it, enabled)
+        publicDevices(it)
+    }
 
     fun saveAutoDimLevel(level: Int) = update {
         it.put(DarkRoom.LEVEL, level.coerceIn(DarkRoom.LEVELS))

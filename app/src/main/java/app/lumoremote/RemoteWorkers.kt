@@ -17,6 +17,7 @@ import java.util.concurrent.Executors
 
 internal enum class RemoteWorker(val executor: ExecutorService) {
     KEY(Executors.newSingleThreadExecutor()),
+    LINKED_POWER(Executors.newSingleThreadExecutor()),
     GROUP(Executors.newSingleThreadExecutor()),
     LAUNCH(Executors.newSingleThreadExecutor()),
     CAST_CONTROL(Executors.newSingleThreadExecutor()),

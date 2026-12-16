@@ -36,6 +36,7 @@ class DeviceStoreTest {
         val bar = store.update { remember(it, "soundbar", json("host" to "bar", "pin" to "p")) }
         val original = publicDevices(store.snapshot())
         assertEquals(original.copy(fullScreen = false), store.saveFullScreen(false))
+        store.saveGroupVisible(true)
         for (id in listOf(tv, "all", bar)) {
             store.update { selectDevice(it, id) }
             val restored = publicDevices(open().snapshot())

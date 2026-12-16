@@ -49,8 +49,8 @@ internal fun HandsetGuide(tv: Boolean) {
                     Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SettingsNote(stringResource(R.string.guide_intro))
                     if (tv) {
+                        SettingsNote(stringResource(R.string.guide_intro))
                         GuideItem(R.string.guide_sleep) { RemoteIcon(R.drawable.remote_sleep) }
                         GuideItem(R.string.guide_screen) { RemoteIcon(R.drawable.remote_screen) }
                         GuideItem(R.string.guide_phone) {

@@ -12,21 +12,26 @@ internal data class GroupResult(
     val action: String = "",
     val busy: Boolean = false,
     val deliveries: List<Delivery> = emptyList(),
+    val target: DeviceGroup? = null,
 )
 
 internal class GroupRemote(
     private val transport: DeviceTransport,
     private val workers: ExecutorService,
+    private val standby: SoundbarStandby,
 ) {
-    fun send(members: List<PairedDevice>, key: String): List<Delivery> {
-        requireInput(members.size >= 2 && key in groupKeys) {
+    fun send(members: List<PairedDevice>, key: String, target: DeviceGroup): List<Delivery> {
+        requireInput(
+            members.isNotEmpty() && (!target.everyone || members.size >= 2) && key in groupKeys &&
+                members.size == target.members.size && members.map { it.id }.toSet() == target.members
+        ) {
             Guidance(R.string.issue_group_action)
         }
         return members
             .map { member ->
                 workers.submit<Delivery> {
                     try {
-                        member.connect(transport).key(key, member.kind)
+                        standby.send(member.id, member.kind, member.connect(transport), key)
                         Delivery(member.id, null)
                     } catch (e: Exception) {
                         Delivery(member.id, e.userMessage())

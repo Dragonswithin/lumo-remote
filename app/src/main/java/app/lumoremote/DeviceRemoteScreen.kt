@@ -40,7 +40,7 @@ internal fun DeviceRemoteScreen(
     website: TvPageControls?,
 ) {
     val selected = roster.current
-    val all = roster.selected == "all"
+    val all = roster.selected == "all" && roster.groupAvailable
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipe =
         Modifier.pointerInput(roster.selected, roster.devices, rtl) {
@@ -98,7 +98,7 @@ internal fun DeviceRemoteScreen(
                     StatusMessage(model.message)
                     when {
                         shell.switching -> Text(stringResource(R.string.label_switching_remote))
-                        all -> GroupControls(roster, model)
+                        all -> GroupControls(roster, model, shell::selectGroup)
                         selected == null ->
                             Button(onClick = { navigate("welcome") }) {
                                 Text(stringResource(R.string.label_set_up_a_remote))
@@ -157,7 +157,8 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
                                 if (row.kind == "tv") R.string.device_tv
                                 else R.string.device_soundbar
                             row.id to "${stringResource(kind)} · ${roster.label(row)}"
-                        } + ("all" to stringResource(R.string.label_all_devices))
+                        }.toMutableMap()
+                    if (roster.groupAvailable) labels["all"] = stringResource(R.string.label_all_devices)
                     RemoteMenu(
                         labels.keys.toList(),
                         roster.selected,
@@ -235,12 +236,12 @@ private fun HeaderArrow(description: String, rotation: Float, enabled: Boolean, 
 }
 
 @Composable
-internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean, settings: Boolean = false) {
+internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) {
     val device = stringResource(if (tv) R.string.device_tv else R.string.device_soundbar)
     val label =
         when (model.power) {
-            DevicePower.ON -> stringResource(R.string.label_turn_off)
-            DevicePower.OFF -> stringResource(R.string.label_turn_on)
+            DevicePower.ON -> stringResource(if (tv) R.string.label_turn_off else R.string.label_standby)
+            DevicePower.OFF -> stringResource(if (tv) R.string.label_turn_on else R.string.label_wake)
             DevicePower.UNKNOWN ->
                 if (tv) stringResource(R.string.label_try_power_on)
                 else stringResource(R.string.label_check_power)
@@ -257,12 +258,7 @@ internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean, settings: Boolean =
             !model.changingPower,
             model::togglePower,
             44.dp,
-            hold =
-                when {
-                    settings -> null
-                    tv -> RemoteAction.TV_SYSTEM
-                    else -> RemoteAction.BAR_SYSTEM
-                },
+            modifier = Modifier.shortTapOnly(),
         ) {
             if (model.changingPower || model.checkingPower)
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -273,7 +269,8 @@ internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean, settings: Boolean =
                 when {
                     model.changingPower -> stringResource(R.string.label_waiting)
                     model.checkingPower -> stringResource(R.string.label_checking)
-                    model.power == DevicePower.OFF -> stringResource(R.string.device_power_off)
+                    model.power == DevicePower.OFF ->
+                        stringResource(if (tv) R.string.device_power_off else R.string.label_standby)
                     else -> stringResource(R.string.label_unknown)
                 },
                 color = keyInk,
@@ -283,15 +280,29 @@ internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean, settings: Boolean =
 }
 
 @Composable
-private fun GroupControls(roster: DeviceRoster, model: DeviceRemoteModel) {
-    val result = model.groupResult
+private fun GroupControls(roster: DeviceRoster, model: DeviceRemoteModel, select: (String) -> Unit) {
+    val target = roster.groupTarget ?: return
+    val result = model.groupResult.takeIf { it.target == target } ?: GroupResult()
+    val all = target.everyone
+    val everyone = stringResource(R.string.label_all_devices)
+    if (roster.groups.isNotEmpty()) {
+        val labels = roster.groups.associate { it.id to it.name }
+        ChoiceButton(
+            stringResource(R.string.control_group),
+            listOf("all") + labels.keys,
+            if (all) everyone else target.name,
+            !result.busy,
+            optionLabel = { labels[it] ?: everyone },
+            select = select,
+        )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((id, label) in
             listOf(
-                "power-on" to stringResource(R.string.label_power_on_all),
-                "power-off" to stringResource(R.string.label_power_off_all),
+                "power-on" to stringResource(if (all) R.string.label_power_on_all else R.string.group_on),
+                "power-off" to stringResource(if (all) R.string.label_power_off_all else R.string.group_off),
             )) RemoteKey(label, enabled = !result.busy, modifier = Modifier.weight(1f)) {
-            model.group(id)
+            model.group(id, target)
         }
     }
     Row(
@@ -301,20 +312,22 @@ private fun GroupControls(roster: DeviceRoster, model: DeviceRemoteModel) {
     ) {
         RemoteKey(
             "−",
-            description = stringResource(R.string.label_group_volume_down),
+            description = if (all) stringResource(R.string.label_group_volume_down)
+                else stringResource(R.string.group_down, target.name),
             modifier = Modifier.weight(1f),
             enabled = !result.busy,
         ) {
-            model.group("volume-down")
+            model.group("volume-down", target)
         }
         Text(stringResource(R.string.label_volume), Modifier.padding(horizontal = 10.dp))
         RemoteKey(
             "+",
-            description = stringResource(R.string.label_volume_up_on_all_devices),
+            description = if (all) stringResource(R.string.label_volume_up_on_all_devices)
+                else stringResource(R.string.group_up, target.name),
             modifier = Modifier.weight(1f),
             enabled = !result.busy,
         ) {
-            model.group("volume-up")
+            model.group("volume-up", target)
         }
     }
     val actionLabel =
@@ -325,7 +338,8 @@ private fun GroupControls(roster: DeviceRoster, model: DeviceRemoteModel) {
             "power-off" -> stringResource(R.string.label_power_off)
             else -> ""
         }
-    if (result.busy) StatusMessage(stringResource(R.string.group_sending, actionLabel))
+    if (result.busy)
+        StatusMessage(stringResource(R.string.group_sending, actionLabel, if (all) everyone else target.name))
     else if (result.deliveries.isNotEmpty()) {
         val count = result.deliveries.count { it.error == null }
         StatusMessage(
@@ -339,7 +353,7 @@ private fun GroupControls(roster: DeviceRoster, model: DeviceRemoteModel) {
         )
         SettingsNote(stringResource(R.string.group_acknowledged))
     }
-    for (device in roster.devices) {
+    for (device in roster.devices.filter { it.id in target.members }) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(device.model, style = MaterialTheme.typography.titleMedium)
         val kind =
@@ -360,13 +374,11 @@ private fun GroupControls(roster: DeviceRoster, model: DeviceRemoteModel) {
                     },
                 )
                 .joinToString(" · ")
-        SettingsNote(
-            if (observed.isEmpty()) stringResource(R.string.label_status_unknown)
-            else stringResource(R.string.last_seen, observed)
-        )
+        if (observed.isNotEmpty()) SettingsNote(stringResource(R.string.last_seen, observed))
         result.deliveries
             .find { it.id == device.id }
             ?.let { Text(it.error?.text() ?: stringResource(R.string.group_sent, actionLabel)) }
     }
     SettingsNote(stringResource(R.string.group_step))
+    if (roster.groups.isEmpty()) SettingsNote(stringResource(R.string.first_group_hint))
 }

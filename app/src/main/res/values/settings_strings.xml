@@ -46,7 +46,7 @@
     <string name="home_app_active">While Lumo is open, %1$s opens %2$s when it reaches SmartCast Home.</string>
     <string name="home_input_active">Home goes to this input. While Lumo is open, %1$s also returns here when it reaches SmartCast Home.</string>
     <string name="home_input_choice">Input: %1$s</string>
-    <string name="home_app_follows_tv">This choice follows the selected TV. Choose Use SmartCast Home to turn it off.</string>
+    <string name="home_app_follows_tv">This choice applies only to this TV. Choose Use SmartCast Home to turn it off.</string>
     <string name="home_app_missing">Update the TV app list or choose another Home app.</string>
     <string name="hotspot_disconnect">You may lose the connection to %1$s. If needed, reconnect using Paired devices.</string>
     <string name="increase_setting">Increase %1$s</string>
@@ -55,6 +55,8 @@
     <string name="label_adjust_custom_mode">Adjust custom mode</string>
     <string name="label_adjust_settings">Adjust settings</string>
     <string name="label_app_settings">App settings</string>
+    <string name="show_all_devices">Show All devices remote</string>
+    <string name="show_all_devices_detail">Add a remote for power and volume on every paired device when you have two or more.</string>
     <string name="auto_dim">Auto dim</string>
     <string name="auto_dim_detail">Dim Lumo in dark rooms. Your phone’s normal brightness returns in brighter light or when you leave the app.</string>
     <string name="auto_dim_level">Dark-room brightness</string>
@@ -83,10 +85,10 @@
     <string name="choose_home_app_or_input">Choose a Home app or input</string>
     <string name="label_choose_a_soundbar">Choose a soundbar</string>
     <string name="label_apps_need_tv">Choose a TV to browse apps.</string>
+    <string name="apps_add_tv_help">To browse apps, add a TV under Settings → Paired devices.</string>
     <string name="label_color_and_detail">Color &amp; detail</string>
     <string name="label_color_tuner">Color tuner</string>
     <string name="label_confirm">Confirm</string>
-    <string name="label_connect_soundbar">Connect a soundbar to Lumo</string>
     <string name="label_continue_custom_mode">Continue custom mode</string>
     <string name="label_unavailable_value">Current value unavailable</string>
     <string name="label_device_setup">Device setup</string>
@@ -101,13 +103,13 @@
     <string name="label_motion_and_gaming">Motion &amp; gaming</string>
     <string name="label_name">Name</string>
     <string name="label_nearby_devices">Nearby devices</string>
+    <string name="label_network">Network</string>
     <string name="label_network_details">Network details</string>
     <string name="label_new_custom_mode">New custom mode</string>
     <string name="label_no_range">No adjustable range reported</string>
     <string name="label_no_tv_apps_match">No TV apps match.</string>
     <string name="label_not_private">Not private</string>
     <string name="label_notification_settings">Notification settings</string>
-    <string name="label_pair_tv_hint">Pair with the PIN on your TV</string>
     <string name="label_picture">Picture</string>
     <string name="label_picture_mode">Picture mode</string>
     <string name="label_private">Private</string>
@@ -119,7 +121,7 @@
     <string name="label_remote">Remote</string>
     <string name="label_reset_soundbar">Reset soundbar</string>
     <string name="label_reset_tv">Reset TV</string>
-    <string name="label_manage_remotes">Review or remove a saved remote</string>
+    <string name="label_manage_remotes">Add, review or remove a TV or soundbar</string>
     <string name="label_save_mode">Save mode</string>
     <string name="label_save_volume_controls">Save volume controls</string>
     <string name="label_screen_and_inputs">Screen &amp; inputs</string>
@@ -131,7 +133,10 @@
     <string name="label_wifi_unknown">Wi-Fi access point status unavailable</string>
     <string name="label_soundbar_settings">Soundbar settings</string>
     <string name="label_bar_network">Soundbar Wi-Fi &amp; network</string>
-    <string name="bar_network_hint">Wi-Fi access point, network details and Wi-Fi setup</string>
+    <string name="label_tv_network">TV Wi-Fi &amp; network</string>
+    <string name="tv_access_point_detail">This is the setup network the TV broadcasts. Turning it off keeps your home network settings.</string>
+    <string name="access_point_read_only">This device isn’t offering a change to its access point right now.</string>
+    <string name="network_hint">Wi-Fi access point, network details and Wi-Fi setup</string>
     <string name="bar_input_hint">Rename a soundbar input without switching sources. Clear the name to use the original label.</string>
     <string name="bar_access_point_detail">This is the setup network the soundbar broadcasts. Turning it off keeps your home network settings.</string>
     <string name="label_start_setup_wifi">Turn on access point</string>
@@ -187,7 +192,7 @@
     <string name="range_step">%1$s to %2$s, step %3$s</string>
     <string name="rename_value">Rename · %1$s</string>
     <string name="reset_pair_again">After a reset, remove the old remote in Paired devices. Then add this device again.</string>
-    <string name="select_home_tv">Select a TV on the remote. All devices also works if it includes exactly one TV.</string>
+    <string name="select_home_tv">Choose a TV remote to set up Home.</string>
     <string name="selected_tv">Selected TV · %1$s</string>
     <string name="sending_action">Sending %1$s…</string>
     <string name="set_value">Set %1$s</string>
@@ -209,5 +214,6 @@
     <string name="volume_controls_hint">Choose which devices change volume and mute</string>
     <string name="volume_pair_help">Pair a soundbar to choose another output.</string>
     <string name="volume_route_question">What should the volume and mute buttons control?</string>
+    <string name="tv_power_link">The TV’s Power button also wakes the selected soundbar and puts it in standby. The soundbar’s own Power button controls just the soundbar.</string>
     <string name="whole_number_step">Whole numbers in steps of %1$s</string>
 </resources>

@@ -33,7 +33,9 @@ internal data class SettingsCopy(
 private data class BackupHistory(
     val copies: List<SettingsCopy> = emptyList(),
     val reviewed: Set<String> = emptySet(),
+    // Older versions stored one choice per archive. Keep it as the default for untouched remotes.
     val automatic: Boolean = true,
+    val preferences: Map<String, Boolean> = emptyMap(),
 )
 
 internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice = WifiDevice.TV) {
@@ -41,9 +43,18 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
 
     @Synchronized fun all() = read().copies
 
-    @Synchronized fun automatic() = read().automatic
+    @Synchronized fun automatic(identity: String): Boolean {
+        val history = read()
+        return history.preferences[identity] ?: history.automatic
+    }
 
-    @Synchronized fun setAutomatic(enabled: Boolean) = write(read().copy(automatic = enabled))
+    @Synchronized fun setAutomatic(identity: String, enabled: Boolean) {
+        require(Regex("[a-f0-9]{64}").matches(identity))
+        val history = read()
+        val next = if (enabled == history.automatic) history.preferences - identity
+            else history.preferences + (identity to enabled)
+        write(history.copy(preferences = next))
+    }
 
     @Synchronized fun get(id: String) = requireInputValue(read().copies.find { it.id == id }) {
         Guidance(R.string.backup_missing)
@@ -122,7 +133,12 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
             require(copies.map { it.id }.toSet().size == copies.size)
             val reviewed = seen.values().map { it as String }.toSet()
             require(reviewed.all { Regex("[a-f0-9]{64}").matches(it) })
-            BackupHistory(copies, reviewed, json.getBoolean("automatic"))
+            val perDevice = if (json.has("deviceAutomatic")) json.getJSONObject("deviceAutomatic") else JSONObject()
+            val preferences = perDevice.keys().asSequence().associateWith {
+                require(Regex("[a-f0-9]{64}").matches(it))
+                perDevice.get(it) as Boolean
+            }
+            BackupHistory(copies, reviewed, json.getBoolean("automatic"), preferences)
         } catch (_: FileNotFoundException) {
             BackupHistory()
         } catch (_: Exception) {
@@ -137,6 +153,7 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
             "version" to 1,
             "deviceType" to type.kind,
             "automatic" to next.automatic,
+            "deviceAutomatic" to JSONObject(next.preferences),
             "reviewed" to JSONArray(next.reviewed),
             "copies" to JSONArray(next.copies.map(::encode)),
         ).toString().toByteArray()

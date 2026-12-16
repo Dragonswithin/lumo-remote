@@ -1,5 +1,5 @@
 /**
- * Reads and modifies soundbar inputs, audio and hotspot state on workers. Firmware errors
+ * Reads and modifies soundbar inputs and audio on workers. Firmware errors
  * propagate. Nothing is persisted here.
  */
 package app.lumoremote
@@ -16,8 +16,6 @@ internal data class BarStatus(
     val selected = inputs.singleOrNull { it.source == input } ?: inputs.singleOrNull { it.name == input && input != "" }
     val inputLabel = selected?.label ?: input
 }
-
-internal data class BarWifi(val hotspot: Boolean?, val connection: WifiConnection?)
 
 internal class Soundbar(private val device: Device) {
     private fun inputs(): List<BarInput> {
@@ -65,28 +63,5 @@ internal class Soundbar(private val device: Device) {
         if (current.opt("VALUE") != match) device.modify(BAR_INPUT, current, match)
         val observed = device.value(BAR_INPUT)
         return observed == match
-    }
-
-    private fun hotspot() = when (device.value(BAR_AUDIO + "cast/soft_ap_status").toString().lowercase()) {
-        "on" -> true
-        "off" -> false
-        else -> null
-    }
-
-    private fun wifiStatus(active: Boolean?) =
-        BarWifi(active, runCatching { DeviceWifi(device, WifiDevice.SOUNDBAR).connection() }.getOrNull())
-
-    fun wifiStatus() = wifiStatus(hotspot())
-
-    fun setHotspot(enabled: Boolean): BarWifi {
-        // The broadcast can expire while the confirmation is open. Never toggle a stale value.
-        val current = requireInputValue(hotspot()) { Guidance(R.string.label_wifi_unknown) }
-        if (current == enabled) return wifiStatus(current)
-        device.wifiAction(BAR_AUDIO + if (enabled) "cast/start_soft_ap" else "cast/stop_soft_ap")
-        repeat(6) {
-            if (hotspot() == enabled) return wifiStatus(enabled)
-            if (it < 5) Thread.sleep(500)
-        }
-        unavailable(Guidance(R.string.issue_hotspot_unconfirmed))
     }
 }

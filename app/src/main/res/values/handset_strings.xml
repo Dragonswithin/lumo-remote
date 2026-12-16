@@ -19,7 +19,10 @@
     <string name="check_bar_power">Could not verify the new power state for the soundbar.</string>
     <string name="bar_checking">Checking soundbar power and controls…</string>
     <string name="bar_disconnected">Soundbar unavailable. Check its power and network connection.</string>
-    <string name="bar_standby">Soundbar in standby. Volume buttons may wake it. Turn it on for input and tuning.</string>
+    <string name="bar_entering_standby">Entering standby. Wait for the soundbar to finish before waking it.</string>
+    <string name="bar_standby">Soundbar in standby. Tap Power to wake it. Volume buttons may also wake it.</string>
+    <string name="label_wake">Wake</string>
+    <string name="label_eco_power">Eco Power</string>
     <string name="bar_unknown_power">Power unknown. Tap the power button to check again.</string>
     <string name="bar_volume_error">Soundbar: %1$s</string>
     <string name="current_input">CURRENT INPUT:</string>
@@ -31,15 +34,13 @@
         <item quantity="one">%1$s · %2$s of %3$s device responded</item>
         <item quantity="other">%1$s · %2$s of %3$s devices responded</item>
     </plurals>
-    <string name="group_sending">Sending %1$s to all devices…</string>
+    <string name="group_sending">Sending %1$s to %2$s…</string>
     <string name="group_sent">%1$s · Sent</string>
     <string name="group_step">Group volume sends one step to each device. Proportional sync pauses here.</string>
     <string name="open_setting">Open %1$s</string>
-    <string name="system_settings">System</string>
     <string name="input_settings">Input settings</string>
-    <string name="system_info">System information</string>
-    <string name="timers">Timers</string>
-    <string name="guide_intro">Press and hold a remote button to open its settings.</string>
+    <string name="guide_intro">Hold Menu for System, Network and Timers. Hold Current input to rename inputs, PIC for picture settings, or a volume button for TV audio.</string>
+    <string name="choose_home_in_apps">Choose a Home input under Apps to use this button.</string>
     <string name="guide_soundbar">Hold Current input to rename inputs. Tap Soundbar settings below Soundbar tuning for network, pairing and system controls.</string>
     <string name="guide_apps">Tap the grid at the top left for TV apps and shortcuts.</string>
     <string name="guide_settings">Tap the gear at the top right to add devices or change app settings.</string>
@@ -78,7 +79,6 @@
     <string name="printed_ok" translatable="false">OK</string>
     <string name="label_picture_modes">Picture modes</string>
     <string name="label_pin_apps">Pin apps to this remote</string>
-    <string name="label_pinned_apps">Pinned apps</string>
     <string name="label_play">Play</string>
     <string name="label_playback_position">Playback position</string>
     <string name="label_power_off">Power off</string>
@@ -96,7 +96,6 @@
     <string name="label_sleep_timer">Sleep timer</string>
     <string name="label_soundbar_tuning">Soundbar tuning</string>
     <string name="label_standby">Standby</string>
-    <string name="label_status_unknown">Status unknown</string>
     <string name="label_surround_sound">Surround sound</string>
     <string name="label_switch_remote">Switch remote</string>
     <string name="label_switching_remote">Switching remote…</string>

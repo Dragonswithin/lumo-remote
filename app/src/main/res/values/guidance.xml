@@ -115,7 +115,7 @@
     <string name="issue_device_kind">The selected device did not identify as a SmartCast %1$s.</string>
     <string name="issue_remote_changed">The selected remote changed. Use the controls on its new page.</string>
     <string name="issue_volume_tv_changed">The selected TV changed. Open Volume controls again.</string>
-    <string name="issue_hotspot_unconfirmed">The soundbar didn’t confirm the Wi-Fi access point change. Check its status again.</string>
+    <string name="issue_hotspot_unconfirmed">The device didn’t confirm the Wi-Fi access point change. Check its status again.</string>
     <string name="issue_tv_readback">The TV acknowledged the request but did not confirm the mode change.</string>
     <string name="issue_pin_accepted">The TV already accepted the PIN. Continue saving the remote.</string>
     <string name="issue_pin_rejected">The TV declined this PIN. Check the four digits or request a new PIN.</string>

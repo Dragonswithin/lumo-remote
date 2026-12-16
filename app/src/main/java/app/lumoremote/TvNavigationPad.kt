@@ -198,7 +198,7 @@ private fun SideKeys(
         enabled,
         home,
         sideKeySize,
-        hold = RemoteAction.HOME,
+        modifier = Modifier.shortTapOnly(),
     ) {
         RemoteIcon(R.drawable.remote_home)
     }
@@ -233,9 +233,9 @@ private fun VolumeKeys(model: DeviceRemoteModel, enabled: Boolean) {
             enabled,
             { model.volume(action) },
             sideKeySize,
-            if (active) litFill else Color(0xFF34463C),
-            // The TV's audio menu is unavailable in standby, but soundbar routing still works.
-            hold = if (model.tvControlsLocked) RemoteAction.VOLUME else RemoteAction.AUDIO,
+            modifier = if (model.tvControlsLocked) Modifier.shortTapOnly() else Modifier,
+            fill = if (active) litFill else Color(0xFF34463C),
+            hold = if (model.tvControlsLocked) null else RemoteAction.AUDIO,
         ) {
             RemoteIcon(icon, Color(0xFFE0F5E4))
             if (active) KeyCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(10.dp), litInk)
@@ -304,8 +304,8 @@ private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer:
         enabled && timer?.enabled == true && timer.choices.isNotEmpty(),
         openTimer,
         30.dp,
-        if (timer?.value?.equals("Off", true) == false) litFill else keyFill,
-        hold = RemoteAction.TIMERS,
+        modifier = Modifier.shortTapOnly(),
+        fill = if (timer?.value?.equals("Off", true) == false) litFill else keyFill,
     ) {
         RemoteIcon(R.drawable.remote_sleep, size = 18.dp)
     }
@@ -327,7 +327,7 @@ private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer:
         enabled && !screen.busy,
         model::screen,
         30.dp,
-        fill,
+        fill = fill,
         checked = !screen.off,
     ) {
         RemoteIcon(R.drawable.remote_screen, size = 20.dp)

@@ -33,6 +33,7 @@ class ChannelControlsTest {
         assertThrows(IllegalArgumentException::class.java) {
             saved.update { showChannelControls(it, bar, true) }
         }
+        saved.saveGroupVisible(true)
         saved.update { selectDevice(it, "all") }
         assertThrows(IllegalArgumentException::class.java) {
             saved.update { showChannelControls(it, "all", true) }

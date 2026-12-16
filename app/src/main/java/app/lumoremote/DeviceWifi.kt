@@ -1,6 +1,6 @@
 /**
- * Reads and provisions SmartCast Wi-Fi on the setup worker. Credentials are sent only through the
- * supplied pinned device. Passwords are transient. Firmware and network errors reach setup.
+ * Reads and provisions the selected device’s home Wi-Fi and setup broadcast on workers. Credentials
+ * go only to the pinned device and are never stored here. Unreported status disables that action.
  */
 package app.lumoremote
 
@@ -14,6 +14,8 @@ internal enum class WifiDevice(val kind: String, val label: Guidance, val root: 
 }
 
 internal data class WifiConnection(val link: String, val status: String, val ssid: String)
+
+internal data class SetupWifiStatus(val hotspot: Boolean?, val connection: WifiConnection?, val canChange: Boolean)
 
 internal enum class WifiSecurity {
     OPEN,
@@ -58,6 +60,7 @@ internal fun HomeNetwork.checkPassword(password: String) {
 
 internal class DeviceWifi(private val device: Device, private val type: WifiDevice) {
     private val networkPath = "/menu_native/dynamic/${type.root}/network/"
+    private val broadcast = "/menu_native/dynamic/${type.root}/cast/"
 
     private fun wifi(name: String) = device.value(networkPath + name)
 
@@ -68,6 +71,34 @@ internal class DeviceWifi(private val device: Device, private val type: WifiDevi
             wifi("connection_status").toString(),
             if (link.equals("ethernet", true)) "" else wifi("current_ssid_name").toString(),
         )
+    }
+
+    // Internet access and the home link do not tell us if the setup network is broadcasting.
+    private fun hotspot() = when (device.value(broadcast + "soft_ap_status").toString().lowercase()) {
+        "on" -> true
+        "off" -> false
+        else -> null
+    }
+
+    private fun action(enable: Boolean) = broadcast + if (enable) "start_soft_ap" else "stop_soft_ap"
+
+    private fun status(active: Boolean?): SetupWifiStatus {
+        val supported = active != null && runCatching { device.wifiCommand(action(!active)) }.isSuccess
+        return SetupWifiStatus(active, runCatching { connection() }.getOrNull(), supported)
+    }
+
+    fun wifiStatus() = status(runCatching { hotspot() }.getOrNull())
+
+    fun setHotspot(enabled: Boolean): SetupWifiStatus {
+        // The broadcast may have expired during confirmation. Always set the requested state.
+        val current = requireInputValue(hotspot()) { Guidance(R.string.label_wifi_unknown) }
+        if (current == enabled) return status(current)
+        device.wifiAction(action(enabled))
+        repeat(6) {
+            if (hotspot() == enabled) return status(enabled)
+            if (it < 5) Thread.sleep(500)
+        }
+        unavailable(Guidance(R.string.issue_hotspot_unconfirmed))
     }
 
     private fun accessPoints() = (wifi("wireless_access_points") as JSONArray).rows()
@@ -115,14 +146,19 @@ internal class DeviceWifi(private val device: Device, private val type: WifiDevi
     }
 }
 
-internal fun Device.wifiAction(endpoint: String) {
+private fun Device.wifiCommand(endpoint: String): org.json.JSONObject {
     val item = leaf(endpoint)
     requireInput(
         item.string("CNAME") == endpoint.substringAfterLast('/') &&
             item.string("TYPE") == "T_ACTION_V1" &&
-            writable(item)
+            writable(item) && !item.isNull("HASHVAL") && !item.isNull("VALUE")
     ) {
         Guidance(R.string.issue_unsupported_device_action)
     }
+    return item
+}
+
+private fun Device.wifiAction(endpoint: String) {
+    val item = wifiCommand(endpoint)
     modify(endpoint, item, item.get("VALUE"), "ACTION")
 }

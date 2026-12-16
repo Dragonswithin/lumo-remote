@@ -39,24 +39,32 @@ internal class MonitorSettingsModel(app: Application) :
     var search by mutableStateOf("")
         private set
 
-    fun enter() {
-        if (attached) {
+    private var editorTarget: String? = null
+
+    fun enter(id: String, editHome: Boolean) {
+        val target = id.takeIf { editHome }
+        if (attached && editorTarget == target) {
             notificationsChanged()
             return
         }
-        enterPage("monitor") { refresh() }
+        enterPage("monitor/$id/$editHome") {
+            editorTarget = target
+            refresh()
+        }
     }
 
-    private fun readChoices(): HomeChoices {
-        if (!getApplication<Application>().localAccess()) return backend.homeChoices()
-        val tv = backend.roster().activeTv ?: return backend.homeChoices()
+    private fun readChoices(target: String?): HomeChoices {
+        if (target == null || !getApplication<Application>().localAccess()) return backend.homeChoices()
+        val tv = backend.roster().current
+        requireInput(tv != null && tv.kind == "tv" && tv.id == target) { Guidance(R.string.issue_remote_changed) }
         backend.tvApps.check(tv.id)
         val inputs = runCatching { backend.tvHome.inputs(tv.id) }.getOrDefault(emptyList())
         return backend.homeChoices().copy(inputs = inputs)
     }
 
     fun refresh() {
-        work({ readChoices() to MonitorService.notificationsAvailable(getApplication()) }) {
+        val target = editorTarget
+        work({ readChoices(target) to MonitorService.notificationsAvailable(getApplication()) }) {
             choices = it.first
             notifications = it.second
         }
@@ -86,11 +94,12 @@ internal class MonitorSettingsModel(app: Application) :
         val choice = selected ?: return
         val data = choices ?: return
         if (!data.canChoose(choice)) return
-        val target = data.roster.activeTv?.id
+        val target = editorTarget ?: return
+        if (target != data.roster.current?.id) return
         work({
-            if (choice.input) backend.tvHome.choose(checkNotNull(target), choice.id)
+            if (choice.input) backend.tvHome.choose(target, choice.id)
             else backend.chooseHome(target, choice.id)
-            readChoices()
+            readChoices(target)
         }) {
             choices = it
             pick(false)
@@ -112,6 +121,7 @@ internal class MonitorSettingsModel(app: Application) :
     }
 
     override fun clearDraft() {
+        editorTarget = null
         choices = null
         picking = false
         search = ""
@@ -127,8 +137,14 @@ internal fun MonitorSettingsScreen(
     navigate: (String) -> Unit,
     origin: String,
 ) {
+    val editHome = origin == "apps"
+    val title = when {
+        !editHome -> R.string.label_background_controls
+        model.choices?.useInput == true -> R.string.home_input
+        else -> R.string.label_home_app
+    }
     NativeSettingsPage(
-        stringResource(R.string.label_background_controls),
+        stringResource(title),
         back = { navigate(origin) },
         backLabel =
             stringResource(
@@ -150,13 +166,9 @@ internal fun MonitorSettingsScreen(
         }
         val app = data.apps.find { it.id == data.selected }
         val plan = data.roster.monitorPlan(app != null, localAccess)
-        if (data.useInput) HomeInputPanel(model, data, plan)
-        else
+        if (editHome && data.useInput) HomeInputPanel(model, data, plan)
+        else if (editHome)
             SettingsPanel {
-                Text(
-                    stringResource(R.string.label_home_app),
-                    style = MaterialTheme.typography.titleMedium,
-                )
                 if (plan.target.isEmpty()) {
                     SettingsNote(stringResource(R.string.select_home_tv))
                     SettingsButton(
@@ -188,7 +200,7 @@ internal fun MonitorSettingsScreen(
                     SettingsNote(stringResource(R.string.home_app_missing))
                 SettingsNote(stringResource(R.string.home_app_follows_tv))
             }
-        SettingsPanel {
+        if (!editHome) SettingsPanel {
             val preferred = RemoteMonitor.preferred
             val running = RemoteMonitor.running
             val tasks =
@@ -239,13 +251,12 @@ internal fun MonitorSettingsScreen(
         }
         if (!model.picking) StatusMessage(model.status)
     }
-    if (model.picking) HomePicker(model)
+    if (editHome && model.picking) HomePicker(model)
 }
 
 @Composable
 private fun HomeInputPanel(model: MonitorSettingsModel, data: HomeChoices, plan: MonitorPlan) {
     SettingsPanel {
-        Text(stringResource(R.string.home_input), style = MaterialTheme.typography.titleMedium)
         SettingsNote(stringResource(R.string.selected_tv, plan.target))
         val label = data.inputs.firstOrNull { it.id == data.choice?.id }?.label
         SettingsButton(

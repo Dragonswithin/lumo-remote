@@ -146,6 +146,7 @@ internal fun VolumeSettings(
         }
         if (bars.isEmpty()) SettingsNote(stringResource(R.string.volume_pair_help))
         if (draft.output != VolumeOutput.TV && bars.isNotEmpty()) {
+            SettingsNote(stringResource(R.string.tv_power_link))
             if (bars.size > 1) {
                 Text(stringResource(R.string.label_choose_a_soundbar))
                 Column(Modifier.selectableGroup()) {

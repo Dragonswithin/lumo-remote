@@ -11,6 +11,30 @@ import org.json.JSONObject
 private val defaultPins =
     listOf(PinnedShortcut("44", "YouTube"), PinnedShortcut("33", "Prime Video"))
 
+/** Older installations have phone-wide defaults. The first edit shadows them on just one TV. */
+private fun JSONObject.tvForApps(): JSONObject? {
+    val selected = string("selected")
+    val group = groupTarget()?.members.orEmpty()
+    return rows("devices").singleOrNull {
+        it.string("kind") == "tv" && (it.string("id") in group || it.string("id") == selected)
+    }
+}
+
+internal fun JSONObject.homeApp(): String =
+    tvForApps()?.optString("home_app", string("home_app")).orEmpty()
+
+internal fun JSONObject.setHomeApp(target: String, app: String) {
+    val row = selectedDeviceRecord(this, target)
+    row.put("home_app", app)
+    releaseHomeInput(target)
+}
+
+/** A newly added TV never inherits an older TV's automatic Home launch or custom buttons. */
+internal fun JSONObject.startTvPreferences(state: JSONObject) {
+    if (state.has("home_app")) put("home_app", "")
+    if (state.has("shortcuts")) put("shortcuts", JSONArray(defaultPins.map { it.toJson() }))
+}
+
 internal fun customApps(state: JSONObject) =
     state.rows("custom_apps").map {
         CustomShortcut(
@@ -31,8 +55,9 @@ internal fun legacyJellyfinShortcut(custom: List<CustomShortcut>): String? {
 
 internal fun shortcuts(state: JSONObject): ShortcutList {
     val apps = customApps(state)
+    val saved = state.tvForApps()?.optJSONArray("shortcuts") ?: state.optJSONArray("shortcuts")
     val pins =
-        state.optJSONArray("shortcuts")?.rows()?.map {
+        saved?.rows()?.map {
             PinnedShortcut(it.string("app"), it.string("label"))
         } ?: defaultPins
     return ShortcutList(pins, apps)
@@ -77,16 +102,21 @@ internal fun saveShortcuts(
             PinnedShortcut(id, shortcutName(row.label))
         }
     val tvIds = saved.filter { it.string("opens") == "tv" }.map { it.string("id") }
-    clearShortcutReferences(state, original.keys - tvIds.toSet())
+    clearShortcutReferences(state, original.keys - tvIds.toSet(), original.keys - ids)
     state.put("custom_apps", JSONArray(saved))
-    state.put("shortcuts", JSONArray(normalized.map { it.toJson() }))
+    val owner = state.tvForApps() ?: state
+    owner.put("shortcuts", JSONArray(normalized.map { it.toJson() }))
     return ShortcutList(normalized, customApps(state))
 }
 
-private fun clearShortcutReferences(state: JSONObject, removed: Set<String>) {
-    if (state.string("home_app") in removed) state.put("home_app", "")
-    for (device in state.rows("devices")) {
+private fun clearShortcutReferences(state: JSONObject, removed: Set<String>, deleted: Set<String>) {
+    if (removed.isEmpty() && deleted.isEmpty()) return
+    for (device in listOf(state) + state.rows("devices").filter { it.string("kind") == "tv" }) {
+        if (device.string("home_app") in removed) device.put("home_app", "")
         if (device.string("last_jellyfin") in removed) device.remove("last_jellyfin")
+        if (deleted.isNotEmpty()) device.optJSONArray("shortcuts")?.let { pins ->
+            device.put("shortcuts", JSONArray(pins.rows().filterNot { it.string("app") in deleted }))
+        }
     }
 }
 
@@ -97,10 +127,7 @@ internal fun removeServerShortcut(state: JSONObject, id: String) {
         Guidance(R.string.issue_jellyfin_removed)
     }
     state.put("custom_apps", JSONArray(apps.filterNot { it.string("id") == id }))
-    state.optJSONArray("shortcuts")?.let { pins ->
-        state.put("shortcuts", JSONArray(pins.rows().filterNot { it.string("app") == id }))
-    }
-    clearShortcutReferences(state, setOf(id))
+    clearShortcutReferences(state, setOf(id), setOf(id))
 }
 
 internal fun launchable(

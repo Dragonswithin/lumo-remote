@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_groups">Device groups</string>
+    <string name="manage_groups">Create, edit or delete groups for the All devices remote.</string>
+    <string name="group_pair">Pair at least two devices to use the All devices remote.</string>
+    <string name="first_group_hint">To control one room at a time, create a group in Settings → Device groups.</string>
+    <string name="groups_help">Choose a group on the All devices remote to control its power and volume. Tap a group here to edit it.</string>
+    <string name="group_members_help">Only checked devices receive commands. Include the soundbar if you want it to follow the TV in this group.</string>
+    <string name="create_group">Create group</string>
+    <string name="edit_group">Edit group</string>
+    <string name="save_group">Save group</string>
+    <string name="delete_group">Delete group</string>
+    <string name="delete_named_group">Delete %1$s?</string>
+    <string name="delete_group_note">Your paired devices and their settings will stay on this phone.</string>
+    <string name="group_name">Group name</string>
+    <string name="group_name_hint">Enter a name with 1 to 24 visible characters.</string>
+    <string name="group_duplicate">Choose a different name. That name is already in use.</string>
+    <string name="group_empty">Choose at least one device.</string>
+    <string name="control_group">Control group</string>
+    <string name="group_on">Power on group</string>
+    <string name="group_off">Power off group</string>
+    <string name="group_down">Volume down in %1$s</string>
+    <string name="group_up">Volume up in %1$s</string>
+</resources>

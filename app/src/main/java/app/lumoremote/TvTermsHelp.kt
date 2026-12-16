@@ -56,7 +56,6 @@ internal fun TvTermsHelp(
     review: () -> Unit,
     enabled: Boolean,
     setup: Boolean = false,
-    details: Boolean = false,
 ) {
     if (tv.kind != "tv") return
     if (tv.termsPending) {
@@ -67,13 +66,7 @@ internal fun TvTermsHelp(
                 stringResource(if (setup) R.string.tv_terms_setup else R.string.tv_terms_required),
             enabled = enabled,
         )
-    } else if (details)
-        SettingsButton(
-            stringResource(R.string.tv_terms_check_setup),
-            review,
-            Modifier.fillMaxWidth(),
-            enabled,
-        )
+    }
 }
 
 @Composable

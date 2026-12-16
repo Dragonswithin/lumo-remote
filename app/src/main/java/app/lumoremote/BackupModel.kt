@@ -80,27 +80,26 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
         if (review) navigate("${type.backupRoute}/${suggestion.copy.id}")
     }
 
-    fun enter(remoteId: String?, requested: String?) {
+    fun enter(remoteId: String, online: Boolean, requested: String?) {
         leave()
-        target = remoteId?.takeIf { it.isNotBlank() }
+        target = remoteId
         live = AtomicBoolean(true)
-        val id = target
         task(R.string.backup_loading, {
-            Triple(backups.archive.all(), backups.archive.automatic(), backups.sourceAddresses())
+            Triple(backups.archive.all(), backups.automatic(remoteId), backups.sourceAddresses())
         }) { (list, enabled, hosts) ->
             copies = list
             addresses = hosts
             automatic = enabled
-            if (id != null) {
-                task(R.string.backup_loading, { alive -> backups.profile(id, alive) }) {
+            if (online) {
+                task(R.string.backup_loading, { alive -> backups.profile(remoteId, alive) }) {
                     destination = it
-                    if (interrupted == id) {
+                    if (interrupted == remoteId) {
                         message = uiString(R.string.backup_cancelled)
                         interrupted = null
                     } else if (requested != null) {
                         review(requested)
                     } else {
-                        val problem = autoProblem?.takeIf { failure -> failure.first == id }
+                        val problem = autoProblem?.takeIf { failure -> failure.first == remoteId }
                         message = problem?.second?.let(::display).orEmpty()
                     }
                 }
@@ -109,10 +108,10 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
     }
 
     fun automatic(enabled: Boolean) {
+        val id = target ?: return
         if (automatic == null || enabled == automatic) return
         task(R.string.backup_loading, {
-            backups.archive.setAutomatic(enabled)
-            backups.changed()
+            backups.setAutomatic(id, enabled)
         }) {
             automatic = enabled
             autoProblem = null

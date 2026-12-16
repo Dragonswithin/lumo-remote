@@ -23,7 +23,7 @@ class GroupAndVolumeTest {
                 val kind = if (id.startsWith("tv")) "tv" else "soundbar"
                 RemoteDevice(id, kind, "", "Example", false, null, null)
             }
-        val roster = DeviceRoster(devices, "tv1", true, null)
+        val roster = DeviceRoster(devices, "tv1", true, null, showAllDevices = true)
         val order = ids + "all"
         for ((current, next) in (order + order.first()).zipWithNext()) {
             assertEquals(next, roster.copy(selected = current).adjacentRemote(true))
@@ -64,13 +64,14 @@ class GroupAndVolumeTest {
         }
         val pool = Executors.newFixedThreadPool(4)
         try {
-            val group = GroupRemote(transport, pool)
+            val group = GroupRemote(transport, pool, SoundbarStandby { 0L })
+            val everyone = DeviceGroup("all", "", rows.map { it.id }.toSet())
             assertEquals(
                 listOf(null, null, null, IOException().userMessage()),
-                group.send(rows, "power-on").map { it.error },
+                group.send(rows, "power-on", everyone).map { it.error },
             )
             assertThrows(IllegalArgumentException::class.java) {
-                group.send(rows.take(1), "power-on")
+                group.send(rows.take(1), "power-on", everyone)
             }
         } finally {
             pool.shutdownNow()
