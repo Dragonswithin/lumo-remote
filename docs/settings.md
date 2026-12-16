@@ -36,9 +36,9 @@ If a picture control is dimmed, check the note below it. Use **Check availabilit
 
 ### Google Cast
 
-| [Cast settings](screenshots/cast-setup.png) | [Setup controls for this TV](screenshots/cast-review.png) |
-| --- | --- |
-| ![Cast settings with Google privacy opt-in off and the TV’s terms accepted](screenshots/cast-setup.png) | ![TV setup guide with Menu, navigation keys and Check again](screenshots/cast-review.png) |
+| [Cast settings](screenshots/cast-setup.png) | [Confirm on one TV](screenshots/cast-consent.png) | [TV setup controls](screenshots/cast-review.png) |
+| --- | --- | --- |
+| ![Cast settings with Google privacy opt-in off and the TV’s terms accepted](screenshots/cast-setup.png) | ![Selected TV, sharing warning and an unchecked policy acknowledgment](screenshots/cast-consent.png) | ![TV setup guide with Menu, navigation keys and Check again](screenshots/cast-review.png) |
 
 These screenshots show a simulated TV on Android 17. **Review Google’s Privacy Policy** opens the phone browser. Returning to Cast Settings lets you [confirm an opt-in for that TV](../README.md#check-google-cast-after-tv-setup) if the TV supports it. Opting in may share data with Google and may not fix Cast. Lumo can’t undo it.
 
