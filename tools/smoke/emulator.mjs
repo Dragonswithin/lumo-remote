@@ -212,9 +212,9 @@ try {
     if (apk) devices.requireTerms();
     else devices.saveTestWifi('tv');
   }
-  // Keep the interactive radios and their control ports private to this AVD. Other running
-  // emulators can continue using their own default Netsim instance.
-  const options = interactive ? ['-memory','4096','-netsim-args','--hci-port 0'] : ['-no-window'];
+  // Use the same RAM for the wizard and the automated cold boot. A small AVD can lose the
+  // launcher or the first app window while Android is still starting its system services.
+  const options = [...(interactive ? [] : ['-no-window']), '-memory','4096','-netsim-args','--hci-port 0'];
   const env = interactive ? {...process.env, XDG_RUNTIME_DIR:temp, ANDROID_TMP:temp} : process.env;
   emulator = spawn(join(sdk,'emulator/emulator'),['-avd',avd,'-port',String(port),'-read-only',
     ...options, '-no-snapshot','-no-audio'],{stdio:'ignore', env});
