@@ -1,5 +1,6 @@
 // Native shortcut, Jellyfin playback and Home checks on the smoke runner's offline fixtures.
 import assert from 'node:assert/strict';
+import { checkBrowser } from './browser.mjs';
 import { checkTerms, checkTvAppSwitch } from './termsChecks.mjs';
 import { hasPlayback } from './navigation.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,20 +9,7 @@ const phoneUrl = 'https://requests.invalid/watchlist';
 const phoneLabel = 'Open Requests on phone';
 const tvLabel = 'Open Cinema on TV';
 
-async function openPhoneLink({shell, tap, until, pkg}) {
-  await tap(phoneLabel);
-  const browser = await until('phone browser received the saved shortcut URL', async () => {
-    const tasks = await shell('dumpsys','activity','activities');
-    const resumed = tasks.split('\n').find(line => line.includes('topResumedActivity='));
-    const external = resumed?.match(/ u\d+ ([\w.]+)\//)?.[1];
-    return external && external !== pkg && tasks.split('\n').some(line =>
-      line.includes('act=android.intent.action.VIEW') && line.includes('android.intent.category.BROWSABLE') &&
-      line.includes('dat='+phoneUrl+' ')) && external;
-  });
-  // A fresh emulator browser can dispatch a first-run activity after the VIEW intent.
-  await shell('am','force-stop',browser);
-  await shell('am','start','-W','-a',pkg+'.shortcut.apps','-n',pkg+'/.MainActivity');
-}
+const openPhoneLink = context => checkBrowser(context,phoneLabel,phoneUrl,context.pkg+'.shortcut.apps');
 
 async function rotate(shell) {
   try {

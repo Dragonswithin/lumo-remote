@@ -459,6 +459,27 @@ test('a TV can have accepted Cast terms and an independent Google privacy choice
   assert.deepEqual(devices.controls.writes,[]);
 });
 
+test('the simulated Google opt-in is one TV write and leaves terms and the soundbar alone', async t => {
+  const target = await fixture(t);
+  const tv = await pairedTvMenu(target);
+  const {devices,request} = target;
+  devices.controls.active = true;
+  devices.setLink('bar','ethernet',true);
+  const field = 'cast/google_privacy_policy';
+  const bar = body => request('bar','/menu_native/dynamic/audio_settings/'+field,body);
+  const body = {REQUEST:'MODIFY',VALUE:'TRUE',HASHVAL:(await tv(field)).ITEMS[0].HASHVAL};
+  assert.notEqual((await tv('cast/tos_accepted',body)).STATUS.RESULT,'SUCCESS');
+  assert.notEqual((await bar({...body,HASHVAL:(await bar()).ITEMS[0].HASHVAL})).STATUS.RESULT,'SUCCESS');
+  for (const change of [{VALUE:'FALSE'}, {VALUE:true}, {REQUEST:'ACTION'}, {HASHVAL:-1}])
+    assert.notEqual((await tv(field,{...body,...change})).STATUS.RESULT,'SUCCESS');
+  assert.equal((await tv(field,body)).STATUS.RESULT,'SUCCESS');
+  assert.notEqual((await tv(field,body)).STATUS.RESULT,'SUCCESS');
+  assert.equal((await tv(field)).ITEMS[0].VALUE,'TRUE');
+  assert.equal((await tv('cast/tos_accepted')).ITEMS[0].VALUE,'true');
+  assert.equal((await bar()).ITEMS[0].VALUE,'On');
+  assert.deepEqual(devices.controls.writes,[['tv',field]]);
+});
+
 test('a TV setup broadcast can stop without changing the soundbar or the wired link', async t => {
   const target = await fixture(t);
   const {devices,request} = target;

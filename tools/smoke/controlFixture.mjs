@@ -93,6 +93,8 @@ export function controlFixture() {
         if (item.ENABLED===false || item.READONLY || body.HASHVAL!==item.HASHVAL ||
             body.REQUEST!==(action ? 'ACTION' : 'MODIFY') || !url.startsWith('/menu_native/dynamic/'))
           throw Error('disabled');
+        if (path==='cast/google_privacy_policy' && (bar || item.VALUE!=='FALSE' || wanted!=='TRUE'))
+          throw Error('invalid privacy choice');
         if (item.ELEMENTS && !item.ELEMENTS.includes(wanted)) throw Error('invalid choice');
         if (item.MINIMUM!==undefined && (!Number.isInteger(wanted)||wanted<item.MINIMUM||wanted>item.MAXIMUM))
           throw Error('invalid level');

@@ -1,4 +1,4 @@
-// Use only the disposable AVD and the TV fixture. No action in Lumo can set the consent flag.
+// Use only the disposable AVD and the TV fixture. Lumo never accepts the SmartCast terms.
 import assert from 'node:assert/strict';
 
 const review = 'Review terms on TV';

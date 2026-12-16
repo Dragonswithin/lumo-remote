@@ -1,16 +1,36 @@
 // Exercise live, per-control permissions using only the disposable emulator and loopback devices.
 import assert from 'node:assert/strict';
+import { checkBrowser } from './browser.mjs';
 
-async function checkCastSetup({devices,tap,until,ui,capture,reveal}) {
+async function checkCastSetup(context) {
+  const {devices,tap,until,ui,capture,reveal} = context;
   const mock = devices.controls;
   const keyCount = devices.keys.length;
   const writeCount = mock.writes.length;
   const source = devices.panel().source;
+  const policy = 'Review Google’s Privacy Policy';
+  const start = 'Opt in on this TV…';
+  const confirm = 'I agree and opt in';
+  const acknowledge = 'I’ve read Google’s Privacy Policy';
+  const field = 'cast/google_privacy_policy';
+  const warning = 'may share data with Google and may not fix Cast';
+  const checked = async () => {
+    const nodes = await ui();
+    assert(nodes.some(n=>n.text?.includes(warning)));
+    assert(nodes.some(n=>n.text?.includes(' · 10.0.2.')));
+    assert(nodes.some(n=>n.text===confirm && n.enabled==='false'));
+    await tap(acknowledge);
+    await until('opt-in confirmation available',async () =>
+      (await ui()).some(n=>n.text===confirm && n.enabled==='true'));
+  };
   assert.equal(devices.panel().termsAccepted,true);
   await reveal('Cast settings',true);
   await tap('Cast settings');
   await capture('cast-setup','Google privacy opt-in · Off');
-  assert(!(await ui()).some(n=>n.text==='Google User Opt-In Privacy Policy'));
+  const initial = await ui();
+  assert(!initial.some(n=>[start,confirm,'Google User Opt-In Privacy Policy'].includes(n.text)));
+  assert(initial.some(n=>n.text?.includes(warning)));
+  await reveal('Review Cast setup on TV',true);
   await tap('Review Cast setup on TV');
   await capture('cast-review','Google Cast setup');
   const reading = status => until('read terms and opt-in '+status,async () =>
@@ -18,11 +38,45 @@ async function checkCastSetup({devices,tap,until,ui,capture,reveal}) {
       n.text.includes('Google privacy opt-in · '+status)));
   await tap('Check again');
   await reading('Off');
-  mock.tv['cast/google_privacy_policy'].VALUE = 'TRUE';
+  await tap('Close');
+  const first = 'To opt in, review the policy and return here.';
+  for (const choice of ['cancel','changed','submit']) {
+    await checkBrowser(context,policy,'https://policies.google.com/privacy');
+    await tap(start);
+    await capture('cast-consent',acknowledge);
+    await checked();
+    assert.equal(mock.writes.length,writeCount);
+    assert.equal(mock.tv[field].VALUE,'FALSE');
+    if (choice==='cancel') {
+      await tap('Cancel');
+      await capture('cast-cancelled',first);
+      assert(!(await ui()).some(n=>n.text===start));
+      assert.equal(mock.writes.length,writeCount);
+    } else if (choice==='changed') {
+      // The TV withdraws permission while the user is reading the confirmation.
+      mock.tv[field].READONLY = true;
+      await tap(confirm);
+      await tap('Check result');
+      await until('TV no longer permits opting in',async () =>
+        (await ui()).some(n=>n.text?.includes('hasn’t confirmed that Lumo can change this choice')));
+      assert(!(await ui()).some(n=>n.text===start));
+      assert.equal(mock.writes.length,writeCount);
+      delete mock.tv[field].READONLY;
+      await reveal('Refresh',true);
+      await tap('Refresh');
+      await capture('cast-review-required',first);
+    } else await tap(confirm);
+  }
+  await capture('cast-opted-in','Google privacy opt-in · On');
+  assert(!(await ui()).some(n=>n.text===start));
+  assert.equal(mock.tv[field].VALUE,'TRUE');
+  assert.equal(devices.panel().termsAccepted,true);
+  assert.deepEqual(mock.writes.slice(writeCount),[['tv',field]]);
+  console.log('PASS: browser review, cancellation and revoked permission send no consent. Only the target TV opts in.');
+  await tap('Review Cast setup on TV');
   await tap('Check again');
   await reading('On');
   await tap('Close');
-  await capture('cast-opted-in','Google privacy opt-in · On');
   await reveal('Check Cast connection',true);
   await tap('Check Cast connection');
   await until('reports the missing receiver',async () =>
@@ -30,8 +84,8 @@ async function checkCastSetup({devices,tap,until,ui,capture,reveal}) {
   await capture('cast-receiver-unavailable');
   assert.equal(devices.keys.length,keyCount);
   assert.equal(devices.panel().source,source);
-  assert.equal(mock.writes.length,writeCount);
-  assert.equal(mock.soundbar['cast/google_privacy_policy'].VALUE,'On');
+  assert.equal(mock.writes.length,writeCount+1);
+  assert.equal(mock.soundbar[field].VALUE,'On');
   await tap('Back');
   console.log('PASS: Cast setup checks both choices and the paired receiver without launching or changing inputs.');
 }
@@ -160,7 +214,9 @@ export async function checkControls(context) {
     await tap('Soundbar settings');
     await tap('Cast settings');
     await ready('Rename · Studio bar');
-    assert(!(await ui()).some(n=>n.text==='Review Cast setup on TV'));
+    assert(!(await ui()).some(n=>[
+      'Review Cast setup on TV','Review Google’s Privacy Policy','Opt in on this TV…',
+    ].includes(n.text)));
     await tap('Rename · Listening room');
     await type('Name','2',true);
     // Put only the fixture in standby between opening the editor and submitting the change.
@@ -186,6 +242,7 @@ export async function checkControls(context) {
     assert.deepEqual(mock.writes, [
       ['tv','audio/surround_sound'],['tv','audio/balance'],['tv','audio/equalizer/100_hz'],
       ['tv','devices/hdmi1/name_input'],['tv','closed_captions/closed_captions_enabled'],['tv','system/cast_name'],
+      ['tv','cast/google_privacy_policy'],
       ['tv','network/manual_setup'],['tv','network/test_connection/test_connection'],
       ['tv',tuner+'/11_point_balance/5_ire/red'],['tv',tuner+'/color_tuner_table/red/hue'],
       ['soundbar','audio/trusurround'],['soundbar','cast/receiver_name'],
