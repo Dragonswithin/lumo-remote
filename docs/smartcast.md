@@ -198,8 +198,16 @@ The app never rewrites Eco Power as part of a power request.
 The **Network** page reads `cast/soft_ap_status` even on Ethernet. Internet connectivity
 does not indicate whether the setup broadcast is active. Only a known On or Off state
 and a supported, writable action enable the button. After confirmation, Lumo rechecks
-the state, uses the action's current hash and value if needed, then verifies the broadcast.
-The generic Cast menu omits these fields. Network details combine repeated address fields
+the state and uses the action's current hash and value once if needed. The visible Network
+page checks for three consecutive matching readings and continues to read status every ten
+seconds. Checks stop when the page leaves the foreground. A timeout or unknown state never
+counts as confirmation. A new On reading after Off is shown as a restart.
+
+On one wired TV, the stop action returned success but every status reading over the next
+20 seconds remained On. Both that TV and a wired soundbar reported the same numeric
+`soft_ap_mode` while their broadcast states differed. Neither advertised a labeled persistent
+Off choice. Lumo leaves that mode alone. These checks establish the device-reported state
+only. The generic Cast menu omits these fields. Network details combine repeated address fields
 from the network, manual setup and system information trees.
 
 For IP changes, [IpSettings](../app/src/main/java/app/lumoremote/IpSettings.kt) requires a live,

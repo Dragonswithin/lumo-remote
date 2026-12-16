@@ -132,7 +132,9 @@ For a saved soundbar, tap **Soundbar settings** directly below **Soundbar tuning
 - On a TV remote, hold **Menu** and choose **Network**.
 - On a soundbar remote, tap **Soundbar settings → Network**.
 
-If the device reports **Wi-Fi access point is on**, choose **Turn off access point** and confirm. Lumo checks the result with that device. Its Ethernet connection and saved home Wi-Fi settings stay in place. An internet warning alone does not tell you whether a setup network is broadcasting. The button appears only when the device reports a known state and offers the matching action. See the [TV network screen](docs/screenshots/tv-network.png) and [soundbar network screen](docs/screenshots/soundbar-network.png).
+If the device reports **Wi-Fi access point is on**, choose **Turn off access point** and confirm. The button appears only when the device reports a known state and offers the matching action. Your Ethernet connection and saved home Wi-Fi settings stay in place.
+
+Lumo sends one stop request and checks for three consecutive **Off** readings. Keep **Network** open to see whether the device starts broadcasting again. Some TVs continue reporting **On** even after acknowledging the request. Lumo shows that result and leaves the TV’s Wi-Fi mode alone. See the [TV network screen](docs/screenshots/tv-network.png) and [soundbar network screen](docs/screenshots/soundbar-network.png).
 
 ### Connect a device using its setup Wi-Fi
 

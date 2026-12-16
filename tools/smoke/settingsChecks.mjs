@@ -138,8 +138,28 @@ async function checkTvNetwork({tap,capture,devices,until,ui}) {
     assert.deepEqual(current.bar,original.bar);
     assert.deepEqual(current.tv,{...original.tv,hotspot:state==='on'});
   }
+  const before = devices.broadcastActions.length;
+  devices.restartTvBroadcast();
+  await status('on');
+  await capture('tv-setup-wifi-restarted','The device reported Off, then On again. Its setup network is back on.');
+  assert.equal(devices.broadcastActions.length,before);
+  devices.ignoreNextTvStop();
+  for (const state of ['on','off']) {
+    await tap('Turn off access point');
+    await until('confirm TV stop',async () => (await ui()).some(n => n.text==='Turn off access point?'));
+    await tap('Turn off access point');
+    await until('exactly one stop sent',() => devices.broadcastActions.length===before+(state==='on' ? 1 : 2));
+    await status(state);
+    if (state === 'on') {
+      await capture('tv-setup-wifi-refused',
+        'The device still reports On after the stop request. It may manage its setup network automatically.');
+      assert.equal(devices.broadcastActions.length,before+1);
+    }
+  }
+  assert.deepEqual(devices.broadcastActions.slice(before),[['tv','stop_soft_ap'],['tv','stop_soft_ap']]);
+  assert.deepEqual(devices.panel().links,original);
   await tap('Back');
-  console.log('PASS: TV setup Wi-Fi changes require confirmation and preserve the home network and soundbar.');
+  console.log('PASS: TV setup Wi-Fi reports ignored stops and restarts with no retries or changes to other links.');
 }
 
 async function checkBackups({devices,tap,reveal,capture,until,goRemote,ui}) {

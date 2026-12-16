@@ -1,6 +1,7 @@
 /**
  * Reads and provisions the selected device’s home Wi-Fi and setup broadcast on workers. Credentials
- * go only to the pinned device and are never stored here. Unreported status disables that action.
+ * go only to the pinned device and are never stored here. Each action is sent at most once. A missing
+ * broadcast reading disables the control until a fresh read succeeds.
  */
 package app.lumoremote
 
@@ -74,10 +75,14 @@ internal class DeviceWifi(private val device: Device, private val type: WifiDevi
     }
 
     // Internet access and the home link do not tell us if the setup network is broadcasting.
-    private fun hotspot() = when (device.value(broadcast + "soft_ap_status").toString().lowercase()) {
-        "on" -> true
-        "off" -> false
-        else -> null
+    private fun hotspot(): Boolean? {
+        val field = device.leaf(broadcast + "soft_ap_status")
+        if (field.has("CNAME") && field.string("CNAME") != "soft_ap_status") return null
+        return when (field.string("VALUE").trim().lowercase()) {
+            "on" -> true
+            "off" -> false
+            else -> null
+        }
     }
 
     private fun action(enable: Boolean) = broadcast + if (enable) "start_soft_ap" else "stop_soft_ap"
@@ -89,16 +94,22 @@ internal class DeviceWifi(private val device: Device, private val type: WifiDevi
 
     fun wifiStatus() = status(runCatching { hotspot() }.getOrNull())
 
+    /** One status read per check. Refresh the available action only when the state changes. */
+    fun checkBroadcast(previous: SetupWifiStatus): SetupWifiStatus {
+        val active = runCatching { hotspot() }.getOrNull()
+        return when (active) {
+            previous.hotspot -> previous
+            null -> previous.copy(hotspot = null, canChange = false)
+            else -> status(active)
+        }
+    }
+
     fun setHotspot(enabled: Boolean): SetupWifiStatus {
-        // The broadcast may have expired during confirmation. Always set the requested state.
+        // The broadcast may have expired during confirmation. Never toggle or resend a request.
         val current = requireInputValue(hotspot()) { Guidance(R.string.label_wifi_unknown) }
         if (current == enabled) return status(current)
-        device.wifiAction(action(enabled))
-        repeat(6) {
-            if (hotspot() == enabled) return status(enabled)
-            if (it < 5) Thread.sleep(500)
-        }
-        unavailable(Guidance(R.string.issue_hotspot_unconfirmed))
+        device.wifiAction(action(enabled), canDisconnect = true)
+        return wifiStatus()
     }
 
     private fun accessPoints() = (wifi("wireless_access_points") as JSONArray).rows()
@@ -158,7 +169,12 @@ private fun Device.wifiCommand(endpoint: String): org.json.JSONObject {
     return item
 }
 
-private fun Device.wifiAction(endpoint: String) {
+private fun Device.wifiAction(endpoint: String, canDisconnect: Boolean = false) {
     val item = wifiCommand(endpoint)
-    modify(endpoint, item, item.get("VALUE"), "ACTION")
+    try {
+        modify(endpoint, item, item.get("VALUE"), "ACTION")
+    } catch (e: IOException) {
+        // A setup broadcast can disappear before the reply. Only read back from here.
+        if (!canDisconnect || e is SSLException) throw e
+    }
 }

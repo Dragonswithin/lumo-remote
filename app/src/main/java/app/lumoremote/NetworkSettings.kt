@@ -7,28 +7,39 @@ package app.lumoremote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleStartEffect
 
 @Composable
 internal fun NetworkSettings(model: MenuSettingsModel, target: String, navigate: (String) -> Unit) {
     val tv = model.kind == "tv"
     model.wifi?.let { state ->
         val active = state.hotspot
+        val check = model.broadcastCheck
+        if (!model.busy && (active != null || check != null)) {
+            LifecycleStartEffect(model, target) {
+                val watch = model.watchBroadcast()
+                onStopOrDispose { watch.close() }
+            }
+        }
         Text(
             stringResource(
-                when (active) {
-                    true -> R.string.label_setup_wifi_is_on
-                    false -> R.string.label_setup_wifi_is_off
-                    null -> R.string.label_wifi_unknown
+                when {
+                    check?.checking == true -> R.string.checking_access_point
+                    active == true -> R.string.label_setup_wifi_is_on
+                    active == false -> R.string.label_setup_wifi_is_off
+                    else -> R.string.label_wifi_unknown
                 }
             ),
             style = MaterialTheme.typography.titleMedium,
         )
+        check?.message?.let { StatusMessage(stringResource(it)) }
         SettingsNote(stringResource(if (tv) R.string.tv_access_point_detail else R.string.bar_access_point_detail))
         state.connection?.let {
             SettingsNote(listOf(it.link, it.status, it.ssid).filter(String::isNotEmpty).joinToString(" · "))
         }
-        if (active != null && !state.canChange) SettingsNote(stringResource(R.string.access_point_read_only))
-        if (active != null && state.canChange) {
+        if (active != null && !state.canChange && check?.checking != true)
+            SettingsNote(stringResource(R.string.access_point_read_only))
+        if (active != null && state.canChange && check?.checking != true) {
             val action = stringResource(
                 if (active) R.string.label_stop_setup_wifi else R.string.label_start_setup_wifi
             )

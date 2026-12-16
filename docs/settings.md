@@ -63,7 +63,9 @@ These Android 17 examples use a simulated TV and soundbar. Your model can offer 
 | --- | --- |
 | ![TV access point and network controls](screenshots/tv-network.png) | ![Soundbar access point and network controls](screenshots/soundbar-network.png) |
 
-These Android 17 screenshots use simulated devices. The setup access point is the temporary Wi-Fi network a device broadcasts. Lumo reads its status directly. A blocked internet connection or active Ethernet link alone cannot tell you whether that broadcast is running. When the device supports the action, choose **Turn off access point** and confirm. Lumo checks the result. **Change Wi-Fi network** is a separate action for moving the device to another home network.
+These Android 17 screenshots use simulated devices. The setup access point is the temporary Wi-Fi network a device broadcasts. A blocked internet connection or active Ethernet link alone cannot tell you whether that broadcast is running. Choose **Turn off access point** and confirm to send one stop request. **Change Wi-Fi network** moves the device to another home network.
+
+While **Network** is visible, Lumo checks the device’s own reports. It distinguishes a stop that never took effect from a network that came back on. If a TV continues to report **On**, a permanent shutdown may be unavailable. Lumo leaves the Wi-Fi radio, saved networks and Ethernet settings untouched. It never sends repeated stop commands in the background.
 
 ### Network details
 

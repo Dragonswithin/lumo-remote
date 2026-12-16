@@ -26,6 +26,8 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
 
     var wifi by mutableStateOf<SetupWifiStatus?>(null)
         private set
+    var broadcastCheck by mutableStateOf<AccessPointCheck?>(null)
+        private set
 
     var route by mutableStateOf("")
         private set
@@ -48,6 +50,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         ipEditor.close()
         notice = ""
         resetActive.set(false)
+        broadcastCheck = null
     }
 
     private var target = ""
@@ -128,7 +131,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         if (page == "wifi") {
             val type = deviceType
             wifi = null
-            work({ backend.setupWifi(id, type) }) { wifi = it }
+            work({ backend.setupWifi(id, type) }, receive = ::showWifi)
             return
         }
         val type = deviceType
@@ -202,16 +205,36 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         }
     }
 
+    private fun showWifi(state: SetupWifiStatus) {
+        wifi = state
+        broadcastCheck = broadcastCheck?.read(state.hotspot)
+    }
+
+    fun watchBroadcast(): AccessPointWatch {
+        val id = target
+        val type = deviceType
+        return AccessPointWatch(
+            current = { wifi?.takeIf { target == id && route == "wifi" && !busy } },
+            checking = { broadcastCheck?.checking == true },
+            read = { previous -> backend.checkBroadcast(id, type, previous) },
+            update = ::showWifi,
+        )
+    }
+
     fun setHotspot(enabled: Boolean) {
         val current = wifi?.hotspot ?: return
-        if (busy || route != "wifi" || wifi?.canChange != true || current == enabled) return
+        if (busy || broadcastCheck?.checking == true || route != "wifi" || wifi?.canChange != true ||
+            current == enabled
+        ) return
         val id = target
         val type = deviceType
         progress = uiString(R.string.label_changing_setup_wifi)
+        broadcastCheck = null
         checkingWrite = true
         wifi = null
         work({ backend.setupWifi(id, type, enabled) }) {
-            wifi = it
+            broadcastCheck = AccessPointCheck(enabled)
+            showWifi(it)
             checkingWrite = false
         }
     }

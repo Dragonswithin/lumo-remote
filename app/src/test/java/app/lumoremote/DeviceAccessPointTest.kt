@@ -22,6 +22,9 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
     private var supported = true
     private var wrongAction = false
     private var state = "Off"
+    private var statusName = "soft_ap_status"
+    private var keepState = false
+    private var dropReply = false
     private var details = true
     private var writable = true
     private val actions = mutableListOf<String>()
@@ -30,7 +33,8 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
         assertTrue(path.startsWith(root))
         val name = path.removePrefix(root)
         val item = when (name) {
-            "cast/soft_ap_status" -> if (supported) json("VALUE" to state) else throw IOException()
+            "cast/soft_ap_status" ->
+                if (supported) json("VALUE" to state, "CNAME" to statusName) else throw IOException()
             "network/connection_type" -> if (details) json("VALUE" to "Ethernet") else throw IOException()
             "network/connection_status" -> json("VALUE" to "Connected")
             "cast/start_soft_ap", "cast/stop_soft_ap" -> json(
@@ -46,7 +50,8 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
             assertEquals("ACTION", body!!.getString("REQUEST"))
             assertEquals(17, body.getInt("HASHVAL"))
             actions.add(name)
-            state = if (name == "cast/start_soft_ap") "On" else "Off"
+            if (!keepState) state = if (name == "cast/start_soft_ap") "On" else "Off"
+            if (dropReply) throw IOException("Disconnected")
         }
         DeviceReply(json("ITEMS" to JSONArray().put(item)), "pin")
     }
@@ -69,6 +74,47 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
         state = "Off"
         assertEquals(false, wifi.setHotspot(false).hotspot)
         assertTrue(actions.isEmpty())
+    }
+
+    @Test
+    fun acknowledgedStopCanLeaveAnEthernetDeviceBroadcastingWithoutSendingMoreCommands() {
+        keepState = true
+        state = "On"
+        var result = wifi.setHotspot(false)
+        var check = AccessPointCheck(false).read(result.hotspot)
+        repeat(6) {
+            result = wifi.checkBroadcast(result)
+            check = check.read(result.hotspot)
+        }
+        assertFalse(check.checking)
+        assertEquals(R.string.access_point_still_on, check.message)
+        assertEquals(true, result.hotspot)
+        assertEquals("Ethernet", result.connection?.link)
+        assertTrue(result.canChange)
+        assertEquals(listOf("cast/stop_soft_ap"), actions)
+    }
+
+    @Test
+    fun lostReplyAndAnIntermittentStatusNeverResendTheActionOrReuseAnOldReading() {
+        state = " On "
+        dropReply = true
+        val stopped = wifi.setHotspot(false)
+        assertEquals(false, stopped.hotspot)
+        assertSame(stopped, wifi.checkBroadcast(stopped))
+        supported = false
+        val unknown = wifi.checkBroadcast(stopped)
+        assertNull(unknown.hotspot)
+        assertFalse(unknown.canChange)
+        supported = true
+        state = "On"
+        statusName = "other"
+        assertNull(wifi.checkBroadcast(unknown).hotspot)
+        assertThrows(IllegalArgumentException::class.java) { wifi.setHotspot(false) }
+        statusName = "soft_ap_status"
+        val recovered = wifi.checkBroadcast(unknown)
+        assertEquals(true, recovered.hotspot)
+        assertTrue(recovered.canChange)
+        assertEquals(listOf("cast/stop_soft_ap"), actions)
     }
 
     @Test

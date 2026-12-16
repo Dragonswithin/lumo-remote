@@ -134,7 +134,12 @@
     <string name="label_soundbar_settings">Soundbar settings</string>
     <string name="label_bar_network">Soundbar Wi-Fi &amp; network</string>
     <string name="label_tv_network">TV Wi-Fi &amp; network</string>
-    <string name="tv_access_point_detail">This is the setup network the TV broadcasts. Turning it off keeps your home network settings.</string>
+    <string name="tv_access_point_detail">This controls the TV’s setup network. The TV can start it again. Your Ethernet and saved Wi-Fi settings stay the same.</string>
+    <string name="checking_access_point">Checking the Wi-Fi access point…</string>
+    <string name="access_point_still_on">The device still reports On after the stop request. It may manage its setup network automatically.</string>
+    <string name="access_point_restarted">The device reported Off, then On again. Its setup network is back on.</string>
+    <string name="access_point_still_off">The device still reports its setup network is off.</string>
+    <string name="access_point_stopped">The device reported On, then Off again. Its setup network stopped.</string>
     <string name="access_point_read_only">This device isn’t offering a change to its access point right now.</string>
     <string name="network_hint">Wi-Fi access point, network details and Wi-Fi setup</string>
     <string name="bar_input_hint">Rename a soundbar input without switching sources. Clear the name to use the original label.</string>

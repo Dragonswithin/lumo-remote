@@ -125,6 +125,9 @@ internal class RemoteBackend(context: Context) {
         return wifi.setHotspot(change)
     }
 
+    fun checkBroadcast(target: String, type: WifiDevice, previous: SetupWifiStatus) =
+        DeviceWifi(settingsDevice(target, type), type).checkBroadcast(previous)
+
     fun <T> picture(target: String, writing: Boolean = false, read: PictureModes.() -> T): T =
         synchronized(settingsLock) {
             val device = device(target, "tv")

@@ -460,6 +460,15 @@ test('a TV setup broadcast can stop without changing the soundbar or the wired l
   assert.deepEqual(await read(),['On','On']);
   assert.equal((await tv('cast/stop_soft_ap',action)).STATUS.RESULT,'SUCCESS');
   assert.deepEqual(await read(),['Off','On']);
+  devices.restartTvBroadcast();
+  devices.ignoreNextTvStop();
+  assert.equal((await tv('cast/stop_soft_ap',action)).STATUS.RESULT,'SUCCESS');
+  assert.deepEqual(await read(),['On','On']);
+  assert.equal((await tv('cast/soft_ap_status',action)).STATUS.RESULT,'INVALID_PARAMETER');
+  assert.deepEqual(await read(),['On','On']);
+  assert.equal((await tv('cast/stop_soft_ap',action)).STATUS.RESULT,'SUCCESS');
+  assert.deepEqual(await read(),['Off','On']);
+  assert.equal(devices.broadcastActions.filter(([kind,name])=>kind==='tv' && name==='stop_soft_ap').length,3);
   for (const kind of ['tv','bar']) assert.equal(devices.panel().links[kind].active,'Ethernet');
 });
 

@@ -53,6 +53,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
   let phoneNetwork = 'home', setupScreen = '', demoAt = 0, confirmUntil = 0;
   const newNetwork = () => ({ethernet:false, wifi:true, savedSsid:'', selected:'', broadcast:false});
   const networks = {tv:newNetwork(), bar:newNetwork()};
+  let ignoreTvStop = false;
+  const broadcastActions = [];
   const barSystem = {...barDefaults};
   let foreground = {NAME_SPACE: 5, APP_ID: '1', MESSAGE: null};
   function showSmartCastHome() {
@@ -399,13 +401,18 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     if (path.startsWith('/menu_native/dynamic/'+(bar ? 'audio_settings' : 'tv_settings')+'/cast/')) {
       const kind = bar ? 'bar' : 'tv';
       const name = path.split('/').at(-1);
-      if (name === 'soft_ap_status') return value(networkStatus(kind).hotspot ? 'On' : 'Off');
+      if (name === 'soft_ap_status') {
+        if (method !== 'GET') throw Error('READ_ONLY');
+        return value(networkStatus(kind).hotspot ? 'On' : 'Off');
+      }
       if (!['start_soft_ap','stop_soft_ap'].includes(name)) throw Error('URI_NOT_FOUND');
       const enabled = networks[kind].wifi && Boolean(networkStatus(kind).active);
       const hash = bar ? 66 : 67;
       if (method === 'PUT') {
         if (!enabled || body.HASHVAL !== hash || body.REQUEST !== 'ACTION') throw Error('INVALID_PARAMETER');
-        networks[kind].broadcast = name === 'start_soft_ap';
+        broadcastActions.push([kind,name]);
+        if (!bar && name === 'stop_soft_ap' && ignoreTvStop) ignoreTvStop = false;
+        else networks[kind].broadcast = name === 'start_soft_ap';
         checkPhoneConnection();
       }
       return items({CNAME:name, HASHVAL:hash, TYPE:'T_ACTION_V1', VALUE:1, ENABLED:enabled});
@@ -511,6 +518,9 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
           [kind, {...networkStatus(kind), reachable:reachable(kind)}]))};
     },
     setLink, press, factoryReset, forgetWifi,
+    broadcastActions,
+    restartTvBroadcast() { networks.tv.broadcast = true; },
+    ignoreNextTvStop() { ignoreTvStop = true; },
     saveTestWifi(kind) { saveWifi(kind, networkNames.home, homePassword); },
     setPhoneNetwork(kind) {
       if (kind !== 'home' && kind !== 'none' && !networkStatus(kind).hotspot) return false;
