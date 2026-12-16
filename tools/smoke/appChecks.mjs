@@ -61,6 +61,7 @@ export async function checkApps(context) {
   await tap('Cast Library in TV mode');
   await capture('cast-unavailable','Use Android’s display picker');
   assert((await ui()).some(n => n.text?.includes('Google Cast receiver')));
+  assert((await ui()).some(n => n.text?.includes('Cast Settings → Check Cast connection')));
   assert.equal(devices.launched.length,launches);
   await tap('Cancel');
   await catalog();

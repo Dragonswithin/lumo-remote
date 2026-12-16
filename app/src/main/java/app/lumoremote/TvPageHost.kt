@@ -125,6 +125,7 @@ private fun directSession(
                     when {
                         failed -> {
                             StatusMessage(model.message)
+                            SettingsNote(stringResource(R.string.cast_tv_menu_hint))
                             SettingsButton(stringResource(R.string.cast_manual), manual)
                         }
                         active -> {

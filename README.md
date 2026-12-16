@@ -258,7 +258,7 @@ People watching the TV can see what you enter. The site can save cookies and sig
 
 **If the TV doesn’t answer**, [check the TV’s Cast setup](#check-google-cast-after-tv-setup), internet connection and software updates. Discovery can still work when the receiver can’t start a session. See [Vizio’s Cast troubleshooting steps](https://www.vizio.com/en/blogs/2025/apr/google-cast-update). Lumo doesn’t send the website to the TV browser or try another screen on its own.
 
-**Use Android’s display picker** is an optional fallback if direct casting fails. It requires a separate Android presentation display. In Cast settings select your display and share Lumo Remote only. Return to Lumo and check the display before choosing **Show page on TV**. This manual connection must be disconnected through Android.
+**Use Android’s display picker** is an optional fallback if direct casting fails. It requires a separate Android presentation display. In **Android Cast settings** select your display and share Lumo Remote only. Return to Lumo and check the display before choosing **Show page on TV**. This manual connection must be disconnected through Android.
 
 ## Jellyfin setup
 
