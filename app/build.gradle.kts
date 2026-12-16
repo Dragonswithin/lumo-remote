@@ -72,6 +72,8 @@ android {
     // Exercise menu placement against the public firmware inventories without packaging them.
     sourceSets.getByName("test").resources.directories.add("../docs/reference")
     sourceSets.getByName("androidTest").kotlin.directories.add("src/castTest/java")
+    // Only the read-only instrumentation APK needs the public menu inventory on device.
+    sourceSets.getByName("androidTest").assets.directories.add("../docs/reference")
     defaultConfig {
         applicationId = "app.lumoremote"
         minSdk = 37

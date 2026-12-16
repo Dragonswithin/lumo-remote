@@ -6,6 +6,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.PictureMap"
         android:targetPackage="app.lumoremote" />
+    <!-- Manual inventory audit. Only known paths and capability flags leave the test. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.SettingsMap"
+        android:targetPackage="app.lumoremote" />
     <!-- Offline emulator check for a website rendered to a private second display. -->
     <instrumentation
         android:name="app.lumoremote.testing.TvPageCheck"
