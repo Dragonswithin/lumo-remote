@@ -23,22 +23,28 @@ internal class TvTermsModel(app: Application) : RemoteScreenModel(app) {
         run(RemoteWorker.KEY, { tvApps.device(tv).key(name, "tv") }) {}
     }
 
-    fun check(tv: String, update: (DeviceRoster) -> Unit) {
+    fun check(tv: String, update: (DeviceRoster) -> Unit, cast: Boolean) {
         if (checking) return
         checking = true
         dismiss()
         run(
             RemoteWorker.READ,
-            { tvApps.check(tv) to roster() },
+            {
+                val terms = tvApps.check(tv)
+                val setup = if (cast) castSetup(tv, terms) else TvCastSetup(terms, null)
+                setup to roster()
+            },
             {
                 checking = false
                 message = display(it.userMessage())
             },
-        ) { (terms, saved) ->
+        ) { (setup, saved) ->
             checking = false
-            message =
+            message = if (cast) {
+                uiString(setup.terms.label) + "\n" + uiString(setup.label)
+            } else {
                 uiString(
-                    when (terms) {
+                    when (setup.terms) {
                         TvTerms.PENDING -> R.string.tv_terms_still_pending
                         TvTerms.ACCEPTED ->
                             if (saved.devices.find { it.id == tv }?.appsEnabled == false)
@@ -47,6 +53,7 @@ internal class TvTermsModel(app: Application) : RemoteScreenModel(app) {
                         TvTerms.UNKNOWN -> R.string.tv_terms_unknown
                     }
                 )
+            }
             update(saved)
         }
     }

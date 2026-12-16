@@ -2,6 +2,16 @@
     <string name="privacy_terms_accepted">SmartCast terms · Accepted</string>
     <string name="privacy_terms_pending">SmartCast terms · Not accepted</string>
     <string name="privacy_terms_unknown">SmartCast terms · Couldn’t verify</string>
+    <string name="cast_opt_in_on">Google privacy opt-in · On</string>
+    <string name="cast_opt_in_off">Google privacy opt-in · Off</string>
+    <string name="cast_opt_in_unknown">Google privacy opt-in · Couldn’t verify</string>
+    <string name="cast_terms_pending">The TV still requires its Cast terms. Review them on the TV before trying to cast.</string>
+    <string name="cast_terms_accepted">The TV reports its Cast terms are accepted. Google’s privacy opt-in is a separate choice. Its status alone can’t explain a connection problem.</string>
+    <string name="cast_terms_unknown">The TV didn’t confirm its Cast terms. You can check the TV’s setup screen.</string>
+    <string name="cast_review">Review Cast setup on TV</string>
+    <string name="cast_review_detail">Use the TV’s own menu. If setup is complete, the TV may skip the prompt.</string>
+    <string name="cast_review_title">Google Cast setup</string>
+    <string name="cast_review_steps">1. Tap Menu and select Network on the TV. If needed, tap Show SmartCast to switch inputs and try Menu again.\n2. Review any Google and VIZIO choices the TV offers. Use Current input on the remote to return to your previous input.</string>
     <string name="privacy_terms_review">You can still use the remote. TV apps require acceptance.</string>
     <string name="privacy_terms_retry">Tap Refresh to check again. Some TVs don’t report this status.</string>
     <string name="privacy_terms_reset">Clearing acceptance on this TV requires a factory reset. This erases TV settings and pairings.</string>

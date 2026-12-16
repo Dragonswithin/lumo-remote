@@ -550,7 +550,7 @@ class MainActivity : ComponentActivity() {
                     if (inForeground) menu.enter(id, row.kind, route)
                 }
                 positions.SaveableStateProvider("menu") {
-                    MenuSettingsScreen(menu, roster.label(row), ::navigate)
+                    MenuSettingsScreen(menu, roster.label(row), ::navigate, row, shell::updateTerms)
                 }
             }
             page == "groups" && roster.groupAvailable -> DeviceGroupsScreen(roster, shell) { navigate("remote") }

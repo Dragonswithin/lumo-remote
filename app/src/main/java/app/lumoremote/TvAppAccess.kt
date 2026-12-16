@@ -18,22 +18,17 @@ internal const val TV_TERMS_PATH = "cast/tos_accepted"
 internal fun Device.readTvTerms(): TvTerms {
     val value =
         try {
-            value("/menu_native/dynamic/tv_settings/$TV_TERMS_PATH")
+            val item = get("/menu_native/dynamic/tv_settings/$TV_TERMS_PATH").items().single()
+            if (item.has("CNAME") && item.string("CNAME") != TV_TERMS_PATH.substringAfter('/'))
+                return TvTerms.UNKNOWN
+            item.opt("VALUE")
         } catch (_: Exception) {
             return TvTerms.UNKNOWN
         }
-    return when (value.toString().trim().lowercase()) {
-        "true",
-        "1",
-        "yes",
-        "on",
-        "accepted" -> TvTerms.ACCEPTED
-        "false",
-        "0",
-        "no",
-        "off",
-        "not accepted" -> TvTerms.PENDING
-        else -> TvTerms.UNKNOWN
+    return when (castFlag(value)) {
+        true -> TvTerms.ACCEPTED
+        false -> TvTerms.PENDING
+        null -> TvTerms.UNKNOWN
     }
 }
 

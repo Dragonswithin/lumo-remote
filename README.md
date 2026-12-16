@@ -58,6 +58,12 @@ Check **TV privacy** again after accepting the terms. Some TVs change their view
 
 On the tested TV, clearing acceptance requires a factory reset. This erases TV settings and pairings. To review that option, hold **Menu** on the TV remote and choose **System → Reset & admin**. Lumo asks for confirmation before sending a reset.
 
+### Check Google Cast after TV setup
+
+On the selected TV’s remote, hold **Menu** and open **Cast Settings**. Lumo shows **Google privacy opt-in** separately from the TV’s Cast terms. Seeing **Off** here does not establish why casting failed. [Google’s Cast setup guide](https://support.google.com/googlecast/answer/7020323) describes how Vizio includes Cast in the TV’s terms screen. [Google’s privacy guide](https://support.google.com/googlecast/answer/6076570) explains optional diagnostic sharing.
+
+**Review Cast setup on TV** stays available after the TV reports the terms accepted. Opening the guide leaves the input alone. Tap **Menu** and select **Network** on the TV. If needed, **Show SmartCast** switches inputs. The TV decides whether to show a prompt. **Check again** reads both answers without submitting a choice. Use **Current input** on the remote to go back to HDMI.
+
 ### Back up or restore TV settings
 
 Choose the TV’s remote, open **Settings → TV settings backups** and tap **Save a copy now** at the top. The button stays visible while the TV is unavailable and becomes active when Lumo verifies the TV. Each manual copy stays on this phone until you delete it. **Automatic backups** applies to this TV. Lumo checks for a copy of the current input when you open the remote, after an input change, daily and after edits in Lumo. Keep the remote open while it reads the TV.
@@ -248,7 +254,7 @@ The picture starts with sound on your phone. To share sound too, tap the page na
 
 People watching the TV can see what you enter. The site can save cookies and sign-ins on this phone and load embedded resources over HTTPS. The main page stays on the saved site. Lumo disables downloads, file access and third-party cookies. Protected media may be blank or silent. TV apps must be allowed for that TV, and automatic Home return pauses while casting.
 
-**If the TV doesn’t answer**, check its internet connection, Cast settings and software updates, then restart the TV. Discovery can still work when the receiver can’t start a session. See [Vizio’s Cast troubleshooting steps](https://www.vizio.com/en/blogs/2025/apr/google-cast-update). Lumo doesn’t send the website to the TV browser or try another screen on its own.
+**If the TV doesn’t answer**, [check the TV’s Cast setup](#check-google-cast-after-tv-setup), internet connection and software updates. Discovery can still work when the receiver can’t start a session. See [Vizio’s Cast troubleshooting steps](https://www.vizio.com/en/blogs/2025/apr/google-cast-update). Lumo doesn’t send the website to the TV browser or try another screen on its own.
 
 **Use Android’s display picker** is an optional fallback if direct casting fails. It requires a separate Android presentation display. In Cast settings select your display and share Lumo Remote only. Return to Lumo and check the display before choosing **Show page on TV**. This manual connection must be disconnected through Android.
 

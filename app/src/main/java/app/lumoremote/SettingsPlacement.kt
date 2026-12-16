@@ -114,7 +114,7 @@ internal fun menuEntries(
     for (entry in rows.distinctBy { it.name }) {
         val name = entry.name
         val visible = when {
-            folder == "cast" -> name !in broadcastKeys && (!tv || name != "tos_accepted" &&
+            folder == "cast" -> name !in broadcastKeys && (!tv || name !in setOf("tos_accepted", GOOGLE_PRIVACY) &&
                 (name != "device_name" || !editableName("system", "cast_name")))
             folder == "system" && name == "cast_name" && tv -> entry.enabled && entry.kind == ControlKind.TEXT ||
                 !editableName("cast", "device_name")

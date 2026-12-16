@@ -28,6 +28,8 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         private set
     var broadcastCheck by mutableStateOf<AccessPointCheck?>(null)
         private set
+    var castSetup by mutableStateOf<TvCastSetup?>(null)
+        private set
 
     var route by mutableStateOf("")
         private set
@@ -51,6 +53,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         notice = ""
         resetActive.set(false)
         broadcastCheck = null
+        castSetup = null
     }
 
     private var target = ""
@@ -136,9 +139,15 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         }
         val type = deviceType
         val connection = wifi?.connection
+        castSetup = null
         work({
-            menuEntries(type, page, folder, connection) { path -> backend.browse(id, device, path) }
-        }) { rows = it }
+            val entries = menuEntries(type, page, folder, connection) { path -> backend.browse(id, device, path) }
+            val cast = if (page == TV_CAST_MENU && type == WifiDevice.TV) backend.castSetup(id) else null
+            entries to cast
+        }) { (entries, cast) ->
+            rows = entries
+            castSetup = cast
+        }
     }
 
     fun set(entry: LocatedControl, value: String) {
@@ -258,6 +267,8 @@ internal fun MenuSettingsScreen(
     model: MenuSettingsModel,
     target: String,
     navigate: (String) -> Unit,
+    device: RemoteDevice,
+    updateTerms: (DeviceRoster) -> Unit,
 ) {
     BackHandler { model.back(navigate) }
     NativeSettingsPage(
@@ -320,6 +331,9 @@ internal fun MenuSettingsScreen(
         if (model.route == "bar-tuning" && model.rows.isEmpty() && !model.busy && model.status.isEmpty())
             SettingsNote(stringResource(R.string.bar_tuning_empty))
         if (model.route == "wifi") NetworkSettings(model, target, navigate)
+        if (model.route == TV_CAST_MENU && device.kind == "tv") {
+            TvCastSettings(model, device, updateTerms)
+        }
         val off =
             model.route == "audio" &&
                 model.rows.any { it.entry.name == "tv_speakers" && it.entry.value.equals("Off", true) }
@@ -333,6 +347,7 @@ internal fun MenuSettingsScreen(
             SettingsNote(stringResource(R.string.paired_devices_empty))
         if (
             model.rows.isEmpty() &&
+                model.castSetup == null &&
                 !model.busy &&
                 model.status.isEmpty() &&
                 model.route !in listOf("audio", "bar-tuning", "wifi", "tv-menu/$MOBILE_DEVICES")

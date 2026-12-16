@@ -1,6 +1,6 @@
 /**
- * Requests TV app checks and displays the requirement and a remote for the TV setup menu. Compose
- * runs on the main thread and saves only whether help is open for this TV. The ViewModel handles
+ * Offers the TV’s setup remote from Cast settings and when the TV blocks app launches. Compose
+ * runs on the main thread and saves only whether help is open for this TV. The ViewModels handle
  * key delivery, status checks and errors. This screen has no device or storage access.
  */
 package app.lumoremote
@@ -35,19 +35,35 @@ internal fun rememberTermsGuide(
     tv: RemoteDevice,
     update: (DeviceRoster) -> Unit,
     refresh: (String) -> Unit,
+    cast: Boolean = false,
 ): () -> Unit {
     // Keep the dialog outside the lazy list so scrolling or rotating cannot discard it.
-    var showing by rememberSaveable(tv.id) { mutableStateOf(false) }
+    var showing by rememberSaveable(tv.id, cast) { mutableStateOf(false) }
     if (showing)
         TermsDialog(
             tv,
             update,
             {
                 showing = false
-                if (tv.termsPending) refresh(tv.id)
+                if (cast || tv.termsPending) refresh(tv.id)
             },
+            cast,
         )
     return { showing = true }
+}
+
+@Composable
+internal fun TvCastSettings(model: MenuSettingsModel, tv: RemoteDevice, update: (DeviceRoster) -> Unit) {
+    val review = rememberTermsGuide(tv, update, { model.refresh() }, cast = true)
+    val setup = model.castSetup ?: return
+    Text(stringResource(setup.label), style = MaterialTheme.typography.titleMedium)
+    SettingsNote(stringResource(setup.help))
+    SettingsLink(
+        stringResource(R.string.cast_review),
+        review,
+        detail = stringResource(R.string.cast_review_detail),
+        enabled = !model.busy,
+    )
 }
 
 @Composable
@@ -74,6 +90,7 @@ private fun TermsDialog(
     tv: RemoteDevice,
     update: (DeviceRoster) -> Unit,
     close: () -> Unit,
+    cast: Boolean,
     model: TvTermsModel = viewModel(),
 ) {
     val activity = LocalActivity.current
@@ -85,14 +102,14 @@ private fun TermsDialog(
     val result = remember { BringIntoViewRequester() }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text(stringResource(R.string.tv_terms_title)) },
+        title = { Text(stringResource(if (cast) R.string.cast_review_title else R.string.tv_terms_title)) },
         text = {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("${tv.model} · ${tv.host}")
-                Text(stringResource(R.string.tv_terms_steps))
+                Text(stringResource(if (cast) R.string.cast_review_steps else R.string.tv_terms_steps))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SettingsButton(
                         stringResource(R.string.tv_terms_show),
@@ -129,7 +146,7 @@ private fun TermsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { model.check(tv.id, update) }, enabled = !model.checking) {
+            TextButton(onClick = { model.check(tv.id, update, cast) }, enabled = !model.checking) {
                 Text(stringResource(R.string.label_check_again))
             }
         },

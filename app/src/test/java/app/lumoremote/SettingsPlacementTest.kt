@@ -223,6 +223,8 @@ class SettingsPlacementTest {
             if (it.name == "cast_name") it.copy(enabled = false) else it
         }
         assertTrue("device_name" in tv.names("cast"))
+        assertFalse("tos_accepted" in tv.names("cast"))
+        assertFalse(GOOGLE_PRIVACY in tv.names("cast"))
         assertFalse("cast_name" in tv.names("system"))
         val bar = Inventory(WifiDevice.SOUNDBAR)
         assertEquals(setOf("device_name", "receiver_name"),
@@ -242,6 +244,7 @@ class SettingsPlacementTest {
         assertFalse("sleep_timer" in bar.names("system"))
         assertTrue("reset_defaults" in bar.names("system"))
         assertTrue("tos_accepted" in bar.names("cast"))
+        assertTrue(GOOGLE_PRIVACY in bar.names("cast"))
         bar.folders.remove("audio")
         assertEquals(setOf("network", "system", "cast"), bar.names())
     }

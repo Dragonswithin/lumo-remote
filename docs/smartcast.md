@@ -129,6 +129,7 @@ input-list read for a TV. The move preserves the device ID, volume links and set
 | Read or apply TV privacy choices | TV `system/reset_and_admin` and its `advertising` submenu | PrivacyControls |
 | Return from SmartCast to a saved input | TV `devices/current_inputs`, `devices/current_input` | TvHome, TvInputs |
 | Check whether TV apps require a terms review | TV `cast/tos_accepted` (read only) | TvAppAccess |
+| Review Google Cast setup | TV `cast/google_privacy_policy` and `cast/tos_accepted` | TvCastSetup, TvTermsModel |
 | Choose standby behavior | TV `system/power_mode` | DeviceSetup, DeviceMenus |
 | Adjust soundbar audio and input | Soundbar `audio`, `input`, `input/current_input` | Soundbar, VolumeControls |
 | Inspect or control setup Wi-Fi | Both `cast/soft_ap_status`, `cast/start_soft_ap`, `cast/stop_soft_ap` | DeviceWifi |
@@ -148,6 +149,14 @@ A negative answer blocks app launches, including TV browser shortcuts and automa
 for that pairing. An unavailable value leaves the last known restriction in place. Lumo does
 not write this field. The recorded menu has no separate command for withdrawing acceptance.
 The setup guide sends the TV's Home and Menu keys only when requested.
+
+**Cast Settings** keeps the setup guide available even after acceptance. A paired TV
+reported accepted terms with Google’s separate privacy choice off. The two fields can
+vary independently. Only the terms field controls the TV app restriction. **Check again**
+reads both fields on the selected TV. Missing or unexpected values remain unknown.
+The observed Cast menu has no separate action for reopening Google’s privacy prompt.
+The guide cannot force a completed TV setup to show it again. No Cast consent field
+is included in a settings backup or written by restore.
 
 On tested firmware, privacy readings changed after the terms were accepted. The values saved at
 pairing describe setup only. Opening or refreshing **TV privacy** reads Viewing Data, Limit Ad

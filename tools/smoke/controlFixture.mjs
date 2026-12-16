@@ -22,6 +22,8 @@ const network = address => ({
 export function controlFixture() {
   const tv = {
     ...network('10.0.2.41'),
+    cast:folder('Cast settings'),
+    'cast/google_privacy_policy':{TYPE:'T_STRING_V1',NAME:'Google User Opt-In Privacy Policy',VALUE:'FALSE'},
     'audio/tv_speakers':choice('Speakers','Off'),
     'audio/surround_sound':choice('Surround sound','Off'),
     'audio/equalizer':folder('Equalizer',false),
@@ -55,6 +57,7 @@ export function controlFixture() {
     cast:folder('Cast settings'),
     'cast/device_name':{TYPE:'T_STRING_V1',NAME:'Device name',VALUE:'Studio bar'},
     'cast/receiver_name':{TYPE:'T_STRING_V1',NAME:'Receiver name',VALUE:'Listening room'},
+    'cast/google_privacy_policy':{TYPE:'T_STRING_V1',NAME:'Google User Opt-In Privacy Policy',VALUE:'On'},
   };
   const writes = [];
   for (const inventory of [tv,soundbar]) {

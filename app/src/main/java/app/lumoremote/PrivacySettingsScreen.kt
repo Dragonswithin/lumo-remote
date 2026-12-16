@@ -207,14 +207,8 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, 
 @Composable
 private fun PrivacyTerms(snapshot: PrivacySnapshot) {
     HorizontalDivider()
-    val status =
-        when (snapshot.terms) {
-            TvTerms.ACCEPTED -> R.string.privacy_terms_accepted
-            TvTerms.PENDING -> R.string.privacy_terms_pending
-            TvTerms.UNKNOWN -> R.string.privacy_terms_unknown
-        }
     Text(
-        stringResource(status),
+        stringResource(snapshot.terms.label),
         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         style = MaterialTheme.typography.titleMedium,
     )

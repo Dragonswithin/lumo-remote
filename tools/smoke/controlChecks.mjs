@@ -1,6 +1,36 @@
 // Exercise live, per-control permissions using only the disposable emulator and loopback devices.
 import assert from 'node:assert/strict';
 
+async function checkCastSetup({devices,tap,until,ui,capture,reveal}) {
+  const mock = devices.controls;
+  const keyCount = devices.keys.length;
+  const writeCount = mock.writes.length;
+  const source = devices.panel().source;
+  assert.equal(devices.panel().termsAccepted,true);
+  await reveal('Cast settings',true);
+  await tap('Cast settings');
+  await capture('cast-setup','Google privacy opt-in · Off');
+  assert(!(await ui()).some(n=>n.text==='Google User Opt-In Privacy Policy'));
+  await tap('Review Cast setup on TV');
+  await capture('cast-review','Google Cast setup');
+  const reading = status => until('read terms and opt-in '+status,async () =>
+    (await ui()).some(n=>n.text.includes('SmartCast terms · Accepted') &&
+      n.text.includes('Google privacy opt-in · '+status)));
+  await tap('Check again');
+  await reading('Off');
+  mock.tv['cast/google_privacy_policy'].VALUE = 'TRUE';
+  await tap('Check again');
+  await reading('On');
+  await tap('Close');
+  await capture('cast-opted-in','Google privacy opt-in · On');
+  assert.equal(devices.keys.length,keyCount);
+  assert.equal(devices.panel().source,source);
+  assert.equal(mock.writes.length,writeCount);
+  assert.equal(mock.soundbar['cast/google_privacy_policy'].VALUE,'On');
+  await tap('Back');
+  console.log('PASS: TV Cast setup is available after terms acceptance and checks both choices without sending keys.');
+}
+
 export async function checkControls(context) {
   const {ui,tap,type,hold,until,goRemote,devices,capture,labelMatches,reveal} = context;
   const mock = devices.controls;
@@ -77,6 +107,7 @@ export async function checkControls(context) {
     await tap('Apply');
     await ready('Rename · StudioTV');
     await tap('Back');
+    await checkCastSetup(context);
     await network('tv',mock.tv);
     await hold('Picture mode',false);
     await capture('picture-controls','Calibration');
@@ -124,6 +155,7 @@ export async function checkControls(context) {
     await tap('Soundbar settings');
     await tap('Cast settings');
     await ready('Rename · Studio bar');
+    assert(!(await ui()).some(n=>n.text==='Review Cast setup on TV'));
     await tap('Rename · Listening room');
     await type('Name','2',true);
     // Put only the fixture in standby between opening the editor and submitting the change.

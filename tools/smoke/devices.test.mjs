@@ -441,6 +441,24 @@ async function pairedTvMenu({devices, request}) {
     request('tv', '/menu_native/'+view+'/tv_settings/'+key, body, pair.ITEM.AUTH_TOKEN);
 }
 
+test('a TV can have accepted Cast terms and an independent Google privacy choice', async t => {
+  const target = await fixture(t);
+  const tv = await pairedTvMenu(target);
+  const {devices,request} = target;
+  devices.controls.active = true;
+  devices.setLink('bar','ethernet',true);
+  const field = 'cast/google_privacy_policy';
+  const read = async () => [
+    (await tv('cast/tos_accepted')).ITEMS[0].VALUE,
+    (await tv(field)).ITEMS[0].VALUE,
+    (await request('bar','/menu_native/dynamic/audio_settings/'+field)).ITEMS[0].VALUE,
+  ];
+  assert.deepEqual(await read(),['true','FALSE','On']);
+  devices.requireTerms();
+  assert.deepEqual(await read(),['false','FALSE','On']);
+  assert.deepEqual(devices.controls.writes,[]);
+});
+
 test('a TV setup broadcast can stop without changing the soundbar or the wired link', async t => {
   const target = await fixture(t);
   const {devices,request} = target;

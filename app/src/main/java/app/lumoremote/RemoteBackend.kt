@@ -128,6 +128,11 @@ internal class RemoteBackend(context: Context) {
     fun checkBroadcast(target: String, type: WifiDevice, previous: SetupWifiStatus) =
         DeviceWifi(settingsDevice(target, type), type).checkBroadcast(previous)
 
+    fun castSetup(target: String, terms: TvTerms? = null): TvCastSetup {
+        val tv = settingsDevice(target, WifiDevice.TV)
+        return tv.readCastSetup(terms ?: tv.readTvTerms())
+    }
+
     fun <T> picture(target: String, writing: Boolean = false, read: PictureModes.() -> T): T =
         synchronized(settingsLock) {
             val device = device(target, "tv")

@@ -34,7 +34,7 @@
     <string name="help_bar_dhcp_mode">Gets a network address automatically from the router. Shown read-only.</string>
     <string name="help_bar_eco_power">Saves power after a period without sound. If the soundbar drops off the network in standby, try turning Eco Power off so Lumo can wake it.</string>
     <string name="help_bar_eq">A sound preset for the soundbar. Direct turns its processing off.</string>
-    <string name="help_bar_google_privacy_policy">Records that Google\'s data-sharing opt-in was accepted during Chromecast setup. It is read-only here. Google Home manages it.</string>
+    <string name="help_bar_google_privacy_policy">Shows the Google privacy choice this soundbar reports. It is separate from the TV’s choice and the soundbar’s Cast terms.</string>
     <string name="help_bar_input_auto_detect">Asks the soundbar to look for an input that is receiving sound and switch to it.</string>
     <string name="help_bar_learn_volume_down">Point the other remote at the soundbar and press Volume down when prompted.</string>
     <string name="help_bar_learn_volume_mute">Point the other remote at the soundbar and press Mute when prompted.</string>
@@ -47,7 +47,7 @@
     <string name="help_bar_system_speaker_test_left">Plays a test tone from the soundbar\'s left speaker only.</string>
     <string name="help_bar_system_speaker_test_right">Plays a test tone from the soundbar\'s right speaker only.</string>
     <string name="help_bar_system_speaker_test_subwoofer">Plays a test tone from the subwoofer only, to check it is connected and working.</string>
-    <string name="help_bar_tos_accepted">Records that Google\'s Cast terms were accepted during setup. Read-only.</string>
+    <string name="help_bar_tos_accepted">Shows whether the soundbar reports its Cast terms as accepted.</string>
     <string name="help_bar_trusurround">DTS TruSurround makes the sound seem wider.</string>
     <string name="help_bar_truvolume">DTS TruVolume reduces sudden changes in loudness.</string>
     <string name="help_bar_vizio_tv_remote">Lets a physical Vizio TV remote change the soundbar volume or mute it. To choose what Lumo controls over the network, open Volume controls on the TV remote.</string>
