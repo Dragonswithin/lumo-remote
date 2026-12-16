@@ -390,13 +390,6 @@ internal fun SettingsDirectory(
                 !shell.switching,
                 shell::setShowAllDevices,
             )
-            if (roster.showAllDevices)
-                SettingsLink(
-                    stringResource(R.string.device_groups),
-                    { navigate("groups") },
-                    detail = stringResource(if (roster.groupAvailable) R.string.manage_groups else R.string.group_pair),
-                    enabled = !shell.switching && roster.groupAvailable,
-                )
             PreferenceSwitch(
                 stringResource(R.string.auto_dim),
                 stringResource(

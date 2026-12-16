@@ -20,8 +20,18 @@ export async function checkGroups({ui, tap, type, devices, capture, labelMatches
   await tap('Settings');
   await ready(toggle);
   assert(!(await ui()).some(n=>labelMatches(n,'Device groups',true)));
-  await tap(toggle);
-  await tap('Device groups');
+  const enableAndManage = async () => {
+    await tap(toggle);
+    assert(!(await ui()).some(n=>labelMatches(n,'Device groups',true)), 'Duplicate group editor in Settings');
+    await tap('Back to Remote');
+    await ready('Soundbar settings');
+    assert(!(await ui()).some(n=>labelMatches(n,'Device groups',true)));
+    await tap('Next remote');
+    await ready('Device groups');
+    await tap('Device groups');
+    await ready('Create group');
+  };
+  await enableAndManage();
   const create = async (name, device) => {
     await tap('Create group');
     await type('Group name',name);
@@ -36,9 +46,7 @@ export async function checkGroups({ui, tap, type, devices, capture, labelMatches
   await create('Den','Test Display');
   await create('Music','Test Soundbar');
   await capture('groups','Music');
-  await tap('Back to Settings');
   await tap('Back to Remote');
-  await tap('Next remote');
   await tap(select('All devices'));
   await tap('Den');
   await ready('Power on group');
@@ -60,13 +68,13 @@ export async function checkGroups({ui, tap, type, devices, capture, labelMatches
   await ready(select('Music'));
   assert.deepEqual(devices.keys.slice(start),[['tv',11,1],['bar',5,0]]);
   await tap('Settings');
+  assert(!(await ui()).some(n=>labelMatches(n,'Device groups',true)));
   await tap(toggle);
-  await until('group hidden while selected',async()=>!(await ui()).some(n=>n.text==='Device groups'));
+  await ready('Soundbar settings backups');
   await tap('Back to Remote');
   await ready('Soundbar settings');
   await tap('Settings');
-  await tap(toggle);
-  await tap('Device groups');
+  await enableAndManage();
   await tap('Music');
   await tap('Test Display');
   await tap('Save group');
@@ -84,8 +92,7 @@ export async function checkGroups({ui, tap, type, devices, capture, labelMatches
   await ready('Delete Music?');
   await tap('Delete group');
   await until('no remaining groups',async()=>!(await ui()).some(n=>n.text==='Music'));
-  await tap('Back to Settings');
-  await tap('Back to Remote');
+  await shell('input','keyevent','BACK');
   await ready('Soundbar settings');
   assert.equal(devices.keys.length,start+2);
   console.log('PASS: opt-in only, named power and volume, exact membership, edits, hiding, recovery and deletion.');

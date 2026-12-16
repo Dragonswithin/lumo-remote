@@ -55,7 +55,7 @@ These Android 17 screenshots use simulated devices. The setup access point is th
 
 ## Optional group remote
 
-**Settings → App settings → Show All devices remote** starts off. Turn it on with two or more paired devices to use **All devices**. Open **Device groups** below the switch to create groups, edit their names and membership or delete them. Each group can include TVs and soundbars. The same device can belong to multiple groups.
+**Settings → App settings → Show All devices remote** starts off. Turn it on with two or more paired devices. Select **All devices** in the remote picker and tap **Device groups** below the volume controls to create groups, change membership, rename or delete them. Each group can include TVs and soundbars. The same device can belong to multiple groups.
 
 On **All devices**, use **Control group** to select the recipients. The remote lists the devices in the selected group and remembers the selection. Power and volume go to exactly those members, independently of the volume destination on each TV. An individual TV’s Power button still follows its audio assignment. See the [two-room example](../README.md#control-a-group-of-devices).
 

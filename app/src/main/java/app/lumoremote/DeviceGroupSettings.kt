@@ -34,7 +34,7 @@ internal fun DeviceGroupsScreen(roster: DeviceRoster, shell: RemoteShellModel, b
     NativeSettingsPage(
         stringResource(title),
         back = if (editing != null) close else back,
-        backLabel = stringResource(if (editing == null) R.string.label_settings else R.string.device_groups),
+        backLabel = stringResource(if (editing == null) R.string.label_remote else R.string.device_groups),
     ) {
         StatusMessage(shell.message)
         if (editing != null) {

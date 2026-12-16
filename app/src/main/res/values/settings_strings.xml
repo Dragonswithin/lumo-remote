@@ -56,7 +56,7 @@
     <string name="label_adjust_settings">Adjust settings</string>
     <string name="label_app_settings">App settings</string>
     <string name="show_all_devices">Show All devices remote</string>
-    <string name="show_all_devices_detail">Add a remote for power and volume on every paired device when you have two or more.</string>
+    <string name="show_all_devices_detail">With two or more devices paired, use this remote to create groups and control power and volume.</string>
     <string name="auto_dim">Auto dim</string>
     <string name="auto_dim_detail">Dim Lumo in dark rooms. Your phone’s normal brightness returns in brighter light or when you leave the app.</string>
     <string name="auto_dim_level">Dark-room brightness</string>

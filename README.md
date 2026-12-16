@@ -185,8 +185,8 @@ Before deleting or resetting a mode, check its name in the confirmation. Lumo ca
 ### Control a group of devices
 
 1. Turn on **Settings → App settings → Show All devices remote**. The remote appears when at least two devices are paired.
-2. To make a group, open **Device groups → Create group**, give it a name, check its members and tap **Save group**. You can use a device in several groups.
-3. On the remote, tap the device name and choose **All devices**. Use **Control group** to choose a saved group or **All devices**. Check the member list before pressing Power or volume.
+2. Tap the device name on your remote and choose **All devices**. Below the volume keys, tap **Device groups → Create group**. Give it a name, check its members and tap **Save group**. You can use a device in several groups.
+3. Return to the remote and use **Control group** to choose a saved group or **All devices**. Check the member list before pressing Power or volume.
 
 For example, put your bedroom TV and soundbar in a **Bedroom** group. Select **Bedroom** and tap **Power on group** to wake those two devices. Other rooms stay as they were. Lumo reports which members answered and remembers the selected group when you reopen the app.
 

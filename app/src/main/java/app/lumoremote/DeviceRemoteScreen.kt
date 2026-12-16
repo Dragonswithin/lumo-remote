@@ -98,7 +98,7 @@ internal fun DeviceRemoteScreen(
                     StatusMessage(model.message)
                     when {
                         shell.switching -> Text(stringResource(R.string.label_switching_remote))
-                        all -> GroupControls(roster, model, shell::selectGroup)
+                        all -> GroupControls(roster, model, shell::selectGroup) { navigate("groups") }
                         selected == null ->
                             Button(onClick = { navigate("welcome") }) {
                                 Text(stringResource(R.string.label_set_up_a_remote))
@@ -280,7 +280,12 @@ internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) {
 }
 
 @Composable
-private fun GroupControls(roster: DeviceRoster, model: DeviceRemoteModel, select: (String) -> Unit) {
+private fun GroupControls(
+    roster: DeviceRoster,
+    model: DeviceRemoteModel,
+    select: (String) -> Unit,
+    manage: () -> Unit,
+) {
     val target = roster.groupTarget ?: return
     val result = model.groupResult.takeIf { it.target == target } ?: GroupResult()
     val all = target.everyone
@@ -330,6 +335,12 @@ private fun GroupControls(roster: DeviceRoster, model: DeviceRemoteModel, select
             model.group("volume-up", target)
         }
     }
+    RemoteKey(
+        stringResource(R.string.device_groups),
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !result.busy,
+        click = manage,
+    )
     val actionLabel =
         when (result.action) {
             "volume-up" -> stringResource(R.string.label_volume_up)
@@ -380,5 +391,4 @@ private fun GroupControls(roster: DeviceRoster, model: DeviceRemoteModel, select
             ?.let { Text(it.error?.text() ?: stringResource(R.string.group_sent, actionLabel)) }
     }
     SettingsNote(stringResource(R.string.group_step))
-    if (roster.groups.isEmpty()) SettingsNote(stringResource(R.string.first_group_hint))
 }

@@ -360,7 +360,7 @@ class MainActivity : ComponentActivity() {
         }
         val parent =
             when {
-                page == "privacy" || page == "groups" || backupPage != null -> "settings"
+                page == "privacy" || backupPage != null -> "settings"
                 else -> "remote"
             }
         BackHandler(enabled = page != "remote" && page !in setupPages) {
@@ -553,8 +553,9 @@ class MainActivity : ComponentActivity() {
                     MenuSettingsScreen(menu, roster.label(row), ::navigate)
                 }
             }
-            page == "groups" && roster.groupAvailable -> DeviceGroupsScreen(roster, shell) { navigate("settings") }
-            page == "settings" || page == "groups" || backupPage != null ->
+            page == "groups" && roster.groupAvailable -> DeviceGroupsScreen(roster, shell) { navigate("remote") }
+            page == "groups" -> LaunchedEffect(Unit) { navigate("remote") }
+            page == "settings" || backupPage != null ->
                 SettingsDirectory(
                     roster,
                     shell,

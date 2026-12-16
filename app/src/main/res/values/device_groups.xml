@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_groups">Device groups</string>
-    <string name="manage_groups">Create, edit or delete groups for the All devices remote.</string>
-    <string name="group_pair">Pair at least two devices to use the All devices remote.</string>
-    <string name="first_group_hint">To control one room at a time, create a group in Settings → Device groups.</string>
     <string name="groups_help">Choose a group on the All devices remote to control its power and volume. Tap a group here to edit it.</string>
     <string name="group_members_help">Only checked devices receive commands. Include the soundbar if you want it to follow the TV in this group.</string>
     <string name="create_group">Create group</string>
