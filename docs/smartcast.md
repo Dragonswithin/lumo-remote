@@ -70,7 +70,7 @@ input-list read for a TV. The move preserves the device ID, volume links and set
 | Check whether TV apps require a terms review | TV `cast/tos_accepted` (read only) | TvAppAccess |
 | Choose standby behavior | TV `system/power_mode` | DeviceSetup, DeviceMenus |
 | Adjust soundbar audio and input | Soundbar `audio`, `input`, `input/current_input` | Soundbar, VolumeControls |
-| Inspect or control setup Wi-Fi | Soundbar `cast/soft_ap_status`, `cast/start_soft_ap`, `cast/stop_soft_ap` | Soundbar |
+| Inspect or control setup Wi-Fi | Both `cast/soft_ap_status`, `cast/start_soft_ap`, `cast/stop_soft_ap` | DeviceWifi |
 | Check link, scan and connect | Both `network` trees | DeviceWifi |
 
 Use the `tv_settings` root for a TV and `audio_settings` for a soundbar. Paths in the
@@ -80,7 +80,7 @@ is awake. The similarly named System setting chooses how a TV behaves in standby
 During TV setup, on TV privacy refresh and before launching apps, Lumo reads the dynamic
 `cast/tos_accepted` value. TV privacy shows only the current answer, separate from the verified
 privacy count. Confirmed acceptance and an available `system/reset_and_admin/factory_reset`
-action let the user open the existing reset menu. Navigation sends no reset command.
+action let Lumo explain where the single reset control lives under **System → Reset & admin**.
 A negative answer blocks app launches, including TV browser shortcuts and automatic Home,
 for that pairing. An unavailable value leaves the last known restriction in place. Lumo does
 not write this field. The recorded menu has no separate command for withdrawing acceptance.
@@ -115,14 +115,29 @@ Clearing the name restores the original label. This was verified on an inactive 
 without switching the active source.
 
 `SettingsBackups` verifies the selected device and reads only the relevant menu tree.
-`SettingsArchive` keeps the original TV file and an independent soundbar file. Soundbar
-settings are global. Only supported tuning, input names and specific system preferences
+`SettingsArchive` keeps the original TV file and an independent soundbar file. Each device has
+its own automatic backup preference. Older files supply the initial choice for that device type.
+A soundbar's settings apply across its inputs. Only supported tuning, input names and specific system preferences
 are eligible. An empty input name is a restorable value. When a soundbar omits its model
 from device info, Lumo can use an explicit model attribute from its LAN advertisement
 after verifying the paired certificate and serial. A display name cannot identify the model.
 
 The recorded soundbar menu has no LED brightness or light switch. Its `system/eco_power`
-setting controls standby. The TV's power indicator setting belongs to the TV alone.
+preference is independent of the TV's standby policy and power indicator.
+
+The TV's Power button uses the selected TV's volume destination. When a bar is linked,
+Lumo sends the TV's explicit power key first. After acknowledgment it checks the bar, skips
+a matching state and uses the corresponding discrete key if needed. The soundbar remote
+commands only its own bar. A bar can report awake for about 35 seconds after accepting
+standby. Lumo allows 48 seconds for that transition and defers a linked wake during it.
+The app never rewrites Eco Power as part of a power request.
+
+The **Network** page reads `cast/soft_ap_status` even on Ethernet. Internet connectivity
+does not indicate whether the setup broadcast is active. Only a known On or Off state
+and a supported, writable action enable the button. After confirmation, Lumo rechecks
+the state, uses the action's current hash and value if needed, then verifies the broadcast.
+The generic Cast menu omits these fields. Network details combine repeated address fields
+from the network, manual setup and system information trees.
 
 During Wi-Fi setup, Lumo reads `connection_type`, `connection_status` and, when applicable,
 `current_ssid_name`. It brackets a scan with `start_ap_search` and `stop_ap_search`, and reads
@@ -163,7 +178,13 @@ For an active Jellyfin player Lumo uses the server’s
 [PlayPause, Stop and Seek commands](https://github.com/jellyfin/jellyfin/blob/master/MediaBrowser.Model/Session/PlaystateCommand.cs).
 It checks the foreground page, player session and media item before sending a command.
 
-Group commands use volume up, volume down, power off and power on. Soundbar mute uses
+The All devices remote starts hidden. A named group stores local pairing IDs, so a change of
+network address leaves membership intact. Before sending volume up, volume down, standby or
+wake, Lumo checks the selected group and its members against the saved roster. Each member
+receives its own key once. The TV's audio assignment does not add a soundbar to a group.
+If the selected group disappears, Lumo returns to an individual remote.
+
+Soundbar mute uses
 `audio/mute` with a known destination state. TV volume and mute use keys. The TV's reported
 volume can be read-only. An available soundbar can still receive volume commands in TV standby.
 The soundbar's TV remote option concerns physical remote compatibility. Use Lumo's per-TV volume
