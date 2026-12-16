@@ -111,6 +111,12 @@ Lumo checks the saved certificate and serial number, then reads the soundbar’s
 
 Automatic recovery needs local device discovery and a unique serial number. For older pairings, open the remote once while the device is reachable so Lumo can learn its serial number. If Lumo can’t verify a single match, it leaves the existing remote alone. A factory reset can erase a TV pairing and requires a new PIN.
 
+### Test the connection or change IP settings
+
+Open **Network** by holding **Menu** on a TV remote or tapping **Soundbar settings** on a soundbar remote. Choose **Network details** for the built-in connection test and any available **IP settings**.
+
+**Changing the address can disconnect the remote.** Check the router for conflicts first. Review the selected device and values before tapping **Apply**. Lumo sends the change once and reports whether it could verify the result. See [Network details](docs/settings.md#network-details) for manual addresses and DHCP.
+
 ### Change Wi-Fi on a paired TV or soundbar
 
 1. Select the TV and turn it on. While Lumo can still reach it, hold **Menu** on the remote and open **Network → Change Wi-Fi network**.
@@ -163,7 +169,7 @@ The playback row appears only on **SmartCast**. Tap **Rewind** or **Fast forward
 
 During Jellyfin playback, the icon follows the player. **Stop** ends the video, and seeking leaves the player’s pause state alone.
 
-Available settings depend on the device.
+Each remote uses the controls its device currently allows. **Tuning**, **Closed Captions** and per-input picture adjustments can still work when a TV marks their menu inactive. Use **Check availability** on a picture page or **Refresh** in a menu to check again. The [control review](docs/smartcast.md#tv-and-soundbar-control-review) covers supported controls and remaining restrictions.
 
 - **Power.** Lumo enables Quick Start during pairing on TVs that offer it. Hold **Menu** and choose **System → Power Mode** to change it later. Eco Mode can disconnect the TV in standby. If that happens, use the power button on the TV. Until the TV confirms it is on, TV keys, TV launches and TV settings stay disabled. Power, phone links and volume routed to a reachable soundbar remain available.
 - **Channels and number pad.** These start hidden. For a TV with a tuner, select that TV and turn on **Settings → Show channel controls**. Return to **Remote** to use **CH−**, **Number pad** and **CH+** below the direction pad. Each digit goes straight to the TV. For a subchannel, tap **7**, **−**, **2**, then **OK**. **Previous channel** returns to the last station. The choice is saved separately on this phone for each TV. Soundbar and group remotes never show these keys.
@@ -171,7 +177,7 @@ Available settings depend on the device.
 - **Keyboard.** Select a text field on the TV, then tap **Keyboard**. Lumo sends edits live, up to 200 printable English letters, numbers, spaces or symbols at a time. Backspace also deletes on the TV when the phone field is empty. Dismiss the phone keyboard to return to the handset.
 - **Auto dim.** Lumo uses the phone’s light sensor to dim its own window in a dark room, even while you press buttons. Normal brightness returns in brighter light or when you leave Lumo. This starts on for all remotes. Turn it off under **Settings → App settings → Auto dim**. The **Dark-room brightness** slider under the switch sets how bright Lumo stays in the dark, from 1% to 30% of full brightness (it starts at 3%). Dragging it previews the level on the screen. A phone already set dimmer than the chosen level keeps its own brightness. Phones without a light sensor keep their usual brightness.
 - **Full screen.** Lumo hides Android’s status and navigation bars by default, including in Apps, Settings and setup. Swipe in from the top or bottom edge to show the bars briefly. To keep them visible, turn off **Settings → App settings → Full screen**. Lumo remembers your choice on this phone.
-- **Soundbar.** Select its own remote for power, volume, mute, input and supported tuning controls.
+- **Soundbar.** Select its own remote for power, volume, mute, input and tuning. Surround and volume leveling appear as switches when the bar offers On and Off. Additional modes appear in **Soundbar tuning**. Open **Soundbar settings → Cast Settings** to edit the names the bar makes available.
 - **Screen.** Tap the screen icon to listen with the picture off. A red button with a white check shows that the TV accepted the request. Tap the same button again or press **Exit** to bring the picture back. A brief amber flash means the TV didn’t confirm the change. Lumo remembers the last confirmed request for each TV even after you close the app. The TV doesn’t report its screen state, so changes made with another remote can leave the indicator out of date.
 - **Picture and device menus.** Hold **PIC** for presets, custom modes, calibration and screen size. If the TV disables a picture setting, Lumo shows the value without letting you change it. See the [picture comparison](docs/picture-compatibility.md) for Game Low Latency, Color Space and steps to recover from green bars at 4K and 60 Hz. **More TV settings** and **Soundbar settings** show additional controls reported by that device.
 - **Help and privacy.** Open **Settings → About Lumo Remote** for connection help, version and the offline app privacy policy. The policy is also available before pairing.
@@ -180,7 +186,9 @@ Available settings depend on the device.
 
 Tap **PIC** to see the current picture mode or tap the moon to check the sleep timer. Lumo refreshes both readings after an input change and every 15 seconds while the handset is visible. Opening either list also fetches its current value.
 
-Before deleting or resetting a mode, check its name in the confirmation. Lumo cancels if the TV changes input or mode. If saving a new mode is interrupted and Lumo can’t verify restoration, check the preset and settings listed in the warning.
+Before deleting or resetting a mode, check its name in the confirmation. Lumo cancels if the TV changes input or mode. On TVs with **Lock Picture Mode**, make sure you know the TV’s PIN before locking it. The TV handles any PIN prompt. **Calibration** can offer **Reset Color Tuner** when the TV allows it. Save a settings copy before clearing calibration values.
+
+If saving a new mode is interrupted and Lumo can’t verify restoration, check the preset and settings listed in the warning.
 
 ### Control a group of devices
 
@@ -298,7 +306,9 @@ node --test tools/smoke/*.test.mjs
 node tools/smoke/emulator.mjs TEST_AVD_NAME app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The Android test APK adds discovery checks to the full run. It takes the simulated TV and soundbar offline at their old addresses, advertises them at new ones and checks automatic recovery on both remotes, including a soundbar timeout while the TV stays connected. It checks that only the addresses changed and restarts Lumo to verify the saved pairings.
+The full run checks disabled menus with editable controls, device and input names, soundbar modes, connection tests, IP review and canceled actions on simulated devices. The Android test APK adds discovery checks. It takes the simulated TV and soundbar offline at their old addresses, advertises them at new ones and checks automatic recovery on both remotes, including a soundbar timeout while the TV stays connected. It checks that only the addresses changed and restarts Lumo to verify the saved pairings.
+
+The separate [read-only audit](docs/smartcast.md#optional-read-only-audit) compares menu permissions on individually paired devices. The normal smoke run never contacts your home devices.
 
 ### Try the setup wizard on a desktop
 

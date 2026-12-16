@@ -9,7 +9,7 @@ paths, values and permissions.
 The tab-separated files are searchable by menu path, label or type. A dash means the capture did
 not provide that field. Choices and ranges come from menu metadata. The reference omits saved
 values, network details, credentials, device identifiers and personal names. Lumo reads the TV or
-soundbar when you open a menu. These files are documentation only and stay outside the APK.
+soundbar when you open a menu. The inventories ship only with the optional test package.
 
 ## Why a control can be unavailable
 
@@ -26,15 +26,75 @@ permission to change the value answer different questions.
 4. Before a menu change, Lumo checks the current leaf and validates the requested choice or range.
    A change uses its fresh `HASHVAL` and the device's `MODIFY` request. The client reads the
    result back. An acknowledgement alone does not confirm that a change took effect.
-5. The TV can alter those flags when a signal, input or preset changes. Open the page again for
-   a fresh reading. See [input and latency observations](picture-compatibility.md) for a measured
+5. The TV can alter those flags when a signal, input or preset changes. Use **Check availability**
+   on a picture page, **Refresh** in a menu or reopen the page to read them again.
+   See [input and latency observations](picture-compatibility.md) for a measured
    example, including a display artifact at 4K.
 
 [DeviceMenus](../app/src/main/java/app/lumoremote/DeviceMenus.kt) interprets the wire fields.
+[SettingCapabilities](../app/src/main/java/app/lumoremote/SettingCapabilities.kt) checks the
+available choices, numeric ranges, display names and structured results.
 [SettingRules](../app/src/main/java/app/lumoremote/SettingRules.kt) validates entries and
 [SettingActions](../app/src/main/java/app/lumoremote/SettingActions.kt) lists the actions Lumo
 exposes. A menu item in the inventory does not grant permission to invoke it. Network setup,
-pairing, mode edits, soundbar hotspot control and reset confirmations have dedicated handling.
+pairing, mode edits, setup Wi-Fi and reset confirmations have dedicated handling.
+
+## TV and soundbar control review
+
+The [placement tests](../app/src/test/java/app/lumoremote/SettingsPlacementTest.kt) check
+the 89 TV and 15 soundbar list or level paths outside Cast, network and system status.
+They check for a single route per setting and classify all 36 firmware action paths across
+the two inventories. The [settings guide](settings.md) shows where to find each group.
+
+In a read-only check through an Android 17 phone, the paired TV reported 252 of 254
+reference paths and the soundbar reported 113 of 115. The check deliberately skipped the
+hidden Wi-Fi name and password fields on both. It compared the menu flags with individual
+controls where availability was unclear. These observations describe one configuration.
+The write and cancellation checks used simulated devices.
+
+| Area | What the device reported and how Lumo handles it |
+| --- | --- |
+| TV audio | The equalizer folder was inactive. Its five bands and Audio Mode each advertised a live writable control. **Tuning** checks each one. Turning the speakers off also leaves the other advertised audio choices accessible. |
+| TV captions and geometry | Closed Captions and ten size or position folders were inactive. The caption switch and 20 individual geometry fields still reported permission to edit. Lumo can open these folders and checks each value separately. |
+| TV input names | Six entries in the shared list were disabled. Each corresponding port had a writable name. Lumo falls back to the port, retains its metadata and verifies the new label. |
+| TV picture | The individual Film Mode, Reduce Judder, Reduce Motion Blur and both noise controls were disabled. Two calibration tables lacked current values. Lumo explains the restrictions and leaves those changes unavailable. |
+| TV calibration | In addition to the reference paths, 11 white balance rows reported 33 editable fields. Six color tuner rows reported 27. Lumo reads the individual rows from the TV. |
+| Time | The TV locked the time zone and daylight saving fields. The soundbar allowed both. The bar uses its own flags. |
+| Soundbar | All six input names and the advertised tuning and system preferences allowed edits. On other firmware, a multi-choice surround or leveling setting moves to **Soundbar tuning**. Only a true On/Off pair gets a switch. |
+| Names | The TV’s System and Cast names matched. The bar’s device and receiver names differed. TV System takes precedence when editable. The bar keeps both fields. Lumo accepts 1–24 printable characters and checks the result. |
+| Actions | The soundbar and TV both exposed connection tests. Lumo offers one supported command per device. Picture mode lock, color tuner reset and advertising ID reset each require confirmation when supported. Color tuner reset was disabled on the tested TV. |
+
+An inactive folder never authorizes a write. For ordinary controls the selected device must
+be awake, the field must allow edits and the requested value must match the advertised
+choices or numeric limits and step. Lumo keeps the same individual pairing throughout a
+menu change. Picture actions also check the selected input and mode. Reset requests can be
+acknowledged before the result can be measured. The UI distinguishes a request from a
+verified setting value.
+
+The app excludes system PIN editing, firmware service checks, generic text writes and
+direct changes to status fields. It leaves Wi-Fi profile deletion, TV policy actions
+and audio mode deletion out of the command list. These can affect connectivity, consent
+or saved settings without a verified recovery or readback. Picture locking never asks
+for a PIN on the phone. The TV handles any PIN challenge. A factory reset still requires
+typing `RESET` on the selected device’s confirmation screen.
+
+### Optional read-only audit
+
+[SettingsMap](../app/src/androidTest/java/app/lumoremote/testing/SettingsMap.kt) runs on a
+paired Android 17 debug installation with the matching test APK. It skips a device type
+unless there is exactly one pairing of that type. The transport permits menu GET requests
+only. Output contains public paths, value types, permission flags, counts for additional
+fields and calibration tables, and a name equality check. It omits names, setting values,
+identifiers, addresses and credentials.
+
+The instrumentation briefly closes the app. With the test package installed, run
+
+```sh
+adb -s SERIAL shell am instrument -w app.lumoremote.test/app.lumoremote.testing.SettingsMap
+```
+
+Remove the optional test package with `adb -s SERIAL uninstall app.lumoremote.test`
+when finished. The main app and its pairings remain in place.
 
 ## Transport and commands
 
@@ -72,6 +132,8 @@ input-list read for a TV. The move preserves the device ID, volume links and set
 | Adjust soundbar audio and input | Soundbar `audio`, `input`, `input/current_input` | Soundbar, VolumeControls |
 | Inspect or control setup Wi-Fi | Both `cast/soft_ap_status`, `cast/start_soft_ap`, `cast/stop_soft_ap` | DeviceWifi |
 | Check link, scan and connect | Both `network` trees | DeviceWifi |
+| Edit DHCP and manual IPv4 | Both `network/manual_setup` forms | IpSettings |
+| Run the built-in connection test | Both `network/test_connection` menus | DeviceMenus, SettingActions |
 
 Use the `tv_settings` root for a TV and `audio_settings` for a soundbar. Paths in the
 inventories are relative to those roots. The power status endpoint reports whether the device
@@ -138,6 +200,15 @@ and a supported, writable action enable the button. After confirmation, Lumo rec
 the state, uses the action's current hash and value if needed, then verifies the broadcast.
 The generic Cast menu omits these fields. Network details combine repeated address fields
 from the network, manual setup and system information trees.
+
+For IP changes, [IpSettings](../app/src/main/java/app/lumoremote/IpSettings.kt) requires a live,
+writable `T_MANUAL_IP_CONFIG_V1` form. Only `DHCP_MODE`, `IP_ADDRESS`, `SUBNET_MASK`,
+`DEFAULT_GATEWAY`, `PREF_DNS` and `ALT_DNS` are submitted. Other properties, including
+hardware addresses, stay out of the request. The editor checks the subnet, host and gateway,
+and rejects a new device address already assigned to the phone or another pairing. It cannot
+rule out conflicts elsewhere on the LAN. Lumo compares the current form with the one the
+user reviewed and sends one change to the original paired endpoint. A disconnection leaves
+the change unconfirmed. Normal discovery can then verify the device at its new address.
 
 During Wi-Fi setup, Lumo reads `connection_type`, `connection_status` and, when applicable,
 `current_ssid_name`. It brackets a scan with `start_ap_search` and `stop_ap_search`, and reads
