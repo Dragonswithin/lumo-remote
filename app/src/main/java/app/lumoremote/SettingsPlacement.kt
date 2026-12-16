@@ -17,7 +17,33 @@ internal fun WifiDevice.ownsMenu(page: String) = when (this) {
 private const val NETWORK_INFO = "system/system_information/network_information"
 private const val MANUAL_INFO = "network/manual_setup_info"
 private val portFolder = Regex("devices/[a-z0-9_]+")
-private val barKeys = setOf("volume", "mute", "trusurround", "truvolume")
+private const val INPUT_NAMES = "devices/name_input"
+
+private fun MenuEntry.groupRename() = kind == ControlKind.TEXT && enabled && !fixed
+
+/** A disabled folder can still contain live controls. Only explore these ordinary user menus. */
+internal val MenuEntry.canOpen: Boolean
+    get() = kind == ControlKind.MENU && path != null && (
+        enabled || path == "audio/equalizer" || path == "closed_captions" ||
+            portFolder.matches(path.substringBeforeLast('/')) &&
+            path.substringAfterLast('/') in setOf("picture_size", "picture_position")
+    )
+
+/** The audio screens start inside the firmware menu tree. Back from a child returns to that screen. */
+internal fun parentMenu(route: String): String {
+    val home = route.substringBefore('/')
+    val parent = route.substringBeforeLast('/')
+    return when (parent) {
+        "audio/audio", "bar-tuning/audio", "tv-tuning/audio/equalizer" -> home
+        else -> parent
+    }
+}
+
+private fun MenuEntry.onBarRemote() = when (name) {
+    "volume", "mute" -> true
+    "trusurround", "truvolume" -> switchChoices() != null
+    else -> false
+}
 private val broadcastKeys = setOf(
     "soft_ap_mode", "soft_ap_status", "soft_ap_config", "soft_ap_ssid", "start_soft_ap", "stop_soft_ap"
 )
@@ -68,11 +94,14 @@ internal fun menuEntries(
     val rows = read(folder)
     if (folder == "network") return networkDetails(rows, connection, ::optional)
     val tv = type == WifiDevice.TV
-    val input = tv && portFolder.matches(folder) && folder != "devices/name_input"
+    fun editableName(path: String, key: String) = optional(path).any {
+        it.name == key && it.kind == ControlKind.TEXT && it.enabled && !it.fixed
+    }
+    val input = tv && portFolder.matches(folder) && folder != INPUT_NAMES
     val groupedNames = input && rows.any { it.name == "name_input" } &&
-        optional("devices").any { it.enabled && it.path == "devices/name_input" } &&
-        optional("devices/name_input").any {
-            it.kind == ControlKind.TEXT && it.name == folder.substringAfter('/')
+        optional("devices").any { it.enabled && it.path == INPUT_NAMES } &&
+        optional(INPUT_NAMES).any {
+            it.groupRename() && it.name == folder.substringAfter('/')
         }
     val test = if (folder == "network/test_connection")
         rows.filter { it.name == "test_connection" || it.name == "retest" }
@@ -82,20 +111,26 @@ internal fun menuEntries(
     for (entry in rows.distinctBy { it.name }) {
         val name = entry.name
         val visible = when {
-            folder == "cast" -> name !in broadcastKeys && (!tv || name != "tos_accepted")
+            folder == "cast" -> name !in broadcastKeys && (!tv || name != "tos_accepted" &&
+                (name != "device_name" || !editableName("system", "cast_name")))
+            folder == "system" && name == "cast_name" && tv -> entry.enabled && entry.kind == ControlKind.TEXT ||
+                !editableName("cast", "device_name")
+            folder.startsWith("system/system_information/") && name == "cast_name" ->
+                !(tv && editableName("system", "cast_name") || editableName("cast", "device_name"))
             folder == "system/system_information" -> name != "network_information"
             test != null && (name == "test_connection" || name == "retest") -> entry == test
             !tv && folder.isEmpty() -> name != "input" && name != "audio"
             !tv && folder == "input" -> entry.kind == ControlKind.TEXT
             !tv && folder == "system" -> name != "sleep_timer"
-            !tv && folder == "audio" ->
-                page == "bar-tuning" && name !in barKeys && name != "bluetooth_pair" && entry.kind != ControlKind.MENU
+            !tv && folder == "audio" -> page == "bar-tuning" && !entry.onBarRemote() && name != "bluetooth_pair"
             !tv -> true
             folder.isEmpty() -> name !in setOf("picture", "audio", "devices")
-            folder == "audio" -> page == "audio" && name != "mute" && name != "volume" &&
-                (name == "equalizer" || entry.kind != ControlKind.MENU)
-            folder == "audio/equalizer" -> page == "tv-tuning" &&
-                (name == "audio_mode" || entry.kind == ControlKind.RANGE)
+            folder == "audio" -> page == "audio" && name != "mute" && name != "volume"
+            folder == "audio/equalizer" -> page == "tv-tuning"
+            folder == "devices" && entry.path == INPUT_NAMES -> entry.enabled && optional(INPUT_NAMES).any {
+                it.groupRename()
+            }
+            folder == INPUT_NAMES -> entry.groupRename()
             folder == "devices" -> name != "current_input" && name != "current_inputs"
             input -> name !in setOf("picture_size", "picture_position", "hdmi_color") &&
                 !(groupedNames && name == "name_input")

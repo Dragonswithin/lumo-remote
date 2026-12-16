@@ -23,6 +23,9 @@ internal fun SoundbarControls(
     val bar = model.bar
     val reachable = bar != null && !model.barOffline && !model.changingPower
     val enabled = reachable && model.power == DevicePower.ON
+    val mute = bar?.controls?.get("mute")
+    val muted = mute?.value.equals("On", true)
+    val muteOptions = mute?.switchChoices()
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -52,7 +55,7 @@ internal fun SoundbarControls(
         if (reachable)
             Text(
                 stringResource(
-                    if (bar.controls["mute"]?.value == "On") R.string.muted_volume
+                    if (muted) R.string.muted_volume
                     else R.string.level_reading,
                     bar.controls["volume"]?.value ?: "—",
                 )
@@ -75,15 +78,15 @@ internal fun SoundbarControls(
                     R.drawable.remote_louder,
                 ),
             )) {
-            val muted = bar?.controls?.get("mute")?.value == "On"
             val press = {
-                if (action == "mute")
-                    model.changeSetting("audio", "mute", if (muted) "Off" else "On")
-                else model.key(action)
+                if (action == "mute") {
+                    if (muteOptions != null)
+                        model.changeSetting("audio", "mute", if (muted) muteOptions.first else muteOptions.second)
+                } else model.key(action)
             }
-            val keyEnabled =
-                if (action == "mute") enabled && bar?.controls?.get("mute")?.enabled == true
-                else reachable && bar?.controls?.get("volume")?.enabled == true
+            // A read-only level does not disable the volume keys. Some bars also wake on a volume key.
+            val keyEnabled = if (action == "mute") enabled && muteOptions != null && mute.enabled
+                else reachable && model.power != DevicePower.UNKNOWN
             ConsoleButton(
                 press,
                 Modifier.weight(1f).height(48.dp).shortTapOnly(),
@@ -102,8 +105,9 @@ internal fun SoundbarControls(
                 "truvolume" to stringResource(R.string.label_even_out_loudness),
             )) {
             val entry = bar.controls[key] ?: continue
-            val on = entry.value == "On"
-            val available = enabled && entry.enabled && entry.value in listOf("On", "Off")
+            val (offValue, onValue) = entry.switchChoices() ?: continue
+            val on = entry.value.equals(onValue, true)
+            val available = enabled && entry.enabled
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1f).heightIn(min = 48.dp).focusRing().toggleable(
@@ -111,7 +115,7 @@ internal fun SoundbarControls(
                         available,
                         Role.Switch,
                     ) {
-                        model.changeSetting("audio", key, if (it) "On" else "Off")
+                        model.changeSetting("audio", key, if (it) onValue else offValue)
                     },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

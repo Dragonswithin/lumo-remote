@@ -77,7 +77,7 @@ internal fun SettingControl(
 ) {
     val reset = entry.typed != null
     val help = settingHelp(kind, folder, entry.name)
-    val inlineHelp = (kind == "tv" && entry.name == "power_mode") ||
+    val inlineHelp = (kind == "tv" && entry.name in setOf("power_mode", "game_low_latency")) ||
         (kind == "soundbar" && entry.name == "eco_power")
     val writable = enabled && entry.enabled && !entry.fixed
     val value = entry.value
@@ -97,7 +97,7 @@ internal fun SettingControl(
                         { entry.path?.let(open) },
                         detail = if (entry.path == "network")
                             stringResource(R.string.network_hint) else "",
-                        enabled = writable,
+                        enabled = enabled && entry.canOpen,
                         modifier = Modifier.weight(1f),
                     )
                 reset ->
@@ -125,7 +125,13 @@ internal fun SettingControl(
                                 ?: if (inherited) stringResource(R.string.label_use_preset)
                                 else null,
                             writable,
-                            select = change,
+                            select = { choice ->
+                                if (entry.confirm == null) change(choice)
+                                else if (choice != value) {
+                                    editor.open(folder, entry)
+                                    editor.edit(choice)
+                                }
+                            },
                         )
                     }
             }
@@ -139,6 +145,7 @@ internal fun SettingControl(
             if (help != null && !inlineHelp) SettingHelpButton(label, help)
         }
         if (inlineHelp && help != null) SettingsNote(stringResource(help))
+        entry.availabilityHint()?.let { SettingsNote(stringResource(it)) }
         when {
             entry.fixed -> Unit
             entry.kind == ControlKind.TEXT ->
@@ -155,6 +162,7 @@ internal fun SettingControl(
             val title =
                 when {
                     reset -> stringResource(R.string.factory_reset_confirmation, target)
+                    entry.kind == ControlKind.CHOICE -> stringResource(R.string.label_with_detail, label, editor.input)
                     folder == EDIT_MODES && target.isNotBlank() ->
                         stringResource(R.string.label_with_detail, label, target)
                     bounds != null -> "$label (${bounds.low}–${bounds.high})"
@@ -184,7 +192,7 @@ internal fun SettingControl(
                                     stringResource(R.string.type_phrase, entry.typed)
                                 entry.named != null || entry.kind == ControlKind.TEXT ->
                                     stringResource(R.string.label_name)
-                                entry.kind == ControlKind.ACTION -> null
+                                entry.kind == ControlKind.ACTION || entry.kind == ControlKind.CHOICE -> null
                                 else -> label
                             }
                         if (labelText != null)

@@ -93,9 +93,9 @@ internal class VolumeControls {
                         menu.items("audio")["mute"]
                             ?: unavailable(Guidance(R.string.issue_missing_mute))
                     val next =
-                        when (setting.live?.string("VALUE")) {
-                            "On" -> "Off"
-                            "Off" -> "On"
+                        when (setting.live?.string("VALUE")?.lowercase()) {
+                            "on" -> "Off"
+                            "off" -> "On"
                             else -> unavailable(Guidance(R.string.issue_bar_mute_unknown))
                         }
                     mute = menu.change("audio", "mute", next, setting).toString()
@@ -106,7 +106,7 @@ internal class VolumeControls {
             // Sync follows the confirmed level on the monitor. Never redirect a failed press.
             val tvError = attempt {
                 if ((action == "mute" || !route.sync) && tv.speakers()) {
-                    if (action != "mute" || mute != null && tv.value(TV_AUDIO + "mute") != mute)
+                    if (action != "mute" || mute != null && !tv.value(TV_AUDIO + "mute").toString().equals(mute, true))
                         tv.key(key, "tv")
                 }
             }

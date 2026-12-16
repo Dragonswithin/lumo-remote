@@ -270,7 +270,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                     recent.recordLevel(
                         id,
                         it.controls["volume"]?.value?.toIntOrNull(),
-                        it.controls["mute"]?.value == "On",
+                        it.controls["mute"]?.value.equals("On", true),
                     )
                     barOffline = false
                 }
@@ -525,6 +525,12 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     fun changeSetting(folder: String, name: String, value: String) {
         if (tvControlsLocked || (kind == "soundbar" && (barOffline || power != DevicePower.ON)))
             return
+        val option = when {
+            kind == "soundbar" && folder == "audio" -> bar?.controls?.get(name)
+            name == "sleep_timer" && folder == (if (kind == "tv") "timers" else "system") -> sleep.entry
+            else -> null
+        } ?: return
+        if (option.inputError(value) != null) return
         val id = target
         val deviceKind = kind
         if (folder == "audio" && name == "mute") recent.recordLevel(id, null, false)

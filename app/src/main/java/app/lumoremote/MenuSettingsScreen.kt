@@ -36,12 +36,15 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
     var resetResult by mutableStateOf<String?>(null)
         private set
     var saveBeforeReset by mutableStateOf(true)
+    var notice by mutableStateOf("")
+        private set
     private var resetActive = AtomicBoolean()
 
     override fun clearDraft() {
         super.clearDraft()
         resetResult = null
         saveBeforeReset = true
+        notice = ""
         resetActive.set(false)
     }
 
@@ -111,6 +114,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
 
     fun refresh() {
         if (busy || resetResult != null) return
+        notice = ""
         progress =
             if (checkingWrite) uiString(R.string.label_checking_result)
             else uiString(R.string.label_reading_settings)
@@ -165,7 +169,10 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
                 rows = emptyList()
             } else if (!accepted) {
                 status = uiString(R.string.action_disconnected)
-            } else refresh()
+            } else {
+                refresh()
+                if (entry.folder == "network/test_connection") notice = uiString(R.string.test_requested)
+            }
         }
     }
 
@@ -191,7 +198,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
             backToRemote -> navigate("remote")
             route == "wifi" -> show(target, kind, menuRoot)
             route == "$menuRoot/network" -> show(target, kind, "wifi")
-            '/' in route -> show(target, kind, route.substringBeforeLast('/'))
+            '/' in route -> show(target, kind, parentMenu(route))
             else -> navigate("audio")
         }
     }
@@ -219,6 +226,7 @@ internal fun MenuSettingsScreen(
             return@NativeSettingsPage
         }
         StatusMessage(model.status)
+        StatusMessage(model.notice)
         if (model.route == RemoteAction.BAR_INPUTS.route && model.rows.isNotEmpty())
             SettingsNote(stringResource(R.string.bar_input_hint))
         if (model.route == "audio" && model.kind == "tv") {
@@ -241,8 +249,7 @@ internal fun MenuSettingsScreen(
                     SettingsButton(
                         stringResource(R.string.open_tuning),
                         { navigate("tv-tuning") },
-                        enabled =
-                            !model.busy && tuning.entry.enabled && speakers?.entry?.value != "Off",
+                        enabled = !model.busy && tuning.entry.canOpen,
                     )
             }
             if (speakers != null) {
@@ -256,15 +263,18 @@ internal fun MenuSettingsScreen(
                         model.set(speakers, it)
                     }
                 else SettingsNote(entry.value ?: stringResource(R.string.label_unavailable))
+                entry.availabilityHint()?.let { SettingsNote(stringResource(it)) }
             }
+            if (tuning != null && !tuning.entry.enabled && tuning.entry.canOpen)
+                SettingsNote(stringResource(R.string.tuning_available_note))
         }
         if (model.route == "bar-tuning" && model.rows.isEmpty() && !model.busy && model.status.isEmpty())
             SettingsNote(stringResource(R.string.bar_tuning_empty))
         if (model.route == "wifi") NetworkSettings(model, target, navigate)
         val off =
             model.route == "audio" &&
-                model.rows.any { it.entry.name == "tv_speakers" && it.entry.value == "Off" }
-        if (off) SettingsNote(stringResource(R.string.tv_speakers_disabled))
+                model.rows.any { it.entry.name == "tv_speakers" && it.entry.value.equals("Off", true) }
+        if (off) SettingsNote(stringResource(R.string.tv_speakers_off_note))
         if (
             model.route == "tv-menu/$MOBILE_DEVICES" &&
                 model.rows.isEmpty() &&
@@ -283,11 +293,7 @@ internal fun MenuSettingsScreen(
         for (item in model.rows) {
             val entry = item.entry
             if (model.route == "audio" && entry.name in listOf("tv_speakers", "equalizer")) continue
-            val enabled =
-                !model.busy &&
-                    (!off ||
-                        entry.name !in
-                            listOf("surround_sound", "volume_leveling", "balance", "equalizer"))
+            val enabled = !model.busy
             if (entry.typed != null) {
                 PreferenceSwitch(
                     stringResource(R.string.backup_before_reset),

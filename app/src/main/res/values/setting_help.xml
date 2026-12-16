@@ -1,7 +1,8 @@
 <resources>
     <string name="confirm_audio_bluetooth_pair">Put the soundbar in Bluetooth pairing mode?</string>
-    <string name="confirm_network_test_connection_retest">Run the TV\'s network connection test again?</string>
-    <string name="confirm_network_test_connection_test_connection">Run the TV\'s network connection test?</string>
+    <string name="confirm_network_test">Run this device’s connection test? The device may try to reach the internet.</string>
+    <string name="confirm_device_name">This changes the name on the device. Other people on your network may see it. Use 1 to 24 printable characters.</string>
+    <string name="confirm_picture_lock">The TV may require its system PIN to unlock picture settings. Make sure you know the PIN before locking a mode. Enter it on the TV if asked.</string>
     <string name="confirm_picture_picture_mode_edit_delete_picture_mode">Delete the selected custom picture mode? Built-in modes cannot be deleted.</string>
     <string name="confirm_picture_picture_mode_edit_reset_picture_mode">Reset the current picture mode to its default settings? Your changes to it are lost.</string>
     <string name="confirm_picture_picture_mode_edit_save_picture_mode">Name for the new picture mode (saves the current picture settings)</string>
@@ -63,7 +64,9 @@
     <string name="help_color_temperature">Cool looks bluer, Warm looks redder and Normal falls in between.</string>
     <string name="help_color_tuner_table">Adjusts each color\'s hue, saturation and brightness separately. It is meant for calibration with a meter.</string>
     <string name="help_contrast">Adjusts the white level. Too high hides detail in bright areas.</string>
-    <string name="help_device_discovery">Searches the HDMI inputs for CEC devices.</string>
+    <string name="help_device_discovery">Devices the TV reports over HDMI-CEC. Refresh to read the list again.</string>
+    <string name="confirm_tuner_reset">Reset the TV’s color tuner? Calibration changes will be lost. Save a settings copy first if you need to keep them.</string>
+    <string name="confirm_ad_reset">Reset the advertising ID on this TV? The previous ID cannot be restored. Your tracking preferences are separate.</string>
     <string name="help_dhcp_mode">Gets a network address automatically from the router. The remote shows it but does not change it.</string>
     <string name="help_digital_audio_out">The format the TV sends on its optical (digital) output. Auto or Bitstream passes Dolby and DTS surround through for the soundbar to decode. PCM sends plain two-channel sound the TV has already decoded.</string>
     <string name="help_factory_reset">Erases all settings, apps and sign-ins, and the pairing with this remote, which then needs setting up again.</string>
@@ -96,7 +99,7 @@
     <string name="help_smpte_test_pattern">Shows SMPTE color bars for calibration.</string>
     <string name="help_store_demo">The retail store demo mode. Keep it Off at home.</string>
     <string name="help_surround_sound">DTS TruSurround adds a surround effect to the TV speakers.</string>
-    <string name="help_test_connection">Checks the network and internet connection and reports the download speed.</string>
+    <string name="help_test_connection">Checks the device’s network connection. A blocked internet connection can fail this test even when the remote works locally.</string>
     <string name="help_tint">Shifts colors between green and red to help correct skin tones.</string>
     <string name="help_tv_speakers">Off keeps the TV speakers silent. Auto turns them off when the TV detects a soundbar over HDMI ARC. For optical audio, choose Off yourself. Choose Volume controls in Lumo to route the volume keys.</string>
     <string name="help_uniformity_analyzer_test_pattern">Shows a pattern for checking that brightness is even across the screen.</string>

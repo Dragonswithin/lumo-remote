@@ -64,7 +64,8 @@ export async function checkSettings(context) {
   devices.picture.colorSpace = 'Auto';
   devices.picture.colorDisabled = true;
   await tap('Reload');
-  await capture('disabled-color','The TV has disabled this setting for now.');
+  await capture('disabled-color','Check availability');
+  assert((await ui()).some(n => n.text.includes('current input or signal')));
   const control = 'Color Space · Auto';
   assert((await ui()).some(n => n['content-desc'] === control && n.enabled === 'false'));
   await tap('About Color Space');
@@ -73,9 +74,9 @@ export async function checkSettings(context) {
   await capture('color-help');
   await tap('Close');
   devices.picture.colorDisabled = false;
-  await tap('Back');
-  await until('return to picture settings', async () => (await ui()).some(n => n.text === 'Picture'));
-  await tap('Color &amp; detail');
+  await tap('Check availability');
+  await until('color permissions refreshed in place',async () =>
+    (await ui()).some(n => n['content-desc'] === control && n.enabled === 'true'));
   await tap(control);
   await tap('RGB');
   await until('editable color space after new TV read', () => devices.picture.colorSpace === 'RGB');
@@ -84,11 +85,10 @@ export async function checkSettings(context) {
   await shell('input','keyevent','BACK');
   devices.picture.latency = 'On';
   await tap('Motion &amp; gaming');
-  await tap('About Game Low Latency');
-  await until('latency help explains recovery at 4K RGB',async () => (await ui()).some(n =>
+  await until('inline latency guidance explains recovery at 4K RGB',async () => (await ui()).some(n =>
     n.text.includes('green bars') && n.text.includes('Turn it back on')));
+  assert((await ui()).some(n=>n.text.includes('Game Low Latency can disable')));
   await capture('latency-help');
-  await tap('Close');
   const judderEnabled = async () => (await ui()).find(n => n['content-desc'] === 'Increase Reduce Judder')?.enabled;
   assert.equal(await judderEnabled(), 'false');
   for (const value of ['Off','On']) {

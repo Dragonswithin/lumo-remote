@@ -67,6 +67,7 @@ private val explanations =
         "sleep_timer" to R.string.help_sleep_timer,
         "dhcp_mode" to R.string.help_dhcp_mode,
         "test_connection" to R.string.help_test_connection,
+        "soundbar:test_connection" to R.string.help_test_connection,
         "hidden_network_info" to R.string.help_hidden_network_info,
         "manual_setup_info" to R.string.help_manual_setup_info,
         "soundbar:trusurround" to R.string.help_bar_trusurround,
@@ -96,4 +97,23 @@ private val explanations =
 internal fun settingHelp(device: String, folder: String, name: String): Int? {
     val prefix = if (device == "soundbar") "soundbar:" else ""
     return explanations["$prefix$folder/$name"] ?: explanations["$prefix$name"]
+}
+
+/** Explain only a device restriction. A busy screen or an unrelated draft can also disable a widget. */
+internal fun MenuEntry.availabilityHint(): Int? = when {
+    enabled || fixed || kind == ControlKind.INFO -> null
+    canOpen -> R.string.inactive_menu_note
+    kind == ControlKind.CHOICE && choices.isEmpty() -> R.string.no_setting_choices
+    kind == ControlKind.RANGE && range()?.lastIndex == 0L -> R.string.issue_range_read_only
+    name == "backlight" -> R.string.locked_backlight
+    name == "auto_brightness_control" -> R.string.locked_auto_brightness
+    name in setOf("reduce_judder", "reduce_motion_blur", "reduce_signal_noise", "reduce_block_noise") ->
+        R.string.locked_processing
+    name == "color_space" || name == "film_mode" -> R.string.locked_video_signal
+    name == "timezone" || name == "daylight_savings_time" || name == "date_time" -> R.string.locked_time
+    name.startsWith("lut_selection_") -> R.string.locked_lut
+    name == "reset_picture_mode" -> R.string.locked_reset_mode
+    name == "delete_picture_mode" -> R.string.locked_delete_mode
+    name == RESET_TUNER -> R.string.locked_tuner_reset
+    else -> R.string.setting_locked_now
 }

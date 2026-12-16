@@ -4,25 +4,34 @@
  */
 package app.lumoremote
 
+internal const val TV_ADS = "$TV_ADMIN/advertising"
+internal const val RESET_AD_ID = "tvad_id_reset"
+internal const val CALIBRATION = "picture/color_calibration"
+internal const val RESET_TUNER = "reset_color_tuner"
+
+private val connectionTests = mapOf(
+    "network/test_connection/test_connection" to R.string.confirm_network_test,
+    "network/test_connection/retest" to R.string.confirm_network_test,
+)
+
 internal val tvActions =
-    mapOf(
+    connectionTests + mapOf(
         "timers/blank_screen" to R.string.confirm_timers_blank_screen,
-        "network/test_connection/test_connection" to
-            R.string.confirm_network_test_connection_test_connection,
-        "network/test_connection/retest" to R.string.confirm_network_test_connection_retest,
         "$TV_ADMIN/service_reset" to R.string.confirm_system_reset_and_admin_service_reset,
+        "$TV_ADS/$RESET_AD_ID" to R.string.confirm_ad_reset,
     )
 
 // Only PictureModes may execute these actions with the confirmed input and mode.
 internal val pictureActions =
     mapOf(
+        "$CALIBRATION/$RESET_TUNER" to R.string.confirm_tuner_reset,
         "picture/picture_mode_edit/delete_picture_mode" to
             R.string.confirm_picture_picture_mode_edit_delete_picture_mode,
         "picture/picture_mode_edit/reset_picture_mode" to
             R.string.confirm_picture_picture_mode_edit_reset_picture_mode,
     )
 internal val barActions =
-    mapOf(
+    connectionTests + mapOf(
         "system/speaker_test/automatic" to R.string.confirm_system_speaker_test_automatic,
         "system/speaker_test/left" to R.string.confirm_system_speaker_test_left,
         "system/speaker_test/right" to R.string.confirm_system_speaker_test_right,

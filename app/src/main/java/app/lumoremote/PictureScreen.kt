@@ -65,6 +65,19 @@ internal fun PictureScreen(model: PictureScreenModel, target: String, navigate: 
                             enabled = enabled,
                             active = true,
                         )
+                    data?.tools?.find { it.name == "lock_unlock_picture_mode" && it.kind == ControlKind.CHOICE }
+                        ?.let { lock ->
+                            SettingControl(
+                                "tv",
+                                EDIT_MODES,
+                                lock,
+                                enabled && !data.selection.inputName.isNullOrBlank() && !mode?.value.isNullOrBlank(),
+                                { model.set(LocatedControl(EDIT_MODES, lock), it) },
+                                { _, _ -> },
+                                {},
+                                model.editor,
+                            )
+                        }
                     for (tool in
                         data?.tools.orEmpty().filter {
                             it.name in listOf("delete_picture_mode", "reset_picture_mode")
@@ -184,7 +197,7 @@ internal fun PictureScreen(model: PictureScreenModel, target: String, navigate: 
                                 ports -> stringResource(R.string.label_edit_input)
                                 else -> stringResource(R.string.label_select)
                             },
-                            options.filter { it.enabled },
+                            options.filter { it.canOpen },
                             options.find { it.name == value }?.label,
                             enabled,
                             optionLabel = { it.label },
@@ -210,6 +223,9 @@ internal fun PictureScreen(model: PictureScreenModel, target: String, navigate: 
                             Text(stringResource(R.string.editing_port, port.label))
                             SettingsNote(stringResource(R.string.editing_port_hint))
                         }
+                    model.geometry.find { it.name == model.adjustment }?.availabilityHint()?.let {
+                        SettingsNote(stringResource(it))
+                    }
                 }
                 if (
                     enabled &&
@@ -240,18 +256,22 @@ internal fun PictureScreen(model: PictureScreenModel, target: String, navigate: 
                         control,
                         enabled && !stale,
                         { model.set(row, it) },
-                        { _, _ -> },
+                        { _, _ -> model.resetTuner(row) },
                         {},
                         model.editor,
                         inherited = editing,
                     )
-                    if (!entry.enabled && !entry.fixed && entry.kind == ControlKind.CHOICE)
-                        SettingsNote(stringResource(R.string.picture_disabled_by_tv))
                     if (editing && value != null)
                         TextButton(onClick = { model.set(row, "") }, enabled = enabled) {
                             Text(stringResource(R.string.label_use_preset))
                         }
                 }
+                if (!editing && displayed.any { it.entry.availabilityHint() != null })
+                    SettingsButton(
+                        stringResource(R.string.check_availability),
+                        model::load,
+                        enabled = enabled,
+                    )
                 if (editing) {
                     if (stale)
                         SettingsButton(

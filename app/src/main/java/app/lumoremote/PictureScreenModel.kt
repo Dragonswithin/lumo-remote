@@ -30,14 +30,13 @@ internal val pictureGroups =
                 "reduce_block_noise",
             ),
     )
-private const val calibration = "picture/color_calibration"
-private const val tuner = "$calibration/color_tuner"
+private const val tuner = "$CALIBRATION/color_tuner"
 private val calibrationPaths =
     mapOf(
         R.string.label_white_balance to "$tuner/11_point_balance",
         R.string.label_color_tuner to "$tuner/color_tuner_table",
-        R.string.label_test_patterns to "$calibration/calibration_tests",
-        R.string.label_calibration_tables to calibration,
+        R.string.label_test_patterns to "$CALIBRATION/calibration_tests",
+        R.string.label_calibration_tables to CALIBRATION,
     )
 internal val basePages = listOf(R.string.label_calibration, R.string.label_screen_and_inputs)
 
@@ -157,6 +156,7 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
             work({ backend.picture(id) { overview() } }) {
                 val prior = overview?.selection
                 overview = it
+                context = it.selection
                 if (prior != null && prior != it.selection) editor.close()
                 if (name == R.string.label_new_custom_mode && draft == null) {
                     val mode = it.selection.mode.orEmpty().removeSuffix("*")
@@ -200,8 +200,8 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
                 }
                 R.string.label_calibration -> {
                     val supported =
-                        overview?.items?.any { it.path == calibration && it.enabled } == true
-                    val root = if (supported) menu(calibration) else emptyList()
+                        overview?.items?.any { it.path == CALIBRATION && it.enabled } == true
+                    val root = if (supported) menu(CALIBRATION) else emptyList()
                     val table =
                         if (root.any { it.name == "color_tuner" && it.enabled }) menu(tuner)
                         else emptyList()
@@ -220,9 +220,10 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
                             .toList()
                     Fields(
                         current,
-                        located(calibration, root.filter {
-                            it.kind == ControlKind.INFO && it.name !in setOf("picture_mode", "color_temperature")
-                        }),
+                        root.filter {
+                            it.kind == ControlKind.INFO && it.name !in setOf("picture_mode", "color_temperature") ||
+                                it.name == RESET_TUNER && it.kind == ControlKind.ACTION
+                        }.map { LocatedControl(CALIBRATION, it) },
                         pages,
                     )
                 }
@@ -258,7 +259,7 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
                     val items = path?.let(::menu).orEmpty()
                     val sizes =
                         items.filter {
-                            it.name in listOf("picture_size", "picture_position") && it.enabled
+                            it.name in listOf("picture_size", "picture_position") && it.canOpen
                         }
                     val geo = sizes.find { it.name == size } ?: sizes.firstOrNull()
                     val rows =
@@ -303,7 +304,7 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
     }
 
     fun pick(name: String, isGeometry: Boolean) {
-        if (busy || (if (isGeometry) geometry else choices).none { it.name == name && it.enabled })
+        if (busy || (if (isGeometry) geometry else choices).none { it.name == name && it.canOpen })
             return
         editor.close()
         if (isGeometry) adjustment = name
@@ -330,6 +331,20 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
         checkingWrite = true
         progress = uiString(R.string.label_updating_picture_mode)
         work({ backend.picture(id, true) { action(name, confirmed) } }) { load() }
+    }
+
+    fun resetTuner(row: LocatedControl) {
+        val confirmed = context ?: return
+        if (page != R.string.label_calibration || row !in rows || row.entry.name != RESET_TUNER ||
+            row.entry.kind != ControlKind.ACTION || !canApply(row.entry, "")
+        ) return
+        val id = device
+        progress = uiString(R.string.sending_action, titleOf(row.entry))
+        checkingWrite = true
+        work({ backend.picture(id, true) { resetTuner(confirmed) } }) {
+            savedNotice = uiString(R.string.tuner_reset_sent)
+            load()
+        }
     }
 
     fun edit(form: PictureDraft) {

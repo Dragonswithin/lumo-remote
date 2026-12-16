@@ -141,6 +141,24 @@ internal class PictureModes(private val device: Device) {
         return result.getString("VALUE")
     }
 
+    fun resetTuner(confirmed: PictureContext) {
+        requireInput(!confirmed.inputName.isNullOrBlank() && !confirmed.mode.isNullOrBlank()) {
+            Guidance(R.string.issue_picture_changed)
+        }
+        val action = menus.browse(CALIBRATION).singleOrNull { it.name == RESET_TUNER }
+        requireInput(action?.kind == ControlKind.ACTION && action.enabled) {
+            Guidance(R.string.issue_unsupported_action)
+        }
+        val path = "/menu_native/dynamic/tv_settings/$CALIBRATION/$RESET_TUNER"
+        val field = device.leaf(path)
+        requireInput(
+            field.string("CNAME") == RESET_TUNER && field.string("TYPE") == "T_ACTION_V1" &&
+                writable(field) && !field.isNull("HASHVAL") && !field.isNull("VALUE")
+        ) { Guidance(R.string.issue_unsupported_action) }
+        requireInput(current() == confirmed) { Guidance(R.string.issue_picture_changed) }
+        device.modify(path, field, field.get("VALUE"), "ACTION")
+    }
+
     private data class Edit(val folder: String, val name: String, val old: Any, val target: Any)
 
     private fun edits(changes: Map<String, String>): List<Edit> {

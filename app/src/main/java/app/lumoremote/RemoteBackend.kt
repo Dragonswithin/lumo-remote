@@ -98,13 +98,18 @@ internal class RemoteBackend(context: Context) {
 
     fun device(target: String, kind: String) = selection(target).device(kind)
 
-    fun setupWifi(target: String, type: WifiDevice, change: Boolean? = null): SetupWifiStatus {
+    /** Recheck the individual pairing for each request, including the final write after a slow read. */
+    private fun settingsDevice(target: String, type: WifiDevice): Device {
         val paired = selection(target).row(type.kind)
         requireInput(paired.id == target) { Guidance(R.string.issue_remote_changed) }
-        val device = paired.connect { endpoint, method, path, body ->
+        return paired.connect { endpoint, method, path, body ->
             requireInput(selection(target).row(type.kind) == paired) { Guidance(R.string.issue_remote_changed) }
             net.exchange(endpoint, method, path, body)
         }
+    }
+
+    fun setupWifi(target: String, type: WifiDevice, change: Boolean? = null): SetupWifiStatus {
+        val device = settingsDevice(target, type)
         val wifi = DeviceWifi(device, type)
         if (change == null) return wifi.wifiStatus()
         device.requirePower(type)
@@ -139,13 +144,16 @@ internal class RemoteBackend(context: Context) {
         context: String?,
     ) =
         synchronized(settingsLock) {
-            val device = device(target, kind)
-            if (kind == "tv") device.requirePower()
-            if (context != null)
-                requireInput(PictureModes(device).current().context == context) {
-                    Guidance(R.string.issue_picture_context)
-                }
+            val type = WifiDevice.entries.single { it.kind == kind }
+            val device = settingsDevice(target, type)
+            device.requirePower(type)
             val menu = Menus(device, kind)
+            fun applySetting(known: AdvertisedSetting? = null) = menu.change(folder, name, value, known) {
+                if (context != null)
+                    requireInput(PictureModes(device).current().context == context) {
+                        Guidance(R.string.issue_picture_context)
+                    }
+            }
             if (
                 folder == "audio" &&
                     (kind == "soundbar" && name in barSettings ||
@@ -154,9 +162,9 @@ internal class RemoteBackend(context: Context) {
                 val known =
                     menu.items(folder)[name]
                         ?: unavailable(Guidance(R.string.issue_missing_setting))
-                if (kind == "soundbar") volume.exclusive { menu.change(folder, name, value, known) }
-                else menu.change(folder, name, value, known)
-            } else menu.change(folder, name, value)
+                if (kind == "soundbar") volume.exclusive { applySetting(known) }
+                else applySetting(known)
+            } else applySetting()
         }.also {
             if (kind == "tv") tvBackups.changed()
             else if (name !in setOf("mute", "volume", "sleep_timer")) soundbarBackups.changed()
@@ -173,16 +181,16 @@ internal class RemoteBackend(context: Context) {
         active: () -> Boolean = { true },
     ) =
         synchronized(settingsLock) {
-            val device = device(target, kind)
-            if (kind == "tv") device.requirePower()
+            val type = WifiDevice.entries.single { it.kind == kind }
+            val device = settingsDevice(target, type)
+            device.requirePower(type)
             val barReset = kind == "soundbar" && "$folder/$name" == BAR_RESET
             val reset = barReset || kind == "tv" && folder == TV_ADMIN && name == TV_FACTORY_RESET
             if (saveBeforeReset && reset && confirmation == "RESET") {
-                val type = if (barReset) WifiDevice.SOUNDBAR else WifiDevice.TV
                 backupsFor(type).save(target, active, reset = true)
             }
             Menus(device, kind).action(folder, name, confirmation, text) {
-                requireInput((!saveBeforeReset || active()) && device(target, kind).peer == device.peer) {
+                requireInput(!saveBeforeReset || active()) {
                     Guidance(R.string.issue_active_pairing_changed)
                 }
             }.also {
@@ -197,7 +205,7 @@ internal class RemoteBackend(context: Context) {
             }
         }
 
-    fun privacyMenu(target: String) = Menus(selection(target).tv, "tv")
+    fun privacyMenu(target: String) = Menus(settingsDevice(target, WifiDevice.TV), "tv")
 
     fun shortcuts() = shortcuts(store.snapshot())
 

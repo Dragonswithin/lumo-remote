@@ -69,7 +69,6 @@
     <string name="issue_ambiguous_device">More than one device matches. Enter the %1$s’s home-network IP address.</string>
     <string name="issue_missing_address">No network address arrived. Reconnect to setup Wi-Fi.</string>
     <string name="issue_setup_wifi_cancelled">No setup network was joined. Try again or use Wi-Fi settings.</string>
-    <string name="issue_rename_input_only">Only TV inputs can be renamed.</string>
     <string name="issue_ambiguous_wifi">Open and secured networks share this name. Choose another network.</string>
     <string name="issue_pair_again">Pair this device again to restore access.</string>
     <string name="issue_pair_device">Pair this device before sending a command.</string>

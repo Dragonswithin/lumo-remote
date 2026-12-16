@@ -39,6 +39,14 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
 
     fun refresh() = change(emptyMap())
 
+    fun resetAdvertisingId() {
+        if (busy || snapshot?.resetAdvertisingId != true) return
+        val target = deviceId
+        work({ RemoteBackend.get(getApplication()).action(target, "tv", TV_ADS, RESET_AD_ID, "", "") }) {
+            status = uiString(if (it) R.string.ad_reset_sent else R.string.action_disconnected)
+        }
+    }
+
     fun change(changes: Map<PrivacyControl, String>) {
         val target = deviceId
         work(
@@ -151,9 +159,27 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, 
             SettingsChoices(reading.choices, reading.value, !model.busy && reading.enabled) {
                 model.change(mapOf(control to it))
             }
+            if (!reading.enabled && reading.choices.isNotEmpty()) {
+                SettingsNote(stringResource(R.string.setting_locked_now))
+            }
             model.results[control.name]?.let {
                 Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
+        }
+        if (snapshot?.resetAdvertisingId == true) {
+            val label = stringResource(R.string.ad_reset_label)
+            var confirm by remember(snapshot, target) { mutableStateOf(false) }
+            SettingsButton(label, { confirm = true }, enabled = !model.busy)
+            if (confirm) ConfirmAction(
+                stringResource(R.string.label_with_detail, label, target),
+                stringResource(R.string.confirm_ad_reset),
+                label,
+                { confirm = false },
+                {
+                    confirm = false
+                    model.resetAdvertisingId()
+                },
+            )
         }
         if (snapshot != null && !model.busy) PrivacyTerms(snapshot)
         // Keep the result in view when a refresh adds or removes the reset link.

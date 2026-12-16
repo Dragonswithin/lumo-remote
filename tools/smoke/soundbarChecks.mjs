@@ -144,8 +144,10 @@ export async function checkLinkedPower({devices, tap, until, ui, capture, labelM
   await until('slow standby check survives closing settings and a late On report', async () =>
     Date.now()-elapsed >= 16000 && (await ui()).some(n => n.text === waiting));
   assert(!(await ui()).some(n => n.enabled === 'true' && labelMatches(n,'Soundbar power',false)));
+  assert(!(await ui()).some(n => n.enabled === 'true' && labelMatches(n,'Vol +',true)));
   devices.delayBarStandby(false);
   await ready('Soundbar power · Wake');
+  await ready('Vol +');
   await capture('bar-standby','Standby');
   await tap('Soundbar power · Wake');
   await ready('Soundbar power · Standby');

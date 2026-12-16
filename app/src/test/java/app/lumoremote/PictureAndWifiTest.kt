@@ -21,6 +21,8 @@ class PictureAndWifiTest {
         var saves = 0
         var onSave: () -> Unit = {}
         var onActionRead: () -> Unit = {}
+        var tunerEnabled = true
+        var tunerWritable = true
         val actions = mutableListOf<String>()
         val device = Device(this, Endpoint("tv", 7345, "picture-test"))
         val remote = PictureModes(device)
@@ -92,6 +94,16 @@ class PictureAndWifiTest {
                         listOf(mode)
                     }
                     "picture" -> listOf(mode, level)
+                    "color_calibration" -> listOf(tool(RESET_TUNER).put("ENABLED", tunerEnabled))
+                    RESET_TUNER -> {
+                        if (method == "PUT") {
+                            assertEquals("ACTION", body!!.getString("REQUEST"))
+                            assertEquals(43, body.getInt("HASHVAL"))
+                            assertEquals("T_ACTION_V1", body.getString("VALUE"))
+                            actions += name
+                        } else onActionRead()
+                        listOf(tool(name).put("READONLY", !tunerWritable))
+                    }
                     "brightness" -> {
                         if (method == "PUT") brightness[current] = body!!.getInt("VALUE")
                         listOf(level)
@@ -142,6 +154,29 @@ class PictureAndWifiTest {
                 remote.current().context,
                 mapOf("picture/brightness" to "27"),
             )
+    }
+
+    @Test
+    fun calibrationResetRequiresTheCurrentContextAndBothLivePermissions() {
+        val tv = PictureTv(false)
+        val shown = tv.remote.current()
+        val menu = Menus(tv.device, "tv")
+        assertThrows(IllegalArgumentException::class.java) { menu.action(CALIBRATION, RESET_TUNER) }
+        tv.tunerEnabled = false
+        assertThrows(IllegalArgumentException::class.java) { tv.remote.resetTuner(shown) }
+        tv.tunerEnabled = true
+        tv.tunerWritable = false
+        assertThrows(IllegalArgumentException::class.java) { tv.remote.resetTuner(shown) }
+        tv.tunerWritable = true
+        tv.onActionRead = { tv.input = "hdmi2" }
+        assertThrows(IllegalArgumentException::class.java) { tv.remote.resetTuner(shown) }
+        tv.onActionRead = { tv.current = "Standard" }
+        tv.input = "hdmi1"
+        assertThrows(IllegalArgumentException::class.java) { tv.remote.resetTuner(shown) }
+        assertTrue(tv.actions.isEmpty())
+        tv.onActionRead = {}
+        tv.remote.resetTuner(tv.remote.current())
+        assertEquals(listOf(RESET_TUNER), tv.actions)
     }
 
     @Test

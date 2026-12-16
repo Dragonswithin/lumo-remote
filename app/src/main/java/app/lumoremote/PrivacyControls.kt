@@ -26,14 +26,14 @@ internal val privacyControls =
         ),
         PrivacyControl(
             "limit_ad_tracking",
-            "$TV_ADMIN/advertising",
+            TV_ADS,
             "On",
             "Limit Ad Tracking",
             R.string.tracking_limit,
         ),
         PrivacyControl(
             "ad_replacement",
-            "$TV_ADMIN/advertising",
+            TV_ADS,
             "Off",
             "Ad Replacement",
             R.string.ad_replacement,
@@ -77,6 +77,7 @@ internal data class PrivacySnapshot(
     val readings: List<PrivacyReading>,
     val terms: TvTerms,
     val resetAvailable: Boolean,
+    val resetAdvertisingId: Boolean,
 ) {
     val canClearTerms
         get() = terms == TvTerms.ACCEPTED && resetAvailable
@@ -131,7 +132,15 @@ internal fun Menus.privacy(
             ?.get(TV_FACTORY_RESET)
             ?.takeUnless { it.wire.flag("HIDDEN") }
             ?.let { describe(TV_ADMIN, TV_FACTORY_RESET, it) }
-    return PrivacySnapshot(readings, terms, reset?.typed != null && reset.enabled)
+    val advertising = folders[TV_ADS]?.get(RESET_AD_ID)
+        ?.takeIf { it.live != null && !it.wire.flag("HIDDEN") }
+        ?.let { describe(TV_ADS, RESET_AD_ID, it) }
+    return PrivacySnapshot(
+        readings,
+        terms,
+        reset?.typed != null && reset.enabled,
+        advertising?.kind == ControlKind.ACTION && advertising.enabled,
+    )
 }
 
 /** First pairing can apply private defaults. Repeat pairing only reads the current choices. */
