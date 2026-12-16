@@ -413,8 +413,10 @@ export async function checkFullScreen(context) {
   };
   const change = async checked => {
     await tap(toggle);
-    await until('full screen: '+checked,async () => switchState(await ui(),toggle) === String(checked));
     await systemBars(context,!checked);
+    // Restoring Android's bars can move this switch below the new bottom edge of Settings.
+    await reveal(toggle,true);
+    await until('full screen: '+checked,async () => switchState(await ui(),toggle) === String(checked));
   };
   await settings(true);
   await tap('Back to Remote');
