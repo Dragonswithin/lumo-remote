@@ -11,6 +11,7 @@ import android.content.Intent
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioManager
 import android.media.ImageReader
 import android.os.Bundle
 import android.os.Handler
@@ -22,6 +23,8 @@ import android.webkit.CookieManager
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import app.lumoremote.CustomShortcut
 import app.lumoremote.MainActivity
 import app.lumoremote.R
@@ -68,8 +71,15 @@ class TvPageCheck : Instrumentation() {
             val activity = startActivitySync(launch)
             ImageReader.newInstance(1280, 720, PixelFormat.RGBA_8888, 3).use { sink ->
                 try {
+                    val audio = checkNotNull(activity.getSystemService(AudioManager::class.java))
+                    val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                     exercise(activity, sink, launch)
-                    CastVideoCheck(activity) { operation -> ui(operation) }.run()
+                    fun receiver(withAudio: Boolean, blockWorklets: Boolean = false) =
+                        CastVideoCheck(activity, blockWorklets) { operation -> ui(operation) }.run(withAudio)
+                    result.putString("audio", receiver(true))
+                    result.putString("restrictedScripts", receiver(true, blockWorklets = true))
+                    result.putString("fallback", receiver(false))
+                    check(volume == audio.getStreamVolume(AudioManager.STREAM_MUSIC))
                 } finally {
                     ui {
                         if (::tv.isInitialized) tv.dismiss()
@@ -112,6 +122,8 @@ class TvPageCheck : Instrumentation() {
             val link = CustomShortcut("site", "Library", address, "cast")
             tv.open(TvPage.from(ShortcutList(emptyList(), listOf(link)), link.id))
             browser = tv.findViewById<ViewGroup>(android.R.id.content)!!.getChildAt(0) as WebView
+            check(tv.pictureOnly && WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO))
+            check(WebViewCompat.isAudioMuted(browser))
             check(!browser.settings.allowFileAccess && !browser.settings.allowContentAccess)
             check(browser.settings.mixedContentMode == WebSettings.MIXED_CONTENT_NEVER_ALLOW)
             check(!CookieManager.getInstance().acceptThirdPartyCookies(browser))
@@ -121,6 +133,7 @@ class TvPageCheck : Instrumentation() {
             tv.ready
         }
         ui { check(browser.display.displayId != activity.window.decorView.display.displayId) }
+        expect("typeof window.LumoPageAudio === 'undefined'")
         check(frame.await(5, TimeUnit.SECONDS)) { "The page never reached the display" }
         ui { tv.key("right") }
         expect("document.activeElement.id === 'second'")

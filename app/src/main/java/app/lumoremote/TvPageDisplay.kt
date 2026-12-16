@@ -1,8 +1,8 @@
 /**
  * Hosts one website in an Android Presentation on the selected external display only. The WebView
- * runs on the UI thread and owns browser requests, cookies and site storage in the app sandbox. No
- * native bridge or pairing data is exposed. Failed loads, renderer exits and display loss disable
- * navigation and report fixed messages on the handset.
+ * runs on the UI thread and owns browser requests, cookies and site storage in the app sandbox.
+ * It stays muted locally. PageAudio can forward sound to the negotiated receiver. Failed loads,
+ * renderer exits and display loss stop audio and report fixed messages on the handset.
  */
 package app.lumoremote
 
@@ -47,7 +47,11 @@ internal class TvPageDisplay(
     var problem by mutableStateOf<Int?>(null)
         private set
 
+    var pictureOnly by mutableStateOf(true)
+        private set
+
     private var browser: WebView? = null
+    private var source: CastAudio.Source? = null
     private val timeout = Runnable { fail(R.string.cast_timeout) }
     private val characters by lazy { KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD) }
 
@@ -88,10 +92,10 @@ internal class TvPageDisplay(
         )
     }
 
-    // TV layouts handle keyboard focus in JavaScript. The browser has no app interfaces or file
-    // access, stays on the saved HTTPS origin and never receives credentials from Lumo.
+    // TV layouts handle keyboard focus in JavaScript. Only the saved HTTPS page can supply audio.
+    // The browser has no file access and never receives credentials from Lumo.
     @SuppressLint("SetJavaScriptEnabled")
-    fun open(page: TvPage) {
+    fun open(page: TvPage, audio: CastAudio? = null) {
         if (!isShowing || !display.isValid) return
         release()
         problem = null
@@ -104,6 +108,7 @@ internal class TvPageDisplay(
             }
             val view = WebView(context)
             browser = view
+            if (!PageAudio.mute(view)) return fail(R.string.cast_mute_failed)
             view.settings.apply {
                 allowFileAccess = false
                 allowContentAccess = false
@@ -127,6 +132,12 @@ internal class TvPageDisplay(
                     override fun onConsoleMessage(consoleMessage: ConsoleMessage) = true
                 }
             view.setDownloadListener { _, _, _, _, _ -> problem = R.string.cast_download }
+            if (audio != null) {
+                source = PageAudio.attach(view, page, audio) {
+                    if (browser === view) pictureOnly = true
+                }
+                pictureOnly = source == null
+            }
             setContentView(view)
             view.requestFocus()
             view.postDelayed(timeout, 30000L)
@@ -150,6 +161,9 @@ internal class TvPageDisplay(
 
     private fun release() {
         ready = false
+        source?.close()
+        source = null
+        pictureOnly = true
         keyboard.clear()
         val view = browser ?: return
         browser = null

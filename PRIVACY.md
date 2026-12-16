@@ -1,6 +1,6 @@
 # Privacy policy for Lumo Remote
 
-Last updated December 16, 2026 UTC
+Last updated December 16, 2026 at 08:39 UTC
 
 The developer collects no personal information through this app. The app contains no analytics, ads, crash reporting, or tracking SDK. You can use the remote without an account.
 
@@ -29,7 +29,7 @@ The app contacts the following destinations for the features you use.
 - **GitHub** — tapping the optional TV helper guide opens a fixed documentation link in your browser or GitHub app. The link contains no Jellyfin settings or credentials.
 - **policies.google.com** — tapping Review Google’s Privacy Policy opens https://policies.google.com/privacy in your phone browser. Lumo adds no device information or credentials to the link. Opening the page leaves your TV settings unchanged.
 - **Sites you save as custom shortcuts** — the phone can request the page and its icon from the saved site. Opening a shortcut loads the address in your browser or on your TV, according to your selection. In TV mode via Cast, Lumo loads the page over HTTPS on your phone. That page can load resources from other HTTPS sites. Its cookies, sign-ins and site storage stay in app-private storage until you clear the app’s storage. Lumo gives the page no pairing data, keys or file access.
-- **Google Cast on your TV** — Lumo matches the Cast ID and local address of the paired TV and sends it an encrypted live picture of the selected page. Anyone watching the TV can see the page and what you enter. Direct casting excludes other apps and notifications. Only **Send sound to TV** requests Android’s recording and sharing permissions. With your approval, Lumo sends its own playback audio over the encrypted stream. It never records the microphone. You can stop sharing sound in the page controls or notification. Video and audio are buffered briefly in memory and never saved. Closing the page, leaving Lumo or switching TVs ends the stream. If you choose Android’s display picker instead, Android controls which display receives the session and when sharing ends.
+- **Google Cast on your TV** — When you cast a page, Lumo matches the paired TV’s Cast ID and local address and automatically sends it the picture and supported sound over an encrypted connection. Anyone watching the TV can see what you enter and hear the page. A one-way audio channel accepts sound only from the main page on the saved HTTPS site. Lumo mutes that page on your phone. It does not record your microphone, phone screen, notifications or other apps. Lumo buffers video and sound briefly in memory and never saves them. Closing the page, leaving Lumo or switching TVs ends direct casting. If you use Android’s display picker, Lumo shows the picture only. Android controls the display selection and when sharing ends.
 
 Those destinations receive ordinary network information, including the connecting IP address. Their operators have their own privacy practices. Pairing tokens are sent only to the pinned TV that issued them. Each Jellyfin API key is sent only to its configured API server.
 

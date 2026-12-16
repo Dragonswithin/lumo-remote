@@ -91,6 +91,7 @@ class TvPageTest {
     @Test
     fun documentNavigationStaysOnTheSavedSecureOrigin() {
         val page = TvPage.from(list(link), link.id)
+        assertEquals("https://media.example", page.webOrigin)
         for (url in
             listOf(
                 link.url,
@@ -116,8 +117,13 @@ class TvPageTest {
                 "content://media.example",
             )) assertFalse(url, page.allowsNavigation(url))
         val local = TvPage.from(list(link.copy(url = "https://[fd00::1]:8443/")), link.id)
+        assertEquals("https://[fd00::1]:8443", local.webOrigin)
         assertTrue(local.allowsNavigation("https://[fd00::1]:8443/view"))
         assertFalse(local.allowsNavigation("https://[fd00::1]/view"))
+        val port = TvPage.from(list(link.copy(url = "https://MEDIA.example:444/a?b=c#part")), link.id)
+        assertEquals("https://media.example:444", port.webOrigin)
+        assertTrue(port.allowsNavigation(port.webOrigin))
+        assertFalse(port.allowsNavigation(page.webOrigin))
     }
 
     @Test

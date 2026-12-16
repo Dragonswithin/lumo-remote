@@ -258,13 +258,13 @@ Use **TV mode via Cast** for a site that’s too demanding for the TV’s browse
 2. Tap the shortcut or its pin. Lumo checks the TV’s Cast ID and network address and connects directly. It opens the site only after that receiver acknowledges video. Speakers, other displays and groups are skipped.
 3. Use the arrows, **OK**, **Back** and the keyboard to control the site. Tap its name above the pins or its highlighted pin and choose **Close page** to stop. Keep Lumo open. Leaving the app, switching TVs or losing the receiver ends direct sharing.
 
-The picture starts with sound on your phone. To share sound too, tap the page name or highlighted pin and choose **Send sound to TV**. Allow audio recording, choose **Lumo Remote** in Android’s sharing prompt and include audio if asked. Lumo only captures its own playback. You can decline or tap **Stop TV sound** and keep watching. Your phone may still play the sound. A receiver that accepts only video leaves audio on your phone.
+Sound goes to the selected TV automatically when the page plays audio. Lumo mutes only the cast page on your phone. It leaves the phone’s volume and other apps alone and needs no microphone or screen recording permission. If the receiver accepts only video or a site restricts audio, you’ll get a silent picture. Some embedded players and media served from other sites have this limitation.
 
 People watching the TV can see what you enter. The site can save cookies and sign-ins on this phone and load embedded resources over HTTPS. The main page stays on the saved site. Lumo disables downloads, file access and third-party cookies. Protected media may be blank or silent. TV apps must be allowed for that TV, and automatic Home return pauses while casting.
 
 **If the TV doesn’t answer**, [check the TV’s Cast setup](#check-google-cast-after-tv-setup), internet connection and software updates. Discovery can still work when the receiver can’t start a session. See [Vizio’s Cast troubleshooting steps](https://www.vizio.com/en/blogs/2025/apr/google-cast-update). Lumo doesn’t send the website to the TV browser or try another screen on its own.
 
-**Use Android’s display picker** is an optional fallback if direct casting fails. It requires a separate Android presentation display. In **Android Cast settings** select your display and share Lumo Remote only. Return to Lumo and check the display before choosing **Show page on TV**. This manual connection must be disconnected through Android.
+If direct casting fails, **Use Android’s display picker (picture only)** can show a silent page on a separate Android presentation display. In **Android Cast settings** select your display and share Lumo Remote only. Return to Lumo and check the display before choosing **Show page on TV**. Disconnect this manual connection through Android.
 
 ## Jellyfin setup
 

@@ -26,7 +26,7 @@ internal class TvPageModel(app: Application) : RemoteScreenModel(app) {
     var output by mutableStateOf<Display?>(null)
         private set
 
-    var sound by mutableStateOf<PageSound?>(null)
+    var audio: CastAudio? = null
         private set
 
     private var live: AtomicBoolean? = null
@@ -67,7 +67,7 @@ internal class TvPageModel(app: Application) : RemoteScreenModel(app) {
                                     main.post {
                                         if (running.get()) {
                                             page = site
-                                            sound = media.audio?.let { PageSound(app, it) }
+                                            audio = media.audio
                                             confirmed = true
                                             checking = false
                                         }
@@ -127,8 +127,8 @@ internal class TvPageModel(app: Application) : RemoteScreenModel(app) {
     override fun leave() {
         live?.set(false)
         live = null
-        sound?.close()
-        sound = null
+        audio?.stop()
+        audio = null
         super.leave()
         output = null
         page = null

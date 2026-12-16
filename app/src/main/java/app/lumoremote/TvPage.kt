@@ -11,6 +11,7 @@ import java.net.URISyntaxException
 internal class TvPage private constructor(val name: String, val address: String) {
     private val origin = URI(address)
     val site: String = origin.rawAuthority
+    val webOrigin: String = "https://${site.lowercase()}"
 
     fun allowsNavigation(url: String): Boolean {
         val next =

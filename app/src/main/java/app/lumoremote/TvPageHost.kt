@@ -6,8 +6,6 @@
 package app.lumoremote
 
 import android.app.Activity
-import android.os.Handler
-import android.os.Looper
 import android.view.Display
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
@@ -79,23 +77,15 @@ private fun directSession(
     val activity = checkNotNull(LocalActivity.current)
     var options by remember { mutableStateOf(false) }
     DisposableEffect(owner, request) {
-        val main = Handler(Looper.getMainLooper())
-        val stop = Runnable {
-            model.leave()
-            close()
-        }
         val observer = LifecycleEventObserver { _, event ->
-            // Android may put its consent picker in a separate full-screen activity.
-            if (event == Lifecycle.Event.ON_START) main.removeCallbacks(stop)
-            else if (event == Lifecycle.Event.ON_STOP) {
-                if (model.sound?.state == SoundState.REQUESTING) main.postDelayed(stop, 60_000)
-                else stop.run()
+            if (event == Lifecycle.Event.ON_STOP) {
+                model.leave()
+                close()
             }
         }
         owner.lifecycle.addObserver(observer)
         model.cast(request)
         onDispose {
-            main.removeCallbacks(stop)
             owner.lifecycle.removeObserver(observer)
             model.leave()
         }
@@ -105,7 +95,7 @@ private fun directSession(
     val page = model.page
     val active = display != null && page != null && model.confirmed
     LaunchedEffect(display, page) {
-        if (display != null && page != null && model.confirmed) display.open(page)
+        if (display != null && page != null && model.confirmed) display.open(page, model.audio)
     }
     val error = display?.problem
     val failed = model.message.isNotEmpty()
@@ -132,7 +122,9 @@ private fun directSession(
                             Text(checkNotNull(page).name, color = litInk)
                             SettingsNote(stringResource(R.string.cast_direct, tv.model))
                             if (error != null) StatusMessage(stringResource(error))
-                            else PageSoundControl(model.sound)
+                            else if (display?.pictureOnly == true) {
+                                SettingsNote(stringResource(R.string.cast_picture_only))
+                            }
                         }
                         else -> {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -148,7 +140,8 @@ private fun directSession(
                 if (failed || error != null) {
                     Button(onClick = {
                         options = false
-                        if (active) checkNotNull(display).open(checkNotNull(page)) else model.cast(request)
+                        if (active) checkNotNull(display).open(checkNotNull(page), model.audio)
+                        else model.cast(request)
                     }) { Text(stringResource(R.string.label_retry)) }
                 } else if (active) {
                     TextButton(onClick = close) { Text(stringResource(R.string.cast_close)) }

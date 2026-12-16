@@ -1,6 +1,6 @@
 /**
- * Runs a synthetic Cast video receiver on an isolated Android emulator. The instrumentation
- * worker verifies control messages and decrypts RTP, while two workers run the production sender.
+ * Runs a synthetic Cast receiver on an isolated Android emulator. The instrumentation worker
+ * verifies control messages and decrypts both RTP tracks while workers run the production sender.
  * Keys and sockets last only for the test. Timeouts, mismatched sessions and bad frames fail it.
  */
 package app.lumoremote.testing
@@ -36,7 +36,7 @@ import javax.net.ssl.SSLContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class CastReceiverCheck(private val context: Context) {
+internal class CastReceiverCheck(private val context: Context, private val audio: CastAudioCheck?) {
     private val identity = TestCastIdentity()
     private val id = "1234567890abcdef1234567890abcdef"
     private val connection = checkNotNull(context.getSystemService(ConnectivityManager::class.java))
@@ -48,7 +48,7 @@ internal class CastReceiverCheck(private val context: Context) {
 
     fun run(
         screen: (Display) -> Unit,
-        ready: () -> Unit,
+        ready: (CastAudio?) -> Unit,
         consume: (ByteArray, Boolean, Long) -> Boolean,
     ) {
         check(Build.HARDWARE in setOf("ranchu", "goldfish"))
@@ -60,7 +60,9 @@ internal class CastReceiverCheck(private val context: Context) {
                 val opened = AtomicBoolean()
                 val client = executor.submit {
                     CastChannel(identity.trust(), network, address).run(running::get, { opened.set(true) }) { media ->
-                        val worker = executor.submit { media.play(context, running::get, screen, ready) }
+                        val worker = executor.submit {
+                            media.play(context, running::get, screen) { ready(media.audio) }
+                        }
                         video = worker
                     }
                 }
@@ -155,14 +157,23 @@ internal class CastReceiverCheck(private val context: Context) {
         status(launch)
         expect("CONNECT")
         val offer = expect("OFFER")
-        val stream =
-            offer.getJSONObject("offer").rows("supportedStreams").single { it.string("type") == "video_source" }
+        val streams = offer.getJSONObject("offer").rows("supportedStreams")
+        val video = streams.single { it.string("type") == "video_source" }
+        val sound = streams.single { it.string("type") == "audio_source" }
+        check(sound.string("codecName") == "opus" && sound.getInt("channels") == 2)
+        check(sound.string("timeBase") == "1/48000" && sound.getInt("rtpPayloadType") == 96)
+        val receivers = JSONArray().put(517)
+        val indexes = JSONArray().put(video.getInt("index"))
+        if (audio != null) {
+            receivers.put(518)
+            indexes.put(sound.getInt("index"))
+        }
         DatagramSocket(0, address).use { socket ->
             socket.soTimeout = 5000
             val answer = json(
                 "udpPort" to socket.localPort,
-                "ssrcs" to JSONArray().put(517),
-                "sendIndexes" to JSONArray().put(stream.getInt("index")),
+                "ssrcs" to receivers,
+                "sendIndexes" to indexes,
             )
             reply(
                 "webrtc",
@@ -172,7 +183,7 @@ internal class CastReceiverCheck(private val context: Context) {
             expect("PING")
             reply("tp.heartbeat", json("type" to "PONG"))
             var heartbeat = SystemClock.elapsedRealtime() + 5200L
-            receive(socket, stream, consume) {
+            receive(socket, video, sound, consume) {
                 if (SystemClock.elapsedRealtime() >= heartbeat) {
                     expect("PING")
                     reply("tp.heartbeat", json("type" to "PONG"))
@@ -189,15 +200,13 @@ internal class CastReceiverCheck(private val context: Context) {
     private fun receive(
         socket: DatagramSocket,
         stream: JSONObject,
+        sound: JSONObject,
         consume: (ByteArray, Boolean, Long) -> Boolean,
         heartbeat: () -> Unit,
     ) {
-        val key = SecretKeySpec(stream.string("aesKey").hexToByteArray(), "AES")
-        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        val picture = Track(stream, 517)
+        val music = audio?.let { Track(sound, 518) }
         val bytes = ByteArray(1500)
-        val streamId = stream.getInt("ssrc")
-        var id = 0
-        val frame = ByteBuffer.allocate(1_048_576)
         val end = SystemClock.elapsedRealtime() + 24000
         repeat(10000) {
             check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for the page to change" }
@@ -205,30 +214,51 @@ internal class CastReceiverCheck(private val context: Context) {
             socket.receive(packet)
             check(packet.address == address)
             heartbeat()
-            fun acknowledge(last: Int) {
-                val response = ByteBuffer.allocate(20).putInt(0x8fce0004.toInt()).putInt(517)
-                    .putInt(streamId).putInt(0x43415354).put(last.toByte()).put(0).putShort(250).array()
-                socket.send(DatagramPacket(response, response.size, packet.socketAddress))
-            }
             val data = ByteBuffer.wrap(bytes, 0, packet.length)
             if (data[1].toInt() and 255 == 200) {
                 // A receiver continues acknowledging the last image when the page sits still.
-                if (id > 0) acknowledge(id - 1)
+                if (data.getInt(4) == picture.streamId) picture.acknowledge(socket, packet)
+                else check(data.getInt(4) == music?.streamId)
                 return@repeat
             }
-            check(data[1].toInt() and 127 == 101)
+            if (data[1].toInt() and 127 == 96) {
+                val opus = checkNotNull(music).read(socket, packet, data) ?: return@repeat
+                checkNotNull(audio).accept(opus, data.getInt(4) * 1000L / 48)
+            } else {
+                check(data[1].toInt() and 127 == 101)
+                val video = picture.read(socket, packet, data) ?: return@repeat
+                if (consume(video, data[12].toInt() and 128 != 0, data.getInt(4) * 1000L / 90)) return
+            }
+        }
+        error("No decodable Cast picture")
+    }
+
+    private class Track(private val stream: JSONObject, private val receiver: Int) {
+        val streamId = stream.getInt("ssrc")
+        private val key = SecretKeySpec(stream.string("aesKey").hexToByteArray(), "AES")
+        private val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        private val frame = ByteBuffer.allocate(1_048_576)
+        private var id = 0
+
+        fun acknowledge(socket: DatagramSocket, packet: DatagramPacket) {
+            if (id == 0) return
+            val response = ByteBuffer.allocate(20).putInt(0x8fce0004.toInt()).putInt(receiver)
+                .putInt(streamId).putInt(0x43415354).put((id - 1).toByte()).put(0).putShort(250).array()
+            socket.send(DatagramPacket(response, response.size, packet.socketAddress))
+        }
+
+        fun read(socket: DatagramSocket, packet: DatagramPacket, data: ByteBuffer): ByteArray? {
             check(data.getInt(8) == streamId && (data[13].toInt() and 255) == id % 256)
-            frame.put(bytes, 19, packet.length - 19)
-            if (data[1].toInt() and 128 == 0) return@repeat
+            frame.put(packet.data, 19, packet.length - 19)
+            if (data[1].toInt() and 128 == 0) return null
             val iv = ByteBuffer.wrap(stream.string("aesIvMask").hexToByteArray())
             iv.putInt(8, iv.getInt(8) xor id)
             cipher.init(Cipher.DECRYPT_MODE, key, IvParameterSpec(iv.array()))
-            val video = cipher.doFinal(frame.array(), 0, frame.position())
+            val payload = cipher.doFinal(frame.array(), 0, frame.position())
             frame.clear()
-            acknowledge(id)
             id++
-            if (consume(video, data[12].toInt() and 128 != 0, data.getInt(4) * 1000L / 90)) return
+            acknowledge(socket, packet)
+            return payload
         }
-        error("No decodable Cast picture")
     }
 }

@@ -137,6 +137,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.webkit)
     testImplementation(libs.json)
     testImplementation(libs.junit)
 }

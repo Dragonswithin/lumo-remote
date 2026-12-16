@@ -47,7 +47,7 @@ export async function checkApps(context) {
   await capture('saved-cast','TV mode via Cast · fixture.invalid');
   await context.goRemote();
   await tap('Cast Library in TV mode');
-  await capture('cast-unavailable','Use Android’s display picker');
+  await capture('cast-unavailable','Use Android’s display picker (picture only)');
   assert((await ui()).some(n => n.text?.includes('Google Cast receiver')));
   assert((await ui()).some(n => n.text?.includes('Cast Settings → Check Cast connection')));
   assert.equal(devices.launched.length,launches);

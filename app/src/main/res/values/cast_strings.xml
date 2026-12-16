@@ -3,7 +3,7 @@
     <string name="cast_name">Cast %1$s in TV mode</string>
     <string name="cast_page">Cast TV page</string>
     <string name="cast_title">TV page</string>
-    <string name="cast_hint">Lumo runs this HTTPS page on your phone and casts it straight to the selected TV. Use a site with keyboard navigation. Viewers can see what you enter. Leave out passwords and keys.</string>
+    <string name="cast_hint">Lumo runs this HTTPS page on your phone and sends the picture and supported sound to the selected TV. Use a site with keyboard navigation. Viewers can see what you enter. Leave out passwords and keys.</string>
     <string name="cast_https">TV mode via Cast requires an https:// address.</string>
     <string name="cast_invalid">Choose a saved HTTPS TV page in Shortcuts.</string>
     <string name="cast_no_id">This TV didn’t provide a Google Cast ID. Check that Cast is enabled on the TV.</string>
@@ -17,16 +17,10 @@
     <string name="cast_connecting">Connecting to %1$s…</string>
     <string name="cast_starting">Starting the page on your phone…</string>
     <string name="cast_direct">Casting to %1$s. Only this page is shared. Keep Lumo open while watching.</string>
-    <string name="cast_audio">TV page sound</string>
-    <string name="cast_sound_start">Send sound to TV</string>
-    <string name="cast_sound_stop">Stop TV sound</string>
-    <string name="cast_sound_sharing">Sharing Lumo page sound with the TV</string>
-    <string name="cast_sound_hint">Allow audio recording, then choose Lumo Remote in Android’s sharing prompt. If asked, include audio. Only Lumo’s playback is captured. Your microphone, phone screen and other apps stay private. Sound may also play on your phone.</string>
-    <string name="cast_sound_denied">Sound stays on your phone. To try again, allow audio recording for Lumo and approve sharing.</string>
-    <string name="cast_sound_error">Couldn’t share this page’s sound. The picture will continue.</string>
-    <string name="cast_sound_unavailable">This receiver accepted video only. Sound stays on your phone.</string>
+    <string name="cast_picture_only">Picture only. Sound is unavailable for this connection.</string>
+    <string name="cast_mute_failed">Update Android System WebView to keep page sound off your phone.</string>
     <string name="cast_settings">Android Cast settings</string>
-    <string name="cast_manual">Use Android’s display picker</string>
+    <string name="cast_manual">Use Android’s display picker (picture only)</string>
     <string name="cast_checking">Checking TV access…</string>
     <string name="cast_privacy">Only open sites you trust. The site can load other resources and save cookies and sign-ins on this phone. People watching the TV can see what you enter.</string>
     <string name="cast_pick">Choose Lumo Remote in the app picker</string>
@@ -39,7 +33,7 @@
     <string name="cast_ready_tv">Lumo Remote\nReady for a TV page</string>
     <string name="cast_confirm">Connected to %1$s. Check that your TV says “Ready for a TV page” before opening the site.</string>
     <string name="cast_show">Show page on TV</string>
-    <string name="cast_connected">Casting to %1$s. You can switch apps to sign in. Close page opens Android Cast settings to disconnect.</string>
+    <string name="cast_connected">Casting picture only to %1$s. You can switch apps to sign in. Close page opens Android Cast settings to disconnect.</string>
     <string name="cast_loading">Opening the website on the TV…</string>
     <string name="cast_timeout">The page took too long to load. Check the connection and try again.</string>
     <string name="cast_browser_failed">Android System WebView is unavailable or stopped. Check for updates and try again.</string>

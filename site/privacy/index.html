@@ -14,7 +14,7 @@
 <main>
   <p><a href="/">← Lumo Remote</a></p>
   <h1>Privacy policy</h1>
-  <p class="tagline">Last updated December 16, 2026 UTC</p>
+  <p class="tagline">Last updated December 16, 2026 at 08:39 UTC</p>
 
   <p>The developer collects no personal information through this app. The app contains no analytics, ads,
     crash reporting, or tracking SDK. You can use the remote without an account.</p>
@@ -81,15 +81,14 @@
       That page can load resources from other HTTPS sites. Its
       cookies, sign-ins and site storage stay in app-private storage until you clear the app’s storage.
       Lumo gives the page no pairing data, keys or file access.</li>
-    <li><strong>Google Cast on your TV</strong> — Lumo matches the Cast ID and local address of the paired
-      TV and sends it an encrypted live picture of the selected page. Anyone watching the TV can see the
-      page and what you enter. Direct casting excludes other apps and notifications. Only
-      <strong>Send sound to TV</strong> requests Android’s recording and sharing permissions.
-      With your approval, Lumo sends its own playback audio over the encrypted stream. It never records
-      the microphone. You can stop sharing sound in the page controls or notification. Video and audio
-      are buffered briefly in memory and never saved. Closing the page, leaving Lumo or switching TVs ends the stream. If
-      you choose Android’s display picker instead, Android controls which display receives the session and
-      when sharing ends.</li>
+    <li><strong>Google Cast on your TV</strong> — When you cast a page, Lumo matches the paired TV’s Cast
+      ID and local address and automatically sends it the picture and supported sound over an encrypted
+      connection. Anyone watching the TV can see what you enter and hear the page. A one-way audio channel
+      accepts sound only from the main page on the saved HTTPS site. Lumo mutes that page on your phone.
+      It does not record your microphone, phone screen, notifications or other apps. Lumo buffers video
+      and sound briefly in memory and never saves them. Closing the page, leaving Lumo or switching TVs
+      ends direct casting. If you use Android’s display picker, Lumo shows the picture only. Android
+      controls the display selection and when sharing ends.</li>
   </ul>
   <p>Those destinations receive ordinary network information, including the connecting IP address. Their
     operators have their own privacy practices. Pairing tokens are sent only to the pinned TV that issued

@@ -101,8 +101,10 @@ No behaviour changes during the refactor unless Ken approves them.
   screen warns that its key travels unencrypted over HTTP. SmartCast device
   control, the catalog, artwork and custom-shortcut icons stay HTTPS-only.
 - **TV page browser:** `TvPageDisplay` hosts the app's only WebView, for a page the user casts.
-  It loads HTTPS only, keeps documents on the saved site, and has no JavaScript bridge, file or
-  content access, third-party cookies or downloads. Never pass it pairing data, tokens or keys.
+  It loads HTTPS only, keeps documents on the saved site and stays muted on the handset.
+  The only permitted page channel is one-way, fixed-size audio frames from the saved HTTPS
+  origin's main frame to its negotiated Cast track. No commands, replies, JavaScript interfaces,
+  file or content access, third-party cookies or downloads. Never pass it pairing data, tokens or keys.
 - **Input validation:** the ViewModel validates every field from the UI (types,
   lengths, allowed values, IPv4 on the LAN) before any domain call. Domain code
   re-checks device-advertised limits.
@@ -133,7 +135,8 @@ No behaviour changes during the refactor unless Ken approves them.
 
 ## 7. Dependencies and build
 
-- Approved runtime dependencies: the Kotlin standard library, and the AndroidX
+- Approved runtime dependencies include the Kotlin standard library, AndroidX
+  WebKit for per-page muting and the Cast audio channel, and the AndroidX
   Compose stack (Compose BOM, Material 3, `activity-compose`,
   `lifecycle-viewmodel-compose`). Version them through the Compose BOM and a
   version catalog. Test-only dependencies (JUnit, `org.json:json` for JVM

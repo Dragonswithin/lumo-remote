@@ -1,0 +1,67 @@
+/**
+ * Converts a single page's 20 ms stereo frames into Opus on the audio worker. Input waits and
+ * codec polls are bounded. No recording, playback, disk or network access. Release the codec on
+ * disconnect and let the caller mark this page picture-only on failure.
+ */
+package app.lumoremote
+
+import android.media.MediaCodec
+import android.media.MediaFormat
+
+internal class PageAudioEncoder(private val source: CastAudio.Source) {
+    fun run() {
+        if (!source.active()) return
+        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
+        try {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, CAST_SAMPLE_RATE, 2)
+            format.setInteger(MediaFormat.KEY_BIT_RATE, CAST_AUDIO_RATE)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+            encode(codec)
+        } finally {
+            codec.release()
+        }
+    }
+
+    private fun encode(codec: MediaCodec) {
+        val info = MediaCodec.BufferInfo()
+        var time = 0L
+        var pending: ByteArray? = null
+        var stalled = 0
+        while (source.active()) {
+            val pcm = pending ?: source.input()
+            if (pcm != null) {
+                val index = codec.dequeueInputBuffer(5000)
+                if (index >= 0) {
+                    checkNotNull(codec.getInputBuffer(index)).put(pcm)
+                    codec.queueInputBuffer(index, 0, pcm.size, time, 0)
+                    time += 20_000
+                    pending = null
+                    stalled = 0
+                } else {
+                    check(++stalled < 200)
+                    pending = pcm
+                }
+            }
+            // A codec often needs a moment after queueInputBuffer. Collect that packet now
+            // instead of waiting a whole frame for the next WebView callback.
+            var waitUs = if (pcm == null) 0L else 5000L
+            while (source.active()) {
+                val index = codec.dequeueOutputBuffer(info, waitUs)
+                if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue
+                if (index < 0) break
+                waitUs = 0
+                try {
+                    check(info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM == 0)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0 || info.size == 0) continue
+                    require(info.size in 1..4096)
+                    val packet = ByteArray(info.size)
+                    checkNotNull(codec.getOutputBuffer(index)).get(packet)
+                    source.write(packet)
+                } finally {
+                    codec.releaseOutputBuffer(index, false)
+                }
+            }
+        }
+    }
+}

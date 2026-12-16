@@ -30,7 +30,11 @@ internal class CastMedia(
             // Only the port comes from negotiation. A reply cannot redirect video to a different host.
             channel.connect(InetSocketAddress(address, destination.port))
             val output = Output(channel, active, receiving)
-            PageEncoder(context).run(active, screen, output::refresh, output::frame)
+            try {
+                PageEncoder(context).run(active, screen, output::refresh, output::frame)
+            } finally {
+                audio?.stop()
+            }
         }
     }
 
@@ -74,8 +78,7 @@ internal class CastMedia(
                 nextReport = now + 250_000_000
             }
             if (soundPackets != null && audio != null) {
-                // Keep a silent Opus track in sync until the user opts in. Switching sound
-                // on or off must never restart the video or change its destination.
+                // Both tracks share a clock. Send Opus silence when the page has no audio.
                 val tick = elapsed / 20_000
                 nextAudio = maxOf(nextAudio, tick - 3)
                 while (nextAudio <= tick) {
