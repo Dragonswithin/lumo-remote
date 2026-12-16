@@ -15,6 +15,7 @@ internal const val MOBILE_DEVICES = "system/mobile_devices"
 internal const val TV_ADMIN = "system/reset_and_admin"
 internal const val TV_FACTORY_RESET = "factory_reset"
 internal const val BAR_RESET = "system/reset_defaults"
+internal const val PICTURE_LOCK = "lock_unlock_picture_mode"
 internal val barSettings =
     listOf("volume", "mute", "eq", "bass", "treble", "subwoofer", "trusurround", "truvolume")
 internal val editable = setOf("T_LIST_V1", "T_LIST_X_V1", "T_VALUE_V1", "T_VALUE_ABS_V1")
@@ -46,8 +47,9 @@ private fun JSONObject.allows(key: String, expected: Boolean) =
 
 internal fun writable(item: JSONObject) = item.allows("ENABLED", true) && item.allows("READONLY", false)
 
-private fun privateField(path: String, name: String) =
-    path == "network/hidden_network_info" || name.substringAfterLast('_') in setOf("password", "pin")
+private fun excludedField(path: String, name: String) =
+    name == PICTURE_LOCK || path == "network/hidden_network_info" ||
+        name.substringAfterLast('_') in setOf("password", "pin")
 
 internal data class AdvertisedSetting(val wire: JSONObject, val live: JSONObject?)
 
@@ -69,7 +71,7 @@ internal class Menus(val device: Device, private val kind: String) {
     }
 
     private fun fixed(path: String, name: String) =
-        privateField(path, name) || path.substringBefore('/') == "network" ||
+        excludedField(path, name) || path.substringBefore('/') == "network" ||
             path.startsWith("system/system_information") ||
             path.substringBefore('/') == "cast" && deviceNameType(kind, path, name) == null
 
@@ -102,7 +104,7 @@ internal class Menus(val device: Device, private val kind: String) {
         rawValue: Any? = setting.wire.opt("VALUE"),
     ): MenuEntry? {
         val item = setting.wire
-        if (privateField(path, name)) return null
+        if (excludedField(path, name)) return null
         val type = item.string("TYPE")
         val full = listOf(path, name).filter(String::isNotEmpty).joinToString("/")
         val label = settingLabel(name, item.string("NAME"))
@@ -188,8 +190,6 @@ internal class Menus(val device: Device, private val kind: String) {
                     value = value,
                     choices = it,
                     fixed = fixed,
-                    confirm = if (path == EDIT_MODES && name == "lock_unlock_picture_mode")
-                        R.string.confirm_picture_lock else null,
                 )
             }
             item.settingRange()?.let { range ->

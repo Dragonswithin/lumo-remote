@@ -79,10 +79,8 @@ export async function checkControls(context) {
     await tap('Back');
     await network('tv',mock.tv);
     await hold('Picture mode',false);
-    await tap('Lock Picture Mode · Off');
-    await tap('On');
-    await capture('picture-lock-confirm','Apply');
-    await tap('Cancel');
+    await capture('picture-controls','Calibration');
+    assert(!(await ui()).some(n=>labelMatches(n,'Lock Picture Mode',false)));
     assert.equal(mock.tv['picture/picture_mode_edit/lock_unlock_picture_mode'].VALUE,'Off');
     await tap('Calibration');
     await tap('Reset color tuner');

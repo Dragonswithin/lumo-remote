@@ -65,19 +65,6 @@ internal fun PictureScreen(model: PictureScreenModel, target: String, navigate: 
                             enabled = enabled,
                             active = true,
                         )
-                    data?.tools?.find { it.name == "lock_unlock_picture_mode" && it.kind == ControlKind.CHOICE }
-                        ?.let { lock ->
-                            SettingControl(
-                                "tv",
-                                EDIT_MODES,
-                                lock,
-                                enabled && !data.selection.inputName.isNullOrBlank() && !mode?.value.isNullOrBlank(),
-                                { model.set(LocatedControl(EDIT_MODES, lock), it) },
-                                { _, _ -> },
-                                {},
-                                model.editor,
-                            )
-                        }
                     for (tool in
                         data?.tools.orEmpty().filter {
                             it.name in listOf("delete_picture_mode", "reset_picture_mode")

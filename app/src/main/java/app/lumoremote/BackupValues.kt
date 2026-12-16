@@ -22,7 +22,7 @@ private val sensitive =
 
 private val transientSettings = setOf(
     "current_input", "current_inputs", "blank_screen", "screen_off", "sleep_timer", "mute", "volume",
-    "factory_reset", "store_demo", "device_discovery", "cast_name", "lock_unlock_picture_mode",
+    "factory_reset", "store_demo", "device_discovery", "cast_name", PICTURE_LOCK,
     "reset_defaults", "power", "soft_ap_mode", "system_information", "mobile_devices",
 )
 

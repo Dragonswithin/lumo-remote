@@ -125,13 +125,7 @@ internal fun SettingControl(
                                 ?: if (inherited) stringResource(R.string.label_use_preset)
                                 else null,
                             writable,
-                            select = { choice ->
-                                if (entry.confirm == null) change(choice)
-                                else if (choice != value) {
-                                    editor.open(folder, entry)
-                                    editor.edit(choice)
-                                }
-                            },
+                            select = change,
                         )
                     }
             }
@@ -162,7 +156,6 @@ internal fun SettingControl(
             val title =
                 when {
                     reset -> stringResource(R.string.factory_reset_confirmation, target)
-                    entry.kind == ControlKind.CHOICE -> stringResource(R.string.label_with_detail, label, editor.input)
                     folder == EDIT_MODES && target.isNotBlank() ->
                         stringResource(R.string.label_with_detail, label, target)
                     bounds != null -> "$label (${bounds.low}–${bounds.high})"
@@ -192,7 +185,7 @@ internal fun SettingControl(
                                     stringResource(R.string.type_phrase, entry.typed)
                                 entry.named != null || entry.kind == ControlKind.TEXT ->
                                     stringResource(R.string.label_name)
-                                entry.kind == ControlKind.ACTION || entry.kind == ControlKind.CHOICE -> null
+                                entry.kind == ControlKind.ACTION -> null
                                 else -> label
                             }
                         if (labelText != null)

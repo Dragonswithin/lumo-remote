@@ -186,7 +186,7 @@ Each remote uses the controls its device currently allows. **Tuning**, **Closed 
 
 Tap **PIC** to see the current picture mode or tap the moon to check the sleep timer. Lumo refreshes both readings after an input change and every 15 seconds while the handset is visible. Opening either list also fetches its current value.
 
-Before deleting or resetting a mode, check its name in the confirmation. Lumo cancels if the TV changes input or mode. On TVs with **Lock Picture Mode**, make sure you know the TV’s PIN before locking it. The TV handles any PIN prompt. **Calibration** can offer **Reset Color Tuner** when the TV allows it. Save a settings copy before clearing calibration values.
+Before deleting or resetting a mode, check its name in the confirmation. Lumo cancels if the TV changes input or mode. **Calibration** can offer **Reset Color Tuner** when the TV allows it. Save a settings copy before clearing calibration values.
 
 If saving a new mode is interrupted and Lumo can’t verify restoration, check the preset and settings listed in the warning.
 

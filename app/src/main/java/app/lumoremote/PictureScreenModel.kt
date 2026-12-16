@@ -156,7 +156,6 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
             work({ backend.picture(id) { overview() } }) {
                 val prior = overview?.selection
                 overview = it
-                context = it.selection
                 if (prior != null && prior != it.selection) editor.close()
                 if (name == R.string.label_new_custom_mode && draft == null) {
                     val mode = it.selection.mode.orEmpty().removeSuffix("*")

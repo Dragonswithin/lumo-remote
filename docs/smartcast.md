@@ -43,7 +43,8 @@ pairing, mode edits, setup Wi-Fi and reset confirmations have dedicated handling
 
 The [placement tests](../app/src/test/java/app/lumoremote/SettingsPlacementTest.kt) check
 the 89 TV and 15 soundbar list or level paths outside Cast, network and system status.
-They check for a single route per setting and classify all 36 firmware action paths across
+They verify one route for each of 103 controls, exclude the TV’s picture mode lock
+and classify all 36 firmware action paths across
 the two inventories. The [settings guide](settings.md) shows where to find each group.
 
 In a read-only check through an Android 17 phone, the paired TV reported 252 of 254
@@ -62,7 +63,7 @@ The write and cancellation checks used simulated devices.
 | Time | The TV locked the time zone and daylight saving fields. The soundbar allowed both. The bar uses its own flags. |
 | Soundbar | All six input names and the advertised tuning and system preferences allowed edits. On other firmware, a multi-choice surround or leveling setting moves to **Soundbar tuning**. Only a true On/Off pair gets a switch. |
 | Names | The TV’s System and Cast names matched. The bar’s device and receiver names differed. TV System takes precedence when editable. The bar keeps both fields. Lumo accepts 1–24 printable characters and checks the result. |
-| Actions | The soundbar and TV both exposed connection tests. Lumo offers one supported command per device. Picture mode lock, color tuner reset and advertising ID reset each require confirmation when supported. Color tuner reset was disabled on the tested TV. |
+| Actions | The soundbar and TV both exposed connection tests. Lumo offers one supported command per device. Color tuner reset and advertising ID reset each require confirmation when supported. Color tuner reset was disabled on the tested TV. |
 
 An inactive folder never authorizes a write. For ordinary controls the selected device must
 be awake, the field must allow edits and the requested value must match the advertised
@@ -74,8 +75,8 @@ verified setting value.
 The app excludes system PIN editing, firmware service checks, generic text writes and
 direct changes to status fields. It leaves Wi-Fi profile deletion, TV policy actions
 and audio mode deletion out of the command list. These can affect connectivity, consent
-or saved settings without a verified recovery or readback. Picture locking never asks
-for a PIN on the phone. The TV handles any PIN challenge. A factory reset still requires
+or saved settings without a verified recovery or readback. The TV handles picture locking
+and its system PIN. A factory reset still requires
 typing `RESET` on the selected device’s confirmation screen.
 
 ### Optional read-only audit

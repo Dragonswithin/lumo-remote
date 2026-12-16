@@ -187,23 +187,16 @@ class SettingCapabilitiesTest {
     }
 
     @Test
-    fun lockRequiresAnActiveListAndAnExplicitChoiceAndNeverUsesTheSystemPin() {
-        val control = Fixture("tv", "$EDIT_MODES/lock_unlock_picture_mode", "T_LIST_V1", "Off")
-        control.row.put("ELEMENTS", JSONArray(listOf("Off", "On")))
-        val entry = checkNotNull(control.control())
-        assertEquals(R.string.confirm_picture_lock, entry.confirm)
-        assertNotNull(entry.inputError("5555"))
-        assertNull(SavedSetting.from(WifiDevice.TV, EDIT_MODES, entry))
-        val editor = SettingEditor()
-        editor.open(EDIT_MODES, entry)
-        editor.edit("On")
-        editor.close()
-        editor.apply(entry) { fail("Cancelled lock submitted") }
-        editor.open(EDIT_MODES, entry)
-        editor.edit("On")
-        editor.apply(entry) { control.change(it) }
-        assertEquals("On", control.value)
-        assertEquals(1, control.requests.size)
+    fun pictureLockAndSystemPinStayOnTheTvEvenWhenTheMenuAllowsChanges() {
+        for (path in listOf(EDIT_MODES, "picture", "picture/more_picture")) {
+            val control = Fixture("tv", "$path/lock_unlock_picture_mode", "T_LIST_V1", "Off")
+            control.row.put("ELEMENTS", JSONArray(listOf("Off", "On")))
+            assertNull(control.control())
+            assertThrows(IllegalArgumentException::class.java) { control.change("On") }
+            assertTrue(control.requests.isEmpty())
+            val entry = MenuEntry(PICTURE_LOCK, "Lock", true, ControlKind.CHOICE, "Off", choices = listOf("Off", "On"))
+            assertNull(SavedSetting.from(WifiDevice.TV, path, entry))
+        }
         val pin = Fixture("tv", "$TV_ADMIN/system_pin", "T_PIN_V1", "private")
         assertNull(pin.control())
         assertThrows(IllegalArgumentException::class.java) { pin.change("1234") }

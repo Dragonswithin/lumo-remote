@@ -83,8 +83,8 @@ class SettingsPlacementTest {
             if (type == WifiDevice.TV) {
                 walk("audio", "audio")
                 walk("devices", "tv-menu/devices")
-                routes += listOf("timers/sleep_timer", "system/aspect_ratio", "picture/picture_mode",
-                    "$EDIT_MODES/lock_unlock_picture_mode")
+                routes += listOf("timers/sleep_timer", "system/aspect_ratio", "picture/picture_mode")
+                assertFalse(device.folders.getValue(EDIT_MODES).any { it.name == PICTURE_LOCK })
                 routes += privacyControls.map { "${it.folder}/${it.name}" }
                 val picture = listOf("picture", "picture/more_picture")
                 for (name in pictureGroups.values.flatten()) {
@@ -101,7 +101,7 @@ class SettingsPlacementTest {
             }
             val statusRoots = listOf("cast/", "network/", "system/system_information/")
             val expected = device.inventory.filter { (path, wireType) ->
-                wireType in editable && statusRoots.none(path::startsWith)
+                wireType in editable && statusRoots.none(path::startsWith) && path != "$EDIT_MODES/$PICTURE_LOCK"
             }.keys
             assertEquals(type.name, expected, routes.toSet())
             assertTrue(routes.groupingBy { it }.eachCount().filterValues { it != 1 }.isEmpty())

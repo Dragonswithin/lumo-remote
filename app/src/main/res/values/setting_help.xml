@@ -2,7 +2,6 @@
     <string name="confirm_audio_bluetooth_pair">Put the soundbar in Bluetooth pairing mode?</string>
     <string name="confirm_network_test">Run this device’s connection test? The device may try to reach the internet.</string>
     <string name="confirm_device_name">This changes the name on the device. Other people on your network may see it. Use 1 to 24 printable characters.</string>
-    <string name="confirm_picture_lock">The TV may require its system PIN to unlock picture settings. Make sure you know the PIN before locking a mode. Enter it on the TV if asked.</string>
     <string name="confirm_picture_picture_mode_edit_delete_picture_mode">Delete the selected custom picture mode? Built-in modes cannot be deleted.</string>
     <string name="confirm_picture_picture_mode_edit_reset_picture_mode">Reset the current picture mode to its default settings? Your changes to it are lost.</string>
     <string name="confirm_picture_picture_mode_edit_save_picture_mode">Name for the new picture mode (saves the current picture settings)</string>
@@ -78,7 +77,6 @@
     <string name="help_hide_input">Removes this input from the TV\'s input list.</string>
     <string name="help_limit_ad_tracking">When on, the TV\'s advertising ID is not used for personalized ads (see Privacy).</string>
     <string name="help_lip_sync">Delays the sound to match the picture when voices are out of step with lip movement.</string>
-    <string name="help_lock_unlock_picture_mode">Locks picture mode changes using the TV’s system PIN.</string>
     <string name="help_lut_selection_computer">A custom 3D color-correction table (3D LUT) loaded by calibration software, for the Computer color temperature.</string>
     <string name="help_lut_selection_cool">A custom 3D color-correction table (3D LUT) loaded by calibration software, for the Cool color temperature.</string>
     <string name="help_lut_selection_normal">A custom 3D color-correction table (3D LUT) loaded by calibration software, for the Normal color temperature.</string>

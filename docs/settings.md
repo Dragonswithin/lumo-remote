@@ -15,7 +15,7 @@ Choose the remote for the device you want to change. Each TV and soundbar keeps 
 | Auto Power Off when there is no signal | Hold **Menu** → **Timers** |
 | Sleep countdown or screen off | Tap the moon or screen icon on the remote |
 | Picture presets, adjustments, size, position and calibration | Hold **PIC** |
-| Picture mode lock and color tuner reset | Hold **PIC** for the lock. Open **Calibration** for the reset. Both require confirmation. |
+| Color tuner reset | Hold **PIC** → **Calibration**. Check the warning before confirming. |
 | TV speakers, sound processing and equalizer | Hold a TV volume button or **Mute** |
 | Which devices respond to TV volume, mute and Power | Tap the label above the volume keys |
 | Input names and visibility | Hold **Current input** |
@@ -77,7 +77,7 @@ Open the selected TV or soundbar’s **Network → Network details**. The availa
 
 **Save a copy now** is at the top of the selected device’s backup page. It becomes available after Lumo verifies that device on the local network. The automatic backup switch applies only to that unit. Each TV has copies by input. Each soundbar has one set of preferences across its inputs. Old backups stay on your phone. A copy from another device of the same type and model can be reviewed and applied after confirmation. Other models have no restore button.
 
-Network configuration, device and receiver names, credentials, PINs, picture locks and reset actions stay out of saved copies. Input labels are separate and can be backed up.
+Network configuration, device and receiver names, credentials, PINs and reset actions stay out of saved copies. Input labels are separate and can be backed up.
 
 ## Phone preferences
 

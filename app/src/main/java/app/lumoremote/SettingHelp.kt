@@ -36,7 +36,6 @@ private val explanations =
         "clear_action" to R.string.help_clear_action,
         "reduce_judder" to R.string.help_reduce_judder,
         "reduce_motion_blur" to R.string.help_reduce_motion_blur,
-        "lock_unlock_picture_mode" to R.string.help_lock_unlock_picture_mode,
         "11_point_balance" to R.string.help_11_point_balance,
         "color_tuner_table" to R.string.help_color_tuner_table,
         "smpte_test_pattern" to R.string.help_smpte_test_pattern,
