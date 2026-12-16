@@ -6,6 +6,7 @@ import { startPlayers } from './players.mjs';
 import { randomBytes } from 'node:crypto';
 import { createTuner } from './tuner.mjs';
 import { createPicture, pictureItems, picturePresets, signalInfo } from './picture.mjs';
+import { controlFixture } from './controlFixture.mjs';
 
 const tvInputs = ['HDMI-1', 'HDMI-2', 'HDMI-3', 'Antenna', 'SmartCast'];
 const barInputs = ['AUX 1', 'AUX 2', 'Digital', 'Optical', 'Bluetooth', 'USB'];
@@ -28,6 +29,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
   const barNames = barInputs.map(() => '');
   const audioWrites = [];
   const picture = createPicture();
+  const controls = controlFixture();
   const timers = {sleep_timer:'Off', auto_power_off_timer:'Off'};
   let screenOffRequests = 0;
   const sizes = {hdmi1:0, hdmi3:5};
@@ -196,7 +198,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     }
   }
   function reply(bar, path, method, body, auth) {
-    const items = (...ITEMS) => ({ ITEMS });
+    const items = (...rows) => ({ ITEMS:controls.extend(bar,path,rows) });
     const value = VALUE => items({ VALUE });
     const audio = bar ? barAudio : tvAudio;
     if (path === '/state/device/deviceinfo') return value({
@@ -221,6 +223,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       return { ITEM: { AUTH_TOKEN: token } };
     }
     if (!bar && auth !== token) throw Error('UNAUTHORIZED');
+    const override = controls.request(bar,path,method,body);
+    if (override) return override;
     if (!bar && method === 'PUT' && rejectedWrite && path.endsWith('/'+rejectedWrite)) {
       rejectedWrite = undefined;
       throw Error('INVALID_PARAMETER');
@@ -300,7 +304,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       const uhd = {CNAME:'hdmi_color', TYPE:'T_LIST_V1', ELEMENTS:['Off','On'], VALUE:hdmiColor[name], HASHVAL:83};
       if (name === picture.lockedUhd && path.startsWith('/menu_native/dynamic/'))
         Object.assign(uhd,{ENABLED:'FALSE', HIDDEN:'TRUE'});
-      return port[2] ? items(uhd) : items(uhd, {CNAME:'picture_size', TYPE:'T_MENU_V1'});
+      // Some TVs mark the folder inactive while keeping its individual size controls enabled.
+      return port[2] ? items(uhd) : items(uhd, {CNAME:'picture_size', TYPE:'T_MENU_V1', ENABLED:name!=='hdmi3'});
     }
     if (path.endsWith('/tv_settings')) return items(
       ...['system','audio','timers','devices','network'].map(CNAME => ({CNAME, TYPE:'T_MENU_V1'})));
@@ -494,7 +499,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
     players = await startPlayers(servers);
   } catch (e) { for (const server of servers) server.close(); throw e; }
   return { ports:boundPorts, keys, pairing, settings, picture, hdmiColor, sizes, launched, tvAudio, barAudio, barNames,
-    audioWrites, timers, selectSource, get screenOffRequests() { return screenOffRequests; }, ...players,
+    audioWrites, controls, timers, selectSource, get screenOffRequests() { return screenOffRequests; }, ...players,
     panel() {
       return {tvPower, barPower, source, powerMode, paired:Boolean(pairedPhone),
         termsAccepted:terms.accepted, termsScreen:source === 'SmartCast' ? terms.screen : '',

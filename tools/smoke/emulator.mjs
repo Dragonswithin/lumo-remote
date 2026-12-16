@@ -11,6 +11,7 @@ import { checkApps, checkPlayers, checkHome } from './appChecks.mjs';
 import { navigation, checkNavigation, dismissKeyboard, hasPlayback } from './navigation.mjs';
 import { checkSetupTerms, checkTerms } from './termsChecks.mjs';
 import { checkSettings } from './settingsChecks.mjs';
+import { checkControls } from './controlChecks.mjs';
 import { checkSoundbar, checkLinkedPower } from './soundbarChecks.mjs';
 import { checkGroups } from './groupChecks.mjs';
 import {
@@ -528,6 +529,7 @@ async function exerciseApp(context) {
     await checkFullScreen(context);
     await checkApps(context);
     await checkSettings(context);
+    await checkControls(context);
     await checkPlayers(context);
     await checkHome(context);
     await checkLayout(context);
