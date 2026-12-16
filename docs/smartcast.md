@@ -73,7 +73,7 @@ acknowledged before the result can be measured. The UI distinguishes a request f
 verified setting value.
 
 The app excludes system PIN editing, firmware service checks, generic text writes and
-direct changes to status fields. It leaves Wi-Fi profile deletion, TV policy actions
+direct changes to status fields. It leaves Wi-Fi profile deletion, general TV terms actions
 and audio mode deletion out of the command list. These can affect connectivity, consent
 or saved settings without a verified recovery or readback. The TV handles picture locking
 and its system PIN. A factory reset still requires
@@ -129,7 +129,7 @@ input-list read for a TV. The move preserves the device ID, volume links and set
 | Read or apply TV privacy choices | TV `system/reset_and_admin` and its `advertising` submenu | PrivacyControls |
 | Return from SmartCast to a saved input | TV `devices/current_inputs`, `devices/current_input` | TvHome, TvInputs |
 | Check whether TV apps require a terms review | TV `cast/tos_accepted` (read only) | TvAppAccess |
-| Review Google Cast setup | TV `cast/google_privacy_policy` and `cast/tos_accepted` | TvCastSetup, TvTermsModel |
+| Read Cast setup and optionally confirm Google’s privacy opt-in | TV `cast/google_privacy_policy` and read-only `cast/tos_accepted` | TvCastSetup, TvTermsModel |
 | Choose standby behavior | TV `system/power_mode` | DeviceSetup, DeviceMenus |
 | Adjust soundbar audio and input | Soundbar `audio`, `input`, `input/current_input` | Soundbar, VolumeControls |
 | Inspect or control setup Wi-Fi | Both `cast/soft_ap_status`, `cast/start_soft_ap`, `cast/stop_soft_ap` | DeviceWifi |
@@ -157,6 +157,21 @@ reads both fields on the selected TV. Missing or unexpected values remain unknow
 The observed Cast menu has no separate action for reopening Google’s privacy prompt.
 The guide cannot force a completed TV setup to show it again. No Cast consent field
 is included in a settings backup or written by restore.
+
+**Review Google’s Privacy Policy** opens the fixed policy URL in the phone browser.
+Opening it never submits a choice. When the TV reports accepted terms and an editable
+privacy choice that is off, the app keeps the review in memory for that TV and address.
+**I agree and opt in** requires a separate acknowledgment on the named TV’s confirmation
+screen. Cancellation, changing TVs or leaving Cast Settings clears the review.
+
+Before submitting, Lumo checks the selected individual pairing, TV address, power,
+accepted terms, menu permissions and current field. The TV setup flow uses a string
+`FALSE` → `TRUE` on `cast/google_privacy_policy` with the current field hash. Lumo
+limits that write to the same advertised field and checks its value afterward.
+**Check result** reads the TV again without repeating the request. The soundbar’s
+choice and other values such as `Off` stay read-only. No opt-out command has been
+verified. The write is tested on a simulated TV. The physical audit only read the
+privacy setting. Its effect on Cast connectivity remains unknown.
 
 **Check Cast connection** uses the same paired TV, receiver ID, network, video capability
 and certificate checks as page casting. It requests the receiver’s status and closes its

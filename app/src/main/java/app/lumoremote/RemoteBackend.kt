@@ -128,10 +128,20 @@ internal class RemoteBackend(context: Context) {
     fun checkBroadcast(target: String, type: WifiDevice, previous: SetupWifiStatus) =
         DeviceWifi(settingsDevice(target, type), type).checkBroadcast(previous)
 
-    fun castSetup(target: String, terms: TvTerms? = null): TvCastSetup {
+    fun castMenu(target: String): Pair<List<MenuEntry>, TvCastSetup> {
         val tv = settingsDevice(target, WifiDevice.TV)
-        return tv.readCastSetup(terms ?: tv.readTvTerms())
+        val menu = Menus(tv, "tv")
+        val items = menu.items("cast")
+        val setup = tv.readCastSetup(target = target, advertised = items[GOOGLE_PRIVACY])
+        return menu.browse("cast", items) to setup
     }
+
+    fun castSetup(target: String, terms: TvTerms) = settingsDevice(target, WifiDevice.TV).readCastSetup(terms)
+
+    fun optInToGoogle(offer: GoogleOptIn, active: () -> Boolean) =
+        synchronized(settingsLock) {
+            settingsDevice(offer.tvId, WifiDevice.TV).optInToGoogle(offer, active)
+        }
 
     fun checkCastReceiver(target: String, active: () -> Boolean): Boolean {
         val tv = settingsDevice(target, WifiDevice.TV)

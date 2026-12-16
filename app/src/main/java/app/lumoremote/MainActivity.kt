@@ -214,15 +214,20 @@ class MainActivity : ComponentActivity() {
             requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    private fun openPhone(address: String) {
-        if (webAddressError(address) != null) return
+    private fun openPhone(address: String): Boolean {
+        if (webAddressError(address) != null) return false
         val uri = address.toUri()
-        if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) return
-        try {
+        if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) return false
+        val opened = try {
             startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+            true
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, getString(R.string.missing_browser), Toast.LENGTH_SHORT).show()
+            false
+        } catch (_: SecurityException) {
+            false
         }
+        if (!opened) Toast.makeText(this, getString(R.string.missing_browser), Toast.LENGTH_SHORT).show()
+        return opened
     }
 
     private fun navigate(to: String) {
@@ -293,7 +298,7 @@ class MainActivity : ComponentActivity() {
         // Capture the visible remote. A delayed tap from a previous layout cannot follow a
         // subsequent selection to a different TV.
         val web = remember(id, tv) {
-            WebsiteActions(::openPhone) { shortcut ->
+            WebsiteActions({ openPhone(it) }) { shortcut ->
                 val current = shell.roster?.current
                 if (tv && current?.id == id && current.appsAllowed) {
                     casting = TvPageRequest(id, shortcut)
@@ -550,7 +555,9 @@ class MainActivity : ComponentActivity() {
                     if (inForeground) menu.enter(id, row.kind, route)
                 }
                 positions.SaveableStateProvider("menu") {
-                    MenuSettingsScreen(menu, roster.label(row), ::navigate, row, shell::updateTerms)
+                    MenuSettingsScreen(menu, roster.label(row), ::navigate, row, shell::updateTerms) {
+                        openPhone(GOOGLE_POLICY_URL)
+                    }
                 }
             }
             page == "groups" && roster.groupAvailable -> DeviceGroupsScreen(roster, shell) { navigate("remote") }

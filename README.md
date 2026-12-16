@@ -49,7 +49,7 @@ When TV apps are off or the TV requires acceptance, **Apps → Home input** repl
 When a TV reports that its terms are pending, Lumo disables launching TV apps and TV web pages, including Jellyfin. It also pauses a custom Home app on that TV. Unavailable pins stay in **Apps → On the Remote** and return to the remote in their saved order when the TV is ready. Phone links, editing shortcuts, managing pins, volume sync and your other TVs still work.
 
 1. Tap **Review terms on TV** in setup or in **Apps** on the selected TV’s remote.
-2. Tap **Show SmartCast** and wait for the TV to load. Tap **Menu** and use the arrows and **OK** to choose **Network**. Review the terms from Google and VIZIO and your privacy choices on the TV. Lumo never accepts them for you.
+2. Tap **Show SmartCast** and wait for the TV to load. Tap **Menu** and use the arrows and **OK** to choose **Network**. Review the terms from Google and VIZIO and your privacy choices on the TV. Lumo leaves SmartCast terms acceptance to the TV.
 3. Tap **Check again** to read the TV’s answer. If the TV confirms acceptance and **Allow TV apps in Lumo** is on, its app controls become available. You can close the guide at any time and use **Current input** to return to HDMI.
 
 **Settings → TV privacy** shows the selected TV’s current SmartCast terms status separately from the privacy settings. Tap **Refresh** to check again. If the TV doesn’t answer, this page shows **Couldn’t verify** and Lumo keeps the last known app restriction.
@@ -62,9 +62,15 @@ On the tested TV, clearing acceptance requires a factory reset. This erases TV s
 
 On the selected TV’s remote, hold **Menu** and open **Cast Settings**. Lumo shows **Google privacy opt-in** separately from the TV’s Cast terms. Seeing **Off** here does not establish why casting failed. [Google’s Cast setup guide](https://support.google.com/googlecast/answer/7020323) describes how Vizio includes Cast in the TV’s terms screen. [Google’s privacy guide](https://support.google.com/googlecast/answer/6076570) explains optional diagnostic sharing.
 
+**Opting in may share data with Google and may not fix Cast. Lumo can’t undo it.** You can check the receiver without opting in.
+
+1. Tap **Review Google’s Privacy Policy** to open [Google’s policy](https://policies.google.com/privacy) in your phone browser. Returning to Lumo leaves your choices unchanged.
+2. If the TV reports accepted Cast terms and offers an editable privacy choice that is off, you can now tap **Opt in on this TV…**. Check the TV model and address. To leave the choice off, tap **Cancel**.
+3. To proceed, check **I’ve read Google’s Privacy Policy** and tap **I agree and opt in**. Lumo sends the choice only to this TV, then reads the result back. If the TV doesn’t confirm, **Check result** reads the status again without resending the choice.
+
 **Review Cast setup on TV** stays available after the TV reports the terms accepted. Opening the guide leaves the input alone. Tap **Menu** and select **Network** on the TV. If needed, **Show SmartCast** switches inputs. The TV decides whether to show a prompt. **Check again** reads both answers without submitting a choice. Use **Current input** on the remote to go back to HDMI.
 
-Tap **Check Cast connection** to find and verify the selected TV’s video receiver and ask for its current status. Lumo leaves the current input and playback alone. A response confirms that the receiver is reachable. Streaming a particular page can still fail. See [both Cast screens](docs/settings.md#google-cast).
+Tap **Check Cast connection** to find and verify the selected TV’s video receiver and ask for its current status. Lumo leaves the current input and playback alone. A response confirms that the receiver is reachable. Streaming a particular page can still fail. See the [Cast screens](docs/settings.md#google-cast).
 
 ### Back up or restore TV settings
 
@@ -77,7 +83,7 @@ Choose the TV’s remote, open **Settings → TV settings backups** and tap **Sa
 
 Lumo saves the settings SmartCast exposes, including the active picture preset and its adjustments, audio, input names, supported per-port options, captions, privacy and power preferences. To preserve several picture setups, select each input and preset on the TV and save a copy. Lumo applies picture settings to the active input without switching sources. A missing custom preset must be created separately. The TV can lock controls depending on input, signal, firmware or mode. Check skipped controls again after changing modes.
 
-Wi-Fi credentials, PINs, accounts, pairings, terms acceptance, system information, service and reset commands, test patterns and temporary playback state such as volume, mute and the sleep countdown are excluded. Copies stay on this phone. Clearing app storage or uninstalling Lumo removes them.
+Wi-Fi credentials, PINs, accounts, pairings, terms acceptance, Google privacy opt-in, system information, service and reset commands, test patterns and temporary playback state such as volume, mute and the sleep countdown are excluded. Copies stay on this phone. Clearing app storage or uninstalling Lumo removes them.
 
 <details>
 <summary>See the backup and restore screens</summary>
@@ -306,9 +312,9 @@ Local verification builds an unsigned release APK. To sign for distribution, sup
 
 The setup wizard, device remotes, app catalog and settings are native Jetpack Compose Material 3 screens. Kotlin ViewModels call the device domains on background workers. Navigation keys and live typing share an ordered worker independent of launches, Wi-Fi scans and downloads. Paired devices, saved shortcuts and cached artwork keep their existing on-disk formats. The release uses Android’s code and resource shrinker and supports every device architecture with one APK.
 
-Catalog and icon downloads require HTTPS. Jellyfin also supports HTTP for RFC 1918 IPv4 addresses, IPv6 unique-local or link-local addresses, and .local names that resolve only to those addresses. A user-saved phone shortcut opens in the user's browser. A TV mode via Cast page loads in Lumo’s own browser view over HTTPS only, and its documents stay on the saved site. Catalog requests and redirects are restricted to the catalog host, artwork to the artwork host, and custom icon requests to the saved site's origin. See [the privacy policy](PRIVACY.md) for destinations and local data retention.
+Catalog and icon downloads require HTTPS. Jellyfin also supports HTTP for RFC 1918 IPv4 addresses, IPv6 unique-local or link-local addresses, and .local names that resolve only to those addresses. Phone shortcuts and the optional [Google Privacy Policy](https://policies.google.com/privacy) open in the phone browser. The policy link opens only when tapped and contains no pairing information. A TV mode via Cast page loads in Lumo’s own browser view over HTTPS only, and its documents stay on the saved site. Catalog requests and redirects are restricted to the catalog host, artwork to the artwork host, and custom icon requests to the saved site's origin. See [the privacy policy](PRIVACY.md) for destinations and local data retention.
 
-The smoke test uses an isolated, read-only Android Virtual Device and loopback SmartCast HTTPS and Jellyfin HTTP fixtures. A signed test APK runs the full flow, including pairing, private setup defaults, settings placement, device groups, linked standby and the remote key guide, Full screen, Auto dim, group and per-TV audio, soundbar input names and access point control, selective restore and wired soundbar reset recovery, the optional antenna keys, delayed requests, offline shortcuts, playback, background controls and recovery from a damaged settings file. Use an API 37 test AVD with root shell support to exercise local network permission denial and recovery. Omitting the APK checks the device controls against the app already installed on the test AVD.
+The smoke test uses an isolated, read-only Android Virtual Device and loopback SmartCast HTTPS and Jellyfin HTTP fixtures. A signed test APK runs the full flow, including pairing, private setup defaults, settings placement, browser review and explicit Cast opt-in on a simulated TV, device groups, linked standby and the remote key guide, Full screen, Auto dim, group and per-TV audio, soundbar input names and access point control, selective restore and wired soundbar reset recovery, the optional antenna keys, delayed requests, offline shortcuts, playback, background controls and recovery from a damaged settings file. Use an API 37 test AVD with root shell support to exercise local network permission denial and recovery. Omitting the APK checks the device controls against the app already installed on the test AVD.
 
 ```sh
 node --test tools/smoke/*.test.mjs

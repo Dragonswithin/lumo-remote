@@ -30,6 +30,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         private set
     var castSetup by mutableStateOf<TvCastSetup?>(null)
         private set
+    private var reviewed by mutableStateOf<GoogleOptIn?>(null)
 
     var route by mutableStateOf("")
         private set
@@ -54,6 +55,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         actionActive.set(false)
         broadcastCheck = null
         castSetup = null
+        reviewed = null
     }
 
     private var target = ""
@@ -141,12 +143,15 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         val connection = wifi?.connection
         castSetup = null
         work({
-            val entries = menuEntries(type, page, folder, connection) { path -> backend.browse(id, device, path) }
-            val cast = if (page == TV_CAST_MENU && type == WifiDevice.TV) backend.castSetup(id) else null
-            entries to cast
+            val cast = if (page == TV_CAST_MENU && type == WifiDevice.TV) backend.castMenu(id) else null
+            val entries = menuEntries(type, page, folder, connection) { path ->
+                if (path == "cast" && cast != null) cast.first else backend.browse(id, device, path)
+            }
+            entries to cast?.second
         }) { (entries, cast) ->
             rows = entries
             castSetup = cast
+            if (reviewed != cast?.offer) reviewed = null
         }
     }
 
@@ -211,6 +216,37 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
                 refresh()
                 if (entry.folder == "network/test_connection") notice = uiString(R.string.test_requested)
             }
+        }
+    }
+
+    private fun offerFor(tv: RemoteDevice) = castSetup?.offer?.takeIf {
+        !busy && route == TV_CAST_MENU && kind == "tv" && it.tvId == target && it.matches(tv)
+    }
+
+    fun reviewPolicy(tv: RemoteDevice, launch: () -> Boolean) {
+        if (busy || route != TV_CAST_MENU || target != tv.id || tv.kind != "tv") return
+        reviewed = if (launch()) offerFor(tv) else null
+    }
+
+    fun canConfirm(tv: RemoteDevice) = reviewed != null && reviewed == offerFor(tv)
+
+    fun cancelOptIn() {
+        reviewed = null
+    }
+
+    fun optIn(tv: RemoteDevice, acknowledged: Boolean) {
+        if (!acknowledged || !canConfirm(tv)) return
+        val offer = reviewed ?: return
+        reviewed = null
+        val active = AtomicBoolean(true).also { actionActive = it }
+        notice = ""
+        castSetup = null
+        progress = uiString(R.string.cast_choice_sending)
+        checkingWrite = true
+        work({ backend.optInToGoogle(offer, active::get) }) {
+            checkingWrite = false
+            castSetup = TvCastSetup(TvTerms.ACCEPTED, true)
+            notice = uiString(R.string.cast_choice_confirmed)
         }
     }
 
@@ -280,6 +316,7 @@ internal fun MenuSettingsScreen(
     navigate: (String) -> Unit,
     device: RemoteDevice,
     updateTerms: (DeviceRoster) -> Unit,
+    openPolicy: () -> Boolean,
 ) {
     BackHandler { model.back(navigate) }
     NativeSettingsPage(
@@ -343,7 +380,7 @@ internal fun MenuSettingsScreen(
             SettingsNote(stringResource(R.string.bar_tuning_empty))
         if (model.route == "wifi") NetworkSettings(model, target, navigate)
         if (model.route == TV_CAST_MENU && device.kind == "tv") {
-            TvCastSettings(model, device, updateTerms)
+            TvCastSettings(model, device, updateTerms, openPolicy)
         }
         val off =
             model.route == "audio" &&

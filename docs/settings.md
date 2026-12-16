@@ -40,7 +40,9 @@ If a picture control is dimmed, check the note below it. Use **Check availabilit
 | --- | --- |
 | ![Cast settings with Google privacy opt-in off and the TV’s terms accepted](screenshots/cast-setup.png) | ![TV setup guide with Menu, navigation keys and Check again](screenshots/cast-review.png) |
 
-These screenshots show a simulated TV on Android 17. **Check Cast connection** asks the selected video receiver for its status, even if Android’s display picker only lists speakers. **Review Cast setup on TV** opens the guide on your phone. Only tapping **Show SmartCast** sends the TV’s Home key.
+These screenshots show a simulated TV on Android 17. **Review Google’s Privacy Policy** opens the phone browser. Returning to Cast Settings lets you [confirm an opt-in for that TV](../README.md#check-google-cast-after-tv-setup) if the TV supports it. Opting in may share data with Google and may not fix Cast. Lumo can’t undo it.
+
+**Check Cast connection** asks the selected video receiver for its status, even if Android’s display picker only lists speakers. **Review Cast setup on TV** opens the guide on your phone. Only tapping **Show SmartCast** sends the TV’s Home key.
 
 ## Soundbar
 

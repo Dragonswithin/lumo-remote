@@ -1,8 +1,8 @@
 /**
  * Guides the user through the TV's own consent screen. Only deliberate button presses send keys, in
  * order on the key worker. Checks run separately and refresh the paired TV's saved block. Results
- * and errors are shown in the open guide. The guide pauses Home for this TV until dismissed. Lumo
- * never submits a consent setting.
+ * and errors are shown in the open guide. The guide pauses Home for this TV until dismissed.
+ * Checking a status in the guide never submits a choice.
  */
 package app.lumoremote
 

@@ -53,26 +53,6 @@ internal fun rememberTermsGuide(
 }
 
 @Composable
-internal fun TvCastSettings(model: MenuSettingsModel, tv: RemoteDevice, update: (DeviceRoster) -> Unit) {
-    val review = rememberTermsGuide(tv, update, { model.refresh() }, cast = true)
-    val setup = model.castSetup ?: return
-    Text(stringResource(setup.label), style = MaterialTheme.typography.titleMedium)
-    SettingsNote(stringResource(setup.help))
-    SettingsLink(
-        stringResource(R.string.cast_review),
-        review,
-        detail = stringResource(R.string.cast_review_detail),
-        enabled = !model.busy,
-    )
-    SettingsButton(
-        stringResource(R.string.cast_check_receiver),
-        model::checkCastReceiver,
-        enabled = !model.busy,
-    )
-    SettingsNote(stringResource(R.string.cast_check_detail))
-}
-
-@Composable
 internal fun TvTermsHelp(
     tv: RemoteDevice,
     review: () -> Unit,

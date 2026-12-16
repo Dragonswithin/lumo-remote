@@ -223,8 +223,8 @@ internal class Menus(val device: Device, private val kind: String) {
     }
 
     /** TvInputs owns Full UHD Color. Keep the wire item available to the input picker only. */
-    fun browse(path: String) =
-        items(path).mapNotNull { (name, item) ->
+    fun browse(path: String, entries: Map<String, AdvertisedSetting> = items(path)) =
+        entries.mapNotNull { (name, item) ->
             if (kind == "tv" && name == "hdmi_color") null else describe(path, name, item)
         }
 

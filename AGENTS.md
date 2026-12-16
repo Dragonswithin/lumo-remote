@@ -122,6 +122,7 @@ No behaviour changes during the refactor unless Ken approves them.
   - `scfs.vizio.com` for the app catalog
   - `image-api-prod.smartcasttv.com` for catalog icons
   - the optional TV helper guide on GitHub, opened in an external handler only when tapped
+  - `https://policies.google.com/privacy` in the phone browser only when the user taps the policy link
   - the Jellyfin server the user configured
   - sites the user added as custom shortcuts (icon fetch, opening the link on
     request, and the page with its HTTPS resources when the user casts it)
