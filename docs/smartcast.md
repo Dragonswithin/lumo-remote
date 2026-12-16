@@ -158,6 +158,11 @@ The observed Cast menu has no separate action for reopening Google’s privacy p
 The guide cannot force a completed TV setup to show it again. No Cast consent field
 is included in a settings backup or written by restore.
 
+**Check Cast connection** uses the same paired TV, receiver ID, network, video capability
+and certificate checks as page casting. It requests the receiver’s status and closes its
+connection without launching a receiver app, starting a media session or stopping playback.
+It works independently of a website, saved shortcut or the TV’s privacy opt-in value.
+
 On tested firmware, privacy readings changed after the terms were accepted. The values saved at
 pairing describe setup only. Opening or refreshing **TV privacy** reads Viewing Data, Limit Ad
 Tracking and Ad Replacement again. Checking the terms sends no privacy writes.

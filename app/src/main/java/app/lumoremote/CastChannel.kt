@@ -1,6 +1,6 @@
 /**
  * Owns one authenticated Google Cast control channel on a paired TV's Wi-Fi or Ethernet network.
- * A session worker runs TLS, the nonce challenge, mirror negotiation and heartbeats. A watchdog
+ * A worker runs TLS, the nonce challenge, status, mirror negotiation and heartbeats. A watchdog
  * bounds even a stalled handshake or write. No persistence or device credentials. Errors are
  * mapped to fixed connection, verification, launch or disconnect messages.
  */
@@ -32,14 +32,44 @@ internal class CastChannel(
 ) {
     private val deadline = AtomicLong()
 
+    fun checkReceiver(active: () -> Boolean) =
+        withSession(active, Guidance(R.string.cast_status_missing)) { session, _, _ ->
+            limit(5000)
+            session.mirrorRunning()
+        }
+
     fun run(
         active: () -> Boolean,
         authorize: () -> Unit,
         ready: (CastMedia) -> Unit,
     ) {
+        withSession(active, Guidance(R.string.cast_declined)) { session, tls, input ->
+            try {
+                limit(18000)
+                val destination = session.start {
+                    authorize()
+                    check(active())
+                }
+                if (!active()) return@withSession
+                limit(5000)
+                ready(CastMedia(network, address, session.stream, session.sound, destination))
+                watch(tls, input, session, active)
+            } finally {
+                limit(1000)
+                runCatching { session.stop() }
+            }
+        }
+    }
+
+    private fun <T> withSession(
+        active: () -> Boolean,
+        failure: Guidance,
+        use: (CastSession, SSLSocket, DataInputStream) -> T,
+    ): T {
         val guard = Executors.newSingleThreadScheduledExecutor()
         try {
-            network.socketFactory.createSocket().use { tcp ->
+            check(active())
+            return network.socketFactory.createSocket().use { tcp ->
                 limit(6000)
                 guard.scheduleWithFixedDelay(
                     {
@@ -61,25 +91,12 @@ internal class CastChannel(
                             CastMessage.read(input)
                         },
                     )
-                    try {
-                        limit(18000)
-                        val destination = session.start {
-                            authorize()
-                            check(active())
-                        }
-                        if (!active()) return
-                        limit(5000)
-                        ready(CastMedia(network, address, session.stream, session.sound, destination))
-                        watch(tls, input, session, active)
-                    } finally {
-                        limit(1000)
-                        runCatching { session.stop() }
-                    }
+                    use(session, tls, input)
                 }
             }
         } catch (error: Exception) {
             if (error is GuidedFailure || error is SecurityException) throw error
-            throw ConnectionProblem(Guidance(R.string.cast_declined), error)
+            throw ConnectionProblem(failure, error)
         } finally {
             guard.shutdownNow()
         }

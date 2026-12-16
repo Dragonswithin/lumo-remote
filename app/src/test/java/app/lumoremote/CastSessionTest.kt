@@ -100,6 +100,28 @@ class CastSessionTest {
     }
 
     @Test
+    fun statusCheckLeavesBothIdleAndBusyReceiversAlone() {
+        for (running in listOf(false, true)) {
+            active = if (running) "another" else ""
+            sent.clear()
+            val session = session()
+            assertEquals(running, session.mirrorRunning())
+            session.stop()
+            assertEquals(listOf("CONNECT", "GET_STATUS"), commands)
+        }
+    }
+
+    @Test
+    fun statusCheckNeverLaunchesAfterAnUnexpectedReply() {
+        val session = CastSession({ sent.add(it) }) {
+            event("receiver", json("type" to "INVALID_REQUEST", "requestId" to 1))
+        }
+        assertThrows(IllegalArgumentException::class.java) { session.mirrorRunning() }
+        session.stop()
+        assertEquals(listOf("CONNECT", "GET_STATUS"), commands)
+    }
+
+    @Test
     fun stopsBeforeLaunchIfRemoteChangesOrAnotherMirrorIsAlreadyActive() {
         val session = session()
         assertThrows(IllegalStateException::class.java) { session.start { error("changed") } }

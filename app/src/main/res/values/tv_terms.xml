@@ -11,6 +11,12 @@
     <string name="cast_review">Review Cast setup on TV</string>
     <string name="cast_review_detail">Use the TV’s own menu. If setup is complete, the TV may skip the prompt.</string>
     <string name="cast_review_title">Google Cast setup</string>
+    <string name="cast_check_receiver">Check Cast connection</string>
+    <string name="cast_check_detail">Checks whether this TV’s Google Cast receiver responds. Leaves the current input and playback alone.</string>
+    <string name="cast_checking_receiver">Checking this TV’s Google Cast receiver…</string>
+    <string name="cast_receiver_ready">The TV’s Google Cast receiver answered. You can try casting a page.</string>
+    <string name="cast_receiver_busy">The TV’s Google Cast receiver answered. Another screen is already being mirrored.</string>
+    <string name="cast_status_missing">The TV connected but didn’t report its Google Cast status. Check the TV’s network connection.</string>
     <string name="cast_review_steps">1. Tap Menu and select Network on the TV. If needed, tap Show SmartCast to switch inputs and try Menu again.\n2. Review any Google and VIZIO choices the TV offers. Use Current input on the remote to return to your previous input.</string>
     <string name="privacy_terms_review">You can still use the remote. TV apps require acceptance.</string>
     <string name="privacy_terms_retry">Tap Refresh to check again. Some TVs don’t report this status.</string>

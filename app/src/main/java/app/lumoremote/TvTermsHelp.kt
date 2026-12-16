@@ -64,6 +64,12 @@ internal fun TvCastSettings(model: MenuSettingsModel, tv: RemoteDevice, update: 
         detail = stringResource(R.string.cast_review_detail),
         enabled = !model.busy,
     )
+    SettingsButton(
+        stringResource(R.string.cast_check_receiver),
+        model::checkCastReceiver,
+        enabled = !model.busy,
+    )
+    SettingsNote(stringResource(R.string.cast_check_detail))
 }
 
 @Composable

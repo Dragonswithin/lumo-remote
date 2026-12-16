@@ -1,7 +1,7 @@
 /**
- * Negotiates native Google Cast mirroring on one authenticated channel. The channel worker owns
- * this state machine and supplies bounded reads. It never sees a website URL, pairing credential
- * or saved state. Unexpected replies, a replaced session and rejected offers stop streaming.
+ * Reads receiver status and negotiates native Google Cast mirroring on an authenticated channel.
+ * The channel worker supplies bounded reads. No website, pairing data or saved state. Unexpected
+ * replies, a replaced session and rejected offers stop streaming.
  */
 package app.lumoremote
 
@@ -64,13 +64,18 @@ internal class CastSession(
     private var transport = ""
     private var session = ""
 
-    fun start(beforeLaunch: () -> Unit): CastDestination {
+    /** Checking the receiver never launches or takes ownership of an application. */
+    fun mirrorRunning(): Boolean {
         connect(PLATFORM_RECEIVER)
         send("receiver", json("type" to "GET_STATUS", "requestId" to 1))
         val status = await("receiver", 1)
         require(status.string("type") == "RECEIVER_STATUS")
+        return status.mirror() != null
+    }
+
+    fun start(beforeLaunch: () -> Unit): CastDestination {
         // Never take ownership of someone else's mirror or stop it on our way out.
-        if (status.mirror() != null) unavailable(Guidance(R.string.issue_device_busy))
+        if (mirrorRunning()) unavailable(Guidance(R.string.issue_device_busy))
         beforeLaunch()
         send("receiver", json("type" to "LAUNCH", "requestId" to 2, "appId" to CAST_MIRROR))
         val launched = await("receiver", 2)

@@ -11,7 +11,7 @@ Choose the remote for the device you want to change. Each TV and soundbar keeps 
 | Device information or paired mobile devices on the TV | Hold **Menu** → **System** → the corresponding menu |
 | Factory reset and the option to save a copy first | Hold **Menu** → **System** → **Reset & admin** |
 | Wi-Fi access point, network details or home Wi-Fi | Hold **Menu** → **Network** |
-| Google privacy opt-in and TV setup guide | Hold **Menu** → **Cast Settings** → [**Review Cast setup on TV**](../README.md#check-google-cast-after-tv-setup) |
+| Google privacy opt-in, TV setup guide and receiver check | Hold **Menu** → [**Cast Settings**](../README.md#check-google-cast-after-tv-setup) |
 | Closed captions | Hold **Menu** → **Closed Captions** |
 | Auto Power Off when there is no signal | Hold **Menu** → **Timers** |
 | Sleep countdown or screen off | Tap the moon or screen icon on the remote |

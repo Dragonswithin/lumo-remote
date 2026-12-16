@@ -43,7 +43,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
     val ipEditor = IpEditor()
     var notice by mutableStateOf("")
         private set
-    private var resetActive = AtomicBoolean()
+    private var actionActive = AtomicBoolean()
 
     override fun clearDraft() {
         super.clearDraft()
@@ -51,7 +51,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         saveBeforeReset = true
         ipEditor.close()
         notice = ""
-        resetActive.set(false)
+        actionActive.set(false)
         broadcastCheck = null
         castSetup = null
     }
@@ -192,7 +192,7 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         val id = target
         val device = kind
         val save = reset && saveBeforeReset
-        val active = AtomicBoolean(true).also { resetActive = it }
+        val active = AtomicBoolean(true).also { actionActive = it }
         progress =
             if (save) uiString(R.string.backup_saving_reset)
             else if (reset) uiString(R.string.label_sending_factory_reset)
@@ -211,6 +211,17 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
                 refresh()
                 if (entry.folder == "network/test_connection") notice = uiString(R.string.test_requested)
             }
+        }
+    }
+
+    fun checkCastReceiver() {
+        if (busy || route != TV_CAST_MENU || kind != "tv" || castSetup == null) return
+        val id = target
+        val active = AtomicBoolean(true).also { actionActive = it }
+        notice = ""
+        progress = uiString(R.string.cast_checking_receiver)
+        work({ backend.checkCastReceiver(id, active::get) }) { mirroring ->
+            notice = uiString(if (mirroring) R.string.cast_receiver_busy else R.string.cast_receiver_ready)
         }
     }
 

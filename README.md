@@ -64,6 +64,8 @@ On the selected TV’s remote, hold **Menu** and open **Cast Settings**. Lumo sh
 
 **Review Cast setup on TV** stays available after the TV reports the terms accepted. Opening the guide leaves the input alone. Tap **Menu** and select **Network** on the TV. If needed, **Show SmartCast** switches inputs. The TV decides whether to show a prompt. **Check again** reads both answers without submitting a choice. Use **Current input** on the remote to go back to HDMI.
 
+Tap **Check Cast connection** to find and verify the selected TV’s video receiver and ask for its current status. Lumo leaves the current input and playback alone. A response confirms that the receiver is reachable. Streaming a particular page can still fail.
+
 ### Back up or restore TV settings
 
 Choose the TV’s remote, open **Settings → TV settings backups** and tap **Save a copy now** at the top. The button stays visible while the TV is unavailable and becomes active when Lumo verifies the TV. Each manual copy stays on this phone until you delete it. **Automatic backups** applies to this TV. Lumo checks for a copy of the current input when you open the remote, after an input change, daily and after edits in Lumo. Keep the remote open while it reads the TV.

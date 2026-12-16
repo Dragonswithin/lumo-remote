@@ -23,12 +23,17 @@ async function checkCastSetup({devices,tap,until,ui,capture,reveal}) {
   await reading('On');
   await tap('Close');
   await capture('cast-opted-in','Google privacy opt-in · On');
+  await reveal('Check Cast connection',true);
+  await tap('Check Cast connection');
+  await until('reports the missing receiver',async () =>
+    (await ui()).some(n=>n.text?.includes('Couldn’t find this TV’s Google Cast receiver')));
+  await capture('cast-receiver-unavailable');
   assert.equal(devices.keys.length,keyCount);
   assert.equal(devices.panel().source,source);
   assert.equal(mock.writes.length,writeCount);
   assert.equal(mock.soundbar['cast/google_privacy_policy'].VALUE,'On');
   await tap('Back');
-  console.log('PASS: TV Cast setup is available after terms acceptance and checks both choices without sending keys.');
+  console.log('PASS: Cast setup checks both choices and the paired receiver without launching or changing inputs.');
 }
 
 export async function checkControls(context) {

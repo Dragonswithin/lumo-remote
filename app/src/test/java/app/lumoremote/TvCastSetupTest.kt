@@ -70,6 +70,21 @@ class TvCastSetupTest {
     }
 
     @Test
+    fun settingsCopiesCannotTransferConsentOrSetupBroadcastsToAnyDevice() {
+        for (type in WifiDevice.entries) {
+            assertFalse(type.backupFolder("cast"))
+            for (field in listOf("tos_accepted", GOOGLE_PRIVACY, "soft_ap_status", "soft_ap_mode")) {
+                for (kind in listOf(ControlKind.CHOICE, ControlKind.RANGE, ControlKind.TEXT)) {
+                    val value = if (kind == ControlKind.RANGE) "1" else "On"
+                    assertThrows(IllegalArgumentException::class.java) {
+                        SavedSetting(type, "cast/$field", "Cast setting", kind, value)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun reviewReusesTheFreshAppTermsCheckAndRereadsThePrivacyChoice() {
         val tv = Device(transport, primary)
         assertEquals(false, tv.readCastSetup(TvTerms.ACCEPTED).googleOptIn)

@@ -133,6 +133,17 @@ internal class RemoteBackend(context: Context) {
         return tv.readCastSetup(terms ?: tv.readTvTerms())
     }
 
+    fun checkCastReceiver(target: String, active: () -> Boolean): Boolean {
+        val tv = settingsDevice(target, WifiDevice.TV)
+        tv.requirePower()
+        val receiver = CastReceiver(tv.peer.host, tv.googleCastId())
+        check(active())
+        val channel = net.castChannel(receiver)
+        check(active())
+        requireInput(tv.googleCastId() == receiver.id) { Guidance(R.string.issue_remote_changed) }
+        return channel.checkReceiver(active)
+    }
+
     fun <T> picture(target: String, writing: Boolean = false, read: PictureModes.() -> T): T =
         synchronized(settingsLock) {
             val device = device(target, "tv")
