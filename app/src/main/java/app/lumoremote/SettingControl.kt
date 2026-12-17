@@ -27,6 +27,7 @@ internal fun <T> ChoiceButton(
     value: String?,
     enabled: Boolean = true,
     optionLabel: @Composable (T) -> String = { it.toString() },
+    refresh: (() -> Unit)? = null,
     select: (T) -> Unit,
 ) {
     var open by remember(label) { mutableStateOf(false) }
@@ -42,6 +43,7 @@ internal fun <T> ChoiceButton(
                 description = stringResource(R.string.label_with_detail, label, displayValue),
             )
             DropdownMenu(open && enabled && choices.isNotEmpty(), { open = false }) {
+                if (refresh != null) RefreshOnOpen(refresh)
                 for (choice in choices) {
                     val display = optionLabel(choice)
                     DropdownMenuItem(

@@ -19,6 +19,11 @@ class TvInputsTest {
     private var acceptInput = true
     private var acceptColor = true
     private var appReads = 0
+    private var inputReads = 0
+    private var portReads = 0
+    private var failingPort = ""
+
+    private fun Device.inputOptions() = inputs().let { it.inputOptions(inputColors(it)) }
 
     private fun listing(vararg items: JSONObject) = json("ITEMS" to JSONArray(items.toList()))
 
@@ -27,6 +32,7 @@ class TvInputsTest {
             { _, method, path, body ->
                 val key = path.substringAfterLast('/')
                 val input = path.substringAfter("/devices/").substringBefore('/')
+                if (input.startsWith("hdmi") && method == "GET") portReads++
                 val response =
                     when {
                         path == "/app/current" -> {
@@ -34,6 +40,7 @@ class TvInputsTest {
                             json("ITEM" to json("VALUE" to json("APP_ID" to "44")))
                         }
                         path == INPUT + "s" -> {
+                            inputReads++
                             val rows =
                                 listOf(
                                         "hdmi1",
@@ -67,7 +74,7 @@ class TvInputsTest {
                             }
                             listing(json("VALUE" to selected.uppercase(), "HASHVAL" to 59))
                         }
-                        input == "hdmi5" -> throw RemoteException("Menu unavailable.")
+                        input == "hdmi5" || input == failingPort -> throw RemoteException("Menu unavailable.")
                         input == "hdmi2" -> listing()
                         input in colors -> {
                             val item = json("CNAME" to "hdmi_color")
@@ -106,6 +113,83 @@ class TvInputsTest {
             },
             Endpoint("192.0.2.12", 7345, "fixture", "fixture-token"),
         )
+
+    @Test
+    fun firstStatusSuppliesButtonsAndOnlyOpeningThePickerChecksPortsAgain() {
+        val menu = HandsetInputs()
+        val sources = tv.inputs()
+        val first = checkNotNull(menu.observe("one", sources))
+        assertEquals(6, menu.options.size)
+        assertTrue(menu.options.all { it.uhd == null })
+        assertNull(menu.request())
+        menu.finish(first, tv.inputColors(first.sources, first.previous))
+        assertEquals(1, inputReads)
+        val reads = portReads
+        assertTrue(reads > 0)
+        val cached = menu.options
+        assertEquals(UhdColor.ON, cached.single { it.selected }.uhd)
+        repeat(10) { assertNull(menu.observe("one", sources.toList())) }
+        menu.leave()
+        assertNull(menu.observe("one", sources))
+        assertEquals(cached, menu.options)
+        assertEquals(reads, portReads)
+
+        val shown = menu.options
+        val check = checkNotNull(menu.request())
+        assertSame(shown, menu.options)
+        assertNull(menu.request())
+        menu.finish(check, tv.inputColors(check.sources, check.previous))
+        assertSame(shown, menu.options)
+        assertEquals(reads * 2, portReads)
+        assertEquals(1, inputReads)
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun failedRefreshKeepsChoicesAndNewNamesAndSelectionsUseTheLatestStatus() {
+        val menu = HandsetInputs()
+        val first = checkNotNull(menu.observe("one", tv.inputs()))
+        menu.finish(first, tv.inputColors(first.sources))
+        val shown = menu.options
+        menu.finish(checkNotNull(menu.request()), null)
+        assertSame(shown, menu.options)
+        failingPort = "hdmi1"
+        locked = setOf("hdmi3")
+        val check = checkNotNull(menu.request())
+        selected = "hdmi3"
+        val renamed = tv.inputs().map { if (it.id == selected) it.copy(customName = "Office") else it }
+        assertNull(menu.observe("one", renamed))
+        menu.finish(check, tv.inputColors(check.sources, check.previous))
+        assertEquals(2, menu.options.count { it.id == "hdmi1" })
+        val active = menu.options.single { it.selected }
+        assertEquals("Office", active.label)
+        assertEquals(UhdColor.OFF, active.readOnlyUhd)
+        assertNull(active.uhd)
+        assertNull(menu.observe("one", renamed.filterNot { it.id == "hdmi1" }))
+        assertFalse(menu.options.any { it.id == "hdmi1" })
+    }
+
+    @Test
+    fun lateRepliesCannotUndoConfirmedChangesOrLeakBetweenTvs() {
+        val menu = HandsetInputs()
+        val sources = tv.inputs()
+        val first = checkNotNull(menu.observe("one", sources))
+        val original = tv.inputColors(sources)
+        menu.finish(first, original)
+        val late = checkNotNull(menu.request())
+        menu.changing()
+        menu.confirmed("hdmi1", UhdColor.OFF)
+        menu.finish(late, original)
+        assertEquals(UhdColor.OFF, menu.options.single { it.selected }.uhd)
+        val leaving = checkNotNull(menu.request())
+        val second = checkNotNull(menu.observe("two", sources))
+        menu.finish(leaving, original)
+        assertNull(menu.options.single { it.selected }.uhd)
+        menu.finish(second, emptyMap())
+        assertNull(menu.observe("two", sources))
+        assertNull(menu.observe("one", sources))
+        assertEquals(UhdColor.OFF, menu.options.single { it.selected }.uhd)
+    }
 
     @Test
     fun lastAppDisappearsAsSoonAsTheTvLeavesSmartCast() {

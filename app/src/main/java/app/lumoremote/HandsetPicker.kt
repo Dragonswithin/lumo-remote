@@ -22,6 +22,35 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 
+// Start one check after the cached buttons are on screen, never on recomposition.
+@Composable
+internal fun RefreshOnOpen(refresh: () -> Unit) {
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        refresh()
+    }
+}
+
+// A port with two UHD choices keeps its row. Single choices can share a row even
+// across such a pair. Put the one possible spare button at the end.
+internal fun <T> inputRows(options: List<T>, port: (T) -> String): List<List<T>> {
+    val rows = mutableListOf<List<T>>()
+    var single = emptyList<T>()
+    var position = 0
+    for (buttons in options.groupBy(port).values.flatMap { it.chunked(2) }) {
+        if (buttons.size == 2) rows.add(buttons)
+        else if (single.isEmpty()) {
+            position = rows.size
+            single = buttons
+        } else {
+            rows.add(position, single + buttons)
+            single = emptyList()
+        }
+    }
+    if (single.isNotEmpty()) rows.add(single)
+    return rows
+}
+
 @Composable
 internal fun <T> HandsetPicker(
     title: String,
@@ -31,6 +60,7 @@ internal fun <T> HandsetPicker(
     overPad: Boolean,
     dismiss: () -> Unit,
     choose: (T) -> Unit,
+    refresh: () -> Unit,
     group: ((T) -> String)? = null,
     guidance: String? = null,
     label: @Composable (T) -> String = { it.toString() },
@@ -60,9 +90,10 @@ internal fun <T> HandsetPicker(
             }
         }
     Popup(position, dismiss, PopupProperties(focusable = true)) {
+        RefreshOnOpen(refresh)
         Column(
             Modifier.width(width)
-                .heightIn(max = 320.dp)
+                .then(if (overPad) Modifier.heightIn(max = 320.dp) else Modifier)
                 .shadow(8.dp, keyShape)
                 .clip(keyShape)
                 .background(Color(0xFF14251D))
@@ -74,21 +105,20 @@ internal fun <T> HandsetPicker(
         ) {
             if (options.isNullOrEmpty())
                 KeyLabel(
-                    when {
-                        options != null -> stringResource(R.string.label_no_options_available)
-                        overPad -> stringResource(R.string.label_reading_settings)
-                        else -> stringResource(R.string.label_reading_inputs)
-                    }
+                    stringResource(
+                        if (options == null) R.string.label_reading_settings
+                        else R.string.label_no_options_available
+                    )
                 )
             val columns = if (width < 296.dp || LocalDensity.current.fontScale > 1.25f) 1 else 2
-            val groups =
-                if (group == null) listOf(options.orEmpty())
-                else options.orEmpty().groupBy(group).values
-            for (pair in groups.flatMap { it.chunked(columns) }) Row(
+            val rows =
+                if (group == null) options.orEmpty().chunked(columns)
+                else inputRows(options.orEmpty(), group)
+            for (pair in rows) Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                for (option in pair) {
+                for (option in pair) key(option) {
                     val active = option == current
                     ConsoleButton(
                         {
@@ -111,6 +141,7 @@ internal fun <T> HandsetPicker(
                         }
                     }
                 }
+                if (group != null && pair.size == 1) Spacer(Modifier.weight(1f))
             }
             if (guidance != null) SettingsNote(guidance)
         }

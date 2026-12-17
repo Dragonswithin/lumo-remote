@@ -11,6 +11,30 @@ import org.junit.Test
 
 class HandsetLayoutTest {
     @Test
+    fun inputRowsPackSingleButtonsWithoutSplittingUhdPairs() {
+        val buttons = listOf("1 on", "1 off", "2", "3", "4", "5 on", "5 off", "component", "cast")
+        val rows = inputRows(buttons) { it.substringBefore(" ") }
+        assertEquals(
+            listOf(
+                listOf("1 on", "1 off"),
+                listOf("2", "3"),
+                listOf("4", "component"),
+                listOf("5 on", "5 off"),
+                listOf("cast"),
+            ),
+            rows,
+        )
+        for (size in buttons.indices) {
+            val subset = buttons.take(size)
+            val packed = inputRows(subset) { it.substringBefore(" ") }
+            assertEquals(subset.sorted(), packed.flatten().sorted())
+            assertEquals((size + 1) / 2, packed.size)
+            assertTrue(packed.dropLast(1).all { it.size == 2 })
+        }
+        assertEquals(listOf(listOf("a", "b"), listOf("c", "d")), inputRows(listOf("a", "b", "c", "d")) { it })
+    }
+
+    @Test
     fun portraitAndOtherRemotesKeepTheirNormalSpacing() {
         val density = Density(2f)
         for (layout in

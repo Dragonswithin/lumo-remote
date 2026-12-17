@@ -18,7 +18,7 @@ internal data class BarStatus(
 }
 
 internal class Soundbar(private val device: Device) {
-    private fun inputs(): List<BarInput> {
+    fun inputs(): List<BarInput> {
         fun read(path: String) = device.get(path).items().mapNotNull {
             val id = it.string("CNAME")
             val source = it.string("NAME")
@@ -34,7 +34,7 @@ internal class Soundbar(private val device: Device) {
         return live.ifEmpty { read("/menu_native/static/audio_settings/input") }
     }
 
-    fun status(): BarStatus {
+    fun status(cachedInputs: List<BarInput>? = null): BarStatus {
         val menu = Menus(device, "soundbar")
         val controls =
             menu
@@ -53,7 +53,7 @@ internal class Soundbar(private val device: Device) {
                     name to desc
                 }
                 .toMap()
-        return BarStatus(device.value(BAR_INPUT).toString(), inputs(), controls)
+        return BarStatus(device.value(BAR_INPUT).toString(), cachedInputs ?: inputs(), controls)
     }
 
     fun input(id: String): Boolean {

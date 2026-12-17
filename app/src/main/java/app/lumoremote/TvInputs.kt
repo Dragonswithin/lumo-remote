@@ -1,7 +1,8 @@
 /**
  * Builds TV input choices and applies input and per-port Full UHD Color changes on workers. The TV
  * owns both settings. A locked port may report a live color value without allowing changes. Missing
- * menus fall back to plain inputs. A failed switch stops the color change. The new source can
+ * menus fall back to plain inputs. The handset caches only display data, never write hashes.
+ * A failed switch stops the color change. The new source can
  * change the controls the TV allows, so check them again after switching. Write errors propagate.
  */
 package app.lumoremote
@@ -75,26 +76,39 @@ private fun Menus.uhdSetting(id: String): PortColor? {
     return PortColor(setting.takeIf { editable }, current)
 }
 
-internal fun Device.inputOptions(): List<TvInputOption> {
-    val available = inputs().filter { it.availableOnRemote }.withDistinctLabels()
+internal data class InputColor(val editable: Boolean, val current: UhdColor?)
+
+// A missing setting is a real change. A failed read of one port keeps just that port's
+// previous display value. selectInput always checks the live permissions and hash again.
+internal fun Device.inputColors(
+    inputs: List<TvInput>,
+    previous: Map<String, InputColor> = emptyMap(),
+): Map<String, InputColor> {
     val menus = Menus(this, "tv")
-    return available.flatMap { input ->
-        val name = input.label
-        val setting =
+    return buildMap {
+        for (input in inputs.filter { it.availableOnRemote }) {
+            val id = input.id
             try {
-                menus.uhdSetting(input.id)
+                val setting = menus.uhdSetting(id) ?: continue
+                put(id, InputColor(setting.writable != null, setting.current))
             } catch (_: Exception) {
-                null
+                previous[id]?.let { put(id, it) }
             }
-        if (setting?.writable == null)
-            listOf(TvInputOption(input.id, name, null, input.selected, setting?.current))
+        }
+    }
+}
+
+internal fun List<TvInput>.inputOptions(colors: Map<String, InputColor>): List<TvInputOption> =
+    filter { it.availableOnRemote }.withDistinctLabels().flatMap { input ->
+        val setting = colors[input.id]
+        if (setting?.editable != true)
+            listOf(TvInputOption(input.id, input.label, null, input.selected, setting?.current))
         else
             UhdColor.entries.map { mode ->
                 val active = input.selected && mode == setting.current
-                TvInputOption(input.id, name, mode, active)
+                TvInputOption(input.id, input.label, mode, active)
             }
     }
-}
 
 internal fun Device.switchInput(input: TvInput, ready: () -> Boolean = { true }): Boolean {
     val current = leaf(INPUT)

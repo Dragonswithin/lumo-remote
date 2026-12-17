@@ -2,7 +2,8 @@
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
  * foreground power polling. TV keys, power and source changes update playback. Screen requests
- * follow the saved TV across restarts. Picker readings refresh on input changes and while visible.
+ * follow the saved TV across restarts. Input buttons reuse per-TV HDMI readings. Picture and
+ * timer readings refresh on input changes, edits and opening their menus.
  * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
  * Errors reach the originating screen. DeviceStore owns saved state.
  */
@@ -42,16 +43,15 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     private val clearInputResult = Runnable { inputResult = "" }
 
-    var inputOptions by mutableStateOf<List<TvInputOption>?>(null)
-        private set
+    private val inputs = HandsetInputs()
+    val inputOptions get() = inputs.options
 
     var changingInput by mutableStateOf(false)
         private set
 
-    private var inputRequest = 0
-
     var bar by mutableStateOf<BarStatus?>(null)
         private set
+    private var readingBarInputs = false
 
     var barOffline by mutableStateOf(false)
         private set
@@ -136,10 +136,11 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         linkedPower = null
         failedPower = null
         inputResult = ""
-        inputOptions = null
+        inputs.leave()
         changingInput = false
         screenButton.reset()
         bar = null
+        readingBarInputs = false
         barOffline = false
         buttons = ShortcutList(emptyList(), emptyList())
         mode.clear()
@@ -223,10 +224,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                         state to screens.observeInput(id, state.selected?.id, before)
                     },
                     {
-                        if (revision == pollRevision) {
-                            updateTv(null)
-                            if (!main.hasCallbacks(optionPoll)) loadOptions()
-                        }
+                        if (revision == pollRevision) updateTv(null)
                         next()
                     },
                 ) { (state, screen) ->
@@ -234,6 +232,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                         screenButton.update(screen)
                         if (tv == null || tv?.selected?.id != state.selected?.id) loadOptions(fresh = true)
                         updateTv(state)
+                        inputs.observe(id, state.inputs)?.let(::readInputColors)
                     }
                     next()
                 }
@@ -254,9 +253,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 { volumeResult(null, failed = true) },
             ) { volumeResult(it, failed = false) }
         } else {
+            val cached = bar?.inputs?.takeIf { it.isNotEmpty() }
             run(
                 RemoteWorker.READ,
-                { Soundbar(device(id, "soundbar")).status() },
+                { Soundbar(device(id, "soundbar")).status(cached) },
                 {
                     if (revision == pollRevision) {
                         barOffline = true
@@ -266,7 +266,12 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 },
             ) {
                 if (revision == pollRevision) {
-                    bar = it
+                    // Keep names refreshed by the picker while this status was in flight.
+                    val latest = bar?.inputs
+                    bar =
+                        if (cached != null && latest != null && latest !== cached) it.copy(inputs = latest)
+                        else it
+                    if (barOffline && !sleep.reading) loadOptions()
                     recent.recordLevel(
                         id,
                         it.controls["volume"]?.value?.toIntOrNull(),
@@ -281,18 +286,17 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     private val poll = Runnable { refresh() }
 
-    private val optionPoll = Runnable { loadOptions() }
-
     private fun loadOptions(fresh: Boolean = false) {
-        main.removeCallbacks(optionPoll)
         if (powerOnly || tvControlsLocked) return
         if (kind == "tv") readOption(mode, fresh)
         readOption(sleep, fresh)
-        main.postDelayed(optionPoll, 15_000)
     }
 
     fun openPicker(picture: Boolean) {
-        if (kind == "tv" && !tvControlsLocked) readOption(if (picture) mode else sleep, fresh = true)
+        val option = if (picture) mode else sleep
+        if (powerOnly || tvControlsLocked || option.reading) return
+        if (kind == "tv" || kind == "soundbar" && !picture && !barOffline)
+            readOption(option, fresh = false)
     }
 
     private fun readOption(option: HandsetOption, fresh: Boolean) {
@@ -304,7 +308,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         run(
             RemoteWorker.READ,
             { browse(id, deviceKind, folder).find { it.name == name } },
-            { receive(null) },
+            { receive(option.entry) },
             receive,
         )
     }
@@ -436,22 +440,28 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     }
 
     fun loadInputOptions() {
-        if (tvControlsLocked) return
+        if (powerOnly || changingInput || power != DevicePower.ON) return
+        if (kind == "tv") inputs.request()?.let(::readInputColors)
+        if (kind != "soundbar" || barOffline || readingBarInputs) return
         val id = target
-        val request = ++inputRequest
-        inputOptions = null
+        readingBarInputs = true
         run(
             RemoteWorker.READ,
-            { device(id, "tv").inputOptions() },
-            {
-                if (request == inputRequest) {
-                    inputOptions = emptyList()
-                    message = display(it.userMessage())
-                }
-            },
-        ) {
-            if (request == inputRequest) inputOptions = it
+            { Soundbar(device(id, "soundbar")).inputs() },
+            { readingBarInputs = false },
+        ) { names ->
+            readingBarInputs = false
+            if (names != bar?.inputs) bar = bar?.copy(inputs = names)
         }
+    }
+
+    private fun readInputColors(read: HandsetInputs.Read) {
+        val id = target
+        run(
+            RemoteWorker.READ,
+            { device(id, "tv").inputColors(read.sources, read.previous) },
+            { inputs.finish(read, null) },
+        ) { inputs.finish(read, it) }
     }
 
     fun home(row: RemoteDevice) {
@@ -471,10 +481,11 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         if (deviceKind == "tv") {
             if (
                 changingInput ||
-                    home == null && inputOptions.orEmpty().none { it.id == name && it.uhd == uhd }
+                    home == null && inputOptions.none { it.id == name && it.uhd == uhd }
             )
                 return
             changingInput = true
+            inputs.changing()
             if (tv?.selected?.id != name) updateTv(null)
             inputResult = ""
         }
@@ -503,7 +514,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             if (!it) message = uiString(R.string.input_unconfirmed)
             else if (deviceKind == "tv") {
                 if (uhd != null) {
-                    val label = inputOptions?.find { it.id == name }?.label.orEmpty()
+                    inputs.confirmed(name, uhd)
+                    val label = inputOptions.find { it.id == name }?.label.orEmpty()
                     val state =
                         if (uhd == UhdColor.ON) R.string.device_power_on
                         else R.string.device_power_off
@@ -519,7 +531,9 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     fun selectMode(name: String) {
         if (tvControlsLocked) return
         val id = target
-        run(RemoteWorker.MUTATION, { picture(id, true) { select(name) } }) { loadOptions() }
+        run(RemoteWorker.MUTATION, { picture(id, true) { select(name) } }) {
+            if (!tvControlsLocked) readOption(mode, fresh = false)
+        }
     }
 
     fun changeSetting(folder: String, name: String, value: String) {
@@ -536,7 +550,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         if (folder == "audio" && name == "mute") recent.recordLevel(id, null, false)
         run(RemoteWorker.MUTATION, { change(id, deviceKind, folder, name, value, null) }) {
             refresh()
-            loadOptions()
+            if (name == "sleep_timer" && !tvControlsLocked) readOption(sleep, fresh = false)
         }
     }
 

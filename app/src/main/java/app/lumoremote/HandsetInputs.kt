@@ -1,0 +1,61 @@
+/**
+ * Keeps the last HDMI capabilities per TV in this handset's memory. The UI thread combines
+ * them with current names and selection from the normal status read. Workers receive immutable
+ * snapshots. A late or failed scan cannot replace a newer choice. No pairing data is stored.
+ */
+package app.lumoremote
+
+import androidx.compose.runtime.*
+
+internal class HandsetInputs {
+    class Read(val sources: List<TvInput>, val previous: Map<String, InputColor>)
+
+    private val colors = mutableMapOf<String, Map<String, InputColor>>()
+    private var target = ""
+    private var sources = emptyList<TvInput>()
+    private var reading: Read? = null
+
+    var options by mutableStateOf(emptyList<TvInputOption>())
+        private set
+
+    fun leave() {
+        target = ""
+        sources = emptyList()
+        reading = null
+        options = emptyList()
+    }
+
+    // The first status already has everything needed for plain input buttons. Scan HDMI
+    // menus once in the background, then only when the user opens this picker.
+    fun observe(id: String, inputs: List<TvInput>): Read? {
+        if (target != id) leave()
+        if (sources == inputs) return null
+        target = id
+        sources = inputs
+        options = inputs.inputOptions(colors[id].orEmpty())
+        return if (id in colors) null else request()
+    }
+
+    fun request(): Read? {
+        if (reading != null || options.isEmpty()) return null
+        return Read(sources, colors[target].orEmpty()).also { reading = it }
+    }
+
+    fun finish(read: Read, result: Map<String, InputColor>?) {
+        if (reading !== read) return
+        reading = null
+        if (result == null || result == colors[target]) return
+        colors[target] = result
+        options = sources.inputOptions(result)
+    }
+
+    fun changing() {
+        reading = null
+    }
+
+    fun confirmed(id: String, color: UhdColor) {
+        val before = colors[target] ?: return
+        colors[target] = before + (id to InputColor(true, color))
+        options = sources.inputOptions(colors.getValue(target))
+    }
+}

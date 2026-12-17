@@ -77,6 +77,22 @@ class HandsetStateTest {
     }
 
     @Test
+    fun reopeningKeepsButtonsUsableWhileCheckingForChanges() {
+        val option = HandsetOption()
+        val timer = MenuEntry("sleep_timer", "Sleep", true, ControlKind.CHOICE, value = "Off")
+        option.request(fresh = true)(timer)
+        val receive = option.request(fresh = false)
+        assertTrue(option.reading)
+        assertFalse(option.loading)
+        assertSame(timer, option.entry)
+        receive(timer.copy())
+        assertSame(timer, option.entry)
+        assertFalse(option.reading)
+        option.request(fresh = false)(timer.copy(value = "30"))
+        assertEquals("30", option.entry?.value)
+    }
+
+    @Test
     fun pickerRefreshDiscardsLatePollsAndOldInputChoices() {
         val option = HandsetOption()
         val old = MenuEntry("picture_mode", "Mode", true, ControlKind.CHOICE, value = "Standard")

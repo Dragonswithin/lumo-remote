@@ -26,22 +26,31 @@ internal fun SoundbarControls(
     val mute = bar?.controls?.get("mute")
     val muted = mute?.value.equals("On", true)
     val muteOptions = mute?.switchChoices()
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f).padding(end = 10.dp)) {
-            RemoteMenu(bar?.inputs.orEmpty(), bar?.selected, { model.selectInput(it.id) }, { it.label }) { open ->
+    var showInputs by remember(model.target, enabled) { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).padding(end = 10.dp)) {
                 InputDisplay(
                     bar?.inputLabel,
                     enabled && !bar?.inputs.isNullOrEmpty(),
                     RemoteAction.BAR_INPUTS,
-                    open,
-                )
+                ) { showInputs = true }
             }
+            PowerKey(model, tv = false)
         }
-        PowerKey(model, tv = false)
+        if (showInputs && enabled)
+            HandsetPicker(
+                stringResource(R.string.label_soundbar_inputs),
+                bar.inputs,
+                bar.selected,
+                maxWidth,
+                false,
+                { showInputs = false },
+                { model.selectInput(it.id) },
+                model::loadInputOptions,
+                group = { it.id },
+                label = { it.label },
+            )
     }
     if (model.enteringStandby) SettingsNote(stringResource(R.string.bar_entering_standby))
     else if (model.barOffline) {
@@ -153,6 +162,7 @@ internal fun SoundbarControls(
             timer.choices,
             timer.value,
             enabled && timer.enabled,
+            refresh = { model.openPicker(picture = false) },
         ) {
             model.changeSetting("system", "sleep_timer", it)
         }

@@ -86,7 +86,6 @@
     <string name="label_power_on">Power on</string>
     <string name="label_power_on_all">Power on all</string>
     <string name="label_previous_remote">Previous remote</string>
-    <string name="label_reading_inputs">Reading inputs…</string>
     <string name="label_remote_key_guide">Remote key guide</string>
     <string name="label_rewind">Rewind</string>
     <string name="label_right">Right</string>
@@ -104,6 +103,7 @@
     <string name="label_turn_on">Turn on</string>
     <string name="label_tv_home">TV Home</string>
     <string name="label_tv_inputs">TV inputs</string>
+    <string name="label_soundbar_inputs">Soundbar inputs</string>
     <string name="label_type_on_the_tv">Type on the TV</string>
     <string name="label_unknown">Unknown</string>
     <string name="label_up">Up</string>

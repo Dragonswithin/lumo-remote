@@ -148,10 +148,7 @@ private fun TvSource(
                 ) {
                     // A cast page may have no pin, so its name always opens the page options.
                     if (website != null) website.options()
-                    else {
-                        model.loadInputOptions()
-                        showInputs = true
-                    }
+                    else showInputs = true
                 }
             }
             PowerKey(model, tv = true)
@@ -160,14 +157,15 @@ private fun TvSource(
             HandsetPicker(
                 stringResource(R.string.label_tv_inputs),
                 model.inputOptions,
-                model.inputOptions?.find { it.selected },
+                model.inputOptions.find { it.selected },
                 maxWidth,
                 false,
                 { showInputs = false },
                 { model.selectInput(it.id, it.uhd) },
+                model::loadInputOptions,
                 group = { it.id },
                 guidance =
-                    if (model.inputOptions.orEmpty().any { it.uhd != null })
+                    if (model.inputOptions.any { it.uhd != null })
                         stringResource(R.string.uhd_no_signal)
                     else null,
                 label = { option ->

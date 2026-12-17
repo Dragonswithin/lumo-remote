@@ -41,10 +41,7 @@ internal fun TvNavigationPad(
         Modifier.fillMaxWidth().padding(bottom = if (heightLimit == null) 5.dp else 0.dp)
     ) {
         var picker by remember(model.target, enabled) { mutableStateOf("") }
-        fun open(name: String) {
-            model.openPicker(name == "picture")
-            picker = name
-        }
+        fun open(name: String) { picker = name }
         val density = LocalDensity.current
         // The three targets and both sides of the rim round to pixels independently.
         val minimumDisc =
@@ -163,6 +160,7 @@ internal fun TvNavigationPad(
                     if (picture) model.selectMode(it)
                     else model.changeSetting("timers", "sleep_timer", it)
                 },
+                { model.openPicker(picture) },
             ) {
                 when {
                     !picture -> sleepLabel(it)

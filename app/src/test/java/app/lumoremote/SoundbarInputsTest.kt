@@ -13,6 +13,22 @@ class SoundbarInputsTest {
     private val menu = Menus(fixture.device, "soundbar")
 
     @Test
+    fun statusUsesCachedNamesButReadsTheActiveSourceAndRefreshesNamesOnDemand() {
+        val first = soundbar.status()
+        fixture.reads.clear()
+        fixture.source = "Line"
+        fixture.values["input/line"] = "Radio"
+        val next = soundbar.status(first.inputs)
+        assertEquals("Line", next.inputLabel)
+        assertSame(first.inputs, next.inputs)
+        assertTrue(BAR_INPUT in fixture.reads)
+        assertFalse(BAR_AUDIO + "input" in fixture.reads)
+        assertEquals("Radio · Line", next.copy(inputs = soundbar.inputs()).inputLabel)
+        assertEquals(1, fixture.reads.count { it == BAR_AUDIO + "input" })
+        assertTrue(fixture.writes.isEmpty())
+    }
+
+    @Test
     fun editingAndClearingNamesDoNotChangeTheSource() {
         val line = menu.browse("input").first { it.name == "line" }
         assertEquals(ControlKind.TEXT, line.kind)
