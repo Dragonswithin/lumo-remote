@@ -2,7 +2,8 @@
  * Supplies device domains to native ViewModels and the monitor on workers. Rechecks the selected TV
  * and reports the active input and app for launches, Home, seeking and player commands. DeviceStore
  * persists state. Groups use the exact approved membership. Individual TV power follows the
- * selected volume route. Firmware and validation errors propagate.
+ * selected volume route. Only confirmed UHD edits count as settings changes. Firmware and validation
+ * errors propagate.
  */
 package app.lumoremote
 
@@ -504,7 +505,7 @@ internal class RemoteBackend(context: Context) {
         synchronized(settingsLock) {
             val tv = device(target, "tv")
             tv.requirePower()
-            tv.selectInput(id, uhd).also { if (uhd != null) tvBackups.changed() }
+            tv.selectInput(id, uhd).also { if (it.colorChanged) tvBackups.changed() }
         }
 
     private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): Boolean {

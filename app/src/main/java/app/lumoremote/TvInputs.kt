@@ -1,9 +1,8 @@
 /**
  * Builds TV input choices and applies input and per-port Full UHD Color changes on workers. The TV
- * owns both settings. A locked port may report a live color value without allowing changes. Missing
- * menus fall back to plain inputs. The handset caches only display data, never write hashes.
- * A failed switch stops the color change. The new source can
- * change the controls the TV allows, so check them again after switching. Write errors propagate.
+ * owns both settings. Confirm the source independently of the optional color control. Its live
+ * permissions can change when leaving SmartCast. Locked or missing controls leave UHD alone.
+ * No persistence. A failed switch prevents a color write and write errors propagate.
  */
 package app.lumoremote
 
@@ -77,7 +76,9 @@ internal fun Device.currentInputs(cached: List<TvInput>?): List<TvInput> {
 
 private val hdmiPort = Regex("hdmi[a-z0-9_]*")
 
-private data class PortColor(val writable: AdvertisedSetting?, val current: UhdColor?)
+private data class PortColor(val writable: AdvertisedSetting?, val current: UhdColor?) {
+    val display get() = InputColor(writable != null, current)
+}
 
 private fun Menus.uhdSetting(id: String): PortColor? {
     if (!hdmiPort.matches(id)) return null
@@ -89,13 +90,18 @@ private fun Menus.uhdSetting(id: String): PortColor? {
     val current = modes.find { it.value.equals(setting.live?.string("VALUE"), true) }
     val editable =
         entry.enabled &&
-            !setting.wire.flag("HIDDEN") &&
             entry.kind == ControlKind.CHOICE &&
             modes.all { mode -> entry.choices.any { it.equals(mode.value, true) } }
     return PortColor(setting.takeIf { editable }, current)
 }
 
 internal data class InputColor(val editable: Boolean, val current: UhdColor?)
+
+internal data class InputSelection(
+    val selected: Boolean,
+    val color: InputColor? = null,
+    val colorChanged: Boolean = false,
+)
 
 // A missing setting is a real change. A failed read of one port keeps just that port's
 // previous display value. selectInput always checks the live permissions and hash again.
@@ -109,7 +115,7 @@ internal fun Device.inputColors(
             val id = input.id
             try {
                 val setting = menus.uhdSetting(id) ?: continue
-                put(id, InputColor(setting.writable != null, setting.current))
+                put(id, setting.display)
             } catch (_: Exception) {
                 previous[id]?.let { put(id, it) }
             }
@@ -133,21 +139,41 @@ internal fun Device.switchInput(input: TvInput, ready: () -> Boolean = { true })
     val current = leaf(INPUT)
     if (!ready()) return false
     modify(INPUT, current, input.name)
-    return inputs().any { it.id == input.id && it.selected }
+    return selectedInput(input.id)
 }
 
-internal fun Device.selectInput(id: String, uhd: UhdColor? = null): Boolean {
+private fun Device.selectedInput(id: String) =
+    inputs().singleOrNull { it.selected }?.let { it.id == id && it.enabled } == true
+
+internal fun Device.selectInput(id: String, uhd: UhdColor? = null): InputSelection {
     val input =
-        inputs().find { it.id == id && it.enabled }
+        inputs().singleOrNull { it.id == id && it.enabled && (uhd == null || hdmiPort.matches(id)) }
             ?: unavailable(Guidance(R.string.issue_select_input))
-    val menus = Menus(this, "tv")
-    fun editableColor() =
-        menus.uhdSetting(id)?.writable ?: unavailable(Guidance(R.string.issue_uhd_unavailable))
-    val setting = uhd?.let { editableColor() }
-    if ((!input.selected || uhd == null) && !switchInput(input)) return false
-    if (uhd != null) {
-        val current = if (input.selected) setting else editableColor()
-        menus.change("devices/$id", "hdmi_color", uhd.value, current)
+    // An HDMI port can be selectable even when the previous source hides its UHD menu.
+    if ((!input.selected || uhd == null) && !switchInput(input)) return InputSelection(false)
+    if (uhd == null) return InputSelection(true)
+
+    var changed = false
+    try {
+        val menus = Menus(this, "tv")
+        val port = menus.uhdSetting(id)
+        if (port?.writable == null || port.current == uhd) return InputSelection(true, port?.display)
+        menus.change("devices/$id", "hdmi_color", uhd.value, port.writable) {
+            // Another remote may have switched sources while we were reading the port.
+            checkDevice(selectedInput(id)) { Guidance(R.string.input_unconfirmed) }
+            changed = true
+        }
+    } catch (failure: Exception) {
+        // Firmware can hide the individual setting even after advertising it in the port menu.
+        // Only a missing or locked control before a write is a successful source-only selection.
+        val unavailable = when (failure) {
+            is RemoteException -> failure.result in setOf("URI_NOT_FOUND", "INVALID_PARAMETER", "BLOCKED")
+            is GuidedFailure ->
+                failure.reason.id in setOf(R.string.issue_setting_disabled, R.string.issue_missing_setting)
+            else -> false
+        }
+        if (changed || !unavailable) throw failure
+        return InputSelection(true)
     }
-    return true
+    return InputSelection(true, InputColor(true, uhd), changed)
 }

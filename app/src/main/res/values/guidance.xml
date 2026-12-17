@@ -137,7 +137,6 @@
     <string name="issue_unsupported_device_action">This device does not offer that action right now.</string>
     <string name="issue_unsupported_wifi">This firmware does not offer this Wi-Fi setup step.</string>
     <string name="issue_rename_input">This input cannot be renamed.</string>
-    <string name="issue_uhd_unavailable">This input no longer offers Full UHD Color.</string>
     <string name="issue_jellyfin_removed">This Jellyfin shortcut was removed.</string>
     <string name="issue_mode_unchanged">This picture mode already has its default settings.</string>
     <string name="issue_seek_unavailable">This player doesn’t support seeking.</string>

@@ -2,8 +2,8 @@
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
  * foreground power polling. TV keys, power and source changes update playback. Screen requests
- * follow the saved TV across restarts. Input buttons reuse names and per-TV HDMI readings. Picture and
- * timer readings refresh on input changes, edits and opening their menus.
+ * follow the saved TV across restarts. Source selection and UHD results are reported separately.
+ * HDMI, picture and timer readings refresh on input changes and opening their menus.
  * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
  * Errors reach the originating screen. DeviceStore owns saved state.
  */
@@ -483,16 +483,15 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         changeInput(name, uhd, null, wallpaper)
     }
 
-    private fun changeInput(name: String, uhd: UhdColor?, home: RemoteDevice?, wallpaper: Boolean = false) {
+    private fun changeInput(name: String, requested: UhdColor?, home: RemoteDevice?, wallpaper: Boolean = false) {
         if (tvControlsLocked) return
         val id = target
         val deviceKind = kind
+        val choice =
+            if (deviceKind == "tv" && home == null) inputs.choice(name, requested) ?: return else null
         if (deviceKind == "tv") {
-            if (
-                changingInput ||
-                    home == null && inputOptions.none { it.id == name && it.uhd == uhd }
-            )
-                return
+            if (changingInput) return
+            dismiss()
             changingInput = true
             inputs.changing()
             if (tv?.selected?.id != name) updateTv(null)
@@ -507,13 +506,14 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         run(
             if (wallpaper) RemoteWorker.LAUNCH else RemoteWorker.MUTATION,
             {
-                val changed =
-                    if (home != null) tvHome.go(home, automatic = false) { true }
-                    else if (wallpaper) openWallpaper(id, name)
-                    else if (deviceKind == "tv") input(id, name, uhd)
-                    else Soundbar(device(id, deviceKind)).input(name)
-                if (changed && deviceKind == "tv") screens.restored(id)
-                changed
+                val result = when {
+                    home != null -> InputSelection(tvHome.go(home, automatic = false) { true })
+                    wallpaper -> InputSelection(openWallpaper(id, name))
+                    deviceKind == "tv" -> input(id, name, choice?.uhd)
+                    else -> InputSelection(Soundbar(device(id, deviceKind)).input(name))
+                }
+                if (result.selected && deviceKind == "tv") screens.restored(id)
+                result
             },
             {
                 changingInput = false
@@ -524,18 +524,13 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         ) {
             changingInput = false
             inputResult = ""
-            if (!it) message = uiString(if (wallpaper) R.string.chromecast_unconfirmed else R.string.input_unconfirmed)
-            else if (deviceKind == "tv") {
-                if (uhd != null) {
-                    inputs.confirmed(name, uhd)
-                    val label = inputOptions.find { it.id == name }?.label.orEmpty()
-                    val state =
-                        if (uhd == UhdColor.ON) R.string.device_power_on
-                        else R.string.device_power_off
-                    inputResult = uiString(R.string.input_applied, label, uiString(state))
-                    main.removeCallbacks(clearInputResult)
-                    main.postDelayed(clearInputResult, 3500)
-                }
+            if (!it.selected) {
+                message = uiString(if (wallpaper) R.string.chromecast_unconfirmed else R.string.input_unconfirmed)
+            } else if (choice != null && requested != null) {
+                if (choice.uhd != null) inputs.confirmed(name, it.color)
+                inputResult = display(it.colorNotice(choice.label, requested))
+                main.removeCallbacks(clearInputResult)
+                main.postDelayed(clearInputResult, 3500)
             }
             refresh()
         }

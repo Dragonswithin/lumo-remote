@@ -13,7 +13,8 @@
     <string name="key_exit">Exit</string>
     <string name="key_info">Info</string>
     <string name="input_uhd_on">%1$s · UHD On</string>
-    <string name="uhd_read_only">%1$s (read-only)</string>
+    <string name="input_keeps_on">%1$s · UHD stays On</string>
+    <string name="input_keeps_off">%1$s · UHD stays Off</string>
     <string name="input_uhd_off">%1$s · UHD Off</string>
     <string name="check_tv_power">Could not verify the new power state for the TV.</string>
     <string name="check_bar_power">Could not verify the new power state for the soundbar.</string>
@@ -52,6 +53,8 @@
     <string name="guide_screen">Tap the screen icon to listen with the picture off. A red button with a check means the picture is off. Tap again or press Exit to bring it back. Amber means the TV didn’t confirm the change.</string>
     <string name="guide_sleep">Tap the moon to choose when the TV turns off.</string>
     <string name="input_applied">%1$s · Full UHD Color %2$s</string>
+    <string name="input_uhd_unchanged">%1$s selected. Full UHD Color is locked and stays %2$s.</string>
+    <string name="input_uhd_unavailable">%1$s selected. Lumo left Full UHD Color unchanged.</string>
     <string name="input_unconfirmed">The device did not confirm the selected input.</string>
     <string name="keyboard_hint">Select a text box on the TV. Lumo sends text as you type. Use up to 200 English letters, numbers or keyboard symbols. Backspace also deletes on the TV.</string>
     <string name="label_all_devices">All devices</string>

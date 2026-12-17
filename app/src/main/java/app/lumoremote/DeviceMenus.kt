@@ -1,6 +1,7 @@
 /**
  * Reads and verifies advertised SmartCast settings on a worker. Network setup uses dedicated
- * device adapters. Terms stay read-only. No persistence. Reports rejected readbacks.
+ * device adapters. Terms stay read-only. Honor hidden HDMI color controls on both menu and
+ * individual setting reads. No persistence. Reports rejected readbacks.
  */
 package app.lumoremote
 
@@ -45,7 +46,9 @@ private fun JSONObject.allows(key: String, expected: Boolean) =
         else -> false
     }
 
-internal fun writable(item: JSONObject) = item.allows("ENABLED", true) && item.allows("READONLY", false)
+internal fun writable(item: JSONObject) =
+    item.allows("ENABLED", true) && item.allows("READONLY", false) &&
+        (item.string("CNAME") != "hdmi_color" || item.allows("HIDDEN", false))
 
 private fun excludedField(path: String, name: String) =
     name == PICTURE_LOCK || path == "network/hidden_network_info" ||

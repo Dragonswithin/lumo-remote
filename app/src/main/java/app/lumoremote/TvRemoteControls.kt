@@ -1,8 +1,8 @@
 /**
  * Lays out the TV remote, SmartCast playback row, pins and input picker on the UI thread. While a
  * TV page is cast, the arrows, Back and the keyboard drive that page, and the source shows its name
- * and opens the page options. Focus and popovers are transient. The model sends commands and
- * reports errors. No blocking work or persistence.
+ * and opens the page options. Input buttons distinguish switching alone from changing UHD.
+ * Focus and popovers are transient. The model sends commands and reports errors. No I/O or persistence.
  */
 package app.lumoremote
 
@@ -186,14 +186,13 @@ private fun TvSource(
                         stringResource(R.string.uhd_no_signal)
                     else null,
                 label = { option ->
-                    val name =
-                        when (option.uhd ?: option.readOnlyUhd) {
-                            UhdColor.ON -> stringResource(R.string.input_uhd_on, option.label)
-                            UhdColor.OFF -> stringResource(R.string.input_uhd_off, option.label)
-                            null -> option.label
-                        }
-                    if (option.readOnlyUhd != null) stringResource(R.string.uhd_read_only, name)
-                    else name
+                    when {
+                        option.readOnlyUhd == UhdColor.ON -> stringResource(R.string.input_keeps_on, option.label)
+                        option.readOnlyUhd == UhdColor.OFF -> stringResource(R.string.input_keeps_off, option.label)
+                        option.uhd == UhdColor.ON -> stringResource(R.string.input_uhd_on, option.label)
+                        option.uhd == UhdColor.OFF -> stringResource(R.string.input_uhd_off, option.label)
+                        else -> option.label
+                    }
                 },
             )
         }

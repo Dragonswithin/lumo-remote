@@ -151,9 +151,9 @@ class RemoteControlsTest {
         }
         assertEquals("Console", tv.inputs().single().label)
         assertThrows(IllegalStateException::class.java) { tv.selectInput("Console") }
-        assertFalse(tv.selectInput("hdmi1"))
+        assertFalse(tv.selectInput("hdmi1").selected)
         accept = true
-        assertTrue(tv.selectInput("hdmi1"))
+        assertTrue(tv.selectInput("hdmi1").selected)
     }
 
     @Test

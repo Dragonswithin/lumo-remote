@@ -21,8 +21,9 @@ permission to change the value answer different questions.
 2. The dynamic menu adds current values and flags. Lumo joins the responses by `CNAME` and gives
    live fields precedence. A static default alone cannot tell you the current state.
 3. `ENABLED=FALSE` or `READONLY=TRUE` prevents a normal settings write. A field can also be
-   marked `HIDDEN`. For HDMI ports, Lumo displays a known live UHD value as read-only when it
-   cannot offer both choices. A port with no reported value can still be selected.
+   marked `HIDDEN`. A locked HDMI setting appears as **UHD stays On** or **UHD stays Off**
+   when the value is known. The button still selects the port. If the value is missing,
+   the button shows just the input name.
 4. Before a menu change, Lumo checks the current leaf and validates the requested choice or range.
    A change uses its fresh `HASHVAL` and the device's `MODIFY` request. The client reads the
    result back. An acknowledgement alone does not confirm that a change took effect.
@@ -30,6 +31,12 @@ permission to change the value answer different questions.
    on a picture page, **Refresh** in a menu or reopen the page to read them again.
    See [input and latency observations](picture-compatibility.md) for a measured
    example, including a display artifact at 4K.
+
+SmartCast can hide an HDMI port’s Full UHD Color switch while that port remains available.
+Lumo discards the previous source’s UHD permissions when it observes a source change.
+It confirms the selected input before checking a requested UHD value. A matching value
+or a locked control needs no write. Lumo checks the active port again immediately before a
+change and reports an unsuccessful write or readback.
 
 [DeviceMenus](../app/src/main/java/app/lumoremote/DeviceMenus.kt) interprets the wire fields.
 [SettingCapabilities](../app/src/main/java/app/lumoremote/SettingCapabilities.kt) checks the

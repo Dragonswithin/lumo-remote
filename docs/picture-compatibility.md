@@ -1,7 +1,11 @@
 # Picture controls by input and mode
 
-**A setting can be on while the TV prevents changes to it.** Check the value and whether the TV
-allows editing separately. If an HDMI setting unexpectedly becomes unavailable, try switching
+**A setting can be on while the TV prevents changes to it.** In **Current input**, tap the HDMI
+port directly to leave SmartCast. **UHD stays On** or **UHD stays Off** means that tapping the
+button selects the port without changing Full UHD Color. Lumo checks the controls again when
+the source changes.
+
+If you want to edit a locked HDMI setting after selecting the port, try switching
 to SmartCast and back to the original HDMI input, then reopen the picture page. The screen will
 leave the HDMI source briefly. In one test the TV allowed both Color Space and Full UHD Color
 after that round trip. The cause is still unknown. Other TVs may behave differently.

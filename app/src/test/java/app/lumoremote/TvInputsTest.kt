@@ -1,5 +1,5 @@
 /**
- * Exercises input changes, visible app detection and Full UHD Color against in-memory firmware. JVM
+ * Exercises input switches, source-specific UHD permissions and app detection against in-memory firmware. JVM
  * assertions check replies synchronously without disk, network or persistent state.
  */
 package app.lumoremote
@@ -14,7 +14,11 @@ class TvInputsTest {
     private val writes = mutableListOf<Pair<String, String>>()
     private var selected = "hdmi1"
     private var locked = emptySet<String>()
+    private var lockedOnCast = emptySet<String>()
     private var hiddenAfterSelection = emptySet<String>()
+    private var switchOnColorLeaf: String? = null
+    private var hiddenColorLeaf = false
+    private var rejectColorWrite = false
     private var readOnly = setOf("hdmi4")
     private var acceptInput = true
     private var acceptColor = true
@@ -109,10 +113,13 @@ class TvInputsTest {
                             }
                             listing(json("VALUE" to (currentName ?: selected.uppercase()), "HASHVAL" to 59))
                         }
-                        input == "hdmi5" || input == failingPort -> throw RemoteException("Menu unavailable.")
+                        input == "hdmi5" -> throw RemoteException("No port menu.", "URI_NOT_FOUND")
+                        input == failingPort -> throw RemoteException("Menu unavailable.")
                         input == "hdmi2" -> listing()
                         input in colors -> {
+                            if (key == "hdmi_color" && method == "GET") switchOnColorLeaf?.let { selected = it }
                             val item = json("CNAME" to "hdmi_color")
+                            val disabled = input in locked || selected == "cast" && input in lockedOnCast
                             if (path.startsWith("/menu_native/static/")) {
                                 // The static default differs from the live value on the initially
                                 // selected input.
@@ -127,16 +134,17 @@ class TvInputsTest {
                                     assertEquals(37, body!!.getInt("HASHVAL"))
                                     val value = body.getString("VALUE")
                                     writes += input to value
+                                    if (rejectColorWrite) throw RemoteException("Write rejected.", "BLOCKED")
                                     if (acceptColor) colors[input] = value
                                 }
                                 item
                                     .put("VALUE", colors[input])
                                     .put("HASHVAL", 37)
                                     .put("READONLY", input in readOnly)
-                                    .put("ENABLED", if (input in locked) "FALSE" else "TRUE")
+                                    .put("ENABLED", if (disabled) "FALSE" else "TRUE")
                                     .put(
                                         "HIDDEN",
-                                        input in locked ||
+                                        disabled || key == "hdmi_color" && hiddenColorLeaf ||
                                             (selected == input && input in hiddenAfterSelection),
                                     )
                             }
@@ -182,7 +190,7 @@ class TvInputsTest {
     }
 
     @Test
-    fun firstStatusSuppliesButtonsAndOnlyOpeningThePickerChecksPortsAgain() {
+    fun steadyStatusSuppliesCachedButtonsAndOpeningThePickerChecksPortsAgain() {
         val menu = HandsetInputs()
         val sources = tv.inputs()
         val first = checkNotNull(menu.observe("one", sources))
@@ -223,11 +231,15 @@ class TvInputsTest {
         failingPort = "hdmi1"
         locked = setOf("hdmi3")
         val check = checkNotNull(menu.request())
-        selected = "hdmi3"
-        val renamed = tv.inputs().map { if (it.id == selected) it.copy(customName = "Office") else it }
-        assertNull(menu.observe("one", renamed))
         menu.finish(check, tv.inputColors(check.sources, check.previous))
         assertEquals(2, menu.options.count { it.id == "hdmi1" })
+        selected = "hdmi3"
+        val renamed = tv.inputs().map { if (it.id == selected) it.copy(customName = "Office") else it }
+        val changed = checkNotNull(menu.observe("one", renamed))
+        assertTrue(changed.previous.isEmpty())
+        assertTrue(menu.options.all { it.uhd == null })
+        menu.finish(changed, tv.inputColors(changed.sources, changed.previous))
+        assertNull(menu.options.single { it.id == "hdmi1" }.uhd)
         val active = menu.options.single { it.selected }
         assertEquals("Office", active.label)
         assertEquals(UhdColor.OFF, active.readOnlyUhd)
@@ -245,7 +257,7 @@ class TvInputsTest {
         menu.finish(first, original)
         val late = checkNotNull(menu.request())
         menu.changing()
-        menu.confirmed("hdmi1", UhdColor.OFF)
+        menu.confirmed("hdmi1", InputColor(true, UhdColor.OFF))
         menu.finish(late, original)
         assertEquals(UhdColor.OFF, menu.options.single { it.selected }.uhd)
         val leaving = checkNotNull(menu.request())
@@ -309,6 +321,97 @@ class TvInputsTest {
     }
 
     @Test
+    fun cachedUhdOnReturnsDirectlyFromSmartCastWithoutChangingColor() {
+        val shown = tv.inputOptions().single { it.selected }
+        assertEquals(UhdColor.ON, shown.uhd)
+        selected = "cast"
+        lockedOnCast = setOf("hdmi1")
+        assertEquals(UhdColor.ON, tv.inputOptions().single { it.id == shown.id }.readOnlyUhd)
+        val result = tv.selectInput(shown.id, shown.uhd)
+        assertEquals(InputSelection(true, InputColor(true, UhdColor.ON)), result)
+        assertEquals(R.string.input_applied, result.colorNotice(shown.label, UhdColor.ON).id)
+        assertEquals("hdmi1", selected)
+        assertEquals(listOf("current_input" to "HDMI1"), writes)
+        assertEquals("On", colors["hdmi1"])
+    }
+
+    @Test
+    fun destinationPermissionsApplyOnlyAfterTheRequestedHdmiPortIsActive() {
+        selected = "cast"
+        lockedOnCast = setOf("hdmi3")
+        assertEquals(UhdColor.OFF, tv.inputOptions().single { it.id == "hdmi3" }.readOnlyUhd)
+        val result = tv.selectInput("hdmi3", UhdColor.ON)
+        assertEquals(InputSelection(true, InputColor(true, UhdColor.ON), colorChanged = true), result)
+        assertEquals(listOf("current_input" to "HDMI3", "hdmi3" to "On"), writes)
+    }
+
+    @Test
+    fun staleActionsStillSelectEnabledHdmiPortsWithoutWritingLockedOrMissingColor() {
+        selected = "cast"
+        readOnly += "hdmi3"
+        val locked = tv.selectInput("hdmi3", UhdColor.ON)
+        assertEquals(InputSelection(true, InputColor(false, UhdColor.OFF)), locked)
+        assertEquals("Off", colors["hdmi3"])
+        val missing = tv.selectInput("hdmi2", UhdColor.ON)
+        assertEquals(InputSelection(true), missing)
+        assertEquals(R.string.input_uhd_unavailable, missing.colorNotice("HDMI2", UhdColor.ON).id)
+        assertEquals(InputSelection(true), tv.selectInput("hdmi5", UhdColor.ON))
+        assertEquals(listOf("HDMI3", "HDMI2", "HDMI5").map { "current_input" to it }, writes)
+    }
+
+    @Test
+    fun lateRepliesFromAnotherSourceCannotPutTheOldUhdChoicesBack() {
+        val menu = HandsetInputs()
+        val first = checkNotNull(menu.observe("one", tv.inputs()))
+        val hdmi = tv.inputColors(first.sources)
+        menu.finish(first, hdmi)
+        val late = checkNotNull(menu.request())
+        selected = "cast"
+        lockedOnCast = setOf("hdmi1")
+        val cast = checkNotNull(menu.observe("one", tv.inputs()))
+        assertTrue(cast.previous.isEmpty())
+        assertTrue(menu.options.all { it.uhd == null })
+        val onCast = tv.inputColors(cast.sources)
+        menu.finish(cast, onCast)
+        menu.finish(late, hdmi)
+        val single = menu.options.single { it.id == "hdmi1" }
+        assertEquals(UhdColor.ON, single.readOnlyUhd)
+        val reads = portReads
+        assertTrue(tv.selectInput(single.id, single.uhd).selected)
+        assertEquals(reads, portReads)
+        assertEquals(listOf("current_input" to "HDMI1"), writes)
+        val back = checkNotNull(menu.observe("one", tv.inputs()))
+        assertTrue(back.previous.isEmpty())
+        menu.finish(back, tv.inputColors(back.sources))
+        assertEquals(UhdColor.ON, menu.options.single { it.selected }.uhd)
+        assertNull(menu.observe("one", tv.inputs()))
+    }
+
+    @Test
+    fun hiddenLeafAfterAnEditableMenuSkipsColorButARejectedWriteStillFails() {
+        selected = "cast"
+        hiddenColorLeaf = true
+        assertEquals(InputSelection(true), tv.selectInput("hdmi3", UhdColor.ON))
+        assertEquals(listOf("current_input" to "HDMI3"), writes)
+        hiddenColorLeaf = false
+        rejectColorWrite = true
+        val failure = assertThrows(RemoteException::class.java) { tv.selectInput("hdmi3", UhdColor.ON) }
+        assertEquals("BLOCKED", failure.result)
+        assertEquals("Off", colors["hdmi3"])
+        assertEquals(listOf("current_input" to "HDMI3", "hdmi3" to "On"), writes)
+    }
+
+    @Test
+    fun sourceChangingDuringTheLastColorReadCancelsTheWrite() {
+        switchOnColorLeaf = "cast"
+        val error = assertThrows(IllegalStateException::class.java) { tv.selectInput("hdmi3", UhdColor.ON) }
+        assertEquals(R.string.input_unconfirmed, error.userMessage().id)
+        assertEquals("cast", selected)
+        assertEquals(listOf("current_input" to "HDMI3"), writes)
+        assertEquals("Off", colors["hdmi3"])
+    }
+
+    @Test
     fun disabledPortShowsOnlyLiveStatusAndRefusesEvenAStaleUhdRequest() {
         val offered = tv.inputOptions().single { it.selected }
         assertEquals(UhdColor.ON, offered.uhd)
@@ -321,19 +424,23 @@ class TvInputsTest {
         assertEquals(UhdColor.OFF, options.single { it.id == "hdmi4" }.readOnlyUhd)
         assertNull(options.single { it.id == "hdmi2" }.readOnlyUhd)
         assertNull(options.single { it.id == "hdmi5" }.readOnlyUhd)
-        assertThrows(IllegalStateException::class.java) { tv.selectInput("hdmi1", UhdColor.OFF) }
+        val stale = tv.selectInput("hdmi1", UhdColor.OFF)
+        assertEquals(InputSelection(true, InputColor(false, UhdColor.ON)), stale)
+        val notice = stale.colorNotice(status.label, UhdColor.OFF)
+        assertEquals(R.string.input_uhd_unchanged, notice.id)
+        assertEquals(listOf(status.label, Guidance(R.string.device_power_on)), notice.arguments)
         assertTrue(writes.isEmpty())
-        assertTrue(tv.selectInput("hdmi4"))
+        assertTrue(tv.selectInput("hdmi4").selected)
         assertEquals(listOf("current_input" to "HDMI4"), writes)
     }
 
     @Test
     fun selectsThenAppliesOnTheChosenPortAndSkipsRedundantWrites() {
-        assertTrue(tv.selectInput("hdmi3", UhdColor.ON))
+        assertTrue(tv.selectInput("hdmi3", UhdColor.ON).colorChanged)
         assertEquals(listOf("current_input" to "HDMI3", "hdmi3" to "On"), writes)
-        assertTrue(tv.selectInput("hdmi3", UhdColor.ON))
+        assertEquals(InputSelection(true, InputColor(true, UhdColor.ON)), tv.selectInput("hdmi3", UhdColor.ON))
         assertEquals(2, writes.size)
-        assertTrue(tv.selectInput("hdmi3", UhdColor.OFF))
+        assertTrue(tv.selectInput("hdmi3", UhdColor.OFF).colorChanged)
         assertEquals("hdmi3" to "Off", writes.last())
         assertEquals(UhdColor.OFF, tv.inputOptions().single { it.selected && it.id == "hdmi3" }.uhd)
         assertEquals("On", colors["hdmi1"])
@@ -342,14 +449,14 @@ class TvInputsTest {
     @Test
     fun staleOptionsAndRejectedSwitchesCannotChangeAnotherPort() {
         tv.inputOptions()
-        readOnly = readOnly + "hdmi3"
-        for (id in listOf("hdmi2", "hdmi3", "cast", "hdmi6", "../hdmi3")) {
+        for (id in listOf("cast", "hdmi6", "../hdmi3", "hdmi8")) {
             assertThrows(IllegalStateException::class.java) { tv.selectInput(id, UhdColor.ON) }
         }
         assertTrue(writes.isEmpty())
-        readOnly = emptySet()
+        val before = portReads
         acceptInput = false
-        assertFalse(tv.selectInput("hdmi3", UhdColor.ON))
+        assertFalse(tv.selectInput("hdmi3", UhdColor.ON).selected)
+        assertEquals(before, portReads)
         assertEquals(listOf("current_input" to "HDMI3"), writes)
         assertEquals("Off", colors["hdmi3"])
     }
@@ -359,14 +466,15 @@ class TvInputsTest {
         hiddenAfterSelection = setOf("hdmi3")
         val offered = tv.inputOptions().filter { it.id == "hdmi3" }
         assertEquals(listOf(UhdColor.ON, UhdColor.OFF), offered.map { it.uhd })
-        assertThrows(IllegalStateException::class.java) { tv.selectInput("hdmi3", UhdColor.ON) }
+        val result = tv.selectInput("hdmi3", UhdColor.ON)
+        assertEquals(InputSelection(true, InputColor(false, UhdColor.OFF)), result)
         assertEquals("hdmi3", selected)
         assertEquals(listOf("current_input" to "HDMI3"), writes)
         val active = tv.inputOptions().single { it.selected }
         assertEquals(UhdColor.OFF, active.readOnlyUhd)
         assertNull(active.uhd)
         hiddenAfterSelection = emptySet()
-        assertTrue(tv.selectInput("hdmi3", UhdColor.ON))
+        assertTrue(tv.selectInput("hdmi3", UhdColor.ON).colorChanged)
         assertEquals("hdmi3" to "On", writes.last())
     }
 
@@ -377,7 +485,7 @@ class TvInputsTest {
         assertEquals("hdmi3", selected)
         assertEquals("Off", colors["hdmi3"])
         acceptColor = true
-        assertTrue(tv.selectInput("hdmi3", UhdColor.ON))
+        assertTrue(tv.selectInput("hdmi3", UhdColor.ON).colorChanged)
         assertEquals(1, writes.count { it.first == "current_input" })
     }
 }
