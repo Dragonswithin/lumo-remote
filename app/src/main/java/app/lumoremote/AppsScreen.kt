@@ -398,13 +398,6 @@ private fun ShortcutRow(
         if (shortcut.jellyfin && shortcut.serverHost.isNotEmpty())
             SettingsNote(stringResource(R.string.server_host, shortcut.serverHost))
         if (id == model.home) SettingsNote(stringResource(R.string.label_home_app))
-        if (shortcut.opens == "tv" && shortcut.canCast)
-            SettingsButton(
-                stringResource(R.string.cast_page),
-                { web.cast(id) },
-                enabled = tvReady && !model.saving && model.launching == null,
-                description = stringResource(R.string.cast_name, name),
-            )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SettingsButton(
                 stringResource(R.string.label_edit),

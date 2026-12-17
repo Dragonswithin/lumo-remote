@@ -37,7 +37,7 @@ class TvPageTest {
     }
 
     @Test
-    fun castingAnExistingServerUsesOnlyItsPageAndKeepsItsPinAndHomeChoice() {
+    fun jellyfinOpensDirectlyOnTheTvAndKeepsItsPinAndHomeChoice() {
         val site = link.copy(opens = "tv")
         val row =
             site.toJson().put("jellyfin", json("url" to "https://api.example", "key" to "private"))
@@ -48,12 +48,28 @@ class TvPageTest {
                 "shortcuts" to JSONArray().put(pin.toJson()),
             )
         val before = state.toString()
-        val page = TvPage.from(shortcuts(state), site.id)
-        assertEquals(site.url, page.address)
-        assertEquals(site.name, page.name)
-        assertEquals("media.example", page.site)
-        assertEquals(before, state.toString())
+        val saved = shortcuts(state)
+        assertTrue(saved.custom.single().jellyfin)
+        assertFalse(saved.custom.single().canCast)
+        assertThrows(IllegalArgumentException::class.java) { TvPage.from(saved, site.id) }
+        assertEquals(listOf(pin), saved.remotePins(true))
+        assertEquals(guidance(R.string.launch_on_tv, pin.label), saved.openLabel(pin.app, pin.label))
         assertEquals(site.url, launchable(emptyMap(), state)[site.id]?.payload?.message)
+        assertEquals(before, state.toString())
+    }
+
+    @Test
+    fun changingACastShortcutBackToATvPageRejectsOldCastRequests() {
+        val saved = list(link)
+        assertEquals("media.example", TvPage.from(saved, link.id).site)
+        val edited = saved.editShortcut(link.copy(opens = "tv"), false)
+        assertFalse(edited.custom.single().canCast)
+        assertThrows(IllegalArgumentException::class.java) { TvPage.from(edited, link.id) }
+        assertEquals(listOf(pin), edited.remotePins(true))
+        assertEquals(guidance(R.string.launch_on_tv, pin.label), edited.openLabel(pin.app, pin.label))
+        val state = json()
+        saveShortcuts(state, edited, emptySet())
+        assertEquals(link.url, launchable(emptyMap(), state)[link.id]?.payload?.message)
     }
 
     @Test

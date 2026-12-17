@@ -111,8 +111,7 @@ internal fun CustomShortcut.addressError(): Guidance? {
 }
 
 internal val CustomShortcut.canCast: Boolean
-    get() =
-        opens in listOf("tv", "cast") && url.startsWith("https://") && webAddressError(url) == null
+    get() = opens == "cast" && url.startsWith("https://") && webAddressError(url) == null
 
 internal fun CustomShortcut.errors() =
     ShortcutErrors(

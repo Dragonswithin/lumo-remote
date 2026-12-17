@@ -257,7 +257,7 @@ Each TV has its own pinned apps, button names, order and Home choice. Existing T
 
 Use **TV mode via Cast** for a site that’s too demanding for the TV’s browser. Lumo runs the site on your phone. Its remote controls stay on the phone while the selected TV’s built-in Google Cast receiver displays the page. This needs a working video receiver that supports mirroring. Existing Cast pins work without editing.
 
-1. Select the TV’s remote. In **Apps → Shortcuts → Add shortcut**, choose **TV mode via Cast** and enter an HTTPS page designed for keyboard or TV navigation. A saved HTTPS **TV web page** shortcut also offers **Cast TV page**.
+1. Select the TV’s remote. In **Apps → Shortcuts → Add shortcut**, choose **TV mode via Cast** and enter an HTTPS page designed for keyboard or TV navigation. Only shortcuts saved in this mode use Cast. **TV web page** and Jellyfin shortcuts open directly on the TV.
 2. Tap the shortcut or its pin. Lumo checks the TV’s Cast ID and network address and connects directly. It opens the site only after that receiver acknowledges video. Speakers, other displays and groups are skipped.
 3. Use the arrows, **OK**, **Back** and the keyboard to control the site. Tap its name above the pins or its highlighted pin and choose **Close page** to stop. Keep Lumo open. Leaving the app, switching TVs or losing the receiver ends direct sharing.
 

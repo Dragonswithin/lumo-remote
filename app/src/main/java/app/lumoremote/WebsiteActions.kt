@@ -5,7 +5,7 @@
  */
 package app.lumoremote
 
-internal class WebsiteActions(private val browser: (String) -> Unit, val cast: (String) -> Unit) {
+internal class WebsiteActions(private val browser: (String) -> Unit, private val cast: (String) -> Unit) {
     fun open(buttons: ShortcutList, id: String): Boolean {
         val row = buttons.custom.firstOrNull { it.id == id } ?: return false
         when (row.opens) {
