@@ -51,7 +51,11 @@ internal fun HandsetGuide(tv: Boolean) {
                 ) {
                     if (tv) {
                         SettingsNote(stringResource(R.string.guide_intro))
-                        GuideItem(R.string.guide_volume) { RemoteIcon(R.drawable.remote_link, litInk) }
+                        GuideItem(R.string.guide_volume) {
+                            Column {
+                                for (output in VolumeOutput.entries) RemoteIcon(output.meterIcon, litInk)
+                            }
+                        }
                         GuideItem(R.string.guide_sleep) { RemoteIcon(R.drawable.remote_sleep) }
                         GuideItem(R.string.guide_screen) { RemoteIcon(R.drawable.remote_screen) }
                         GuideItem(R.string.guide_tv_shortcut) { ShortcutBadge(ShortcutDestination.TV) }

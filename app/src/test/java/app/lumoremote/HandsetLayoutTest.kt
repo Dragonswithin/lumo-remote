@@ -13,7 +13,7 @@ class HandsetLayoutTest {
     @Test
     fun volumeMeterShowsTheSelectedOutput() {
         assertEquals(R.drawable.remote_screen, VolumeOutput.TV.meterIcon)
-        assertEquals(R.drawable.remote_sb, VolumeOutput.SOUNDBAR.meterIcon)
+        assertEquals(R.drawable.remote_soundbar, VolumeOutput.SOUNDBAR.meterIcon)
         assertEquals(R.drawable.remote_link, VolumeOutput.BOTH.meterIcon)
     }
 

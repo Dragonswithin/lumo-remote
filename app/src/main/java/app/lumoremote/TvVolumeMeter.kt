@@ -27,13 +27,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Use scalable artwork for the marks so even the SB monogram fits a narrow meter at large font sizes.
 @get:DrawableRes
 internal val VolumeOutput.meterIcon: Int
     get() =
         when (this) {
             VolumeOutput.TV -> R.drawable.remote_screen
-            VolumeOutput.SOUNDBAR -> R.drawable.remote_sb
+            VolumeOutput.SOUNDBAR -> R.drawable.remote_soundbar
             VolumeOutput.BOTH -> R.drawable.remote_link
         }
 

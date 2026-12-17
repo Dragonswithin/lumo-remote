@@ -240,7 +240,7 @@ Captured on Android 17 with two simulated TVs and two simulated soundbars.
 
 ### Choose what the TV remote controls for power and volume
 
-Hold the vertical volume meter beside the TV volume keys to open **Volume controls**. On narrow screens, hold the volume readout below the keys. The badge shows the selected output. The TV icon means TV speakers, **SB** means soundbar, and the chain link means **Both**. This choice also determines what the TV’s **Power** button controls. With one soundbar paired, a TV without a saved preference defaults to that bar.
+Hold the vertical volume meter beside the TV volume keys to open **Volume controls**. On narrow screens, hold the volume readout below the keys. The badge shows the selected output. The screen means **TV**, the bar with two speakers means **Soundbar**, and the chain link means **Both**. This choice also determines what the TV’s **Power** button controls. With one soundbar paired, a TV without a saved preference defaults to that bar.
 
 - **TV** sends power only to this TV.
 - **Soundbar** or **Both** sends the TV’s power request first. After the TV acknowledges it, Lumo checks the assigned soundbar and requests standby or wake if needed. This works over the local network even with optical audio. If HDMI-CEC already put the bar in the requested state, Lumo skips the extra command.
