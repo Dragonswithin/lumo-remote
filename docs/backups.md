@@ -1,0 +1,102 @@
+# Back up and restore settings
+
+[Back to Lumo Remote](../README.md) · [Pairing and Wi-Fi](setup.md) · [Remote controls](settings.md)
+
+Lumo saves settings on this phone. You can recover a picture mode after a reset, undo a change or
+copy selected settings to another device of the same model.
+
+**Keep the app installed.** Removing a pairing keeps your saved copies. Clearing Lumo’s app storage
+or uninstalling it deletes them.
+
+## Save a copy
+
+1. Turn on the device and open its individual remote. For a TV, select the input and picture mode
+   you want to keep.
+2. Open **Settings → TV settings backups** or **Settings → Soundbar settings backups**.
+3. Tap **Save a copy now**. The button becomes available when Lumo verifies the device on your network.
+   Check the saved copy before making changes. On a TV, look for the input and picture mode at the top.
+
+Manual copies stay until you delete them. **Delete copy** removes the copy from this phone and leaves
+the device’s settings alone.
+
+### Automatic backups
+
+Use **Automatic backups** on each device’s backup page to turn automatic copies on or off.
+
+- **TV** — Lumo saves each picture mode by name for each input as you use it. It checks while the
+  remote or Picture screen is open, including after edits and input changes. It never switches inputs
+  or cycles through modes to make a backup.
+- **Soundbar** — Settings apply across inputs. Lumo keeps the latest settings and the previous
+  distinct set. It checks while you use the bar’s remote or a TV remote linked to the bar for volume.
+
+Lumo also checks for a daily copy while you use the remote. To make sure two modes are saved now,
+select the first mode and tap **Save a copy now**, then repeat for the second.
+
+## Restore a copy
+
+1. Open the remote for the device that should **receive** the settings. For a TV, switch to the input
+   you want to change first. A picture restore stays on the current input.
+2. Open that device’s backups and select a copy. Check the destination and expand a group to compare
+   the saved and current values.
+3. Choose **Restore all**, or tap **Clear selection**, select individual settings or groups and tap
+   **Restore selected**.
+4. Confirm and keep Lumo open with the device on. Lumo saves a **Before restore** copy, applies your
+   choices and reports which values changed, already matched or couldn’t be verified.
+
+If the restore stops partway through, check the settings that reached the device before retrying.
+To undo changes, restore the appropriate **Before restore** copy.
+
+### Restore a picture mode by name
+
+For just the picture, tap **Clear selection** and select **Picture**. Add **Calibration** separately
+if you need it. Calibration can look different even on another TV of the same model.
+
+- **The mode exists.** Lumo checks the saved name, including in older copies. If another mode is active,
+  choosing a picture adjustment also selects its required mode. Deselecting that mode clears its
+  picture and calibration selections. Before editing a different existing mode, Lumo also saves
+  that mode’s picture settings.
+- **The custom mode is missing.** If the TV can recreate it, choose a **Starting preset**.
+  The TV doesn’t report the original preset. Check the name and preset before confirming.
+  Lumo creates the named mode, selects it and verifies the restored settings.
+- **The mode is unavailable.** Lumo skips its adjustments. If the TV fails to switch or save,
+  the restore stops. Check the input, signal and [available picture controls](picture-compatibility.md).
+
+Some TVs require an edit before they can save a new mode. Lumo may temporarily change one selected
+picture level and restore it on the starting preset. The TV may mark the preset with an asterisk.
+Restoring an earlier copy leaves any newly created mode on the TV.
+
+### Copy to another device
+
+Pair both devices with this phone. In the destination remote’s backups, choose **Another TV of this model**
+or **Another soundbar of this model**. Review the source copy and select what to restore.
+Both devices must report the same model number. A matching display name alone won’t qualify.
+
+## Before and after a factory reset
+
+**A reset erases settings and can remove the pairing.** Save any picture modes you need individually
+before resetting. A single copy captures just the active mode.
+
+- **Before a reset in Lumo**, leave **Back up before resetting** on. For a TV, hold **Menu** and open
+  **System → Reset & admin**. For a soundbar, open **Soundbar settings → System**.
+  Lumo cancels the reset if it can’t save a complete copy.
+- **Before a reset using the device’s own controls**, save and check a manual copy first.
+- **Afterward**, reconnect to the network and [pair again](setup.md#add-a-device) on the same phone
+  if needed. If the reset changed the TV’s certificate, remove its old pairing first.
+  Open the remote. When Lumo recognizes the device, choose **Review settings** or **Later**.
+
+A wired soundbar may stay connected after a reset. If you see no prompt, open the backup page yourself.
+You may also see the prompt after pairing again for another reason.
+
+## What a copy includes
+
+| Device | Supported settings |
+| --- | --- |
+| TV | Active picture mode, picture adjustments, calibration, audio, input names and port options, captions, privacy and power preferences |
+| Soundbar | Equalizer, bass, treble, subwoofer, surround, volume leveling, input names, language, region, time preferences, TV remote compatibility and Eco Power |
+
+Restoring a blank soundbar input name brings back the original label. Available settings depend on the
+model, firmware, input and signal.
+
+Copies exclude network settings, passwords, PINs, accounts, pairings, device and receiver names,
+terms acceptance and Google’s privacy opt-in. They also leave out reset commands, test patterns,
+system information, volume, mute and the sleep countdown.

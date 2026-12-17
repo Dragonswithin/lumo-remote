@@ -1,23 +1,29 @@
 # Picture controls by input and mode
 
-**A setting can be on while the TV prevents changes to it.** Tap **Current input** and choose
-the HDMI port directly to leave SmartCast. The remote shows the signal the TV is receiving.
-For example, a port with Full UHD Color on can still receive 1080p. Lumo leaves the port
-setting alone at every resolution. Hold **Current input** and choose the port to check or
-change Full UHD Color where available.
+[Back to Lumo Remote](../README.md) · [Using PIC](settings.md#picture-and-sleep-timer) · [Back up a picture mode](backups.md#restore-a-picture-mode-by-name)
 
-If you want to edit a locked HDMI setting after selecting the port, try switching
-to SmartCast and back to the original HDMI input, then reopen the picture page. The screen will
-leave the HDMI source briefly. In one test the TV allowed both Color Space and Full UHD Color
-after that round trip. The cause is still unknown. Other TVs may behave differently.
+## Why an HDMI setting can be locked
+
+Tap **Current input** and choose the HDMI port to leave SmartCast. A locked **Full UHD Color**
+switch doesn’t prevent you from selecting the port. The signal shown on the remote is what the
+TV is receiving. A computer can send 1080p at 120 Hz with Full UHD Color on.
+
+Hold **Current input** and choose the port to check or change Full UHD Color. Lumo leaves this
+setting alone when the input or resolution changes.
+
+If you need to edit a locked setting, first reopen the menu. On one TV, switching to SmartCast
+and back to the original HDMI input unlocked both Color Space and Full UHD Color. This briefly
+interrupts the picture. The cause remains unknown and results can vary by TV.
 
 ## Known display problem
 
-On tested hardware, **4K at 60 Hz with RGB and Game Low Latency off** produced a split or
-shifted image, green bars and a magenta artifact. Turning Game Low Latency back on restored the
-image. Keep it on for that combination. The TV accepted the setting that caused the problem.
-A successful API write cannot prove that the image looks right. This observation comes from an
-earlier display test. The latency comparison used 1080p and did not repeat the 4K failure.
+**If you see green bars or a split picture at 4K and 60 Hz with RGB, check Game Low Latency.**
+On the tested TV, turning it off caused the image to split or shift, with green bars and a magenta
+artifact. Turning it back on restored the picture. The TV accepted both settings, so a successful
+command alone can’t tell you whether the picture looks right.
+
+This happened during an earlier display test. The [preset comparison](#picture-controls-by-preset)
+used 1080p and did not repeat the 4K test.
 
 ## HDMI signal checks
 
@@ -33,7 +39,7 @@ changed during these checks. No picture settings were written or polled during s
 | 4096 × 2160 | 24, 25, 30, 50, 60 | Untested |
 
 The display and graphics driver both listed the 19 progressive SDR timings above. Neither
-listed 4K at 120 Hz. The test checked the GPU's active timing, the HDMI receiver's clock and
+listed 4K at 120 Hz. The test checked the GPU’s active timing, the HDMI receiver's clock and
 three channel locks, and a camera view of a test pattern with six markers. All six appeared
 in each settled image. For the four HDR runs the GPU also reported BT.2020 RGB and PQ metadata.
 The pattern was an SDR desktop image sent through the operating system's HDR output.
@@ -83,14 +89,17 @@ observed above. The [local menu reference](smartcast.md) explains how Lumo reads
 
 ## Repeat the comparison
 
+**The default check only reads settings. The optional active runs change picture modes, latency
+and potentially the input.** [Save your settings](backups.md) before an active run.
+
 [PictureMap](../app/src/androidTest/java/app/lumoremote/testing/PictureMap.java) is an optional
-instrumentation test. It runs in the paired debug app on the phone, outside the shipping APK.
+instrumentation test. It runs in the paired debug app on a physical Android 17 phone, outside the shipping APK.
 Use the same local debug signing key for both builds. Use an already paired test TV with an
 active HDMI input. Select its individual remote. Keep a way to return to that input available
 in case the LAN disconnects. Do not start an active test while someone is watching.
 
-Build the debug app and its matching test package. Replace `SERIAL` with the test phone's ADB
-serial. Only install the main app if you intend to update that debug install. Do not uninstall
+Build the debug app and its matching test package. Verify the phone and replace `SERIAL` with its ADB
+serial number. Only install the main app if you intend to update that debug install. Do not uninstall
 the main app to resolve a signing mismatch, since that removes its saved devices.
 
 ```sh

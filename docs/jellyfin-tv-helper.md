@@ -1,13 +1,19 @@
-# Use Jellyfin Web with Lumo Remote
+# Optional Jellyfin TV helper
 
-Try your usual Jellyfin Web address on the TV first. If it works well, skip the installation below.
+[Back to Lumo Remote](../README.md) · [Jellyfin setup](jellyfin.md) · [Installation](#install-the-optional-helper)
 
-The optional `lumo-remote.html` page requests Jellyfin’s TV layout, gives the player keyboard focus and opens Quick Connect when the sign-in screen offers it. It runs on the TV. It needs **no API key**, and you still sign in to Jellyfin yourself. The TV layout preference can also affect other visits to the same Jellyfin site in that browser.
+Try your usual Jellyfin Web address first. If the TV shows a desktop layout or stops responding to
+the arrow keys, the optional [`lumo-remote.html`](lumo-remote.html) page can help.
+
+The helper requests the TV layout, gives the player keyboard focus and opens Quick Connect when
+available. It runs on the TV and needs **no API key**. You still sign in yourself. The TV layout
+preference may also affect later visits to this Jellyfin site in the same browser.
 
 ## Choose the controls you want
 
-- **Just open Jellyfin.** In Lumo, choose **Apps → Shortcuts → Add shortcut → TV web page** and enter your Jellyfin Web address. Use the TV’s navigation keys. No API key is needed.
-- **Show what’s playing, pause and seek from Lumo.** Choose **Apps → Streaming services → Jellyfin**. Follow [Jellyfin setup](../README.md#jellyfin-setup) to add an API key on the phone. This works with either the regular web player or the helper.
+Use a [TV web page shortcut](jellyfin.md#open-jellyfin-with-the-tv-keys) for arrow keys and **OK**,
+or [connect playback controls](jellyfin.md#connect-playback-controls) to see the timeline and seek
+from the phone. Both work with the regular player or the helper.
 
 ## Install the optional helper
 
@@ -29,13 +35,13 @@ sudo install -m 0644 lumo-remote.html /usr/share/jellyfin/web/lumo-remote.html
 
 Save the downloaded file beside your Compose file. Confirm it exists before starting the container. Add **one** line to the Jellyfin service’s existing `volumes` list using the web directory in your image.
 
-For the official `jellyfin/jellyfin` image, use
+For an official `jellyfin/jellyfin` image with the web directory at `/jellyfin/jellyfin-web`, use this mount.
 
 ```yaml
 - ./lumo-remote.html:/jellyfin/jellyfin-web/lumo-remote.html:ro
 ```
 
-For the LinuxServer image with Jellyfin Web in `/usr/share/jellyfin/web`, use
+For a LinuxServer image with Jellyfin Web in `/usr/share/jellyfin/web`, use this mount.
 
 ```yaml
 - ./lumo-remote.html:/usr/share/jellyfin/web/lumo-remote.html:ro

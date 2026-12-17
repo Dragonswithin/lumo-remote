@@ -1,0 +1,88 @@
+# Apps, shortcuts and the Home button
+
+[Back to Lumo Remote](../README.md) · [Remote controls](settings.md) · [Jellyfin](jellyfin.md) · [Casting](casting.md)
+
+Select a TV and tap the **grid** at the top left of the remote. It opens **Apps** even when you
+haven’t pinned anything yet. Each TV has its own buttons, labels, order and Home choice.
+
+## Put a favorite on the remote
+
+1. Tap **Search**. Enter the name of a TV app, suggested site or saved shortcut. Search also finds custom
+   button names and built-in [Chromecast suggestions](casting.md#suggested-sites).
+2. For a TV app, tap **Pin**. For a suggested site, tap **Add**, review the address and leave
+   **Pin to Remote** on when saving.
+3. Return to the remote and tap the new button to open it.
+
+Open **Apps → On the Remote** to change a button’s name or unpin it. Choose **Reorder pins** and
+drag the handles or use **Move up** and **Move down**, then tap **Done**. Extra pins add rows.
+Swipe up if the lower controls move off the screen.
+
+The first TV pairing starts a download of the U.S. app catalog. Lumo checks for updates daily
+while in use and saves icons as you browse. Tap **Update app list** to check now. Without internet,
+you can browse the last downloaded list. A soundbar-only setup skips the catalog.
+
+## Add a website
+
+Open **Apps → Shortcuts → Add shortcut**. Give the button a name and choose where the page opens.
+The badge in the corner of the button shows the destination.
+
+| Badge | Choose | What happens |
+| --- | --- | --- |
+| Green screen | **TV web page** | The TV opens the link directly. TV apps also use this badge. |
+| Amber screen with waves | **TV mode via Cast** | The phone loads the page and [sends it to the TV](casting.md#cast-a-website). This is experimental. |
+| Blue phone | **Phone browser** | The link opens on your phone, even when the TV is off. |
+
+Enter the domain and path or paste a full address. **Web address** starts with `https://`.
+TV web pages and phone links can also use `http://`. Cast pages require HTTPS.
+Leave passwords and API keys out of links. Choose whether to pin the button, then tap **Save shortcut**.
+
+Shortcuts are saved on this phone and can be used on several TVs. Unpinning removes the button
+from one remote. Deleting a shared shortcut also removes its pins and Home references on other TVs.
+
+For a playback timeline and seeking, use [Jellyfin setup](jellyfin.md). To share an Android app
+instead of a website, choose [Cast an app](casting.md#sharing-an-android-app).
+
+## Choose what Home opens
+
+Open **Apps → Home app** on the selected TV’s remote. Choose a TV app, TV web shortcut or visible
+input and tap **Apply**. Inputs appear above apps while the TV is on.
+To undo the change, choose **Use SmartCast Home** and tap **Apply**.
+
+For example, choose the HDMI port for your game console. Pressing **Home** now switches to that port.
+While Lumo is open, it also returns there when the TV reaches the SmartCast Home screen.
+You can still watch an app on SmartCast without being switched away mid-show.
+
+Hiding the chosen port pauses the return. Make it [visible again](settings.md#inputs-and-hdmi)
+to resume. Lumo keeps each port’s Full UHD Color setting.
+
+### If you see Home input instead
+
+**Allow TV apps in Lumo** starts on for each TV. Turn it off to hide TV pins and prevent Lumo
+from launching TV apps and web pages on that TV. Your shortcuts and Home app stay saved.
+The switch leaves the TV’s own SmartCast preferences alone.
+
+With TV apps off or [SmartCast terms pending](setup.md#review-smartcast-terms-on-a-tv),
+**Apps → Home input** replaces **Home app**. Lumo starts with the current input if it qualifies.
+If you’re on SmartCast with no input saved, choose one first.
+
+- Choose an input and tap **Apply**. **Home** goes there, and Lumo returns there whenever
+  SmartCast opens while Lumo is active.
+- Choose **Don’t switch inputs** to stop that return.
+- Once TV apps are allowed and the terms are accepted, the usual Home choice applies again.
+  An input chosen through **Home app** while apps were allowed stays your Home choice.
+
+Automatic return pauses during a terms review or Cast session.
+
+## Background controls
+
+To keep Home or [volume sync](settings.md#keep-tv-volume-in-sync-with-a-soundbar) active while you
+use other apps, open **Settings → Background controls** and turn on **Keep controls active in the background**.
+
+Select the individual TV. Home also works in a group containing exactly one TV. Volume sync pauses
+on the group remote. Background controls pause when there’s nothing to do.
+
+Turn the switch off or tap **Stop** in the notification to end background controls.
+If notifications are off, use the switch.
+
+You can also hold the Lumo Remote icon on your Android home screen to jump straight to
+**Paired devices** or **Apps**.

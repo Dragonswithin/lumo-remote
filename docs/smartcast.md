@@ -1,21 +1,32 @@
-# Lumo Remote and the local SmartCast API
+# SmartCast API reference
 
-Start with the [TV menu inventory](reference/tv.tsv), the [soundbar menu inventory](reference/soundbar.tsv)
-or the [picture compatibility map](picture-compatibility.md). The inventories contain 254 TV entries
-and 115 soundbar entries from tested firmware. The totals include folders, actions, status fields
-and controls. They describe devices the project has observed. Other versions can expose different
-paths, values and permissions.
+[Back to Lumo Remote](../README.md) · [Find a setting in the app](settings.md) · [Developer guide](development.md)
 
-The tab-separated files are searchable by menu path, label or type. A dash means the capture did
-not provide that field. Choices and ranges come from menu metadata. The reference omits saved
-values, network details, credentials, device identifiers and personal names. Lumo reads the TV or
-soundbar when you open a menu. The inventories ship only with the optional test package.
+Use this reference to trace a button or setting from the Android app to the local SmartCast API.
+
+- [Menu permissions](#why-a-control-can-be-unavailable) and [observations from a TV and soundbar](#tv-and-soundbar-control-review)
+- [Discovery, pairing and command paths](#transport-and-commands)
+- [TV terms and privacy](#tv-terms-and-privacy) and [Home behavior](#app-launches-and-home)
+- [Soundbar inputs](#soundbar-inputs), [settings backups](#settings-backups) and [linked power](#linked-power)
+- [Network settings](#network-settings) and [remote key codes](#remote-key-map)
+
+## Menu inventories
+
+The [TV inventory](reference/tv.tsv) contains 254 entries and the [soundbar inventory](reference/soundbar.tsv)
+contains 115. These counts include folders, actions, status fields and controls on the tested firmware.
+Other versions can expose different paths, values and permissions. See the
+[picture comparison](picture-compatibility.md) for results by input and preset.
+
+Search either table by menu path, label or type. A dash means the device omitted the field.
+Choices and ranges come from menu metadata. The files exclude saved values, network details,
+credentials, device identifiers and personal names. Tests use the inventories. The installed remote
+reads the selected device when you open a menu.
 
 ## Why a control can be unavailable
 
-A TV can list three Color Space choices and show Auto while it disables edits. Similarly, Full UHD
-Color can be on while its switch is unavailable. A stored value, a list of possible values and
-permission to change the value answer different questions.
+A TV can report **Full UHD Color** as on and still lock the switch. It can list three Color Space
+options while allowing no changes. Check the live value, the allowed choices and the permission
+to edit separately.
 
 1. The static menu lists field names, types, choices and limits.
 2. The dynamic menu adds current values and flags. Lumo joins the responses by `CNAME` and gives
@@ -31,6 +42,8 @@ permission to change the value answer different questions.
    See [input and latency observations](picture-compatibility.md) for a measured
    example, including a display artifact at 4K.
 
+### HDMI inputs and visibility
+
 Lumo reads `VISIBLE` separately from `ENABLED` in `devices/current_inputs`. A false visibility
 flag removes a port from the input picker and Home choices. Firmware that omits the flag keeps
 the existing choices. The active input can still report its name and signal while hidden.
@@ -40,6 +53,8 @@ Each visible HDMI port has one button. Selecting it sends only the input command
 reads the active HDMI signal separately from display information. It shows recognized resolution,
 refresh rate and dynamic range values, and drops late replies after a source change. An unknown
 signal leaves the input name and button usable. Signal detection never changes a port setting.
+
+### How Lumo checks a change
 
 [DeviceMenus](../app/src/main/java/app/lumoremote/DeviceMenus.kt) interprets the wire fields.
 [SettingCapabilities](../app/src/main/java/app/lumoremote/SettingCapabilities.kt) checks the
@@ -51,7 +66,8 @@ pairing, mode edits, setup Wi-Fi and reset confirmations have dedicated handling
 
 ## TV and soundbar control review
 
-The [placement tests](../app/src/test/java/app/lumoremote/SettingsPlacementTest.kt) check
+[SettingsPlacement](../app/src/main/java/app/lumoremote/SettingsPlacement.kt) assigns each control
+to an app screen while preserving the original paths. The [placement tests](../app/src/test/java/app/lumoremote/SettingsPlacementTest.kt) check
 the 89 TV and 15 soundbar list or level paths outside Cast, network and system status.
 They verify one route for each of 103 controls, exclude the TV’s picture mode lock
 and classify all 36 firmware action paths across
@@ -98,7 +114,8 @@ only. Output contains public paths, value types, permission flags, counts for ad
 fields and calibration tables, and a name equality check. It omits names, setting values,
 identifiers, addresses and credentials.
 
-The instrumentation briefly closes the app. With the test package installed, run
+The check briefly closes the app. Verify the physical phone and replace `SERIAL` with its ADB
+serial number. With the matching test package installed, run the read-only check.
 
 ```sh
 adb -s SERIAL shell am instrument -w app.lumoremote.test/app.lumoremote.testing.SettingsMap
@@ -152,14 +169,19 @@ Use the `tv_settings` root for a TV and `audio_settings` for a soundbar. Paths i
 inventories are relative to those roots. The power status endpoint reports whether the device
 is awake. The similarly named System setting chooses how a TV behaves in standby.
 
-During TV setup, on TV privacy refresh and before launching apps, Lumo reads the dynamic
-`cast/tos_accepted` value. TV privacy shows only the current answer, separate from the verified
-privacy count. Confirmed acceptance and an available `system/reset_and_admin/factory_reset`
-action let Lumo explain where the single reset control lives under **System → Reset & admin**.
-A negative answer blocks app launches, including TV browser shortcuts and automatic Home,
-for that pairing. An unavailable value leaves the last known restriction in place. Lumo does
-not write this field. The recorded menu has no separate command for withdrawing acceptance.
-The setup guide sends the TV's Home and Menu keys only when requested.
+### TV terms and privacy
+
+Lumo reads `cast/tos_accepted` during setup, when the user refreshes **TV privacy** and before
+an app launch. **TV privacy** shows the current answer separately from the privacy setting count.
+
+- Pending terms block TV apps, TV web pages and custom Home apps on that TV. A saved Home input
+  can still work. If the TV stops reporting the value, the last known restriction stays in place.
+- The TV handles acceptance. Lumo only reads the field. The setup guide sends Home and Menu keys
+  when the user requests them.
+- The recorded menu offers no separate command to withdraw acceptance. If the TV reports acceptance
+  and offers `system/reset_and_admin/factory_reset`, Lumo points to **System → Reset & admin**.
+
+### Google Cast consent and connection checks
 
 **Cast Settings** keeps the setup guide available even after acceptance. A paired TV
 reported accepted terms with Google’s separate privacy choice off. The two fields can
@@ -181,8 +203,8 @@ accepted terms, menu permissions and current field. The TV setup flow uses a str
 limits that write to the same advertised field and checks its value afterward.
 **Check result** reads the TV again without repeating the request. The soundbar’s
 choice and other values such as `Off` stay read-only. No opt-out command has been
-verified. The write is tested on a simulated TV. The physical audit only read the
-privacy setting. Its effect on Cast connectivity remains unknown.
+verified. Automated tests exercise the write with a simulated TV. The hardware check only
+read the privacy setting. Its effect on Cast connectivity remains unknown.
 
 **Check Cast connection** uses the same paired TV, receiver ID, network, video capability
 and certificate checks as page casting. It requests the receiver’s status and closes its
@@ -192,6 +214,8 @@ It works independently of a website, saved shortcut or the TV’s privacy opt-in
 On tested firmware, privacy readings changed after the terms were accepted. The values saved at
 pairing describe setup only. Opening or refreshing **TV privacy** reads Viewing Data, Limit Ad
 Tracking and Ad Replacement again. Checking the terms sends no privacy writes.
+
+### App launches and Home
 
 When testing a TV browser launch, `/app/current` can report the requested URL before the page
 finishes loading. Wait for the sign-in screen or the library on the TV before restoring its
@@ -206,10 +230,12 @@ for that TV. Neither the input choice nor a return changes Full UHD Color.
 
 An input can also be chosen as Home while TV apps are allowed. Lumo saves `home_prefers_input`
 with the TV beside the source ID, and the input then takes the place of the Home app on that TV.
-The automatic return is narrower in this case: it runs only when `/app/current` reports
+With apps enabled, the automatic return runs only when `/app/current` reports
 SmartCast's own Home screen, so launched apps stay open, and it waits for a launch in progress.
 Choosing an app or SmartCast Home clears the flag and keeps the source ID for a later
 restriction.
+
+### Soundbar inputs
 
 Soundbar inputs use `T_DEVICE_V1` at `input/{port}`. The original `NAME` selects the source.
 The optional `VALUE.NAME` labels it on the remote. A rename reads the port’s own hash,
@@ -217,13 +243,24 @@ preserves its `VALUE.METADATA`, writes just that port and checks the returned na
 Clearing the name restores the original label. This was verified on an inactive input
 without switching the active source.
 
-`SettingsBackups` verifies the selected device and reads only the relevant menu tree.
-`SettingsArchive` keeps the original TV file and an independent soundbar file. Each device has
-its own automatic backup preference. Older files supply the initial choice for that device type.
+### Settings backups
+
+[SettingsBackups](../app/src/main/java/app/lumoremote/SettingsBackups.kt) verifies the selected device
+and reads only the relevant menu tree. [SettingsArchive](../app/src/main/java/app/lumoremote/SettingsArchive.kt)
+keeps separate TV and soundbar files. Each device has its own automatic backup preference.
+Older files supply the initial choice for that device type.
+
+TV backups use the active input and picture mode name. A scan strips the trailing modification
+marker (`*`) and rejects input or mode changes during the read. The restore plan associates picture
+and calibration fields with the saved mode. See [named picture restores](backups.md#restore-a-picture-mode-by-name)
+for missing custom modes and rollback.
+
 A soundbar's settings apply across its inputs. Only supported tuning, input names and specific system preferences
 are eligible. An empty input name is a restorable value. When a soundbar omits its model
 from device info, Lumo can use an explicit model attribute from its LAN advertisement
 after verifying the paired certificate and serial. A display name cannot identify the model.
+
+### Linked power
 
 The recorded soundbar menu has no LED brightness or light switch. Its `system/eco_power`
 preference is independent of the TV's standby policy and power indicator.
@@ -234,6 +271,8 @@ a matching state and uses the corresponding discrete key if needed. The soundbar
 commands only its own bar. A bar can report awake for about 35 seconds after accepting
 standby. Lumo allows 48 seconds for that transition and defers a linked wake during it.
 The app never rewrites Eco Power as part of a power request.
+
+### Network settings
 
 The **Network** page reads `cast/soft_ap_status` even on Ethernet. Internet connectivity
 does not indicate whether the setup broadcast is active. Only a known On or Off state
@@ -285,6 +324,8 @@ up to 16 text events per request. Live text accepts up to 200 printable ASCII ch
 | Exit | 9 | 0 |
 | Power off, power on | 11 | 0, 1 |
 
+### Playback commands
+
 The [SmartCast key map](https://github.com/raman325/pyvizio/blob/master/pyvizio/const.py) has
 separate Play and Pause commands. Lumo switches the button after each tap and sends Back for
 the square button. A TV app may handle Back as navigation. No TV Stop code is assumed.
@@ -298,14 +339,15 @@ For an active Jellyfin player Lumo uses the server’s
 [PlayPause, Stop and Seek commands](https://github.com/jellyfin/jellyfin/blob/master/MediaBrowser.Model/Session/PlaystateCommand.cs).
 It checks the foreground page, player session and media item before sending a command.
 
-The All devices remote starts hidden. A named group stores local pairing IDs, so a change of
+### Group commands and soundbar volume
+
+The **All devices** remote starts hidden. A named group stores local pairing IDs, so a change of
 network address leaves membership intact. Before sending volume up, volume down, standby or
 wake, Lumo checks the selected group and its members against the saved roster. Each member
 receives its own key once. The TV's audio assignment does not add a soundbar to a group.
 If the selected group disappears, Lumo returns to an individual remote.
 
-Soundbar mute uses
-`audio/mute` with a known destination state. TV volume and mute use keys. The TV's reported
+Soundbar mute uses `audio/mute` with a known destination state. TV volume and mute use keys. The TV's reported
 volume can be read-only. An available soundbar can still receive volume commands in TV standby.
 The soundbar's TV remote option concerns physical remote compatibility. Use Lumo's per-TV volume
 setting to choose where network commands go.

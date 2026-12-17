@@ -1,0 +1,75 @@
+# Use Jellyfin on your TV
+
+[Back to Lumo Remote](../README.md) · [Apps and shortcuts](apps.md) · [Optional TV helper](jellyfin-tv-helper.md)
+
+You can open Jellyfin Web on the TV and navigate with the arrow keys without giving Lumo an API key.
+Connect the phone to your Jellyfin server if you also want a playback timeline, episode details,
+pause, stop and seeking on the remote.
+
+## Open Jellyfin with the TV keys
+
+1. Select the TV and open **Apps → Shortcuts → Add shortcut**.
+2. Choose **TV web page**. Enter a name and your Jellyfin Web address, including `/web/`.
+3. Choose **Pin to Remote** if you want a button, then tap **Save shortcut**.
+   Open the shortcut and [sign in on the TV](#sign-in-on-the-tv).
+
+If you want playback controls from the start, follow the next section. You only need one shortcut.
+
+## Connect playback controls
+
+Open **Apps → Streaming services → Jellyfin** and give the shortcut a name.
+The two address fields have different jobs. Use your own server in place of the examples.
+
+| Field | Example | What it opens |
+| --- | --- | --- |
+| **Web address the TV opens** | `https://media.example.org/jellyfin/web/` | The player in the TV’s browser |
+| **Server address the phone uses** | `https://media.example.org/jellyfin` | The server that reports and controls playback |
+
+For the phone address, drop `/web/` and everything after it. Keep any prefix such as `/jellyfin`.
+The TV and phone can use different addresses for the same server. On a phone, `localhost` means
+the phone itself.
+
+1. In Jellyfin, open **Dashboard → API Keys** and create a key named **Lumo Remote**.
+   The key grants server access. Lumo uses it to find the TV’s player and control playback.
+2. Paste it only into **API key** on the phone. Keep it out of URLs, screenshots and support requests.
+3. Tap **Test API connection**. This checks the phone’s access. You’ll still need to sign in on the TV.
+4. Choose **Pin to Remote** if desired, tap **Save**, then open the shortcut.
+
+**Use HTTPS whenever possible.** HTTP sends your key unencrypted. Use it only on a trusted home network.
+Lumo restricts HTTP to local addresses such as `http://jellyfin.local:8096`. Internet addresses
+require HTTPS. See the [privacy policy](../PRIVACY.md#network-destinations).
+
+## Sign in on the TV
+
+Wait for the sign-in screen or library to appear, even if Lumo already shows **Jellyfin**.
+If the TV displays a code, open **Settings → Quick Connect** in a Jellyfin client where you’re
+already signed in and enter that code. Otherwise, sign in on the TV.
+
+Start a video. Once Jellyfin reports playback on that TV, Lumo shows the title and timeline.
+Drag the slider to jump to a scene. If the player was paused, it stays paused. **Stop** ends the video.
+Switching inputs clears the playback panel.
+
+## If something is missing
+
+- **The TV opens the desktop layout or ignores the arrows.** Try the
+  [optional TV helper](jellyfin-tv-helper.md). It changes how the TV opens Jellyfin Web.
+  The phone’s server address stays the same.
+- **The connection test passes but the timeline never appears.** Play a video on the selected TV,
+  then use **Check player**. Choose **Use TV keys** if you just want to keep watching.
+- **Several TVs use the same server.** Lumo checks the paired TV’s address first. If a proxy hides it,
+  Lumo can use the model reported by Jellyfin Web when it matches exactly one paired TV and one
+  browser session.
+
+If you need extra addresses, select each TV, edit its shortcut and open
+**Advanced options → Additional TV addresses**. Enter up to 16 IP addresses unique to that TV, separated
+by commas. Leave out shared router and proxy addresses. With multiple TVs paired, older server-wide
+addresses stay inactive until you assign them to the right TV.
+
+## Change or disconnect a server
+
+Open **Apps → Shortcuts → Edit** for the Jellyfin shortcut. Leave **API key** blank to keep the
+existing key for the same server address. Choose **Add Jellyfin server** to make a separate shortcut
+for another server.
+
+**Remove server from this phone** deletes the shortcut and saved key from Lumo. To invalidate the key
+on the server, revoke it in Jellyfin’s **Dashboard → API Keys**.

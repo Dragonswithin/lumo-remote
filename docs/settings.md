@@ -1,122 +1,180 @@
-# Where to find each setting
+# Remote buttons and settings
 
-Choose the remote for the device you want to change. Each TV and soundbar keeps its own settings. If two paired devices have the same model name, Lumo adds the network address to the name so you can tell them apart.
+[Back to Lumo Remote](../README.md) · [TV](#tv) · [Soundbar](#soundbar) · [Volume and power](#volume-and-power) · [Groups](#optional-group-remote) · [Phone](#phone-preferences)
+
+Tap the device name or swipe left or right to switch remotes. Choose an individual device to change
+its settings. If two devices share a model name, Lumo shows their network addresses to tell them apart.
+
+Tap the **grid** for [Apps](apps.md), **?** for the button guide or the **gear** for Settings.
 
 ## TV
 
-| To change | Open on the TV remote |
-| --- | --- |
-| Power Mode, power indicator, language and HDMI-CEC | Hold **Menu** → **System** |
-| TV display name | Hold **Menu** → **System → Display Name**. Some TVs offer it under **Cast Settings → Cast Device Name** instead. |
-| Device information or paired mobile devices on the TV | Hold **Menu** → **System** → the corresponding menu |
-| Factory reset and the option to save a copy first | Hold **Menu** → **System** → **Reset & admin** |
-| Wi-Fi access point, network details or home Wi-Fi | Hold **Menu** → **Network** |
-| Google privacy opt-in, TV setup guide and receiver check | Hold **Menu** → [**Cast Settings**](../README.md#check-google-cast-after-tv-setup) |
-| Closed captions | Hold **Menu** → **Closed Captions** |
-| Auto Power Off when there is no signal | Hold **Menu** → **Timers** |
-| Sleep countdown or screen off | Tap the moon or screen icon on the remote |
-| Picture presets, adjustments, size, position and calibration | Hold **PIC** |
-| Color tuner reset | Hold **PIC** → **Calibration**. Check the warning before confirming. |
-| TV speakers, sound processing and equalizer | Hold a TV volume button or **Mute** |
-| Which devices respond to TV volume, mute and Power | Hold the volume meter or its TV, soundbar or chain-link icon. On narrow screens, hold the volume readout. |
-| Input names and visibility | Hold **Current input** |
-| HDMI signal | The **Current input** display shows the detected resolution, refresh rate and HDR or SDR when available. |
-| Full UHD Color | Hold **Current input** → choose the HDMI port → **Full UHD Color** if the TV offers it. |
-| TV privacy, channel buttons and backups | Open **Settings** on this TV’s remote |
-| Reset the advertising ID | **Settings → TV privacy → Reset advertising ID**. Applying private settings leaves the ID alone. |
-| Allow TV apps, Home app or Home input | Open **Apps** on this TV’s remote |
-| Pin order and button names | **Apps → On the Remote** |
+**Tap a button to use it. Hold it to open its settings** without sending the usual command.
 
-The volume destination also selects at most one soundbar for the TV's Power button. With **TV** selected, only the TV receives the command. **Soundbar** and **Both** use the assigned bar. Lumo can control power over the network even when audio travels through an optical cable. Switching the screen off leaves sound playing.
-
-Hold a volume button and choose **Tuning** for the TV equalizer. Switching the built-in speakers off can change what you hear. The TV can still allow adjustments to individual bands, balance and audio processing.
-
-To rename a port, hold **Current input**. Open **Name Input** or choose the individual port. Lumo uses the individual port when the shared list leaves that name out or disables it. Editing a name or adjusting picture size and position leaves the active input alone.
-
-If a picture control is dimmed, check the note below it. Use **Check availability** after changing the source, preset or signal. Some TVs lock motion and noise processing while Game Low Latency is on. Read the [4K RGB display warning](picture-compatibility.md#known-display-problem) before changing latency. Lumo never switches sources or changes the preset to unlock another setting.
-
-### Google Cast
-
-| [Cast settings](screenshots/cast-setup.png) | [Confirm on one TV](screenshots/cast-consent.png) | [TV setup controls](screenshots/cast-review.png) |
+| Control | Normal use | Press and hold |
 | --- | --- | --- |
-| ![Cast settings with Google privacy opt-in off and the TV’s terms accepted](screenshots/cast-setup.png) | ![Selected TV, sharing warning and an unchecked policy acknowledgment](screenshots/cast-consent.png) | ![TV setup guide with Menu, navigation keys and Check again](screenshots/cast-review.png) |
+| **Current input** | Switch inputs | Rename or hide ports, change Full UHD Color |
+| **PIC** | Choose a picture mode | Adjust picture, size, position and calibration |
+| **Volume +**, **Volume −**, **Mute** | Change volume or mute | Adjust TV audio, speakers and equalizer |
+| **Volume meter** | Shows the selected output and level | [Choose a soundbar or TV](#volume-and-power) |
+| **Menu** | Open the TV’s on-screen menu | Open more TV settings on your phone |
 
-These screenshots show a simulated TV on Android 17. **Review Google’s Privacy Policy** opens the phone browser. Returning to Cast Settings lets you [confirm an opt-in for that TV](../README.md#check-google-cast-after-tv-setup) if the TV supports it. Opting in may share data with Google and may not fix Cast. Lumo can’t undo it.
+### Inputs and HDMI
 
-**Check Cast connection** asks the selected video receiver for its status, even if Android’s display picker only lists speakers. **Review Cast setup on TV** opens the guide on your phone. Only tapping **Show SmartCast** sends the TV’s Home key.
+Tap **Current input** to choose a source. Each visible HDMI port has one button. The remote shows
+the resolution, refresh rate and HDR or SDR whenever the TV reports them. It updates while the remote
+is open. Switching inputs preserves the port’s **Full UHD Color** setting.
+
+Hold **Current input** to edit a port.
+
+- **Rename** — Open **Name Input** or choose the individual port. If the shared list is missing
+  a name, try the port itself.
+- **Hide** — Choose a port and set **Hide From Input List** to **Hidden**. This removes it from the
+  input picker and Home choices. A hidden source can still appear as the current input.
+  Set it to **Visible** to bring it back. Lumo remembers a hidden Home choice.
+- **Full UHD Color** — Choose the HDMI port and open **Full UHD Color** if available.
+  It can enable 4K at 60 Hz. A device can still send 1080p while it’s on. The TV may temporarily
+  lock this setting while you can still select the input. Changing it can briefly interrupt the picture.
+
+The **Chromecast** input opens the built-in wallpaper. To share a website or an app, use
+[Apps → Chromecast](casting.md).
+
+### Picture and sleep timer
+
+Tap **PIC** for the current mode or the **moon** to set a sleep timer. Lumo checks both when you
+open the remote or change inputs. Reopen the list to check a change made with another remote.
+
+Hold **PIC** to adjust or save a mode. A trailing asterisk marks a modified preset.
+If a setting is dimmed, read the note below it and tap **Check availability** after changing
+the input, signal or mode. Some TVs lock motion and noise controls while **Game Low Latency** is on.
+See [picture compatibility and the 4K RGB warning](picture-compatibility.md#known-display-problem).
+
+[Save a copy](backups.md) before resetting a mode or using **Calibration → Reset Color Tuner**.
+Check the mode name before confirming a reset or deletion. Lumo cancels if the input or mode changes.
+If a save is interrupted, check any preset and values named in the warning.
+
+Tap the **screen icon** to listen with the picture off. Tap again or press **Exit** to get the
+picture back. A red check means the TV accepted the request. An amber flash means Lumo couldn’t
+confirm it. The TV doesn’t report its screen state, so the indicator can be out of date if you
+used another remote.
+
+### Channels, keyboard and playback
+
+- **Channels** — For a TV with a tuner, turn on **Settings → Show channel controls**.
+  **CH−**, **Number pad** and **CH+** appear below the direction pad. Digits go straight to the TV.
+  For channel 7-2, tap **7**, **−**, **2**, **OK**. **Previous channel** returns to the last station.
+  The setting starts off and applies only to that TV.
+- **Keyboard** — Select a text field on the TV, then tap **Keyboard**. Lumo sends edits as you type,
+  up to 200 printable English letters, numbers, spaces or symbols at a time. Backspace can delete on
+  the TV even with an empty phone field.
+- **Playback** — On SmartCast, tap **Rewind** or **Fast forward** once, or hold to repeat.
+  Release to stop sending presses. If playback stays paused, tap **Play**. The TV app decides the
+  speed. The Play/Pause icon follows your taps and **Stop** sends Back, which can leave the screen.
+- **Jellyfin** — With [playback controls connected](jellyfin.md), the icon follows the player.
+  Drag the timeline to seek without changing the pause state. **Stop** ends the video.
+
+### More TV settings
+
+Hold **Menu** on the remote for these options. The list varies by model. Tap **Refresh** to check
+what your TV currently allows.
+
+| To find | Choose |
+| --- | --- |
+| Quick Start, power indicator, language or HDMI-CEC | **System** |
+| Device details or paired phones | **System → System information** or **Mobile Devices** |
+| TV name | **System → Display Name** or **Cast Settings → Cast Device Name** |
+| Factory reset and the [backup option](backups.md#before-and-after-a-factory-reset) | **System → Reset & admin** |
+| [Connection test, setup access point or Wi-Fi](setup.md#change-wi-fi) | **Network** |
+| [Cast setup, privacy choice or receiver test](casting.md#check-the-cast-connection) | **Cast Settings** |
+| Captions | **Closed Captions** |
+| Auto Power Off when there’s no signal | **Timers** |
+
+For the equalizer, hold a volume button and choose **Tuning**. Some TVs let you change individual
+bands, balance and processing even with the built-in speakers off.
+
+Use the **gear** for [TV privacy](setup.md#what-changes-on-the-tv), channel controls and
+[TV settings backups](backups.md). Use the **grid** for [pin order and Home](apps.md).
 
 ## Soundbar
 
-| To change | Open on the soundbar remote |
+Select the soundbar’s own remote for power, volume, mute, input and sleep. The soundbar’s **Power**
+button controls only that bar. Give it a few seconds to show **Standby** before trying to wake it.
+On some bars, a volume press can also wake the device.
+
+| To change | Where to go |
 | --- | --- |
-| Equalizer, bass, treble and subwoofer level | **Soundbar tuning** |
-| Surround and volume leveling | Use the remote’s switches for On/Off. If the bar offers more modes, select one in **Soundbar tuning**. |
-| Sleep and current input | Use the controls on the remote |
-| Port names | Hold **Current input**, then choose **Rename** |
-| Wi-Fi access point, network details or home Wi-Fi | **Soundbar settings → Network** |
-| Bluetooth pairing | **Soundbar settings** |
-| Cast Device Name and Cast Receiver Name | **Soundbar settings → Cast Settings**. These can have different values. |
+| Equalizer, bass, treble or subwoofer level | **Soundbar tuning** |
+| Surround or volume leveling | Use the switches on the remote. For more than two modes, open **Soundbar tuning**. |
+| Input name | Hold **Current input**, choose **Rename** and enter up to 24 characters. Clear the name to restore the original label. |
+| Bluetooth pairing | **Soundbar settings** below **Soundbar tuning** |
+| [Wi-Fi and network details](setup.md#change-wi-fi) | **Soundbar settings → Network** |
+| Cast Device Name and Cast Receiver Name | **Soundbar settings → Cast Settings** |
 | Eco Power, TV remote compatibility, system information or factory reset | **Soundbar settings → System** |
-| Backups | **Settings → Soundbar settings backups** |
+| [Backups](backups.md) | **Settings → Soundbar settings backups** |
 
-**Soundbar settings** is directly below **Soundbar tuning**. Power on the soundbar remote controls that bar alone. It can take several seconds to reach standby. Tap Power again once **Standby** appears to wake it.
+The soundbar can report different device and receiver names. Renaming either keeps the pairing,
+group membership and volume assignment. The volume buttons can still work when the bar shows a
+read-only volume level.
 
-**Vol +** and **Vol −** use the bar’s volume keys even if the bar reports the absolute volume as read-only. On some models these keys can also wake the bar from standby. Changing a device or receiver name leaves the phone’s pairing, group membership and volume assignment in place.
+## Volume and power
 
-| [TV audio with speakers off](screenshots/tv-audio.png) | [Soundbar with multiple surround modes](screenshots/soundbar-tuning.png) |
-| --- | --- |
-| ![TV audio showing Tuning, Surround sound and Balance while the speakers are off](screenshots/tv-audio.png) | ![Soundbar tuning with Equalizer, Bass, Treble, Subwoofer and Surround mode](screenshots/soundbar-tuning.png) |
+On the **TV remote**, hold the vertical volume meter or the small icon above it. On narrow screens,
+hold the volume readout below the keys. In **Volume controls**, choose the output and, if needed,
+the soundbar. Tap **Save volume controls**.
 
-These Android 17 examples use a simulated TV and soundbar. Your model can offer different adjustments.
+| Icon and choice | Volume and mute | TV remote’s Power button |
+| --- | --- | --- |
+| Screen · **TV** | TV | TV only |
+| Bar with two speakers · **Soundbar** | Selected soundbar | TV and selected soundbar |
+| Link · **Both** | TV and selected soundbar | TV and selected soundbar |
 
-## Wi-Fi and saved copies
+With one paired soundbar, a TV without a saved choice defaults to that bar. Removing the assigned
+bar returns the volume buttons to the TV. A saved **TV** choice stays in place.
 
-| [TV setup Wi-Fi](screenshots/tv-network.png) | [Soundbar setup Wi-Fi](screenshots/soundbar-network.png) |
-| --- | --- |
-| ![TV access point and network controls](screenshots/tv-network.png) | ![Soundbar access point and network controls](screenshots/soundbar-network.png) |
+For linked power, Lumo waits for the TV to acknowledge the command, then checks the bar. If HDMI-CEC
+has already woken the bar or put it in standby, Lumo skips the extra command. The link also works
+over the home network when you use an optical audio cable.
 
-These Android 17 screenshots use simulated devices. The setup access point is the temporary Wi-Fi network a device broadcasts. A blocked internet connection or active Ethernet link alone cannot tell you whether that broadcast is running. Choose **Turn off access point** and confirm to send one stop request. **Change Wi-Fi network** moves the device to another home network.
+### Keep TV volume in sync with a soundbar
 
-While **Network** is visible, Lumo checks the device’s own reports. It distinguishes a stop that never took effect from a network that came back on. If a TV continues to report **On**, a permanent shutdown may be unavailable. Lumo leaves the Wi-Fi radio, saved networks and Ethernet settings untouched. It never sends repeated stop commands in the background.
+With **Both**, each press changes both devices by one step. If the TV or its speakers are off,
+only the soundbar changes. To keep the TV at a percentage of the soundbar’s relative volume instead,
+turn on **Keep TV volume in sync with soundbar**. Set the percentage, tap **Save volume controls**,
+check the proposed TV level and confirm **Start sync**.
 
-### Network details
-
-Open the selected TV or soundbar’s **Network → Network details**. The available options depend on its firmware.
-
-- **Test Connection** asks the device to run its own network test. Confirm to start it. Use **Refresh** if results are still pending. A device with internet access blocked can still respond to Lumo on the home network.
-- **IP settings** appears when the device supplies a complete, editable network form. **Automatic (DHCP)** lets the router assign the address. For **Manual**, check your router for a free address on the same network, then enter the address, subnet mask, gateway and any DNS servers. Lumo checks the format and can detect conflicts with this phone and other paired devices. It cannot see every address in use.
-- **Review changes** shows the target device and the proposed values. **Edit** takes you back without sending anything. **Apply** sends the change once. It can disconnect the remote. Have the device’s own controls available before applying it. If confirmation fails, return to the remote and let it [find the device again](../README.md#when-a-tv-or-soundbar-changes-address) before trying anything else.
-
-### Backups
-
-**Save a copy now** is at the top of the selected device’s backup page. It becomes available after Lumo verifies that device on the local network. The automatic backup switch applies only to that unit. TV copies are separate for each input and picture mode name. A trailing asterisk marks a modified mode. Lumo reads only the active mode when backing up. Each soundbar has one set of preferences across its inputs. Old backups stay on your phone. A copy from another device of the same type and model can be reviewed and applied after confirmation. Other models have no restore button.
-
-During a [picture restore](../README.md#back-up-or-restore-tv-settings), Lumo selects the saved mode by name on the current input. If that mode is missing, the review offers a starting preset when the TV supports creating a custom mode. Unchecking a required mode also unchecks its picture and calibration settings. Lumo skips those adjustments if it cannot select the saved mode.
-
-Network configuration, device and receiver names, credentials, PINs and reset actions stay out of saved copies. Input labels are separate and can be backed up.
-
-## Phone preferences
-
-- **Settings → Paired devices** adds or removes a device on this phone.
-- **Settings → App settings** contains Auto dim, dark-room brightness, Full screen, Background controls and About Lumo Remote. These affect the app on this phone.
-- The app catalog, custom shortcut definitions and Jellyfin server connections stay on the phone. Each TV saves its own Home choice, pin order and button names. Removing a shared shortcut clears its references on every TV.
+Sync starts off. It follows the soundbar while that TV is selected. It pauses on other remotes and
+in groups. [Background controls](apps.md#background-controls) can keep it running when you leave Lumo.
 
 ## Optional group remote
 
-**Settings → App settings → Show All devices remote** starts off. Turn it on with two or more paired devices. Select **All devices** in the remote picker and tap **Device groups** below the volume controls to create groups, change membership, rename or delete them. Each group can include TVs and soundbars. The same device can belong to multiple groups.
+With two or more paired devices, you can control a room or the whole house at once.
 
-On **All devices**, use **Control group** to select the recipients. The remote lists the devices in the selected group and remembers the selection. Power and volume go to exactly those members, independently of the volume destination on each TV. An individual TV’s Power button still follows its audio assignment. See the [two-room example](../README.md#control-a-group-of-devices).
+1. Open **Settings**. Under **App settings**, turn on **Show All devices remote**.
+2. Tap the device name and choose **All devices**. Under the volume keys, open
+   **Device groups → Create group**.
+3. Name the group, check the devices to include and tap **Save group**. Include the soundbar if you
+   want it to follow the TV. Group commands go only to checked members, regardless of individual
+   TV volume choices.
+4. Return to the remote and use **Control group** to select your group or **All devices**.
+   Check the member list before pressing Power or adjusting volume.
 
-Group names and membership stay on the phone. Turning the switch off keeps your groups. Forgetting a paired device removes it from every group. A group with no remaining members disappears. Removing the selected group returns you to an individual remote.
+For example, create a **Bedroom** group with one TV and one soundbar. Select **Bedroom** and tap
+**Power on group** to wake just those two devices. Lumo shows which devices replied and remembers
+the selected group.
 
-## How placement is checked
+Tap a saved group to rename it, change members or delete it. Devices can belong to several groups.
+Deleting a group keeps the pairings. Removing a device removes it from all groups and clears any
+empty group. Hiding the group remote keeps your groups on the phone.
 
-The [TV inventory](reference/tv.tsv) has 254 paths and the [soundbar inventory](reference/soundbar.tsv) has 115. They include folders, information and unavailable actions. Each model can expose a different subset.
+## Phone preferences
 
-[SettingsPlacement](../app/src/main/java/app/lumoremote/SettingsPlacement.kt) assigns firmware items to screens while keeping the original device paths for reads and writes. It combines repeated network information, keeps a single network test action, and falls back to individual input names when a grouped name is missing. Backup reads use the original firmware paths.
+Open **Settings → Paired devices** to [add or remove a remote](setup.md). Under **App settings**,
+you can change how Lumo works on this phone.
 
-[Placement tests](../app/src/test/java/app/lumoremote/SettingsPlacementTest.kt) decode both inventories. [Android 17 navigation checks](../tools/smoke/navigation.mjs) verify the visible destinations, the remaining long presses and that retired holds send no commands. [Soundbar checks](../tools/smoke/soundbarChecks.mjs) exercise linked power, slow standby, manual copies and selective restore against simulated devices.
-
-The [control review](smartcast.md#tv-and-soundbar-control-review) records what the devices reported and which restrictions remain. [Android 17 control checks](../tools/smoke/controlChecks.mjs) verify changes, confirmations and cancellations with simulated devices.
-
-[Group tests](../app/src/test/java/app/lumoremote/DeviceGroupsTest.kt) cover saved selections, stale membership and device removal. [Android 17 group checks](../tools/smoke/groupChecks.mjs) check the default, create and edit groups, then verify the actual commands received by each simulated device.
+- **Auto dim** uses the light sensor to dim Lumo in a dark room. Drag **Dark-room brightness** to
+  preview a level from 1% to 30%. It starts at 3%. Lumo keeps a dimmer system setting and leaves
+  brightness alone on phones without a light sensor.
+- **Full screen** hides the status and navigation bars. Swipe in from the top or bottom to see them
+  briefly. Auto dim and Full screen both start on.
+- **Background controls** can keep [Home and volume sync](apps.md#background-controls) active.
+- **About Lumo Remote** has connection help, the version and an offline copy of the privacy policy.

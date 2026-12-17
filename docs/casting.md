@@ -1,12 +1,93 @@
-# Casting a page or an Android app
+# Cast a website or an Android app
 
-A **TV mode via Cast** pin opens the HTTPS page on the phone. The TV needs a working Google Cast video receiver with mirroring. A speaker, a TV browser, and a SmartCast control connection alone cannot display the stream.
+[Back to Lumo Remote](../README.md) · [Apps and Home](apps.md) · [Connection help](#check-the-cast-connection)
+
+Select one TV and make sure **Allow TV apps in Lumo** is on. Both ways to share need a working
+Google Cast video receiver that supports mirroring. Anyone watching the TV can see what you enter.
+
+| What you want to share | How to start | Where sound plays |
+| --- | --- | --- |
+| One Android app | [Cast an app](#sharing-an-android-app) | On your phone |
+| A website running on your phone | [TV mode via Cast](#cast-a-website) | On the TV when the site and receiver support it |
+
+**Current input → Chromecast** opens the built-in wallpaper. It can take a few seconds to appear.
+Lumo leaves an existing cast alone. Choose **SmartCast** to open the TV’s usual home screen.
+
+## Sharing an Android app
+
+1. Open **Apps → Chromecast** and find **Cast an app**. Tap **Pin** if you want it on this remote.
+2. Tap **Cast an app**. Choose one app in Android’s prompt and approve sharing. Android asks each time.
+   Canceling leaves the TV alone.
+3. Use the shared app on your phone. The TV shows its picture. Portrait apps can have borders and
+   some apps or protected videos may show a blank screen.
+4. Stop from Android’s sharing indicator, the notification’s **Stop** action or **Stop casting** in Lumo.
+   Switching TVs or closing Lumo from Recents also ends sharing.
+
+## Cast a website
+
+**TV mode via Cast** is experimental. It can help when a site is too demanding for the TV’s own
+browser. The phone loads the page and sends the picture and supported audio to the TV.
+
+1. Choose a [suggested site](#suggested-sites) under **Apps → Chromecast**, or open
+   **Apps → Shortcuts → Add shortcut**. Choose **TV mode via Cast** for your own HTTPS link.
+   Sites with keyboard navigation work best.
+2. Save the shortcut and open it. Lumo checks the selected receiver before loading the site.
+   The remote stays on the phone. Use the arrows, **OK**, **Back** and the keyboard.
+   **Tab** moves forward and **Shift+Tab** moves back.
+3. Keep Lumo open. Tap the page name above the pins or its highlighted pin, then choose
+   **Close page** to stop. Leaving Lumo, switching TVs or losing the receiver also ends direct casting.
+
+Lumo mutes just the cast page on the phone. It leaves other apps and phone volume alone. It doesn’t
+capture your screen, notifications or microphone when casting a website. The page can save cookies
+and sign-ins on this phone. Leave passwords and keys out of shortcuts. See the
+[privacy policy](../PRIVACY.md#network-destinations).
+
+### If the page is silent
+
+Some receivers accept video only. Protected media, embedded players and videos hosted on other sites
+may be silent or blank. On Spelunkr, press **OK** to start watching from a muted preview.
+If Lumo can’t mute the page on your phone, it asks you to update Android System WebView before loading it.
+
+## Check the Cast connection
+
+Hold **Menu** on the TV remote and open **Cast Settings → Check Cast connection**. This asks the
+selected receiver for its status and leaves the input and playback alone. You can run the check
+without opting in to Google’s privacy setting.
+
+- **The receiver answers but won’t start a session.** Check whether another screen is already being
+  mirrored. Confirm the TV’s internet connection and software updates. A working remote connection
+  alone doesn’t guarantee that the Cast receiver can play a stream.
+- **Setup is incomplete.** Tap **Review Cast setup on TV**. Open **Menu → Network** on the TV.
+  If necessary, tap **Show SmartCast** and try **Menu** again. The TV decides whether to show a
+  prompt. Tap **Check again** to read its response and **Current input** to return to HDMI.
+- **Direct website casting fails.** If offered, choose **Use Android’s display picker (picture only)**.
+  In **Android Cast settings**, select your display and share Lumo Remote only. Return to Lumo,
+  verify the display and tap **Show page on TV**. Disconnect through Android when done.
+
+See [Vizio’s Cast troubleshooting guide](https://www.vizio.com/en/blogs/2025/apr/google-cast-update)
+and [Google’s Cast setup guide](https://support.google.com/googlecast/answer/7020323).
+
+### Google privacy choice
+
+**Google privacy opt-in** is separate from the TV’s Cast terms. Seeing **Off** doesn’t explain a
+connection failure. **Opting in may share data with Google and may not fix Cast. Lumo can’t undo it.**
+See [Google’s privacy guide](https://support.google.com/googlecast/answer/6076570).
+
+If you decide to opt in, open **Cast Settings** on the selected TV.
+
+1. Tap **Review Google’s Privacy Policy** to open [the policy](https://policies.google.com/privacy)
+   in the phone browser. Returning leaves the choice unchanged.
+2. If the TV reports accepted terms and allows the change, tap **Opt in on this TV…**.
+   Check the TV model and address. Tap **Cancel** to leave the choice off.
+3. To proceed, check **I’ve read Google’s Privacy Policy** and tap **I agree and opt in**.
+   Lumo sends the choice to that TV and reads the result. If necessary, **Check result** reads
+   the status again without sending another request.
 
 ## Suggested sites
 
 Open **Apps → Chromecast** or use **Search** to look up a name or topic. A native TV app and a Cast page can both appear for the same service. The amber badge identifies Cast. Tap **Add**, review the shortcut, then save it. A saved Cast link takes the place of its suggestion. You can find it again by its original site name or your own label.
 
-These suggestions were checked for loading and basic controls in desktop Chromium. Playback, controls, availability by region and sound can vary in Android System WebView. For interactive sites, try **Tab** or **Shift+Tab** to move focus, then **OK** to select.
+These sites loaded in desktop browser checks. Playback, sound and controls can vary on your phone and by region. For interactive sites, try **Tab** or **Shift+Tab** to move focus, then **OK** to select.
 
 | Site | First thing to try |
 | --- | --- |
@@ -25,52 +106,14 @@ These suggestions were checked for loading and basic controls in desktop Chromiu
 | [Clock Tab](https://www.clocktab.com/) | Display a large clock. |
 | [2048](https://play2048.co/) | Use the arrows to slide matching numbers together. |
 
-## Sharing an Android app
-
-**Cast an app** is a per-TV button. It opens the [Android app picker](https://developer.android.com/reference/android/media/projection/MediaProjectionConfig.Builder) with the single-app source enabled. Lumo requests no audio and never selects an app for you. Canceling the picker starts no cast. Pinning saves only the button and its label.
-
-After [Android grants consent](https://developer.android.com/media/grow/media-projection), a foreground service verifies the same paired receiver as a web page, without looking up a web shortcut. It offers H.264 video only. The approved app supplies the encoder’s display through Android. The TV may show borders around a portrait app. Control the app on the phone. Closing the app, system revocation, stopping the service or losing the connection ends sharing. Lumo cannot reuse a grant.
-
 ## How the destination is chosen
 
-1. Lumo takes the individual TV from the open remote. It checks power, the TV app switch, terms and the saved shortcut. It reads the Google Cast ID through the paired SmartCast connection.
-2. On that same network, Lumo requires a video-capable Cast advertisement matching the TV’s address, port and ID. It never picks a device by its display name or chooses another receiver when a connection fails.
-3. Lumo checks the receiver’s response to a fresh challenge against the Cast certificate roots and the current TLS certificate. It checks for another mirroring session, rechecks the selected remote and shortcut, then asks for a new mirroring session.
-4. A private Android display sends H.264 video at 1280 × 720, up to 30 frames per second. The page opens after the receiver acknowledges video. The phone’s controls, other apps and notifications stay outside the display. The site and what the user enters are visible to viewers.
-5. Before loading the page, Lumo [mutes the cast WebView](https://developer.android.com/reference/androidx/webkit/WebViewCompat#setAudioMuted(android.webkit.WebView,boolean)). If the receiver accepts stereo Opus, Lumo automatically sends supported page audio to the same TV. The phone’s volume and other apps are unaffected. There is no recording or sharing prompt for direct casting.
-6. Closing the page, leaving Lumo or changing TVs ends direct casting. Lumo releases the page, display and encoders. It requests a stop only for the session it started.
-
-The Cast channel carries negotiation and keys. Encrypted media travels directly to the same address over UDP. The phone runs no web server. The receiver gets rendered media. Lumo keeps the page address, browser cookies, pairing token and Jellyfin credentials out of Cast control messages.
-
-See the [Open Screen streaming protocol](https://chromium.googlesource.com/openscreen/+/refs/heads/main/cast/protocol/streaming_session_protocol.md). The public Cast, Eureka and revocation roots in `app/src/main/res/raw` come from [Open Screen’s certificate directory](https://chromium.googlesource.com/openscreen/+/cd6e13811fdedb41c5aba266146d60fde049d65d/cast/common/certificate/). The [license](../app/src/main/assets/OpenScreen-LICENSE.txt) ships with the app.
-
-## Page sound
-
-Lumo uses AndroidX WebKit to register a one-way message listener and a document-start script on the saved HTTPS origin. The main document mixes HTML audio and video elements and the output of Web Audio graphs. The script reads samples through an audio worklet. Where a site restricts worklets, it can read an audio track from the same mix. The listener accepts only 20 ms stereo PCM frames at 48 kHz from the active window’s main frame. It sends no replies and exposes no commands or pairing information.
-
-A worker encodes the samples as Opus. Bounded queues drop stale audio if the sender falls behind. The Cast sender keeps audio and video on the same clock and sends silence during gaps. Closing the page invalidates its pending sound.
-
-### Spelunkr playback
-
-Press **OK** to start watching from a muted preview. The main player can play a public MP4 while the browser supplies only silence to Web Audio. In that case the phone can use the soundtrack in the same file.
-
-- For Spelunkr’s anonymous HTTPS requests for public Internet Archive MP4s, Lumo handles the player’s original byte range once. The phone follows only HTTPS redirects for the same file. Other requests stay in the browser. No audio request, alternate address, second download or TV lookup is needed.
-- As the browser reads each response, it supplies a bounded window of those bytes in memory to Android’s media extractor. Lumo retains the MP4 index across seeks and discards older playback data first. The window holds up to 24 MiB of file data plus room for the index, with a 40 MiB total file data limit. The extractor has no URL or network connection. It can wait briefly for a missing range, then end that read and continue with bytes already present. Lumo skips encrypted or unsupported tracks.
-- The phone matches the main player to that file and reads its time and level while playing. A paused, muted, seeking or stalled player stops the soundtrack. A change of program retires the old queues. Mono or stereo audio is converted to 48 kHz stereo and sent through the same Opus encoder as other page sound.
-
-The site controls which ranges it loads. Missing data, unsupported playback speeds and some files can leave a silent picture. Returning to the guide can mute the preview.
-
-### Other limits
-
-Protected players, embedded frames and cross-origin media without permission to read audio may be silent. A video-only receiver, an unavailable encoder or missing WebView audio features also gives a silent picture. If Android System WebView cannot mute the page, Lumo asks for an update before loading it.
-
-**Use Android’s display picker (picture only)** is available after a direct connection failure. Android may keep audio on the phone for these presentation displays, so Lumo keeps the page muted. Choose and disconnect this display in Android.
+For direct casting, Lumo matches the selected TV’s network address and Cast ID with a video receiver
+on the same network. It skips speakers and groups. If the receiver can’t be verified, it stops
+without sending the page to the TV browser or trying another display.
 
 ## Verification and limits
 
-- Unit tests cover destination matching, authentication, control messages, track selection, feedback, retransmission, audio buffering, public video request boundaries, seeks, stale clocks and audio conversion.
-- On Android 17, `TvPageCheck` uses an isolated receiver to verify the TLS challenge, track negotiation, encrypted packets and H.264 and Opus decoding. It recognizes distinct Web Audio and HTML media tones, verifies silence for muted players, embedded frames and media without cross-origin permission, and repeats with restricted scripts and a video-only receiver. It checks WebView mute state and unchanged phone media volume. A still page stays connected past the feedback timeout and responds to the Right key. Test identities are confined to test source sets.
-- An additional Android 17 check streamed a locally generated 720p MP4 with a 1 kHz soundtrack. The receiver decoded the moving picture and its sound with both script policies.
-- An earlier loopback test verified H.264 and Opus interoperability with the Open Screen standalone receiver. The automatic page audio path was tested with the Android fixture.
-- On a physical Android 17 phone, a temporary test app ran the real Spelunkr player and Lumo’s private display. An in-memory receiver decoded H.264 and Opus from encrypted Cast packets. Checks covered mute, unmute, pause, resume, volume and program changes. A separate local clip alternated 440 Hz and 1,320 Hz tones. Ten seeks across gaps in the buffered data reproduced the expected pitch with the MP4 index at either end of the file.
-- The phone checks used no TV connection. Sound through a physical receiver still needs confirmation. A receiver can advertise Cast even when it cannot start a session.
+Phone tests confirmed that a test receiver could decode the page’s picture and sound.
+Audio through a physical Cast receiver still needs confirmation. A receiver that appears in search
+may still decline a mirroring session. See the [Cast implementation and test notes](cast-reference.md).
