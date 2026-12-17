@@ -88,7 +88,7 @@ class HandsetLayoutTest {
     }
 
     @Test
-    fun portraitFitsTwoAppRowsChannelsAndAnEpisodeWithSeeking() {
+    fun portraitFitsThreeAppRowsChannelsAndAnEpisodeWithSeeking() {
         for (dpi in listOf(320, 420, 440, 450, 480, 560)) {
             with(Density(dpi / 160f)) {
                 val width = 384.dp
@@ -97,15 +97,15 @@ class HandsetLayoutTest {
                 val contentWidth = width - layout.horizontalPadding * 4
                 assertNotNull(PlaybackLayout.statusWidth(contentWidth, fontScale))
                 val edges = 2 * (layout.margin.roundToPx() + layout.inset.roundToPx())
-                // Header, input, two pin rows, menu, channels and transport.
-                val keys = 7 * 48.dp.roundToPx()
+                // Header, input, three pin rows, menu, channels and transport.
+                val keys = 8 * 48.dp.roundToPx()
                 val pad = NavigationPadLayout(contentWidth, layout.padHeight, this)
                 assertFalse(pad.narrow)
                 assertFalse(pad.separateAux)
                 assertEquals(36.dp, pad.inset)
-                val wheel = pad.rowHeight.roundToPx() + 5.dp.roundToPx()
+                val wheel = pad.rowHeight.roundToPx()
                 val keyboard = 56.dp.roundToPx() + 2 * 1.dp.roundToPx()
-                val gaps = 11 * layout.gap.roundToPx()
+                val gaps = 12 * layout.gap.roundToPx()
                 val timeline =
                     PlaybackLayout.titleHeight.roundToPx() + PlaybackLayout.detailHeight.roundToPx() +
                         PlaybackLayout.seekHeight.roundToPx()

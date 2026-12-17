@@ -59,9 +59,8 @@ internal fun TvNavigationPad(
     home: () -> Unit,
 ) {
     val volumeEnabled = enabled || route.output != VolumeOutput.TV
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(bottom = if (heightLimit == null) 5.dp else 0.dp)
-    ) {
+    // The handset column supplies the same gap above and below the pad.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         var picker by remember(model.target, enabled) { mutableStateOf("") }
         fun open(name: String) { picker = name }
         val density = LocalDensity.current
