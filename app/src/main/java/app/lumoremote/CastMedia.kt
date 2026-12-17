@@ -1,11 +1,13 @@
 /**
- * Sends a private Android display over Cast RTP. A media worker owns the connected, nonblocking
- * UDP socket and drives the encoder and RTCP loop together. No persisted frames or listener.
+ * Sends a private web display or approved app projection over Cast RTP. A media worker owns the
+ * connected, nonblocking UDP socket and drives the encoder and RTCP loop together.
+ * No persisted frames or listener.
  * Lost feedback, a stopped display or encoder failure closes the session.
  */
 package app.lumoremote
 
 import android.content.Context
+import android.media.projection.MediaProjection
 import android.net.Network
 import android.view.Display
 import java.net.InetAddress
@@ -23,7 +25,15 @@ internal class CastMedia(
 ) {
     val audio = destination.soundReceiver?.let { CastAudio() }
 
-    fun play(context: Context, active: () -> Boolean, screen: (Display) -> Unit, receiving: () -> Unit) {
+    fun play(context: Context, active: () -> Boolean, screen: (Display) -> Unit, receiving: () -> Unit) =
+        send(CastEncoder(context, screen), active, receiving)
+
+    fun project(projection: MediaProjection, active: () -> Boolean, receiving: () -> Unit) {
+        check(audio == null)
+        send(CastEncoder(projection), active, receiving)
+    }
+
+    private fun send(encoder: CastEncoder, active: () -> Boolean, receiving: () -> Unit) {
         DatagramChannel.open().use { channel ->
             network.bindSocket(channel.socket())
             channel.configureBlocking(false)
@@ -31,7 +41,7 @@ internal class CastMedia(
             channel.connect(InetSocketAddress(address, destination.port))
             val output = Output(channel, active, receiving)
             try {
-                PageEncoder(context).run(active, screen, output::refresh, output::frame)
+                encoder.run(active, output::refresh, output::frame)
             } finally {
                 audio?.stop()
             }

@@ -28,9 +28,23 @@ internal fun LazyListScope.catalogRows(
     web: WebsiteActions,
 ) {
     val browsing = model.query.isBlank()
-    val shortcuts = results.saved.size + results.suggestions.size
+    val shortcuts = results.saved.size + results.suggestions.size + if (results.appPicker) 1 else 0
     if (browsing) category(model, R.string.category_chromecast, shortcuts)
     if (!browsing || R.string.category_chromecast in model.expanded) {
+        if (results.appPicker) item(CAST_APP_ID) {
+            val name = stringResource(R.string.cast_app)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LaunchAndPin(
+                    model,
+                    CAST_APP_ID,
+                    name,
+                    tvReady,
+                    { model.open(CAST_APP_ID, name, web) },
+                    { model.toggle(CAST_APP_ID, name) },
+                )
+                SettingsNote(stringResource(R.string.cast_app_hint))
+            }
+        }
         items(results.saved, key = { "saved:" + it.id }) { row ->
             LaunchAndPin(
                 model,

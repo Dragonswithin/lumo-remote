@@ -50,7 +50,20 @@ class AppSearchTest {
         val offline = AppSearch(emptyList(), empty)
         assertEquals(listOf(jellyfinListing), offline.results("jellyfin").tv)
         assertEquals(castSites, offline.results("cast").suggestions)
-        assertEquals(AppMatches(emptyList(), emptyList(), emptyList()), index.results("absent"))
+        assertEquals(AppMatches(emptyList(), emptyList(), emptyList(), false), index.results("absent"))
+    }
+
+    @Test
+    fun singleJellyfinServerAppearsOnlyOnceWithoutHidingSetupOrTheMultiServerChooser() {
+        val row = CustomShortcut("one", "Jellyfin", "https://media.example/", "tv", jellyfin = true)
+        val single = AppSearch(emptyList(), empty.copy(custom = listOf(row)))
+        assertEquals(listOf(row), single.results("jellyfin").saved)
+        assertTrue(single.results("jellyfin").tv.isEmpty())
+        assertEquals(listOf(jellyfinListing), single.results("").tv)
+        val two = AppSearch(emptyList(), empty.copy(custom = listOf(row, row.copy(id = "two", name = "Films"))))
+        assertEquals(listOf(jellyfinListing), two.results("jellyfin").tv)
+        assertEquals(listOf(row), two.results("jellyfin").saved)
+        assertEquals(listOf(jellyfinListing), AppSearch(emptyList(), empty).results("jellyfin").tv)
     }
 
     @Test

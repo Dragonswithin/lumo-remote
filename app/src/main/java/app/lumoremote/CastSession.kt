@@ -99,7 +99,7 @@ internal class CastSession(
         receiverReply(4)
     }
 
-    fun start(beforeLaunch: () -> Unit): CastDestination {
+    fun start(withSound: Boolean = true, beforeLaunch: () -> Unit): CastDestination {
         // Never take ownership of someone else's mirror or stop it on our way out.
         if (mirrorRunning()) unavailable(Guidance(R.string.issue_device_busy))
         beforeLaunch()
@@ -109,7 +109,8 @@ internal class CastSession(
         session = app.route("sessionId")
         transport = app.route("transportId")
         connect(transport)
-        val streams = JSONArray().put(stream.offer()).put(sound.offer())
+        val streams = JSONArray().put(stream.offer())
+        if (withSound) streams.put(sound.offer())
         val offer = json("castMode" to "mirroring", "supportedStreams" to streams)
         send("webrtc", json("type" to "OFFER", "seqNum" to 3, "offer" to offer), transport)
         val reply = await("webrtc", 3)
@@ -123,7 +124,7 @@ internal class CastSession(
         for (i in 0 until indexes.length()) {
             val index = indexes.getInt(i)
             val ssrc = ssrcs.getLong(i)
-            require(index in 0..1 && index !in tracks && ssrc in 1..0xffffffffL)
+            require(index in 0 until streams.length() && index !in tracks && ssrc in 1..0xffffffffL)
             require(ssrc.toInt() !in tracks.values)
             tracks[index] = ssrc.toInt()
         }

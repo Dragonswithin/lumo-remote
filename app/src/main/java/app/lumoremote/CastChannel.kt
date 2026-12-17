@@ -48,12 +48,14 @@ internal class CastChannel(
     fun run(
         active: () -> Boolean,
         authorize: () -> Unit,
+        withSound: Boolean = true,
         ready: (CastMedia) -> Unit,
     ) {
         withSession(active, Guidance(R.string.cast_declined)) { session, tls, input ->
             try {
                 limit(18000)
-                val destination = session.start {
+                val destination = session.start(withSound) {
+                    check(active())
                     authorize()
                     check(active())
                 }

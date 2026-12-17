@@ -27,6 +27,7 @@ internal val castSites =
         ),
         CastSite("Vidiyo", "https://vidiyo.com/watch", R.string.site_vidiyo, "movies free live tv channels"),
         CastSite("Plex Live TV", "https://watch.plex.tv/live-tv", R.string.site_plex, "free channels streaming"),
+        CastSite("CBS News 24/7", "https://www.cbsnews.com/live/", R.string.site_cbs, "live tv headlines national"),
         CastSite(
             "PBS KIDS Live", "https://pbskids.org/videos/watch/live", R.string.site_pbs,
             "tv family shows cartoons children education",
@@ -63,6 +64,7 @@ internal data class AppMatches(
     val tv: List<ListedApp>,
     val saved: List<CustomShortcut>,
     val suggestions: List<CastSite>,
+    val appPicker: Boolean,
 )
 
 // A trailing slash on the root and an explicit default port are interchangeable. Keep distinct
@@ -86,11 +88,14 @@ internal class AppSearch(catalog: List<ListedApp>, buttons: ShortcutList) {
     private val tv: Map<ListedApp, String>
     private val saved: Map<CustomShortcut, String>
     private val suggestions: Map<CastSite, String>
+    private val appPicker: String
 
     init {
         val aliases = buttons.pins.groupBy({ it.app }, { it.label })
         fun labels(id: String) = aliases[id].orEmpty().joinToString(" ")
 
+        appPicker = "chromecast cast an app share mirror installed android screen phone device any apps " +
+            labels(CAST_APP_ID).lowercase()
         tv = tvAppDirectory(catalog).associateWith { "${it.name} ${labels(it.id)}".lowercase() }
         val savedPages = mutableSetOf<String>()
         saved = buttons.custom.associateWith { row ->
@@ -109,12 +114,18 @@ internal class AppSearch(catalog: List<ListedApp>, buttons: ShortcutList) {
     fun results(query: String): AppMatches {
         val words = query.lowercase().split(spaces).filter(String::isNotEmpty)
         fun matches(text: String) = words.all(text::contains)
+        val shortcuts = saved.filter { (row, text) ->
+            if (words.isEmpty()) row.opens == "cast" else matches(text)
+        }.keys.toList()
+        // The catalog's Jellyfin row launches the only configured server directly. Do not
+        // show it twice when the same named shortcut is already in the results.
+        val singleServer = saved.keys.singleOrNull { it.jellyfin }
+        val serverShown = singleServer != null && singleServer in shortcuts
         return AppMatches(
-            tv.filterValues(::matches).keys.toList(),
-            saved.filter { (row, text) ->
-                if (words.isEmpty()) row.opens == "cast" else matches(text)
-            }.keys.toList(),
+            tv.filter { (app, text) -> matches(text) && !(serverShown && app == jellyfinListing) }.keys.toList(),
+            shortcuts,
             suggestions.filterValues(::matches).keys.toList(),
+            matches(appPicker),
         )
     }
 }

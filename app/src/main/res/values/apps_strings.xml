@@ -67,6 +67,7 @@
     <string name="site_random_tv">Retro TV and cartoons. Press OK, then use the arrows.</string>
     <string name="site_vidiyo">Live channels. Use Up and Down to switch.</string>
     <string name="site_plex">Free live TV. Use Tab to move through the guide.</string>
+    <string name="site_cbs">Live news. Use Tab to reach Unmute or captions, then press OK.</string>
     <string name="site_pbs">Kids’ shows. Use Tab to highlight Play, then press OK.</string>
     <string name="site_nasa_tv">Earth from orbit. Use Tab to reach Play Video, then press OK.</string>
     <string name="site_nasa_earth">Follow satellites and see Earth from orbit.</string>

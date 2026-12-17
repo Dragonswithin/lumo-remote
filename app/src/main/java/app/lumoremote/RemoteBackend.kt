@@ -301,10 +301,23 @@ internal class RemoteBackend(context: Context) {
         id: String,
         active: () -> Boolean,
         ready: (TvPage, CastMedia) -> Unit,
+    ) = castToTv(target, id, active) { page, media -> ready(checkNotNull(page), media) }
+
+    fun castApp(target: String, active: () -> Boolean, ready: (CastMedia) -> Unit) =
+        castToTv(target, null, active) { _, media -> ready(media) }
+
+    /** Both kinds of Cast use the same paired receiver. Only a saved page can also send audio. */
+    private fun castToTv(
+        target: String,
+        pageId: String?,
+        active: () -> Boolean,
+        ready: (TvPage?, CastMedia) -> Unit,
     ) {
-        requireInput(target != "all") { Guidance(R.string.issue_remote_changed) }
+        requireInput(target.isNotBlank() && target != "all") { Guidance(R.string.issue_remote_changed) }
+        if (!active()) return
         val before = checkedLaunch(target)
-        val page = TvPage.from(shortcuts(before.state), id)
+        val page = pageId?.let { TvPage.from(shortcuts(before.state), it) }
+        if (!active()) return
         val receiver = CastReceiver(before.tv.peer.host, before.tv.googleCastId())
         if (!active()) return
         val channel = net.castChannel(receiver)
@@ -313,14 +326,14 @@ internal class RemoteBackend(context: Context) {
             active,
             {
                 val current = checkedLaunch(target)
-                val latest = TvPage.from(shortcuts(current.state), id)
+                val latest = pageId?.let { TvPage.from(shortcuts(current.state), it) }
                 requireInput(
-                    current.members == before.members && latest.address == page.address &&
+                    current.members == before.members && latest?.address == page?.address &&
                         current.tv.googleCastId() == receiver.id && selection(target).members == before.members
                 ) { Guidance(R.string.issue_remote_changed) }
             },
-            { media -> ready(page, media) },
-        )
+            withSound = page != null,
+        ) { media -> ready(page, media) }
     }
 
     fun roster() = publicDevices(store.snapshot())

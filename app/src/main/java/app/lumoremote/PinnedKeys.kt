@@ -146,7 +146,7 @@ private fun PinKey(
     click: () -> Unit,
 ) {
     val custom = model.buttons.custom.find { it.id == pin.app }
-    val destination = custom.destination
+    val destination = model.buttons.destination(pin.app)
     val onPhone = destination == ShortcutDestination.PHONE
     val opening = model.launching == pin.app
     ConsoleButton(
@@ -158,7 +158,7 @@ private fun PinKey(
     ) {
         Row(Modifier.pinContent().padding(pinPadding), verticalAlignment = Alignment.CenterVertically) {
             if (active) SelectionCheck()
-            else
+            else if (pin.app != CAST_APP_ID)
                 AppIcon(
                     pin.app,
                     custom?.url ?: artworkVersion,

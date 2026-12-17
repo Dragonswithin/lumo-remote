@@ -1,4 +1,4 @@
-# Casting a phone-rendered page
+# Casting a page or an Android app
 
 A **TV mode via Cast** pin opens the HTTPS page on the phone. The TV needs a working Google Cast video receiver with mirroring. A speaker, a TV browser, and a SmartCast control connection alone cannot display the stream.
 
@@ -14,6 +14,7 @@ These suggestions were checked for loading and basic controls in desktop Chromiu
 | [Random TV Time](https://randomtvtime.com/) | Press **OK**, then try the arrows to browse vintage shows. |
 | [Vidiyo](https://vidiyo.com/watch) | Use **Up** and **Down** to change channels. |
 | [Plex Live TV](https://watch.plex.tv/live-tv) | Use **Tab** to reach the guide and player controls. |
+| [CBS News 24/7](https://www.cbsnews.com/live/) | Tab to Unmute or captions and press **OK**. |
 | [PBS KIDS Live](https://pbskids.org/videos/watch/live) | Tab to Play and press **OK**. |
 | [NASA+ Earth from Space](https://plus.nasa.gov/video/earth-from-space-in-4k/) | Tab to Play Video and press **OK**. |
 | [NASA Eyes on Earth](https://eyes.nasa.gov/apps/earth/) | Follow satellites over Earth. |
@@ -23,6 +24,12 @@ These suggestions were checked for loading and basic controls in desktop Chromiu
 | [WebGL Aquarium](https://webglsamples.org/aquarium/aquarium.html) | Leave a virtual aquarium on the TV. |
 | [Clock Tab](https://www.clocktab.com/) | Display a large clock. |
 | [2048](https://play2048.co/) | Use the arrows to slide matching numbers together. |
+
+## Sharing an Android app
+
+**Cast an app** is a per-TV button. It opens the [Android app picker](https://developer.android.com/reference/android/media/projection/MediaProjectionConfig.Builder) with the single-app source enabled. Lumo requests no audio and never selects an app for you. Canceling the picker starts no cast. Pinning saves only the button and its label.
+
+After [Android grants consent](https://developer.android.com/media/grow/media-projection), a foreground service verifies the same paired receiver as a web page, without looking up a web shortcut. It offers H.264 video only. The approved app supplies the encoder’s display through Android. The TV may show borders around a portrait app. Control the app on the phone. Closing the app, system revocation, stopping the service or losing the connection ends sharing. Lumo cannot reuse a grant.
 
 ## How the destination is chosen
 

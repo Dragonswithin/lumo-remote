@@ -1,42 +1,61 @@
 /**
- * Owns an Android private display for the page and a low-delay H.264 encoder. A single media
- * worker drains bounded samples, checks for cancellation and releases every surface on exit.
- * No phone screen capture, recording, storage or network access. Codec failures end the session.
+ * Encodes a private web display or Android's user-approved app projection as low-delay H.264.
+ * A media worker drains bounded samples, checks for cancellation and releases surfaces on exit.
+ * No files or network access. Display or codec failures end the session without changing sources.
  */
 package app.lumoremote
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import android.media.projection.MediaProjection
 import android.os.Bundle
 import android.view.Display
+import android.view.Surface
 import java.nio.ByteBuffer
 
-internal class PageEncoder(private val context: Context) {
+internal class CastEncoder private constructor(
+    private val screen: ((Display) -> Unit)?,
+    private val create: (Surface) -> VirtualDisplay,
+) {
+    constructor(context: Context, screen: (Display) -> Unit) : this(screen, { surface ->
+        val manager = checkNotNull(context.getSystemService(DisplayManager::class.java))
+        val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+        checkNotNull(manager.createVirtualDisplay("Lumo Remote", CAST_WIDTH, CAST_HEIGHT, 160, surface, flags))
+    })
+
+    constructor(projection: MediaProjection) : this(null, { surface ->
+        // Android scales the selected app to fit the negotiated frame, including after rotation.
+        checkNotNull(
+            projection.createVirtualDisplay(
+                "Lumo Remote", CAST_WIDTH, CAST_HEIGHT, 160,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
+            )
+        )
+    })
+
     fun run(
         active: () -> Boolean,
-        screen: (Display) -> Unit,
         refresh: () -> Boolean,
         send: (ByteArray, Boolean, Long) -> Unit,
     ) {
-        val manager = checkNotNull(context.getSystemService(DisplayManager::class.java))
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         try {
             codec.configure(format(), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val surface = codec.createInputSurface()
             try {
                 codec.start()
-                val flags =
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
-                        DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
-                val output = checkNotNull(
-                    manager.createVirtualDisplay("Lumo Remote", CAST_WIDTH, CAST_HEIGHT, 160, surface, flags)
-                )
+                if (!active()) return
+                val output = create(surface)
                 try {
-                    check(output.display.flags and Display.FLAG_PRIVATE != 0)
-                    if (active()) screen(output.display)
+                    if (screen != null) {
+                        check(output.display.flags and Display.FLAG_PRIVATE != 0)
+                        if (active()) screen(output.display)
+                    }
                     drain(codec, active, refresh, send)
                 } finally {
                     output.release()

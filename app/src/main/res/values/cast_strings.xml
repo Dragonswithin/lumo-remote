@@ -3,6 +3,15 @@
     <string name="chromecast_busy">A Cast session is already active. End it before opening the wallpaper.</string>
     <string name="chromecast_unconfirmed">The TV didn’t confirm the Chromecast wallpaper. Check Cast settings on the TV.</string>
     <string name="cast_mode">TV mode via Cast</string>
+    <string name="cast_app">Cast an app</string>
+    <string name="cast_app_action">%1$s. Choose an app to share with this TV.</string>
+    <string name="cast_app_hint">Choose one app in Android each time. Sound stays on your phone. Some apps block sharing.</string>
+    <string name="cast_app_request">Cast one app to %1$s. Picture only.</string>
+    <string name="cast_app_active">Casting one app · Picture only</string>
+    <string name="cast_app_connecting">Connecting to cast one app…</string>
+    <string name="cast_app_stop">Stop casting</string>
+    <string name="cast_app_unavailable">Android couldn’t start app sharing. Try Cast an app again.</string>
+    <string name="cast_app_busy">Stop the current cast before starting another.</string>
     <string name="cast_previous">Shift+Tab</string>
     <string name="cast_next">Tab</string>
     <string name="cast_name">Cast %1$s in TV mode</string>
@@ -16,8 +25,8 @@
     <string name="cast_auth_failed">Couldn’t verify the TV’s Google Cast receiver. Check the date and time on both devices and update the TV.</string>
     <string name="cast_declined">The TV didn’t accept Google Cast mirroring. Check the receiver and try again.</string>
     <string name="cast_tv_menu_hint">To check this TV’s receiver, hold Menu in Lumo and choose Cast Settings → Check Cast connection.</string>
-    <string name="cast_lost">The TV stopped receiving the page. Check the connection and try again.</string>
-    <string name="cast_encode_failed">The phone couldn’t start video for this page. Close other video apps and try again.</string>
+    <string name="cast_lost">The TV stopped receiving video. Check the connection and try again.</string>
+    <string name="cast_encode_failed">The phone couldn’t start video. Close other video apps and try again.</string>
     <string name="cast_connecting">Connecting to %1$s…</string>
     <string name="cast_starting">Starting the page on your phone…</string>
     <string name="cast_direct">Casting to %1$s. Only this page is shared. Keep Lumo open while watching.</string>

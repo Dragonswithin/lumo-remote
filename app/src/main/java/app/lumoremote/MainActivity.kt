@@ -1,8 +1,8 @@
 /**
  * Hosts Compose screens, shortcuts, permissions, window display options and the service lifecycle.
  * Device and preference I/O runs on workers. Saves the open page and permission request history.
- * Web links go to a browser or a separate Cast display. Unavailable dimming leaves Android in
- * control.
+ * Web links go to a browser or a separate Cast display. The app picker saves only the pending
+ * TV ID. Disabled apps or a changed remote invalidate sharing. Unavailable dimming leaves Android in control.
  */
 package app.lumoremote
 
@@ -54,6 +54,9 @@ class MainActivity : ComponentActivity() {
     }
     private val picture by lazy { ViewModelProvider(this)[PictureScreenModel::class.java] }
     private var casting by mutableStateOf<TvPageRequest?>(null)
+    private val picker = AppCastPicker(this) { target ->
+        casting == null && localAccess() && shell.roster?.current.allowsAppCast(target)
+    }
     private val platformWorker = Executors.newSingleThreadExecutor()
     private var route by mutableStateOf("remote")
     private var inForeground by mutableStateOf(false)
@@ -91,17 +94,19 @@ class MainActivity : ComponentActivity() {
             return
         }
         route = savedInstanceState?.getString("route") ?: "remote"
+        picker.target = savedInstanceState?.getString("appCastTarget")
         resumeSetup = savedInstanceState?.getString("setupStep")
         interruptedSetup = savedInstanceState?.getBoolean("interruptedSetup") == true
         handleShortcut(intent)
         setContent {
             MaterialTheme(colorScheme = remoteColors) {
-                Box(
+                Column(
                     Modifier.fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .imePadding()
                 ) {
-                    Screens()
+                    AppCastPanel()
+                    Box(Modifier.weight(1f)) { Screens() }
                 }
             }
         }
@@ -125,6 +130,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("route", route)
+        outState.putString("appCastTarget", picker.target)
         if (route.substringBefore('/') in setupPages) {
             val resume = setup.resumedStep()
             outState.putString("setupStep", resume.name)
@@ -177,6 +183,7 @@ class MainActivity : ComponentActivity() {
     private fun updateAccess() {
         lanAllowed = localAccess()
         if (lanAllowed) return
+        AppCastService.stop(this)
         RemoteMonitor.detach(this)
         stopService(Intent(this, MonitorService::class.java))
         val permission = android.Manifest.permission.ACCESS_LOCAL_NETWORK
@@ -295,14 +302,27 @@ class MainActivity : ComponentActivity() {
         val row = roster.current
         val id = roster.selected.orEmpty()
         val tv = row?.kind == "tv"
+        val sharing = AppCastService.state.session
+        LaunchedEffect(sharing, id, row?.appsAllowed, lanAllowed) {
+            if (sharing?.active == true && (!lanAllowed || !row.allowsAppCast(sharing.target))) {
+                AppCastService.stop(this@MainActivity)
+            }
+        }
         // Capture the visible remote. A delayed tap from a previous layout cannot follow a
         // subsequent selection to a different TV.
         val web = remember(id, tv) {
             WebsiteActions({ openPhone(it) }) { shortcut ->
                 val current = shell.roster?.current
-                if (tv && current?.id == id && current.appsAllowed) {
-                    casting = TvPageRequest(id, shortcut)
-                    navigate("remote")
+                if (tv && current?.id == id && current.appsAllowed && lanAllowed) {
+                    when {
+                        AppCastService.state.session != null || shortcut == CAST_APP_ID && casting != null ->
+                            Toast.makeText(this, R.string.cast_app_busy, Toast.LENGTH_SHORT).show()
+                        shortcut == CAST_APP_ID -> picker.open(current)
+                        else -> {
+                            casting = TvPageRequest(id, shortcut)
+                            navigate("remote")
+                        }
+                    }
                 }
             }
         }
@@ -346,7 +366,8 @@ class MainActivity : ComponentActivity() {
                 !lanAllowed -> stringResource(R.string.tv_needs_access)
                 else -> power.tvControlsNotice
             }
-        val backupReady = row != null && inForeground && lanAllowed && power == DevicePower.ON && casting == null
+        val backupReady = row != null && inForeground && lanAllowed && power == DevicePower.ON &&
+            casting == null && sharing == null
         if (page == "remote" && backupReady) {
             val backup = backups.getValue(if (tv) WifiDevice.TV else WifiDevice.SOUNDBAR)
             val input = if (tv) remote.tv?.selected?.id.orEmpty() else ""

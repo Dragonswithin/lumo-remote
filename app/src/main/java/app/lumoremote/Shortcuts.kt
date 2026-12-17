@@ -95,7 +95,7 @@ internal fun saveShortcuts(
     val normalized =
         pins.map { row ->
             val id = row.app
-            requireInput(id in ids || id in kept || id in catalog) {
+            requireInput(id == CAST_APP_ID || id in ids || id in kept || id in catalog) {
                 Guidance(R.string.issue_unknown_pin_app)
             }
             shortcutNameError(row.label)?.let(::invalidInput)

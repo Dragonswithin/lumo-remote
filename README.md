@@ -248,12 +248,21 @@ Each TV has its own pinned apps, button names, order and Home choice. Existing T
 - **Apps → Search** finds TV apps, saved shortcuts, pin names and suggested Chromecast sites together. Open **Apps → Chromecast** to browse the [suggested sites and controls](docs/casting.md#suggested-sites). Tap **Add** to review the address, change the name or turn off pinning before you save. The suggestions are built in. Searching them contacts no sites.
 - The first TV pairing starts the U.S. catalog download. Lumo checks for changes daily while in use and caches icons as they appear. **Update app list** checks immediately. Without internet the last downloaded catalog stays available. A soundbar-only setup skips the catalog.
 - Choose **Apps → Shortcuts → Add shortcut**. Select **TV web page**, **Phone browser** or **TV mode via Cast** and enter the name and web address. Open **Apps → On the Remote** and choose **Reorder pins** to change their order. New installs have no custom websites or servers.
-- The badge in the top right of each shortcut shows where it opens. A green screen opens the app or page directly on the TV. An amber screen with waves casts the page from your phone to Chromecast. A blue phone opens the link in your phone’s browser, even when the TV is off. Tap **?** on the remote to see the three symbols.
+- The badge in the top right of each shortcut shows where it opens. A green screen opens the app or page directly on the TV. An amber screen with waves casts a page or an app from your phone to Chromecast. A blue phone opens the link in your phone’s browser, even when the TV is off. Tap **?** on the remote to see the three symbols.
 - **Web address** starts with `https://`. Type a domain and optional path, or paste a full link. The selector follows the pasted link and removes any repeated prefixes. TV web pages and phone links also support `http://`. TV mode via Cast always uses `https://`.
 - **Apps → Home app** lets you replace SmartCast Home with a catalog app, a TV shortcut or one of the TV’s inputs. Select a choice and tap **Apply**. Choose **Use SmartCast Home** to restore the default. Lumo saves the choice for this TV. On the optional **All devices** remote, it runs only if the current group includes exactly one TV.
 - The TV’s inputs are listed above the apps as **Input: name** while the TV is on. With an input chosen, **Home** switches straight to it, and while Lumo is open the TV also returns to it when it reaches SmartCast Home. TV apps keep working, because only the SmartCast Home screen triggers the return. The input is saved for that TV. Your Home app stays saved for your other TVs.
 - Open **Settings → Background controls** to keep Home or volume sync active after leaving Lumo. This is optional. Stop it with the switch or the notification’s **Stop** action. With notifications denied, use the switch. The service pauses without an eligible task.
 - Long-press the launcher icon for **Paired devices** or **Apps**.
+
+### Cast an app
+
+1. Select one TV. In **Apps → Chromecast**, tap **Pin** next to **Cast an app** to add the button to this remote. You can also use **Search** to find it.
+2. Tap **Cast an app** on the remote or in Apps. Choose the app in Android’s sharing prompt and approve sharing. Android asks each time. Canceling leaves the TV alone.
+3. Use the app on your phone. People watching the TV can see the shared app. Sound stays on your phone. Some apps or protected videos may show a blank picture.
+4. Stop from Android’s sharing indicator, the notification’s **Stop** action or **Stop casting** in Lumo. You can use the indicator or Lumo even if notifications are off. Switching TVs or closing Lumo from Recents also ends the session.
+
+This needs TV apps enabled and a working Cast video receiver on that TV. Lumo uses the [same receiver checks as website casting](docs/casting.md#how-the-destination-is-chosen). The **Chromecast** input still opens the wallpaper.
 
 ### TV mode via Cast (experimental)
 

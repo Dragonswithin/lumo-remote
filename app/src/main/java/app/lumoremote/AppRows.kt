@@ -36,8 +36,9 @@ internal fun AppLaunch(
 ) {
     val resources = LocalResources.current
     val custom = model.buttons.custom.find { it.id == id }
-    val phone = custom.destination == ShortcutDestination.PHONE
-    val showBadge = fromPins || custom != null || model.query.isNotBlank() && !setup
+    val destination = model.buttons.destination(id)
+    val phone = destination == ShortcutDestination.PHONE
+    val showBadge = fromPins || id == CAST_APP_ID || custom != null || model.query.isNotBlank() && !setup
     val current = model.active == id
     val pending = model.launching == id
     val enabled =
@@ -72,7 +73,7 @@ internal fun AppLaunch(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 if (current) SelectionCheck()
-                if (id != jellyfinListing.id) AppIcon(id, custom?.url ?: model.listing?.fetched)
+                if (id != jellyfinListing.id && id != CAST_APP_ID) AppIcon(id, custom?.url ?: model.listing?.fetched)
                 if (pending)
                     StatusMessage(stringResource(R.string.opening_app, name), Modifier.weight(1f))
                 else
@@ -82,7 +83,7 @@ internal fun AppLaunch(
                         fontWeight = FontWeight.SemiBold,
                     )
             }
-            if (showBadge) ShortcutBadge(custom.destination, Modifier.align(Alignment.TopEnd).padding(1.dp))
+            if (showBadge) ShortcutBadge(destination, Modifier.align(Alignment.TopEnd).padding(1.dp))
         }
     }
 }

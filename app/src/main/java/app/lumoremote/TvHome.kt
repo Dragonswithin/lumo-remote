@@ -34,14 +34,15 @@ internal fun JSONObject.releaseHomeInput(id: String) {
 }
 
 /**
- * Neither a terms review nor a phone-rendered page should be interrupted by automatic Home. The
- * Home key still goes to the chosen input.
+ * Pause automatic Home during a terms review, a cast website or Android app sharing.
+ * The Home key still goes to the chosen input.
  */
 internal object HomePause {
     @Volatile var review: String? = null
     @Volatile var casting: String? = null
+    @Volatile var appCast: String? = null
 
-    fun appliesTo(tvId: String) = tvId == review || tvId == casting
+    fun appliesTo(tvId: String) = tvId == review || tvId == casting || tvId == appCast
 }
 
 internal class TvHome(private val store: DeviceStore, private val apps: TvAppAccess) {

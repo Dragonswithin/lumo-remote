@@ -136,6 +136,18 @@ class CastSessionTest {
     }
 
     @Test
+    fun singleAppShareOffersOnlyVideoAndRejectsAnUnrequestedSoundTrack() {
+        val destination = session().start(withSound = false) {}
+        val streams = sent.last().jsonBody().getJSONObject("offer").rows("supportedStreams")
+        assertEquals("video_source", streams.single().string("type"))
+        assertNull(destination.soundReceiver)
+        assertEquals(88, destination.receiver)
+        active = ""
+        sent.clear()
+        assertThrows(IllegalArgumentException::class.java) { session("reversed").start(withSound = false) {} }
+    }
+
+    @Test
     fun receiverCanChooseBothStreamsInEitherOrderButCannotAliasThem() {
         val destination = session("reversed").start {}
         assertEquals(88, destination.receiver)

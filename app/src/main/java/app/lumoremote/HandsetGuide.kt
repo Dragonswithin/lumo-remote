@@ -54,6 +54,7 @@ internal fun HandsetGuide(tv: Boolean) {
                         GuideItem(R.string.guide_screen) { RemoteIcon(R.drawable.remote_screen) }
                         GuideItem(R.string.guide_tv_shortcut) { ShortcutBadge(ShortcutDestination.TV) }
                         GuideItem(R.string.guide_cast_shortcut) { ShortcutBadge(ShortcutDestination.CAST) }
+                        GuideItem(R.string.guide_cast_app) { ShortcutBadge(ShortcutDestination.CAST) }
                         GuideItem(R.string.guide_phone) { ShortcutBadge(ShortcutDestination.PHONE) }
                     } else SettingsNote(stringResource(R.string.guide_soundbar))
                     GuideItem(R.string.guide_apps) { RemoteIcon(R.drawable.remote_apps) }

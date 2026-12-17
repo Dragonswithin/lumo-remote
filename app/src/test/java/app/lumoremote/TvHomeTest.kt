@@ -95,6 +95,7 @@ class TvHomeTest {
     fun clearPauses() {
         HomePause.review = null
         HomePause.casting = null
+        HomePause.appCast = null
     }
 
     @Test
@@ -104,6 +105,9 @@ class TvHomeTest {
         val tv = active()
         selected = "cast"
         HomePause.review = "another"
+        HomePause.appCast = id
+        assertFalse(home.go(tv, automatic = true) { true })
+        HomePause.appCast = null
         HomePause.casting = id
         assertFalse(home.go(tv, automatic = true) { true })
         HomePause.casting = null

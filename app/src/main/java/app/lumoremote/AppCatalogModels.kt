@@ -55,6 +55,9 @@ internal data class CustomShortcut(
 
 internal enum class ShortcutDestination { TV, CAST, PHONE }
 
+/** A per-TV pin for the system app picker. Never a catalog ID, URL or launch payload. */
+internal const val CAST_APP_ID = "local:cast-app"
+
 /** Catalog pins have no custom entry and open on the TV. */
 internal val CustomShortcut?.destination: ShortcutDestination
     get() =
@@ -69,6 +72,9 @@ internal data class PinnedShortcut(val app: String, val label: String) {
 }
 
 internal data class ShortcutList(val pins: List<PinnedShortcut>, val custom: List<CustomShortcut>) {
+    fun destination(id: String): ShortcutDestination =
+        if (id == CAST_APP_ID) ShortcutDestination.CAST else custom.firstOrNull { it.id == id }.destination
+
     fun phoneUrl(id: String): String? =
         custom
             .firstOrNull { it.id == id && it.opens == "phone" }
@@ -76,9 +82,10 @@ internal data class ShortcutList(val pins: List<PinnedShortcut>, val custom: Lis
             ?.takeIf { webAddressError(it) == null }
 
     fun openLabel(id: String, label: String) =
-        when (custom.firstOrNull { it.id == id }.destination) {
+        when (destination(id)) {
             ShortcutDestination.PHONE -> guidance(R.string.launch_on_phone, label)
-            ShortcutDestination.CAST -> guidance(R.string.cast_name, label)
+            ShortcutDestination.CAST ->
+                guidance(if (id == CAST_APP_ID) R.string.cast_app_action else R.string.cast_name, label)
             ShortcutDestination.TV -> guidance(R.string.launch_on_tv, label)
         }
 }
