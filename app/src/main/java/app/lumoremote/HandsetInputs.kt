@@ -1,6 +1,6 @@
 /**
  * Keeps the last HDMI capabilities per TV in this handset's memory. The UI thread combines
- * them with current names and selection from the normal status read. Workers receive immutable
+ * them with the cached names and live selection. Workers receive immutable
  * snapshots. A late or failed scan cannot replace a newer choice. No pairing data is stored.
  */
 package app.lumoremote

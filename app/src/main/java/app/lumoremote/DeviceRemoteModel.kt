@@ -2,7 +2,7 @@
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
  * foreground power polling. TV keys, power and source changes update playback. Screen requests
- * follow the saved TV across restarts. Input buttons reuse per-TV HDMI readings. Picture and
+ * follow the saved TV across restarts. Input buttons reuse names and per-TV HDMI readings. Picture and
  * timer readings refresh on input changes, edits and opening their menus.
  * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
  * Errors reach the originating screen. DeviceStore owns saved state.
@@ -200,7 +200,9 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
     }
 
-    fun refresh() {
+    fun refresh() = refresh(checkInputs = false)
+
+    private fun refresh(checkInputs: Boolean) {
         if (powerOnly) return
         val id = target
         val deviceKind = kind
@@ -216,15 +218,16 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 updateTv(null)
                 next()
             } else {
+                val cached = if (checkInputs) null else tv?.inputs
                 run(
                     RemoteWorker.READ,
                     {
                         val before = screens.read(id)
-                        val state = tvState(id)
+                        val state = tvState(id, cached)
                         state to screens.observeInput(id, state.selected?.id, before)
                     },
                     {
-                        if (revision == pollRevision) updateTv(null)
+                        if (revision == pollRevision && !checkInputs) updateTv(null)
                         next()
                     },
                 ) { (state, screen) ->
@@ -232,11 +235,13 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                         screenButton.update(screen)
                         if (tv == null || tv?.selected?.id != state.selected?.id) loadOptions(fresh = true)
                         updateTv(state)
-                        inputs.observe(id, state.inputs)?.let(::readInputColors)
+                        val scan = inputs.observe(id, state.inputs) ?: if (checkInputs) inputs.request() else null
+                        scan?.let(::readInputColors)
                     }
                     next()
                 }
             }
+            if (checkInputs) return
             // A soundbar timeout can take longer than a TV poll. Only a newer completed
             // volume read supersedes it, otherwise an unreachable bar would never be found.
             fun volumeResult(value: DeviceVolume?, failed: Boolean) {
@@ -441,7 +446,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     fun loadInputOptions() {
         if (powerOnly || changingInput || power != DevicePower.ON) return
-        if (kind == "tv") inputs.request()?.let(::readInputColors)
+        if (kind == "tv") return refresh(checkInputs = true)
         if (kind != "soundbar" || barOffline || readingBarInputs) return
         val id = target
         readingBarInputs = true

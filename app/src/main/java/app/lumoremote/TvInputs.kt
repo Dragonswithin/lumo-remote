@@ -57,6 +57,24 @@ internal fun Device.inputs() =
         )
     }
 
+/** Keep the selection live between menu opens without fetching the whole input list.
+ * A renamed or ambiguous source needs the TV's own selected flags. Writes always use inputs().
+ */
+internal fun Device.currentInputs(cached: List<TvInput>?): List<TvInput> {
+    if (cached.isNullOrEmpty()) return inputs()
+    val name = try {
+        value(INPUT) as? String
+    } catch (_: RemoteException) {
+        // Some firmware only exposes the list.
+        null
+    }
+    if (name.isNullOrBlank()) return inputs()
+    val match = cached.singleOrNull { it.name == name || it.customName == name } ?: return inputs()
+    if (!match.enabled) return inputs()
+    if (cached.singleOrNull { it.selected } == match) return cached
+    return cached.map { if (it.selected == (it == match)) it else it.copy(selected = it == match) }
+}
+
 private val hdmiPort = Regex("hdmi[a-z0-9_]*")
 
 private data class PortColor(val writable: AdvertisedSetting?, val current: UhdColor?)

@@ -460,10 +460,10 @@ internal class RemoteBackend(context: Context) {
         )
     }
 
-    fun tvState(target: String): TvState {
+    fun tvState(target: String, cachedInputs: List<TvInput>? = null): TvState {
         val s = selection(target)
         val tv = s.tv
-        val inputs = tv.inputs()
+        val inputs = tv.currentInputs(cachedInputs)
         val observed = tv.visibleApp(inputs)
         val apps = if (observed.length() == 0 || observed.isBackdrop()) emptyMap() else s.apps()
         val app = identifyApp(observed, apps)

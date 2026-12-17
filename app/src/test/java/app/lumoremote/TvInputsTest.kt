@@ -20,6 +20,8 @@ class TvInputsTest {
     private var acceptColor = true
     private var appReads = 0
     private var inputReads = 0
+    private var currentReads = 0
+    private var currentName: String? = null
     private var portReads = 0
     private var failingPort = ""
 
@@ -98,13 +100,14 @@ class TvInputsTest {
                             listing(json("VALUE" to JSONArray(rows)))
                         }
                         path == INPUT -> {
+                            if (method == "GET") currentReads++
                             if (method == "PUT") {
                                 assertEquals(59, body!!.getInt("HASHVAL"))
                                 val name = body.getString("VALUE")
                                 writes += key to name
                                 if (acceptInput) selected = name.lowercase()
                             }
-                            listing(json("VALUE" to selected.uppercase(), "HASHVAL" to 59))
+                            listing(json("VALUE" to (currentName ?: selected.uppercase()), "HASHVAL" to 59))
                         }
                         input == "hdmi5" || input == failingPort -> throw RemoteException("Menu unavailable.")
                         input == "hdmi2" -> listing()
@@ -145,6 +148,38 @@ class TvInputsTest {
             },
             Endpoint("192.0.2.12", 7345, "fixture", "fixture-token"),
         )
+
+    @Test
+    fun normalStatusReadsOnlyTheCurrentNameAndKeepsTheSameListUntilSelectionChanges() {
+        val first = tv.currentInputs(null)
+        assertEquals(1, inputReads)
+        assertEquals(0, currentReads)
+        repeat(6) { assertSame(first, tv.currentInputs(first)) }
+        selected = "hdmi2"
+        val next = tv.currentInputs(first)
+        assertEquals("hdmi2", next.single { it.selected }.id)
+        assertEquals("hdmi1", first.single { it.selected }.id)
+        assertEquals(7, currentReads)
+        assertEquals(1, inputReads)
+        assertEquals(0, portReads)
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun renamedAmbiguousAndHiddenSourcesFallBackToTheTvSelection() {
+        val first = tv.inputs()
+        selected = "hdmi3"
+        for (name in listOf("Console", "Renamed", "", "HDMI6")) {
+            currentName = name
+            assertEquals("hdmi3", tv.currentInputs(first).single { it.selected }.id)
+        }
+        assertEquals(5, inputReads)
+        val renamed = first.map { if (it.id == "hdmi2") it.copy(customName = "DVD") else it }
+        currentName = "DVD"
+        assertEquals("hdmi2", tv.currentInputs(renamed).single { it.selected }.id)
+        assertEquals(5, inputReads)
+        assertTrue(writes.isEmpty())
+    }
 
     @Test
     fun firstStatusSuppliesButtonsAndOnlyOpeningThePickerChecksPortsAgain() {
