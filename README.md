@@ -15,13 +15,15 @@ This Android app controls compatible devices over their local SmartCast API.
 
 The app's source code is licensed under the [Apache License, Version 2.0](LICENSE).
 
-## Screenshots
+## TV remote
 
-| TV remote | Picture settings | TV privacy |
-| :---: | :---: | :---: |
-| [![TV remote with three rows of app shortcuts, soundbar volume, channel keys and Jellyfin playback controls](docs/screenshots/remote.png)](docs/screenshots/remote.png) | [![Picture mode, calibration and input settings](docs/screenshots/picture.png)](docs/screenshots/picture.png) | [![Viewing data, ad tracking and ad replacement controls](docs/screenshots/privacy.png)](docs/screenshots/privacy.png) |
+<p align="center">
+  <a href="docs/screenshots/remote.png">
+    <img src="docs/screenshots/remote.png" width="320" alt="TV remote with three rows of app shortcuts, soundbar volume, channel keys and Jellyfin playback controls">
+  </a>
+</p>
 
-All three screenshots were captured on Android 17. The remote shows Jellyfin playback on a paired TV. The picture and privacy screens use a simulated TV. Select a screenshot to see it at full size. See the [guide to settings](docs/settings.md) and [device groups](#control-a-group-of-devices) for more examples.
+Select the screenshot to see the Android 17 remote at full size. See the [guide to settings](docs/settings.md) and [device groups](#control-a-group-of-devices) for more examples.
 
 ## First use
 
