@@ -36,30 +36,37 @@ internal fun SetupProgress(step: SetupStep, tvWifi: Boolean) {
     if (index >= 0) SettingsNote(stringResource(R.string.setup_progress, index + 1, steps.size))
 }
 
-/** Joins the device's setup Wi-Fi through Android's prompt, with Wi-Fi settings as a fallback. */
+/** Supports Android's picker, Wi-Fi settings and a phone already on the TV's setup network. */
 @Composable
 internal fun SetupJoinDeviceWifi(model: SetupModel, enabled: Boolean) {
     val name = model.deviceName
     val tv = model.tvWifi
     var manual by rememberSaveable { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
-    Text(
-        if (tv) stringResource(R.string.enable_tv_now)
-        else stringResource(R.string.enable_soundbar_now)
-    )
-    SettingsNote(
-        if (tv) stringResource(R.string.tv_network_chooser)
-        else stringResource(R.string.bar_network_chooser)
-    )
+    if (tv) {
+        Text(stringResource(R.string.tv_language_help))
+        SettingsNote(stringResource(R.string.tv_setup_prompts))
+        SettingsNote(stringResource(R.string.tv_network_chooser))
+    } else {
+        Text(stringResource(R.string.enable_soundbar_now))
+        SettingsNote(stringResource(R.string.bar_network_chooser))
+    }
     SettingsNote(stringResource(R.string.network_without_internet))
     if (model.connection.waiting) {
         StatusMessage(stringResource(R.string.waiting_network, name))
         SetupButton(stringResource(R.string.label_stop_waiting), true, model.connection::close)
-        return
-    }
-    SetupButton(stringResource(R.string.connect_to_device, name), enabled) {
+    } else SetupButton(stringResource(R.string.connect_to_device, name), enabled) {
         model.connectSetupWifi()
     }
+    if (tv) {
+        SettingsLink(
+            stringResource(R.string.label_show_pin_on_tv),
+            model::requestSetupPin,
+            detail = stringResource(R.string.tv_already_connected),
+            enabled = enabled && model.canRequestSetupPin,
+        )
+    }
+    if (model.connection.waiting) return
     TextButton(onClick = { help = !help }) {
         Text(
             if (help) stringResource(R.string.label_hide_setup_help)
@@ -67,26 +74,22 @@ internal fun SetupJoinDeviceWifi(model: SetupModel, enabled: Boolean) {
         )
     }
     if (help) {
-        if (tv) {
-            SettingsNote(stringResource(R.string.tv_hotspot_help))
-            SettingsNote(stringResource(R.string.tv_language_help))
-        } else SettingsNote(stringResource(R.string.bar_hotspot_help))
+        SettingsNote(stringResource(if (tv) R.string.tv_hotspot_help else R.string.bar_hotspot_help))
         SettingsNote(stringResource(R.string.wired_setup_help, name))
     }
     if (!manual) {
         SetupButton(stringResource(R.string.label_manual_wifi), enabled) { manual = true }
         return
     }
-    Text(stringResource(R.string.manual_hotspot_hint, name))
+    Text(
+        if (tv) stringResource(R.string.manual_tv_hotspot_hint)
+        else stringResource(R.string.manual_bar_hotspot_hint)
+    )
     SetupButton(stringResource(R.string.label_open_wifi_settings), enabled) {
         model.connectSetupWifi(manual = true)
     }
-    SetupButton(
-        if (tv) stringResource(R.string.label_show_pin_on_tv)
-        else stringResource(R.string.label_im_on_the_soundbars_wifi),
-        enabled,
-    ) {
-        if (tv) model.startHotspotTv() else model.openBar("", true)
+    if (!tv) SetupButton(stringResource(R.string.label_im_on_the_soundbars_wifi), enabled) {
+        model.openBar("", true)
     }
 }
 

@@ -31,7 +31,9 @@ internal class SetupWifiRequest(
     private var generation = 0
     private var lost = false
     var handoff by mutableStateOf(false)
-    var automatic = false
+    // From the Android picker request until release, Lumo owns the network. A manual PIN action
+    // must never drop it while Android is still resolving the user's choice.
+    var automatic by mutableStateOf(false)
         private set
 
     var waiting by mutableStateOf(false)
@@ -43,6 +45,7 @@ internal class SetupWifiRequest(
     fun start(manual: Boolean, ready: (SetupHotspot) -> Unit) {
         close()
         val ticket = generation
+        automatic = !manual
         waiting = true
         val timeout = if (manual) 120_000L else 60_000L
         deadline(timeout, Guidance(R.string.issue_setup_timeout))
@@ -63,7 +66,6 @@ internal class SetupWifiRequest(
                                     report(Guidance(R.string.issue_setup_wifi_cancelled))
                                 is SetupWifiEvent.Ready -> {
                                     clearDeadline()
-                                    automatic = !manual
                                     openSettings = false
                                     waiting = false
                                     ready(event.hotspot)

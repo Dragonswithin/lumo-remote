@@ -10,6 +10,7 @@
  * Releasing it lets Android return the phone to home Wi-Fi, and the screen then retries
  * [finishOnHomeWifi] until the device is verified and saved. If the user joined the setup Wi-Fi in
  * Android settings instead, a watcher notices the join and the user rejoins home Wi-Fi themselves.
+ * A phone already on the TV's setup network can request a PIN without another Wi-Fi change.
  */
 package app.lumoremote
 
@@ -213,9 +214,14 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         }
     }
 
-    fun startHotspotTv(wifi: SetupHotspot? = null) {
-        if (wifi == null) connection.close()
-        requestPin { if (wifi == null) startHotspotTv() else startHotspotTv(wifi) }
+    val canRequestSetupPin
+        get() = step.canRequestSetupPin(busy, connection.automatic)
+
+    fun requestSetupPin() {
+        if (!canRequestSetupPin) return
+        // Invalidate queued Settings callbacks before they can request the same PIN a second time.
+        connection.close()
+        requestPin { startHotspotTv() }
     }
 
     /**
@@ -223,11 +229,11 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
      * PIN (TV) or its home-Wi-Fi list (soundbar).
      */
     fun connectSetupWifi(manual: Boolean = false) {
-        if (busy || connection.waiting) return
+        if (busy || connection.waiting || step != SetupStep.TV_HOTSPOT && step != SetupStep.BAR_HOTSPOT) return
         val tvSetup = step == SetupStep.TV_HOTSPOT
         status = ""
         connection.start(manual) { wifi ->
-            if (tvSetup) startHotspotTv(wifi) else openBar("", true, wifi)
+            if (tvSetup) requestPin { startHotspotTv(wifi) } else openBar("", true, wifi)
         }
     }
 
@@ -250,7 +256,9 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     }
 
     fun retryPin() {
+        if (busy || step != SetupStep.PIN) return
         val token = tv?.session ?: return
+        pinExpired = true
         requestPin { requestNewPin(token) }
     }
 

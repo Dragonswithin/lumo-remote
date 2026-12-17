@@ -1,5 +1,5 @@
 /**
- * Maps setup steps to safe Back and process-recovery destinations. Evaluated in memory on the main
+ * Maps setup steps to available actions, Back and process-recovery destinations. Runs on the main
  * thread. No device access, persistence or credentials. Unknown saved steps return to Devices.
  */
 package app.lumoremote
@@ -18,6 +18,10 @@ internal enum class SetupStep {
     RECONNECT,
     CONNECTED,
 }
+
+/** An existing Wi-Fi connection can be used while watching Settings, never during a picker request. */
+internal fun SetupStep.canRequestSetupPin(busy: Boolean, automaticWifi: Boolean): Boolean =
+    this == SetupStep.TV_HOTSPOT && !busy && !automaticWifi
 
 internal fun SetupStep.previous(tvHotspot: Boolean, barHotspot: Boolean): SetupStep =
     when (this) {

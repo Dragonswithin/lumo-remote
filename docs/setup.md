@@ -6,6 +6,8 @@ Lumo connects to the device over your home network. Use an Android 17 or newer p
 Your SmartCast TV or soundbar can connect to the same router over Wi-Fi or Ethernet.
 
 - **Already connected to the router?** [Add the device](#add-a-device).
+- **Connected but missing the code?** [Get the pairing PIN](#get-the-pairing-pin).
+- **Stuck on the language screen without a remote?** [Start with the buttons on the TV](#set-up-a-tv-without-a-remote).
 - **New or factory-reset device?** [Use its setup Wi-Fi](#use-the-devices-setup-wi-fi).
 - **Already paired?** [Change Wi-Fi](#change-wi-fi) or [get the remote working again](#if-the-remote-stops-responding).
 
@@ -15,9 +17,10 @@ Your SmartCast TV or soundbar can connect to the same router over Wi-Fi or Ether
    If you already have a remote, start in **Settings → Paired devices**.
 2. Allow **Nearby devices** so Lumo can find and control devices on your network.
    If you previously denied access, tap **Open app settings → Permissions → Nearby devices → Allow**.
-3. Choose your device. If it’s missing, tap **Search again** or use **Enter IP address** with the
-   address shown in the device’s network settings or your router’s list of connected devices.
-4. For a TV, enter the four digits shown on its screen. Pairing starts with the fourth digit.
+3. Tap your TV’s name to ask it to show a PIN. If the device is missing, tap **Search again**
+   or choose **Enter IP address**. Use the address from your router’s list of connected devices.
+   For a TV, tap **Show PIN on TV** after entering the address.
+4. Look at the TV screen and type the four digits into Lumo. Pairing starts with the fourth digit.
    For a soundbar, tap **Save soundbar remote**.
 5. Open the remote or choose **Add another device**. You can skip **Review terms on TV** and
    still use HDMI, volume and the regular remote buttons.
@@ -58,32 +61,63 @@ Some TVs require a factory reset to clear acceptance. **A factory reset erases s
 [Save a copy of settings first](backups.md#before-and-after-a-factory-reset).
 Google’s [Cast privacy choice](casting.md#google-privacy-choice) is separate.
 
+## Set up a TV without a remote
+
+Turn on the TV with its power button. In Lumo, choose **Add a TV → Connect using the TV’s setup Wi-Fi**.
+After a reset, check the TV screen before tapping **Connect to TV**.
+
+- **Stuck on the language screen?** If the TV has both **INPUT** and **VOL +** (Volume Up) on the back,
+  hold them together for up to ten seconds. Release as soon as the screen changes. On supported TVs
+  this exits the wizard. You may see an HDMI input or **No Signal**. Use only this combination
+  and only on the language screen.
+- **Can you navigate the wizard?** On some TVs, select a language, **Home Use** and your country
+  to reach the list of nearby networks. Choose your home Wi-Fi and review any terms on the TV.
+  Once the TV connects, go back one screen in Lumo and [select your TV](#add-a-device).
+
+**TV still offline?** Look on your phone for [the TV’s own setup Wi-Fi](#use-the-devices-setup-wi-fi).
+The list on the TV shows networks the TV can join. It doesn’t tell you whether the TV is broadcasting
+its own network. If the TV offers setup Wi-Fi and allows pairing, your phone can request a PIN
+directly without an Ethernet cable or internet connection.
+If your TV has different buttons and the wizard blocks pairing, you may need a compatible remote.
+
 ## Use the device’s setup Wi-Fi
 
 A new TV or soundbar may broadcast its own temporary network. Use this connection to set up home Wi-Fi. If you can connect an Ethernet cable to the router, you can also [add it directly](#add-a-device).
 
 1. Choose **Add a TV** or **Add a soundbar**, then **Connect using the TV’s setup Wi-Fi** or
    **Connect using the soundbar’s setup Wi-Fi**. You can do this while Lumo is searching.
-2. Turn on the TV or put the soundbar in Wi-Fi setup mode. Tap **Connect to TV** or
-   **Connect to soundbar** as soon as the setup screen or lights appear.
+2. On a TV, [get past the language screen](#set-up-a-tv-without-a-remote). If the TV is still
+   offline, tap **Connect to TV**. For a soundbar, put it in Wi-Fi setup mode and
+   tap **Connect to soundbar** when the lights appear.
 3. Select the matching network in Android’s prompt. A TV’s network name may start with
-   **VIZIOCastDisplay**. Stay connected if Android says there’s no internet. Enter the PIN for a TV.
+   **VIZIOCastDisplay**. Stay connected if Android says there’s no internet. Lumo asks the TV
+   for a PIN. Enter the four digits when they appear on the TV.
 4. Pick your home network, enter its password if required and tap **Join network**. Lumo sends the
    password directly to the device and never saves it.
 5. After your phone returns to home Wi-Fi, Lumo looks for the device for up to three minutes.
    Let any SmartCast update finish. Tap **Check again** or **Enter IP address** if the search stops.
 
-**No network in the prompt?** Try **Use Wi-Fi settings instead**. Join the temporary network in
-Android settings, then return to Lumo. For a soundbar, tap **I’m on the soundbar’s Wi-Fi**. After
-**Join network**, reconnect the phone to your home Wi-Fi.
-
-**Missing PIN?** Tap **No PIN on the TV?** for help. If the language screen is visible and
-your TV has rear **INPUT** and **VOL +** buttons, hold both for about ten seconds. Release when
-the screen changes. To leave a store demo, hold the rear **INPUT** button. Tap **Request new PIN**.
-If setup Wi-Fi disappears, restart the TV and connect as soon as its setup screen appears.
+**No network in the prompt?** Tap **Use Wi-Fi settings instead → Open Wi-Fi settings**.
+Join the temporary network, stay connected without internet and return to Lumo. For a soundbar,
+tap **I’m on the soundbar’s Wi-Fi**. After **Join network**, reconnect the phone to home Wi-Fi.
 
 **No lights on the soundbar?** Press Power on the bar, then Volume up. If it still doesn’t respond,
 unplug it for 30 seconds, plug it back in and turn it on.
+
+### Get the pairing PIN
+
+Lumo asks the TV to show a temporary four-digit code. You don’t need to open a menu on the TV.
+
+| What you see | What to do in Lumo |
+| --- | --- |
+| Your phone is already on the TV’s setup Wi-Fi and Lumo is still on the connection step | Tap **Show PIN on TV** below **Connect to TV**. This also works while Lumo waits for a change in Android Wi-Fi settings. |
+| The **TV pairing PIN** field is open | Enter the four digits on the TV screen. If no code appears or it expires, tap **Request new PIN** below the field. |
+| The TV blocks the new request | Wait about a minute for the previous request to clear, then try again. |
+| Your phone lost the TV’s setup Wi-Fi | Tap **Connect to TV** and reselect the TV’s network. |
+| The TV has joined your home network using its own wizard | Connect your phone to home Wi-Fi. In **Add a TV**, select the TV to request the code. |
+
+If the [language screen](#set-up-a-tv-without-a-remote) or a store demo is still showing,
+tap **No PIN on the TV?** for help. To leave a store demo, hold the rear **INPUT** button.
 
 ## Change Wi-Fi
 

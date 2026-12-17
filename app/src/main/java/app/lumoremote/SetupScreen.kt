@@ -110,9 +110,11 @@ internal fun SetupScreen(
             if (model.busy && step != SetupStep.RECONNECT)
                 StatusMessage(
                     when (step) {
-                        SetupStep.PIN -> stringResource(R.string.label_pairing_with_the_tv)
-                        SetupStep.TV -> stringResource(R.string.label_requesting_a_pin)
-                        SetupStep.TV_HOTSPOT,
+                        SetupStep.PIN ->
+                            if (model.pinExpired) stringResource(R.string.label_requesting_a_pin)
+                            else stringResource(R.string.label_pairing_with_the_tv)
+                        SetupStep.TV,
+                        SetupStep.TV_HOTSPOT -> stringResource(R.string.label_requesting_a_pin)
                         SetupStep.BAR_HOTSPOT -> stringResource(R.string.waiting_device, device)
                         SetupStep.NETWORK ->
                             if (model.connection.handoff)
@@ -187,14 +189,21 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean) 
             SettingsLink(
                 found.name,
                 { model.connectAddress(found.host) },
-                detail = found.host,
+                detail =
+                    if (tv)
+                        stringResource(
+                            R.string.label_with_detail,
+                            found.host,
+                            stringResource(R.string.label_show_pin_on_tv),
+                        )
+                    else found.host,
                 enabled = enabled,
             )
     }
     SettingsLink(
         stringResource(R.string.device_hotspot, device),
         { model.move(if (tv) SetupStep.TV_HOTSPOT else SetupStep.BAR_HOTSPOT) },
-        detail = stringResource(R.string.hotspot_help, device),
+        detail = stringResource(if (tv) R.string.tv_hotspot_detail else R.string.bar_hotspot_detail),
         enabled = enabled,
     )
     if (!model.searching)
@@ -282,8 +291,10 @@ private fun PinForm(model: SetupModel, enabled: Boolean) {
             model.tv?.host.orEmpty(),
         )
     )
-    if (expired && !model.busy) StatusMessage(stringResource(R.string.pin_expired))
-    else Text(stringResource(R.string.pin_prompt))
+    if (!model.busy) {
+        if (!expired) Text(stringResource(R.string.pin_prompt))
+        else if (model.status.isBlank()) StatusMessage(stringResource(R.string.pin_expired))
+    }
     OutlinedSecureTextField(
         code,
         modifier = Modifier.fillMaxWidth().maskCredential(code).focusRequester(focus),
@@ -307,6 +318,7 @@ private fun PinForm(model: SetupModel, enabled: Boolean) {
     if (help) {
         SettingsNote(stringResource(R.string.tv_language_help))
         SettingsNote(stringResource(R.string.store_demo_help))
+        SettingsNote(stringResource(R.string.tv_pin_retry))
         if (model.tvWifi) SettingsNote(stringResource(R.string.hotspot_expired))
     }
     SettingsNote(stringResource(R.string.tv_private_setup))

@@ -105,7 +105,7 @@
     <string name="issue_picture_context">The input or picture mode changed. Check the page and try again.</string>
     <string name="issue_jellyfin_address">The Jellyfin address must start with http:// or https://.</string>
     <string name="issue_network_missing">The network is no longer visible to the %1$s. Scan again.</string>
-    <string name="issue_pairing_expired">The pairing session expired. Request a new PIN on the TV.</string>
+    <string name="issue_pairing_expired">The pairing session expired. Tap Request new PIN in Lumo.</string>
     <string name="issue_playback_changed">The playback session changed. Try again.</string>
     <string name="issue_wifi_rejected">The %1$s rejected Wi-Fi setup. Check the network and password.</string>
     <string name="issue_pin_limit">The remote holds at most 100 pinned buttons.</string>
@@ -168,7 +168,7 @@
     <string name="paired_devices_full">The TV’s paired-device list is full. Remove an old remote in the TV’s Mobile Devices settings.</string>
     <string name="pairing_in_progress">A TV pairing is already open. Cancel it or wait for the PIN to expire.</string>
     <string name="pin_request_blocked">The TV is blocking new PIN requests. Wait about a minute for the current request to expire, then try again.</string>
-    <string name="pin_request_declined">The TV declined the PIN request. Return to the TV’s setup screen and try again.</string>
+    <string name="pin_request_declined">The TV declined the PIN request. If the setup wizard is open, continue to Wi-Fi or exit the language screen before trying again.</string>
     <string name="saved_check_preset">Mode %1$s was saved. Could not confirm restoration of the starting preset. Check %2$s on the TV.</string>
     <string name="saved_check_setting">Mode %1$s was saved. Check the value of %2$s on the TV.</string>
     <string name="saved_remotes_unreadable">Lumo couldn’t read your saved remotes. Try again.</string>

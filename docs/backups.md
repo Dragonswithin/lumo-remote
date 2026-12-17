@@ -80,7 +80,9 @@ before resetting. A single copy captures just the active mode.
   **System → Reset & admin**. For a soundbar, open **Soundbar settings → System**.
   Lumo cancels the reset if it can’t save a complete copy.
 - **Before a reset using the device’s own controls**, save and check a manual copy first.
-- **Afterward**, reconnect to the network and [pair again](setup.md#add-a-device) on the same phone
+- **Afterward**, if the TV is stuck on the language screen,
+  [start with its rear buttons](setup.md#set-up-a-tv-without-a-remote).
+  Reconnect the device to the network and [pair again](setup.md#add-a-device) on the same phone
   if needed. If the reset changed the TV’s certificate, remove its old pairing first.
   Open the remote. When Lumo recognizes the device, choose **Review settings** or **Later**.
 

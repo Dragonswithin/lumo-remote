@@ -76,6 +76,16 @@ class SetupRulesTest {
     }
 
     @Test
+    fun manualPinIsAvailableOnlyForAnIdleTvOrWhileWatchingWifiSettings() {
+        for (step in SetupStep.entries) {
+            assertEquals(step == SetupStep.TV_HOTSPOT, step.canRequestSetupPin(busy = false, automaticWifi = false))
+            assertFalse(step.canRequestSetupPin(busy = false, automaticWifi = true))
+            assertFalse(step.canRequestSetupPin(busy = true, automaticWifi = false))
+            assertFalse(step.canRequestSetupPin(busy = true, automaticWifi = true))
+        }
+    }
+
+    @Test
     fun backAndColdRecoveryReturnOnlyToReusableSteps() {
         assertEquals(SetupStep.TV, SetupStep.TV_HOTSPOT.previous(true, false))
         assertEquals(SetupStep.BAR, SetupStep.BAR_HOTSPOT.previous(false, true))

@@ -21,9 +21,12 @@ Switch to a game console, open Jellyfin or turn down the soundbar from one scree
 
 Connect a phone running **Android 17 or newer** to your home Wi-Fi. Your TV or soundbar can use
 Wi-Fi or Ethernet on the same network.
+If the TV is stuck on the language screen after a reset,
+[start here without a remote](docs/setup.md#set-up-a-tv-without-a-remote).
 
 1. Open Lumo and choose **Add a TV** or **Add a soundbar**. Allow **Nearby devices** if Android asks.
-2. Select your device. Enter the four-digit PIN shown on your TV or tap **Save soundbar remote**.
+2. Tap your TV to request a PIN, then enter the four digits from the TV screen in Lumo.
+   For a soundbar, tap **Save soundbar remote**.
 3. Tap **?** for the button guide. To add another device, open **Settings → Paired devices**.
 
 Lumo tries to enable **Quick Start** so you can wake the TV from your phone. On first pairing it also

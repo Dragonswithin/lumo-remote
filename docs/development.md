@@ -47,11 +47,11 @@ They require no paired hardware.
 | Check | Result |
 | --- | --- |
 | Ethernet discovery | Lumo found both a wired TV and a wired soundbar on the home network. |
-| Wi-Fi setup after a reset | The TV showed a pairing PIN and joined the selected home Wi-Fi network. |
+| Wi-Fi setup after a reset | After exiting setup with the rear buttons, the TV showed a PIN and joined home Wi-Fi. |
 | [Automated pairing tests](../app/src/test/java/app/lumoremote/PortParityTest.kt) | Lumo verified the device on the home network before saving the remote. |
 
 The first two observations come from hardware checks. The last uses a simulated TV.
-Compatibility varies by model and firmware.
+The earliest wizard screen that accepts a PIN request remains unverified. It may vary by model and firmware.
 
 ## Release builds
 

@@ -365,6 +365,43 @@ class PortParityTest {
     }
 
     @Test
+    fun alreadyConnectedPhoneAndWifiCallbackShareOnePinRequest() {
+        val tv = SetupDisplay()
+        val hotspot = SetupHotspot("192.0.2.1", { true }, tv)
+        val phone = SetupDisplay().apply { this.hotspot = hotspot }
+        val state = store()
+        val setup = DeviceSetup(phone, state) { 1L }
+        val prompt = setup.startHotspotTv()
+        assertTrue(prompt.hotspot)
+        val duplicate = assertThrows(IllegalArgumentException::class.java) { setup.startHotspotTv(hotspot) }
+        assertEquals(R.string.pairing_in_progress, duplicate.userMessage().id)
+        assertTrue(phone.paths.isEmpty())
+        assertEquals(listOf(INFO, "/pairing/start"), tv.paths)
+        assertTrue(state.snapshot().rows("devices").isEmpty())
+        setup.pairTvForWifi(prompt.session, "0123")
+        assertEquals(1, tv.paths.count { it == "/pairing/pair" })
+    }
+
+    @Test
+    fun declinedSetupWifiRequestLeavesNoPairingAndAllowsAFreshAttempt() {
+        val tv = SetupDisplay()
+        val hotspot = SetupHotspot("192.0.2.1", { true }, tv)
+        val state = store()
+        val setup = DeviceSetup(tv, state) { 1L }
+        tv.refusal = "PAIRING_DENIED"
+        val declined = assertThrows(IllegalStateException::class.java) { setup.startHotspotTv(hotspot) }
+        assertEquals(R.string.pin_request_declined, declined.userMessage().id)
+        assertEquals(listOf(INFO, "/pairing/start"), tv.paths)
+        assertTrue(state.snapshot().rows("devices").isEmpty())
+
+        tv.refusal = null
+        val prompt = setup.startHotspotTv(hotspot)
+        assertTrue(prompt.hotspot)
+        assertEquals(listOf(INFO, "/pairing/start", INFO, "/pairing/start"), tv.paths)
+        assertTrue(state.snapshot().rows("devices").isEmpty())
+    }
+
+    @Test
     fun missingPinCanBeRequestedAgainOnThePinnedTvAfterBusyOrExpiry() {
         var time = 1L
         var connected = true
