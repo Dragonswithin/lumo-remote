@@ -368,21 +368,24 @@ class MainActivity : ComponentActivity() {
             }
         val backupReady = row != null && inForeground && lanAllowed && power == DevicePower.ON &&
             casting == null && sharing == null
-        if (page == "remote" && backupReady) {
+        val pictureOpen = tv && page == "picture" && !picture.busy
+        if ((fullRemote || pictureOpen) && backupReady) {
             val backup = backups.getValue(if (tv) WifiDevice.TV else WifiDevice.SOUNDBAR)
             val input = if (tv) remote.tv?.selected?.id.orEmpty() else ""
-            LifecycleStartEffect(id, input) {
+            val mode = if (pictureOpen) picture.context?.mode ?: picture.overview?.selection?.mode
+                else remote.mode.entry?.value
+            LifecycleStartEffect(id, input, mode) {
                 backup.watch(id, input)
                 onStopOrDispose { backup.leave() }
             }
-            if (tv && !remote.volumeOffline) roster.volumeBar?.let { bar ->
+            if (fullRemote && tv && !remote.volumeOffline) roster.volumeBar?.let { bar ->
                 val linked = backups.getValue(WifiDevice.SOUNDBAR)
                 LifecycleStartEffect(id, bar.id, bar.host) {
                     linked.watch(bar.id, "", volumeFor = id)
                     onStopOrDispose { linked.leave() }
                 }
             }
-            BackupOffer(backup, roster.label(row), ::navigate)
+            if (fullRemote) BackupOffer(backup, roster.label(row), ::navigate)
         }
         val parent =
             when {

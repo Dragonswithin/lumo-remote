@@ -74,14 +74,22 @@ Tap **Check Cast connection** to find and verify the selected TV’s video recei
 
 ### Back up or restore TV settings
 
-Choose the TV’s remote, open **Settings → TV settings backups** and tap **Save a copy now** at the top. The button stays visible while the TV is unavailable and becomes active when Lumo verifies the TV. Each manual copy stays on this phone until you delete it. **Automatic backups** applies to this TV. Lumo checks for a copy of the current input when you open the remote, after an input change, daily and after edits in Lumo. Keep the remote open while it reads the TV.
+Choose the TV’s remote, open **Settings → TV settings backups** and tap **Save a copy now**. The button becomes active when Lumo verifies the TV on the local network. Manual copies stay on this phone until you delete them.
+
+With **Automatic backups** on, Lumo keeps a separate copy for each input and picture mode you use on this TV. Lumo checks the active mode while the remote or Picture screen is open, after input changes and edits, and daily. It never changes inputs or cycles through presets to make a backup. To save a particular setup immediately, select it yourself and tap **Save a copy now**. The mode name and input appear at the top of each TV copy.
 
 - **Before a reset**, leave **Back up before resetting** on in **Reset &amp; admin**. Lumo saves a copy before sending your confirmed reset request. A failed save cancels the request. If you plan to reset using the TV itself, save and check a copy first.
 - **After a reset**, connect the TV to the network, pair it with the same phone and open its remote. If the TV certificate changed, remove the old pairing before adding the TV again. Lumo keeps the copies. When it recognizes the serial number from a previous pairing, choose **Review settings** or **Later**. Re-pairing for other reasons can also bring up this prompt.
 - **To copy to another TV**, pair it with this phone, open its remote and go to **TV settings backups → Another TV of this model**. Choose the source copy. Both TVs must report the same model. Different models have no restore button.
 - **To restore**, check the destination and active input. Expand a group to compare values. Choose **Restore all** or **Clear selection**, check the desired groups or individual settings and choose **Restore selected**. Confirm to start. Keep Lumo open. It saves a **Before restore** copy first and reports what changed, what already matched and what it couldn’t confirm.
 
-Lumo saves the settings SmartCast exposes, including the active picture preset and its adjustments, audio, input names, supported per-port options, captions, privacy and power preferences. To preserve several picture setups, select each input and preset on the TV and save a copy. Lumo applies picture settings to the active input without switching sources. A missing custom preset must be created separately. The TV can lock controls depending on input, signal, firmware or mode. Check skipped controls again after changing modes.
+**To restore a picture mode**, tap **Clear selection** and choose **Picture**. Select **Calibration** separately if needed. Lumo uses the mode name in the copy, even in older backups, and stays on the current input. If a different mode is active, selecting a picture adjustment also selects its saved mode. Lumo checks the name before applying the adjustments.
+
+If the custom mode is missing and the TV supports saving it, choose a **Starting preset** in the review. The TV does not report which preset was originally used. Check the name and preset before confirming. Lumo creates the mode, selects it and verifies your settings. If the TV requires a modified preset to save, Lumo can temporarily apply one selected picture level and restore it on the starting preset. The TV may mark that preset with an asterisk. If the mode is unavailable, Lumo skips its adjustments. If a switch or save fails, the restore stops.
+
+**To undo a restore**, choose the **Before restore** copy for the mode you want to recover. If a confirmed restore switches to a different existing mode, Lumo also saves that mode’s picture settings before editing them. Restoring an earlier copy leaves any newly created mode on the TV.
+
+Lumo also saves the audio, input names, per-port options, captions, privacy and power preferences SmartCast exposes. The TV can lock controls depending on input, signal, firmware or mode. Check skipped controls again after changing modes.
 
 Wi-Fi credentials, PINs, accounts, pairings, terms acceptance, Google privacy opt-in, system information, service and reset commands, test patterns and temporary playback state such as volume, mute and the sleep countdown are excluded. Copies stay on this phone. Clearing app storage or uninstalling Lumo removes them.
 

@@ -1,5 +1,5 @@
 /**
- * Presents local TV and soundbar copies, recovery prompts and grouped restore choices. Compose runs
+ * Presents named TV copies, soundbar settings and restore choices, including mode creation. Compose runs
  * on main. BackupModel owns all persistence, validation and background work. Failed and
  * unavailable settings stay visible without issuing commands from the UI.
  */
@@ -40,7 +40,7 @@ internal fun BackupOffer(model: BackupModel, target: String, navigate: (String) 
     val copy = suggestion.copy
     ConfirmAction(
         stringResource(if (model.soundbar) R.string.bar_backup_found else R.string.backup_found),
-        stringResource(R.string.backup_found_detail, target, settingCount(copy.settings.size), copy.date()),
+        stringResource(R.string.backup_found_detail, target, settingCount(copy.settings.size), copy.description()),
         stringResource(R.string.backup_review),
         { model.answer(suggestion, false, navigate) },
         { model.answer(suggestion, true, navigate) },
@@ -147,7 +147,7 @@ private fun BackupList(model: BackupModel) {
     deleting?.let { copy ->
         ConfirmAction(
             stringResource(R.string.backup_delete_title),
-            stringResource(R.string.backup_delete_detail, copy.date()),
+            stringResource(R.string.backup_delete_detail, copy.description()),
             stringResource(R.string.backup_delete),
             { deleting = null },
             {
@@ -160,6 +160,10 @@ private fun BackupList(model: BackupModel) {
 
 private fun SettingsCopy.date(): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(created))
+
+@Composable
+private fun SettingsCopy.description() =
+    listOfNotNull(date(), pictureMode, if (owner.type == WifiDevice.TV) inputName(input) else null).joinToString(" · ")
 
 @Composable
 private fun inputName(id: String) = when {
@@ -178,14 +182,17 @@ private fun CopyLabel(copy: SettingsCopy, model: BackupModel) {
         CopyKind.BEFORE_RESET -> R.string.backup_reset_kind
         CopyKind.BEFORE_RESTORE -> R.string.backup_recovery_kind
     }
-    Text(stringResource(kind) + " · " + copy.date(), fontWeight = FontWeight.SemiBold)
-    val name = copy.owner.model.ifEmpty { stringResource(R.string.backup_missing_model) }
     val tv = copy.owner.type == WifiDevice.TV
+    val stamp = stringResource(kind) + " · " + copy.date()
+    if (tv) {
+        val label = listOfNotNull(copy.pictureMode, inputName(copy.input)).joinToString(" · ")
+        Text(label, fontWeight = FontWeight.SemiBold)
+        SettingsNote(stamp)
+    } else Text(stamp, fontWeight = FontWeight.SemiBold)
+    val name = copy.owner.model.ifEmpty { stringResource(R.string.backup_missing_model) }
     val from = if (tv) R.string.backup_saved_from else R.string.bar_backup_saved_from
     val source = address ?: stringResource(from, copy.owner.identity.take(5).uppercase())
-    val mode = copy.settings.firstOrNull { it.path == BACKUP_MODE }?.value
-    val input = if (tv) inputName(copy.input) else null
-    SettingsNote(listOfNotNull(name, source, input, mode).joinToString(" · "))
+    SettingsNote("$name · $source")
     SettingsNote(settingCount(copy.settings.size))
     if (copy.missed > 0) SettingsNote(stringResource(R.string.backup_partial))
 }
@@ -193,8 +200,9 @@ private fun CopyLabel(copy: SettingsCopy, model: BackupModel) {
 @Composable
 private fun ColumnScope.RestoreChoices(model: BackupModel, plan: RestorePlan, target: String) {
     var confirm by remember(plan) { mutableStateOf(false) }
-    var expanded by remember(plan) { mutableStateOf(emptySet<String>()) }
+    var expanded by remember(plan.source.id) { mutableStateOf(emptySet<String>()) }
     val selection = model.checked
+    val creating = plan.newMode?.takeIf { BACKUP_MODE in selection }
     val all = selection == plan.selectable
     val groups = remember(plan) {
         plan.fields.groupBy {
@@ -208,6 +216,21 @@ private fun ColumnScope.RestoreChoices(model: BackupModel, plan: RestorePlan, ta
             SettingsPanel {
                 CopyLabel(plan.source, model)
                 if (!model.soundbar) SettingsNote(stringResource(R.string.backup_picture_scope, inputName(plan.input)))
+                val mode = plan.source.pictureMode
+                if (creating != null) {
+                    SettingsNote(stringResource(R.string.backup_create_mode, creating))
+                    ChoiceButton(
+                        stringResource(R.string.label_starting_preset),
+                        plan.bases,
+                        plan.base,
+                        !disabled,
+                        select = model::startingPreset,
+                    )
+                } else if (mode != null && !mode.equals(plan.preset, true)) {
+                    val note = if (BACKUP_MODE in plan.selectable) R.string.backup_use_mode
+                        else R.string.backup_missing_mode
+                    SettingsNote(stringResource(note, mode))
+                }
                 if (skipped > 0) SettingsNote(stringResource(R.string.backup_skips, skipped))
                 SettingsNote(stringResource(R.string.backup_choose_hint))
             }
@@ -246,6 +269,9 @@ private fun ColumnScope.RestoreChoices(model: BackupModel, plan: RestorePlan, ta
         val chosen = plan.fields.filter { it.saved.path in selection }
         val detail = listOfNotNull(
             stringResource(if (model.soundbar) R.string.bar_backup_restore_help else R.string.backup_restore_help),
+            if (creating != null) stringResource(R.string.backup_confirm_create, creating, plan.base.orEmpty())
+            else if (BACKUP_MODE in selection && !plan.preset.equals(plan.source.pictureMode, true))
+                stringResource(R.string.backup_confirm_mode, plan.source.pictureMode.orEmpty()) else null,
             if (chosen.any { it.saved.privacy }) stringResource(R.string.backup_restore_privacy) else null,
             if (chosen.any { it.saved.group == "devices" }) stringResource(R.string.backup_restore_input) else null,
             if (chosen.any { it.saved.folder.startsWith("picture/color_calibration") } &&
@@ -337,6 +363,7 @@ private fun RestoreOption(field: RestoreField, checked: Boolean, enabled: Boolea
             SettingsNote(
                 when {
                     !field.available -> stringResource(R.string.backup_cannot, wanted)
+                    field.checkAfterSwitch -> stringResource(R.string.backup_check_after_switch, wanted)
                     field.matches -> stringResource(R.string.backup_equal, wanted)
                     else -> stringResource(R.string.backup_current, current, wanted)
                 }
@@ -351,6 +378,8 @@ private fun RestoreSummary(report: RestoreReport, done: () -> Unit) {
         item {
             SettingsPanel {
                 Text(stringResource(R.string.backup_totals, report.updated, report.matched, report.problems.size))
+                report.createdMode?.let { SettingsNote(stringResource(R.string.backup_mode_created, it)) }
+                report.modeProblem?.let { SettingsNote(it.text()) }
                 if (report.recoverySaved) SettingsNote(stringResource(R.string.backup_undo))
                 SettingsButton(stringResource(R.string.label_done), done, Modifier.fillMaxWidth())
             }

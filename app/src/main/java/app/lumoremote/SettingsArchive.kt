@@ -1,7 +1,8 @@
 /**
  * Owns an app-private settings archive for one device type, separate from credentials. Worker-only
  * reads and atomic writes are serialized. A damaged archive, full shelf or failed write leaves
- * previous copies intact and never prevents the remote from opening.
+ * previous copies intact and never prevents the remote from opening. TV copies rotate by input
+ * and picture mode. A missing custom-mode flag is valid for old copies and unknown preset lists.
  */
 package app.lumoremote
 
@@ -20,12 +21,17 @@ internal data class SettingsCopy(
     val input: String,
     val settings: List<SavedSetting>,
     val missed: Int,
+    val customMode: Boolean? = null,
 ) {
+    val modeSetting = settings.firstOrNull { it.path == BACKUP_MODE }
+    val pictureMode get() = modeSetting?.value
+
     init {
         require(Regex("[0-9a-f]{32}").matches(id) && created > 0 && missed in 0..MAX_SETTINGS)
         require(input.isEmpty() || Regex("[a-z0-9_]{1,64}").matches(input))
         require(owner.type == WifiDevice.TV || input.isEmpty())
         require(settings.all { it.type == owner.type })
+        require(customMode == null || pictureMode != null)
         require(settings.size in 1..MAX_SETTINGS && settings.map { it.path }.toSet().size == settings.size)
     }
 }
@@ -87,7 +93,8 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
         val history = read()
         val rolling = copy.kind == CopyKind.AUTOMATIC || copy.kind == CopyKind.BEFORE_RESTORE
         val same = history.copies.filter {
-            it.kind == copy.kind && it.owner == copy.owner && it.input == copy.input
+            it.kind == copy.kind && it.owner == copy.owner && it.input == copy.input &&
+                it.pictureMode.equals(copy.pictureMode, ignoreCase = true)
         }
         // Never rotate manual copies or copies from a previous pairing. A partial automatic
         // read also leaves the last complete snapshot available for recovery.
@@ -178,7 +185,7 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
         "settings" to JSONArray(copy.settings.map {
             json("path" to it.path, "label" to it.label, "kind" to it.kind.name, "value" to it.value)
         }),
-    )
+    ).apply { copy.customMode?.let { put("customMode", it) } }
 
     private fun decode(row: JSONObject) = SettingsCopy(
         row.getString("id"),
@@ -197,6 +204,7 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
             )
         },
         row.getInt("missed"),
+        if (row.has("customMode")) row.get("customMode") as Boolean else null,
     )
 
     private companion object {

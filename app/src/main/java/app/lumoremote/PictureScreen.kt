@@ -54,7 +54,7 @@ internal fun PictureScreen(model: PictureScreenModel, target: String, navigate: 
                         )
                     else if (enabled) SettingsNote(stringResource(R.string.no_picture_settings))
                     if (
-                        data?.tools?.any { it.name == "save_picture_mode" } == true &&
+                        data?.tools?.any { it.name == SAVE_MODE } == true &&
                             data.presets.isNotEmpty()
                     )
                         SettingsButton(

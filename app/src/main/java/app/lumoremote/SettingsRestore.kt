@@ -1,53 +1,28 @@
 /**
- * Plans and verifies a user-selected restore on a single worker. Before writing it compares
- * the reviewed values again and persists a recovery copy through SettingsArchive. Each change uses
- * the destination menu and a fresh hash. A lost connection stops subsequent changes. No actions
- * or pairing data can be restored. Only values confirmed on the destination count as successful.
+ * Applies and verifies a user-selected restore on a single worker. Before writing it compares
+ * the reviewed values again and persists a recovery copy through SettingsArchive. An existing
+ * mode selected for restore also gets its own recovery copy before edits. Each change uses
+ * the destination menu and a fresh hash. A confirmed missing mode is created by PictureModes.
+ * A failed switch stops the restore. Stored actions and pairing data are never replayed.
  */
 package app.lumoremote
 
 import java.io.IOException
-
-internal data class RestoreField(val saved: SavedSetting, val current: SavedSetting?, val available: Boolean) {
-    val matches get() = current?.let(saved::sameValue) == true
-}
-
-internal data class RestorePlan(
-    val source: SettingsCopy,
-    val destination: BackupProfile,
-    val input: String,
-    val preset: String?,
-    val fields: List<RestoreField>,
-) {
-    val selectable = fields.filter { it.available }.map { it.saved.path }.toSet()
-
-    fun selection(paths: Set<String>): List<RestoreField> {
-        requireInput(paths.isNotEmpty() && selectable.containsAll(paths)) { Guidance(R.string.backup_select) }
-        return fields.filter { it.saved.path in paths }
-    }
-}
-
-internal fun SettingsScan.plan(source: SettingsCopy, destination: BackupProfile): RestorePlan {
-    requireInput(destination.accepts(source.owner)) { Guidance(R.string.backup_other_model) }
-    val fields = source.settings.map { saved ->
-        val live = settings[saved.path]
-        val sameInputKnown = !saved.modeDependent && saved.path != BACKUP_MODE || input.isNotEmpty()
-        RestoreField(saved, live?.saved, sameInputKnown && live?.accepts(saved) == true)
-    }
-    return RestorePlan(source, destination, input, settings[BACKUP_MODE]?.saved?.value, fields)
-}
 
 internal data class RestoreReport(
     val updated: Int,
     val matched: Int,
     val problems: List<SavedSetting>,
     val recoverySaved: Boolean,
+    val modeProblem: Guidance? = null,
+    val createdMode: String? = null,
 )
 
 internal class SettingsRestore(
     private val device: Device,
     private val archive: SettingsArchive,
     private val owner: BackupProfile,
+    private val presets: List<String>,
     private val guard: () -> Unit,
 ) {
     private val menus = Menus(device, owner.type.kind)
@@ -62,13 +37,15 @@ internal class SettingsRestore(
         requireInput(source == preview.source && preview.destination == owner && owner.accepts(source.owner)) {
             Guidance(R.string.issue_active_pairing_changed)
         }
-        val requested = preview.selection(selected).sortedBy { it.saved.order }
-        val before = device.scanSettings(owner.type) { onRead(it, false) }
-        val fresh = before.plan(source, owner)
+        val reviewed = preview.selection(selected)
+        val before = device.scanSettings(owner.type, presets) { onRead(it, false) }
+        val fresh = before.plan(source, owner, device)
         requireInput(
             fresh.input == preview.input && fresh.preset == preview.preset &&
-                fresh.fields.filter { it.saved.path in selected } == preview.fields.filter { it.saved.path in selected }
+                (BACKUP_MODE !in selected || fresh.bases == preview.bases) &&
+                fresh.fields.filter { it.saved.path in selected } == reviewed
         ) { Guidance(R.string.backup_changed) }
+        val requested = reviewed.sortedBy { it.saved.order }
         if (requested.all { it.matches }) {
             return RestoreReport(0, requested.size, emptyList(), false)
         }
@@ -79,6 +56,7 @@ internal class SettingsRestore(
         archive.save(before.copyFor(owner, CopyKind.BEFORE_RESTORE))
         var expectedPreset = preview.preset
         var stop = false
+        var modeProblem: Guidance? = null
         val changed = mutableSetOf<String>()
         val confirmed = mutableSetOf<String>()
         val invalidated = mutableSetOf<String>()
@@ -92,15 +70,19 @@ internal class SettingsRestore(
                     confirmed += setting.path
                     continue
                 }
-                val result = update(setting, preview.input, expectedPreset)
+                val result = if (setting.path == BACKUP_MODE) {
+                    selectMode(preview, requested)
+                    expectedPreset = setting.value
+                    true
+                } else update(setting, preview.input, expectedPreset)
                 if (result) {
                     changed += setting.path
                     if (setting.order < 2) invalidated += setting.group
                 }
                 confirmed += setting.path
-                if (setting.path == BACKUP_MODE) expectedPreset = setting.value
             } catch (failure: Exception) {
                 val stale = (failure as? GuidedFailure)?.reason?.id
+                if (setting.path == BACKUP_MODE) modeProblem = failure.userMessage()
                 if (failure is IOException || failure is SecurityException || setting.path == BACKUP_MODE ||
                     failure is RemoteException && failure.result in setOf("AUTH_TOKEN_INVALID", "UNAUTHORIZED") ||
                     stale in setOf(R.string.issue_active_pairing_changed, R.string.issue_picture_context)
@@ -111,18 +93,51 @@ internal class SettingsRestore(
         if (!stop) {
             val final = runCatching {
                 guard()
-                device.scanSettings(owner.type) { onRead(it, true) }.also { check(it.input == preview.input) }
+                device.scanSettings(owner.type, presets) { onRead(it, true) }.also { check(it.input == preview.input) }
             }.getOrNull()
-            if (final != null) {
-                for (field in requested) {
-                    val actual = final.settings[field.saved.path]?.saved
-                    if (actual == null || !field.saved.sameValue(actual)) confirmed -= field.saved.path
-                }
+            for ((setting) in requested) {
+                val actual = final?.settings?.get(setting.path)?.saved
+                if (actual == null || !setting.sameValue(actual) ||
+                    setting.modeDependent && !final.preset.equals(expectedPreset, true)
+                ) confirmed -= setting.path
             }
         }
         val problems = requested.map { it.saved }.filter { it.path !in confirmed }
         val updates = confirmed.count { it in changed }
-        return RestoreReport(updates, confirmed.size - updates, problems, true)
+        val created = preview.newMode?.takeIf { BACKUP_MODE in confirmed }
+        return RestoreReport(updates, confirmed.size - updates, problems, true, modeProblem, created)
+    }
+
+    private fun selectMode(plan: RestorePlan, requested: List<RestoreField>) {
+        val name = checkNotNull(plan.source.pictureMode)
+        val original = checkNotNull(plan.preset)
+        val modes = PictureModes(device)
+        if (plan.newMode != null) {
+            val levels = requested.map { it.saved }
+                .filter { it.folder == "picture" && it.kind == ControlKind.RANGE }
+                .associate { it.path to it.value }
+            modes.recreate(name, checkNotNull(plan.base), plan.input, original, levels)
+        } else {
+            modes.select(name) { current ->
+                requireInput(current.removeSuffix("*").equals(original, true) &&
+                    device.backupInput(owner.type) == plan.input
+                ) { Guidance(R.string.issue_picture_context) }
+                guard()
+            }
+        }
+        requireInput(device.backupInput(owner.type) == plan.input && device.picturePreset().equals(name, true)) {
+            Guidance(R.string.issue_picture_context)
+        }
+        // The user requested this switch. Only now can we read the destination mode's own
+        // settings. Do not switch away to collect any other modes.
+        if (plan.newMode == null && requested.any { it.saved.modeDependent }) {
+            val target = device.scanSettings(owner.type, presets, pictureOnly = true)
+            requireInput(target.input == plan.input && target.preset.equals(name, true)) {
+                Guidance(R.string.issue_picture_context)
+            }
+            guard()
+            archive.save(target.copyFor(owner, CopyKind.BEFORE_RESTORE))
+        }
     }
 
     private fun update(value: SavedSetting, input: String, preset: String?): Boolean {
@@ -137,21 +152,12 @@ internal class SettingsRestore(
             guard()
             requireInput(
                 input == device.backupInput(owner.type) &&
-                    (!value.modeDependent || preset == null || device.picturePreset().equals(preset, true))
+                    (!value.modeDependent || device.picturePreset().equals(preset, true))
             ) { Guidance(R.string.issue_picture_context) }
             guard()
         }
 
-        if (value.path == BACKUP_MODE) {
-            PictureModes(device).select(value.value) { currentMode ->
-                requireInput(preset == null || currentMode.removeSuffix("*").equals(preset, true)) {
-                    Guidance(R.string.issue_picture_context)
-                }
-                beforeWrite()
-            }
-        } else {
-            menus.change(folder, name, value.value, item) { beforeWrite() }
-        }
+        menus.change(folder, name, value.value, item) { beforeWrite() }
         return true
     }
 }

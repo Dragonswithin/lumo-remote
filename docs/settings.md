@@ -88,7 +88,9 @@ Open the selected TV or soundbar’s **Network → Network details**. The availa
 
 ### Backups
 
-**Save a copy now** is at the top of the selected device’s backup page. It becomes available after Lumo verifies that device on the local network. The automatic backup switch applies only to that unit. Each TV has copies by input. Each soundbar has one set of preferences across its inputs. Old backups stay on your phone. A copy from another device of the same type and model can be reviewed and applied after confirmation. Other models have no restore button.
+**Save a copy now** is at the top of the selected device’s backup page. It becomes available after Lumo verifies that device on the local network. The automatic backup switch applies only to that unit. TV copies are separate for each input and picture mode name. A trailing asterisk marks a modified mode. Lumo reads only the active mode when backing up. Each soundbar has one set of preferences across its inputs. Old backups stay on your phone. A copy from another device of the same type and model can be reviewed and applied after confirmation. Other models have no restore button.
+
+During a [picture restore](../README.md#back-up-or-restore-tv-settings), Lumo selects the saved mode by name on the current input. If that mode is missing, the review offers a starting preset when the TV supports creating a custom mode. Unchecking a required mode also unchecks its picture and calibration settings. Lumo skips those adjustments if it cannot select the saved mode.
 
 Network configuration, device and receiver names, credentials, PINs and reset actions stay out of saved copies. Input labels are separate and can be backed up.
 

@@ -1,6 +1,7 @@
 /**
  * Reads and edits picture modes on workers. The TV stores its modes. Each write is verified. If a
- * save fails, restoration is attempted and any incomplete rollback is reported.
+ * save fails, restoration is attempted and any incomplete rollback is reported. Restoring a
+ * missing mode can temporarily use one selected level when the TV requires an edited preset.
  */
 package app.lumoremote
 
@@ -9,7 +10,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal const val EDIT_MODES = "picture/picture_mode_edit"
-private const val MODE = "/menu_native/dynamic/tv_settings/picture/picture_mode"
+internal const val PICTURE_MODE_PATH = "/menu_native/dynamic/tv_settings/$BACKUP_MODE"
+internal const val SAVE_MODE = "save_picture_mode"
+
+internal fun JSONObject.picturePresets(): List<String> {
+    val values = optJSONArray("SYSTEM_PICTURE_MODES")?.values() ?: return emptyList()
+    return values.map {
+        val name = (it as? String)?.removeSuffix("*") ?: return emptyList()
+        if (!safeDeviceText(name)) return emptyList()
+        name
+    }
+}
 
 private fun canonical(value: Any?) = value.toString().removeSuffix("*").lowercase()
 
@@ -18,7 +29,7 @@ internal class ModeSaved(override val reason: Guidance) : IllegalStateException(
 internal class PictureModes(private val device: Device) {
     private val menus = Menus(device, "tv")
 
-    private fun modes() = device.leaf(MODE)
+    private fun modes() = device.leaf(PICTURE_MODE_PATH)
 
     private fun input() = device.inputs().singleOrNull { it.selected }
 
@@ -54,12 +65,7 @@ internal class PictureModes(private val device: Device) {
         cachedPresets[key]?.let {
             return it
         }
-        val found =
-            (device.value(INFO) as JSONObject)
-                .optJSONArray("SYSTEM_PICTURE_MODES")
-                ?.values()
-                .orEmpty()
-                .filterIsInstance<String>()
+        val found = (device.value(INFO) as JSONObject).picturePresets()
         if (found.isNotEmpty()) cachedPresets[key] = found
         return found
     }
@@ -89,12 +95,12 @@ internal class PictureModes(private val device: Device) {
     fun select(name: String, beforeWrite: (String) -> Unit = {}): String {
         val item = modes()
         val target =
-            item.getJSONArray("ELEMENTS").values().find { canonical(it) == canonical(name) }
+            item.getJSONArray("ELEMENTS").values().singleOrNull { canonical(it) == canonical(name) }
                 ?: unavailable(Guidance(R.string.issue_mode_removed))
         if (canonical(item.get("VALUE")) == canonical(target)) return item.getString("VALUE")
         requireInput(writable(item)) { Guidance(R.string.issue_missing_picture_mode) }
         beforeWrite(item.getString("VALUE"))
-        device.modify(MODE, item, target)
+        device.modify(PICTURE_MODE_PATH, item, target)
         val seen =
             settle { canonical(it.get("VALUE")) == canonical(target) }
                 ?: unavailable(Guidance(R.string.issue_mode_switch))
@@ -161,7 +167,25 @@ internal class PictureModes(private val device: Device) {
 
     private data class Edit(val folder: String, val name: String, val old: Any, val target: Any)
 
-    private fun edits(changes: Map<String, String>): List<Edit> {
+    fun offersSave() = saveEnabled() != null
+
+    // A temporarily disabled Save can become available after a level changes. A static,
+    // hidden or read-only action is not evidence that this TV can create a mode.
+    private fun saveEnabled(): Boolean? = try {
+        val action = menus.items(EDIT_MODES)[SAVE_MODE]
+        if (action?.live == null || action.wire.flag("HIDDEN") || action.wire.flag("READONLY") ||
+            action.wire.string("TYPE") != "T_ACTION_V1"
+        ) null else writable(action.wire)
+    } catch (failure: RemoteException) {
+        if (failure.result !in setOf("URI_NOT_FOUND", "INVALID_PARAMETER", "BLOCKED")) throw failure
+        null
+    }
+
+    private fun edits(changes: Map<String, String>, restoring: Boolean): List<Edit> {
+        if (restoring) {
+            val enabled = requireInputValue(saveEnabled()) { Guidance(R.string.issue_mode_action) }
+            if (enabled) return emptyList()
+        }
         val values = mutableListOf<Edit>()
         for ((folder, keys) in changes.keys.groupBy { it.substringBeforeLast('/') }) {
             val items = menus.items(folder)
@@ -169,6 +193,13 @@ internal class PictureModes(private val device: Device) {
                 val name = key.substringAfterLast('/')
                 val setting = items[name]
                 val item = setting?.wire
+                val value = changes.getValue(key)
+                if (restoring) {
+                    val entry = setting?.let { menus.describe(folder, name, it) }
+                    if (entry?.kind != ControlKind.RANGE || entry.inputError(value) != null ||
+                        item == null || item.flag("HIDDEN") || item.isNull("VALUE")
+                    ) continue
+                }
                 requireInput(
                     item != null &&
                         name != "picture_mode" &&
@@ -178,7 +209,6 @@ internal class PictureModes(private val device: Device) {
                 ) {
                     Guidance(R.string.issue_not_in_mode)
                 }
-                val value = changes.getValue(key)
                 val marked =
                     if (name == "color_temperature")
                         item.optJSONArray("ELEMENTS")?.values()?.find {
@@ -186,8 +216,10 @@ internal class PictureModes(private val device: Device) {
                         }
                     else null
                 val target = settingValue(marked?.toString() ?: value, item)
-                if (canonical(item.get("VALUE")) != canonical(target))
+                if (canonical(item.get("VALUE")) != canonical(target)) {
                     values.add(Edit(folder, name, item.get("VALUE"), target))
+                    if (restoring) return values
+                }
             }
         }
         return values.sortedBy {
@@ -195,7 +227,12 @@ internal class PictureModes(private val device: Device) {
         }
     }
 
-    fun create(draft: PictureDraft): String {
+    fun create(draft: PictureDraft) = create(draft, restoring = false)
+
+    fun recreate(name: String, base: String, input: String, original: String, levels: Map<String, String>) =
+        create(PictureDraft(name, base, context(input, original), levels), restoring = true)
+
+    private fun create(draft: PictureDraft, restoring: Boolean): String {
         val name = draft.name.trim()
         pictureNameError(name, emptyList())?.let(::invalidInput)
         val changes = draft.changes
@@ -270,7 +307,7 @@ internal class PictureModes(private val device: Device) {
         var failure: Exception? = null
         try {
             select(base) { checkSelection(it, original) }
-            for (edit in edits(changes)) {
+            for (edit in edits(changes, restoring)) {
                 onBase()
                 menus.change(edit.folder, edit.name, edit.target) { live ->
                     checkDevice(canonical(live) == canonical(edit.old)) {
@@ -281,13 +318,12 @@ internal class PictureModes(private val device: Device) {
                 }
             }
             onBase()
-            requireInput(
-                menus.browse(EDIT_MODES).any { it.name == "save_picture_mode" && it.enabled }
-            ) {
-                Guidance(R.string.issue_save_disabled)
+            requireInput(saveEnabled() == true) {
+                Guidance(if (restoring) R.string.backup_save_disabled else R.string.issue_save_disabled)
             }
-            menus.action(EDIT_MODES, "save_picture_mode", valueName = name) {
+            menus.action(EDIT_MODES, SAVE_MODE, valueName = name) {
                 onBase()
+                requireInput(!listed(modes(), name)) { Guidance(R.string.issue_duplicate_mode) }
                 saveSent = true
             }
             requireInput(settle { listed(it, name) } != null) {
@@ -300,6 +336,13 @@ internal class PictureModes(private val device: Device) {
         val saved = failure == null || (saveSent && (savedAfterFailure(name) ?: incomplete(false)))
         if (!runCatching { restore(saved) }.getOrDefault(false)) incomplete(saved)
         if (!saved) throw checkNotNull(failure)
+        if (restoring) {
+            onInput()
+            val actual = modes()
+            checkDevice(listed(actual, name) && canonical(actual.get("VALUE")) == canonical(name)) {
+                Guidance(R.string.issue_mode_switch)
+            }
+        }
         return verify(name, attempted)
     }
 

@@ -1,7 +1,8 @@
 /**
  * Reads advertised settings and the active TV input over pinned SmartCast on a worker. No writes
  * or persistence. Bounded traversal excludes actions and secrets. A changed input, changed preset
- * or lost connection invalidates a scan. Unsupported submenus count as partial results.
+ * or lost connection invalidates a scan. Unsupported submenus count as partial results. During
+ * restore a picture-only scan can protect an existing mode after the viewer selects it.
  */
 package app.lumoremote
 
@@ -11,9 +12,13 @@ internal data class SettingsScan(
     val input: String,
     val settings: Map<String, LiveSetting>,
     val missed: Int,
+    val presets: List<String>,
 ) {
+    val preset = settings[BACKUP_MODE]?.saved?.value
+
     fun copyFor(owner: BackupProfile, kind: CopyKind) = SettingsCopy(
         uid(), owner, System.currentTimeMillis(), kind, input, settings.values.map { it.saved }, missed,
+        preset?.takeIf { presets.isNotEmpty() }?.let { name -> presets.none { it.equals(name, true) } },
     )
 }
 
@@ -24,7 +29,14 @@ internal fun Device.backupInput(type: WifiDevice): String {
 }
 
 internal fun Device.picturePreset(): String =
-    value("/menu_native/dynamic/tv_settings/$BACKUP_MODE").toString().removeSuffix("*")
+    value(PICTURE_MODE_PATH).toString().removeSuffix("*")
+
+internal fun Device.backupMode(): String? = try {
+    picturePreset()
+} catch (failure: RemoteException) {
+    if (failure.result !in setOf("URI_NOT_FOUND", "INVALID_PARAMETER", "BLOCKED")) throw failure
+    null
+}
 
 internal fun Menus.liveSetting(
     type: WifiDevice,
@@ -40,7 +52,12 @@ internal fun Menus.liveSetting(
     return LiveSetting(saved, entry, parentEnabled && !item.wire.flag("HIDDEN"))
 }
 
-internal fun Device.scanSettings(type: WifiDevice, onRead: (Int) -> Unit = {}): SettingsScan {
+internal fun Device.scanSettings(
+    type: WifiDevice,
+    presets: List<String>,
+    pictureOnly: Boolean = false,
+    onRead: (Int) -> Unit = {},
+): SettingsScan {
     val menus = Menus(this, type.kind)
     val input = backupInput(type)
     val settings = linkedMapOf<String, LiveSetting>()
@@ -54,7 +71,7 @@ internal fun Device.scanSettings(type: WifiDevice, onRead: (Int) -> Unit = {}): 
         queue.addLast(folder to enabled)
     }
 
-    add("", true)
+    add(if (pictureOnly) "picture" else "", true)
     while (queue.isNotEmpty()) {
         val (folder, enabled) = queue.removeFirst()
         val items = try {
@@ -91,9 +108,9 @@ internal fun Device.scanSettings(type: WifiDevice, onRead: (Int) -> Unit = {}): 
         if (settings.isNotEmpty()) onRead(settings.size)
     }
     requireInput(settings.isNotEmpty()) { Guidance(R.string.backup_empty) }
-    val preset = settings[BACKUP_MODE]?.saved?.value
-    requireInput(input == backupInput(type) && (preset == null || picturePreset().equals(preset, true))) {
+    val scan = SettingsScan(input, settings, missed.coerceAtMost(MAX_SETTINGS), presets)
+    requireInput(input == backupInput(type) && (scan.preset == null || picturePreset().equals(scan.preset, true))) {
         Guidance(R.string.issue_picture_context)
     }
-    return SettingsScan(input, settings, missed.coerceAtMost(MAX_SETTINGS))
+    return scan
 }

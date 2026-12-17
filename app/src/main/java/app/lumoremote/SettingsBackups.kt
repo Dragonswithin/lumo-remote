@@ -20,7 +20,13 @@ internal class SettingsBackups(
     private val type = archive.type
     private val revision = AtomicLong()
     private var checked: Check? = null
-    private data class Check(val pair: String, val input: String, val revision: Long, val next: Long)
+    private data class Check(
+        val pair: String,
+        val input: String,
+        val revision: Long,
+        val next: Long,
+        val mode: String?,
+    )
 
     fun changed() {
         revision.incrementAndGet()
@@ -48,7 +54,13 @@ internal class SettingsBackups(
         val version = revision.get()
         val now = System.currentTimeMillis()
         checked?.let {
-            if (it.pair == key && it.input == input && it.revision == version && now < it.next) return null
+            if (it.pair == key && it.input == input && it.revision == version && now < it.next) {
+                // A physical remote can change PIC without changing the input. One pinned read
+                // avoids a full settings scan when the viewer is still using the same preset.
+                if (it.mode == null || !active()) return null
+                val live = PairedDevice.read(record).connect(network).backupMode()
+                if (it.mode.equals(live, true)) return null
+            }
         }
         val previous = archive.all()
         val identity = BackupProfile.savedIdentity(record)
@@ -61,15 +73,18 @@ internal class SettingsBackups(
         val owner = session.profile
         val selected = session.device.backupInput(type)
         archive.returning(owner, selected)?.let { return BackupSuggestion(owner, it) }
+        val mode = if (automatic && type == WifiDevice.TV) session.device.backupMode() else null
         val latest = previous.firstOrNull {
-            it.kind == CopyKind.AUTOMATIC && it.owner == owner && it.input == selected
+            it.kind == CopyKind.AUTOMATIC && it.owner == owner && it.input == selected &&
+                it.pictureMode.equals(mode, ignoreCase = true)
         }
         val interval = 24 * 60 * 60 * 1000L
         val fresh = latest != null && now - latest.created in 0 until interval
-        if (automatic && (!fresh || version != 0L && checked?.revision != version)) {
+        val switched = checked?.let { it.pair == key && it.input == input && !it.mode.equals(mode, true) } == true
+        if (automatic && (!fresh || switched || version != 0L && checked?.revision != version)) {
             session.save(CopyKind.AUTOMATIC)
         }
-        checked = Check(key, input, version, now + 60 * 60 * 1000)
+        checked = Check(key, input, version, now + 60 * 60 * 1000, mode)
         return null
     }
 
@@ -92,7 +107,8 @@ internal class SettingsBackups(
             val source = archive.get(copyId)
             val session = Session(target, active)
             requireInput(session.profile.accepts(source.owner)) { Guidance(R.string.backup_other_model) }
-            session.device.scanSettings(type, onRead).plan(source, session.profile)
+            val scan = session.device.scanSettings(type, session.presets, onRead = onRead)
+            scan.plan(source, session.profile, session.device)
         }
 
     fun restore(
@@ -103,8 +119,9 @@ internal class SettingsBackups(
         onRead: (Int, Boolean) -> Unit = { _, _ -> },
         progress: (Int, Int) -> Unit,
     ): RestoreReport = synchronized(settingsLock) {
-        val session = Session(target, active, writing = true)
-        val restore = SettingsRestore(session.device, archive, session.profile, session::guard)
+        val newMode = plan.newMode?.takeIf { BACKUP_MODE in paths }
+        val session = Session(target, active, writing = true, newMode = newMode)
+        val restore = SettingsRestore(session.device, archive, session.profile, session.presets, session::guard)
         try {
             restore.apply(plan, paths, onRead, progress)
         } finally {
@@ -117,6 +134,7 @@ internal class SettingsBackups(
         val active: () -> Boolean,
         writing: Boolean = false,
         val volumeFor: String? = null,
+        newMode: String? = null,
     ) {
         private val record = selectedDeviceRecord(store.snapshot(), target, type, volumeFor)
         private val paired = PairedDevice.read(record)
@@ -125,16 +143,23 @@ internal class SettingsBackups(
         private val transport = DeviceTransport { endpoint, method, path, body ->
             guard()
             check(endpoint == paired.endpoint)
-            check(method == "GET" ||
-                volumeFor == null && writing && method == "PUT" && body?.string("REQUEST") == "MODIFY")
+            if (method != "GET") {
+                check(volumeFor == null && writing && method == "PUT")
+                // Never replay actions from a copy. Only the reviewed, missing name can be saved.
+                check(body?.string("REQUEST") == "MODIFY" ||
+                    type == WifiDevice.TV && newMode != null && body?.string("REQUEST") == "ACTION" &&
+                    path == "/menu_native/dynamic/tv_settings/$EDIT_MODES/$SAVE_MODE" && body.opt("VALUE") == newMode)
+            }
             network.exchange(endpoint, method, path, body)
         }
         val device = paired.connect(transport)
         val profile: BackupProfile
+        val presets: List<String>
 
         init {
             device.requirePower(type)
             val (_, info) = transport.inspectDevice(paired.endpoint, type)
+            presets = if (type == WifiDevice.TV) info.picturePresets() else emptyList()
             profile = BackupProfile.verified(record, info, type) { identity, pairing ->
                 // Older soundbars publish a model only in their LAN service attributes. Reuse a
                 // previous reading for this verified unit so edits don't each need a new search.
@@ -153,7 +178,7 @@ internal class SettingsBackups(
         }
 
         fun save(kind: CopyKind, onRead: (Int) -> Unit = {}): SettingsCopy {
-            val scan = device.scanSettings(type, onRead)
+            val scan = device.scanSettings(type, presets, onRead = onRead)
             guard()
             val copy = archive.save(scan.copyFor(profile, kind))
             requireInput(kind != CopyKind.BEFORE_RESET || copy.missed == 0) {

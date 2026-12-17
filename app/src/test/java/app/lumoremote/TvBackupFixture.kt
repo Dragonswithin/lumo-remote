@@ -1,10 +1,11 @@
 /**
  * Simulates a pinned TV with dynamic menu hashes and input, preset and firmware changes for JVM
- * tests. Runs synchronously, with only in-memory files. Wrong credentials, actions, unknown
+ * tests. Runs synchronously, with only in-memory files. Wrong credentials, unapproved actions, unknown
  * endpoints or hashes and commands sent to the wrong unit immediately fail the test.
  */
 package app.lumoremote
 
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -27,6 +28,16 @@ internal class TvBackupFixture : DeviceTransport {
     var ignoreWrite = ""
     var pretendsToBeBar = false
     var maxBrightness = 100
+    var presets = listOf("Standard", "Cinema")
+    var modes = listOf("Standard", "Cinema*")
+    var offersSave = true
+    var requiresEdit = false
+    var rejectSave = false
+    var loseReply = false
+    val saveNames = mutableListOf<String>()
+    val writesByMode = mutableListOf<Pair<String, String>>()
+    private val savedLevels = mutableMapOf<String, Map<String, Any>>()
+    private val savePath = "$EDIT_MODES/$SAVE_MODE"
     var afterWrite: () -> Unit = {}
     var afterMenu: (String) -> Unit = {}
     var target = ""
@@ -81,6 +92,7 @@ internal class TvBackupFixture : DeviceTransport {
         val name = path.substringAfterLast('/')
         val type = when (name) {
             "brightness" -> "T_VALUE_V1"
+            "picture_mode" -> "T_LIST_X_V1"
             "name_input" -> "T_DEVICE_V1"
             else -> "T_LIST_V1"
         }
@@ -98,7 +110,7 @@ internal class TvBackupFixture : DeviceTransport {
         }
         if (type == "T_DEVICE_V1") return item
         val options = when (name) {
-            "picture_mode" -> listOf("Standard", "Cinema*")
+            "picture_mode" -> modes
             "color_temperature" -> listOf("Cool", "Warm*")
             "power_mode" -> listOf("Quick Start", "Eco Mode")
             "auto_power_off_timer" -> listOf("Off", "10 minutes")
@@ -109,6 +121,29 @@ internal class TvBackupFixture : DeviceTransport {
 
     private fun response(items: List<JSONObject>) = DeviceReply(json("ITEMS" to JSONArray(items)), peer.pin!!)
 
+    private fun saveAction(dynamic: Boolean): JSONObject {
+        val entry = json("CNAME" to SAVE_MODE, "TYPE" to "T_ACTION_V1")
+        if (dynamic) {
+            requested[savePath] = ++counter
+            entry.put("HASHVAL", counter).put("ENABLED", !requiresEdit || values["picture/brightness"] != 50)
+            if (savePath == readonly) entry.put("READONLY", true)
+            if (savePath == hidden) entry.put("HIDDEN", true)
+        }
+        return entry
+    }
+
+    private fun rememberPicture() {
+        val original = values.getValue(BACKUP_MODE).toString()
+        savedLevels[original] = values.filterKeys { it.startsWith("picture/") && it != BACKUP_MODE }
+    }
+
+    private fun switch(name: String) {
+        assertTrue(name in modes)
+        rememberPicture()
+        values[BACKUP_MODE] = name
+        values.putAll(savedLevels[name] ?: mapOf("picture/brightness" to 50))
+    }
+
     override fun exchange(device: Endpoint, method: String, path: String, body: JSONObject?): DeviceReply {
         assertEquals(peer, device)
         if (method == "GET") reads += path
@@ -117,6 +152,7 @@ internal class TvBackupFixture : DeviceTransport {
             INFO -> return value(json(
                 "SETTINGS_ROOT" to if (pretendsToBeBar) "audio_settings" else "tv_settings",
                 "SERIAL_NUMBER" to serial, "MODEL_NAME" to model, "NAME" to "User display name",
+                "SYSTEM_PICTURE_MODES" to JSONArray(presets),
             ))
             "/state/device/power_mode" -> return response(
                 listOf(json("CNAME" to "power_mode", "VALUE" to if (powered) 1 else 0))
@@ -128,6 +164,23 @@ internal class TvBackupFixture : DeviceTransport {
         assertTrue("Sensitive folder $folder", folder.substringBefore('/') !in listOf("network", "cast"))
         assertFalse(folder.startsWith(MOBILE_DEVICES))
         if (method == "PUT") {
+            writesByMode += values.getValue(BACKUP_MODE).toString() to folder
+            if (folder == savePath) {
+                assertTrue(dynamic && offersSave && (!requiresEdit || values["picture/brightness"] != 50))
+                assertEquals("ACTION", body!!.string("REQUEST"))
+                assertEquals(requested[folder], body.getInt("HASHVAL"))
+                val name = body.getString("VALUE")
+                assertNull(pictureNameError(name, modes))
+                saveNames += name
+                writes += folder
+                if (rejectSave) throw RemoteException("Save declined", "BLOCKED")
+                modes += name
+                rememberPicture()
+                values[BACKUP_MODE] = name
+                afterWrite()
+                if (loseReply) throw IOException("lost save reply")
+                return response(emptyList())
+            }
             assertTrue(dynamic && folder in values)
             assertEquals("MODIFY", body!!.string("REQUEST"))
             assertEquals(requested[folder], body.getInt("HASHVAL"))
@@ -136,11 +189,15 @@ internal class TvBackupFixture : DeviceTransport {
                 assertEquals("target-metadata", details.string("METADATA"))
                 details.getString("NAME")
             } else body.get("VALUE")
-            if (folder != ignoreWrite) values[folder] = new
-            if (folder == BACKUP_MODE) values["picture/brightness"] = 50
+            if (folder != ignoreWrite) {
+                if (folder == BACKUP_MODE) switch(new.toString()) else values[folder] = new
+            }
             writes += folder
             afterWrite()
             return response(emptyList())
+        }
+        if (folder == EDIT_MODES || folder == savePath) {
+            return response(if (offersSave) listOf(saveAction(dynamic)) else emptyList())
         }
         if (folder in values) return response(listOf(setting(folder, dynamic)))
         if (folder.isNotEmpty() && folder == missingFolder) throw RemoteException("missing", "URI_NOT_FOUND")

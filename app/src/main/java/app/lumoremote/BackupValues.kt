@@ -62,6 +62,7 @@ private fun WifiDevice.copyable(path: String, kind: ControlKind): Boolean {
         }
     }
     if (kind == ControlKind.TEXT) return inputFolder.matches(folder) && name == "name_input"
+    if (path == BACKUP_MODE) return kind == ControlKind.CHOICE
     if (kind != ControlKind.CHOICE && kind != ControlKind.RANGE) return false
     if (folder == "devices/name_input" || name == "name_input") return false
     if (folder.startsWith(TV_ADMIN)) {
@@ -153,7 +154,8 @@ internal data class SavedSetting(
 
     // Presets can reset subordinate controls. Language and power management go last.
     val order: Int get() = when (path) {
-        BACKUP_MODE, "audio/equalizer/audio_mode", "audio/eq", "system/country" -> 0
+        BACKUP_MODE -> -1
+        "audio/equalizer/audio_mode", "audio/eq", "system/country" -> 0
         "picture/more_picture/color_temperature", "audio/tv_speakers",
         "picture/auto_brightness_control", "system/local_time_settings/automatic_time" -> 1
         "system/menu_language" -> 3
@@ -178,7 +180,8 @@ internal data class SavedSetting(
 
         fun from(type: WifiDevice, folder: String, entry: MenuEntry): SavedSetting? {
             val path = "$folder/${entry.name}"
-            if (entry.fixed || !type.copyable(path, entry.kind)) return null
+            // Even when the selector is locked, its name still identifies the saved adjustments.
+            if (entry.fixed && path != BACKUP_MODE || !type.copyable(path, entry.kind)) return null
             val raw = entry.value ?: return null
             val value = normalizeSetting(path, raw)
             if (!validValue(type, entry.kind, value)) return null

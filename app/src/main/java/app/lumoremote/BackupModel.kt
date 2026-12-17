@@ -1,7 +1,7 @@
 /**
  * Owns the foreground backup check, saved-copy list and restore selection for one remote. The
- * main thread changes presentation state only. A dedicated worker performs all device and file
- * I/O. Leaving invalidates callbacks and stops subsequent commands. Failures use fixed guidance.
+ * main thread validates the starting preset and keeps picture selections together. A worker handles
+ * device and file I/O. Leaving cancels callbacks and further commands. Failures use fixed guidance.
  */
 package app.lumoremote
 
@@ -157,7 +157,12 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
     fun select(paths: Set<String>, add: Boolean) {
         val current = plan ?: return
         if (busy || !current.selectable.containsAll(paths)) return
-        checked = if (add) checked + paths else checked - paths
+        checked = current.choose(checked, paths, add)
+    }
+
+    fun startingPreset(name: String) {
+        val current = plan ?: return
+        if (!busy && name in current.bases && BACKUP_MODE in checked) plan = current.copy(base = name)
     }
 
     fun apply() {
@@ -165,6 +170,7 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
         val preview = plan ?: return
         val paths = checked
         if (busy || paths.isEmpty() || !preview.selectable.containsAll(paths)) return
+        if (preview.newMode != null && BACKUP_MODE in paths && preview.base !in preview.bases) return
         restoring = true
         task(R.string.backup_preparing, { active ->
             val reading = { count: Int, verify: Boolean -> scanned(active, count, verify) }

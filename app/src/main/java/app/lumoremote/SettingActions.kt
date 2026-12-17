@@ -53,6 +53,6 @@ internal val resetActions =
     )
 internal val namedActions =
     mapOf(
-        "picture/picture_mode_edit/save_picture_mode" to
+        "$EDIT_MODES/$SAVE_MODE" to
             R.string.confirm_picture_picture_mode_edit_save_picture_mode
     )
