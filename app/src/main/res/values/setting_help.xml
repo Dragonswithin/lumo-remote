@@ -75,7 +75,7 @@
     <string name="help_gamma">How quickly the picture brightens from black. Higher numbers look darker and deeper (for a dark room). Lower numbers look brighter (for a bright room).</string>
     <string name="help_hidden_network_info">Joins a Wi-Fi network that does not broadcast its name.</string>
     <string name="help_hdmi_color">Full UHD Color can enable 4K at 60 Hz on this HDMI port. Changing it may briefly interrupt the picture. Switching inputs in Lumo keeps this setting.</string>
-    <string name="help_hide_input">Removes this input from the TV\'s input list.</string>
+    <string name="help_hide_input">Choose Hidden to remove this input from the TV’s input list and Lumo’s. Choose Visible to show it again.</string>
     <string name="help_limit_ad_tracking">When on, the TV\'s advertising ID is not used for personalized ads (see Privacy).</string>
     <string name="help_lip_sync">Delays the sound to match the picture when voices are out of step with lip movement.</string>
     <string name="help_lut_selection_computer">A custom 3D color-correction table (3D LUT) loaded by calibration software, for the Computer color temperature.</string>

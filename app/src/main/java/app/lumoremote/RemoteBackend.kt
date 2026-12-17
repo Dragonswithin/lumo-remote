@@ -651,7 +651,8 @@ internal data class TvState(
     val playbackProfileId: String?,
     val foregroundApp: String?,
 ) {
-    val selected = inputs.singleOrNull { it.selected }?.takeIf { it.availableOnRemote }
+    val selected = inputs.singleOrNull { it.selected }?.takeIf { it.enabledOnRemote }
     val smartCast = selected?.smartCast == true
-    val hasInputs = inputs.any { it.availableOnRemote }
+    // Keep the long press for input settings available even if every port is hidden.
+    val hasInputs = inputs.any { it.enabledOnRemote }
 }

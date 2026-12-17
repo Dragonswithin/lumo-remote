@@ -1,6 +1,6 @@
 /**
- * Exercises single-button input switches, per-port UHD edits and app detection against in-memory firmware. JVM
- * assertions check replies synchronously without disk, network or persistent state.
+ * Exercises input visibility, switching, per-port UHD edits and app detection against in-memory
+ * firmware. JVM assertions check replies synchronously without disk, network or persistent state.
  */
 package app.lumoremote
 
@@ -11,6 +11,7 @@ import org.junit.Test
 
 class TvInputsTest {
     private val colors = mutableMapOf("hdmi1" to "On", "hdmi3" to "Off", "hdmi4" to "Off")
+    private val visibility = mutableMapOf<String, Any>()
     private val writes = mutableListOf<Pair<String, String>>()
     private var selected = "hdmi1"
     private var locked = emptySet<String>()
@@ -96,7 +97,7 @@ class TvInputsTest {
                                             "CUSTOM_NAME" to
                                                 if (it == "hdmi1" || it == "hdmi3") "Console"
                                                 else "",
-                                        )
+                                        ).put("VISIBLE", visibility[it])
                                     }
                             listing(json("VALUE" to JSONArray(rows)))
                         }
@@ -150,6 +151,50 @@ class TvInputsTest {
             },
             Endpoint("192.0.2.12", 7345, "fixture", "fixture-token"),
         )
+
+    @Test
+    fun refreshingThePickerHidesEnabledPortsAndRestoresThemWithoutReadingPortMenus() {
+        val original = options()
+        visibility["hdmi1"] = true
+        visibility["hdmi2"] = false
+        visibility["hdmi3"] = "FALSE"
+        visibility["hdmi4"] = JSONObject.NULL
+        visibility["hdmi6"] = true
+        val refreshed = tv.currentInputs(null)
+        assertEquals(listOf("Console", "HDMI4", "HDMI5", "CAST"), options(refreshed).map { it.label })
+        assertEquals("hdmi1", options(refreshed).single { it.selected }.id)
+        assertEquals(2, inputReads)
+        visibility["hdmi2"] = true
+        visibility["hdmi3"] = "TRUE"
+        assertEquals(original, options(tv.currentInputs(null)))
+        assertEquals(0, portReads)
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun hiddenActiveInputKeepsItsLabelSignalAndAccessToSettingsButHasNoButton() {
+        visibility["hdmi1"] = false
+        val input = tv.inputs().single { it.selected }
+        val state = TvState(listOf(input), null, "", null, null)
+        assertTrue(state.hasInputs)
+        assertEquals("Console", state.selected?.label)
+        assertNotNull(HandsetSignal { 0L }.observe(state.selected))
+        assertTrue(state.handsetOptions(true).isEmpty())
+        selected = "cast"
+        visibility["cast"] = false
+        val cast = state.copy(inputs = tv.inputs(), foregroundApp = "0/$CAST_BACKDROP")
+        assertTrue(cast.smartCast)
+        assertFalse(cast.handsetOptions(true).any { it.id == "cast" || it.wallpaper })
+    }
+
+    @Test
+    fun staleButtonCannotSwitchToAnInputHiddenSinceThePickerOpened() {
+        val button = options().single { it.id == "hdmi2" }
+        visibility[button.id] = false
+        assertThrows(IllegalStateException::class.java) { tv.selectInput(button.id) }
+        assertEquals(0, currentReads)
+        assertTrue(writes.isEmpty())
+    }
 
     @Test
     fun normalStatusReadsOnlyTheCurrentNameAndKeepsTheSameListUntilSelectionChanges() {

@@ -31,8 +31,12 @@ permission to change the value answer different questions.
    See [input and latency observations](picture-compatibility.md) for a measured
    example, including a display artifact at 4K.
 
+Lumo reads `VISIBLE` separately from `ENABLED` in `devices/current_inputs`. A false visibility
+flag removes a port from the input picker and Home choices. Firmware that omits the flag keeps
+the existing choices. The active input can still report its name and signal while hidden.
+
 SmartCast can hide an HDMI port’s Full UHD Color switch while that port remains available.
-Each HDMI port has one button. Selecting it sends only the input command. The visible remote
+Each visible HDMI port has one button. Selecting it sends only the input command. The visible remote
 reads the active HDMI signal separately from display information. It shows recognized resolution,
 refresh rate and dynamic range values, and drops late replies after a source change. An unknown
 signal leaves the input name and button usable. Signal detection never changes a port setting.
@@ -196,9 +200,9 @@ previous input. A successful API check from the phone verifies only the phone’
 When terms are pending or the local app switch is off, the Home input can replace the Home app.
 Lumo saves the source ID with the TV. The monitor checks the active input even if the SmartCast
 agreement screen appears before a foreground app is reported. Before an automatic return, it
-checks that the TV is awake, SmartCast is still selected, the destination is enabled and the
-pairing and Home choice still match. Opening the terms guide pauses both Home actions for that
-TV. Neither the input choice nor a return changes Full UHD Color.
+checks that the TV is awake, SmartCast is still selected, the destination is enabled and visible,
+and the pairing and Home choice still match. Opening the terms guide pauses both Home actions
+for that TV. Neither the input choice nor a return changes Full UHD Color.
 
 An input can also be chosen as Home while TV apps are allowed. Lumo saves `home_prefers_input`
 with the TV beside the source ID, and the input then takes the place of the Home app on that TV.

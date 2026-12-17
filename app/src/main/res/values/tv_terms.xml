@@ -56,7 +56,7 @@
     <string name="home_input_none">Don’t switch inputs</string>
     <string name="home_input_unavailable">Saved input unavailable</string>
     <string name="choose_home_input">Choose a Home input</string>
-    <string name="home_input_retry">Turn on the TV to check for available inputs.</string>
+    <string name="home_input_retry">Check that the TV is on and at least one input is visible. Hold Current input on the remote to change visibility.</string>
     <string name="home_input_needed">Choose a Home input or turn on volume sync to use background controls.</string>
     <string name="input_and_volume_sync">Home input and volume sync</string>
     <string name="notify_input">Home input control is active</string>

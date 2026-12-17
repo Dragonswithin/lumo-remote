@@ -1,7 +1,8 @@
 /**
- * Reads TV ports and confirms source changes on a worker. Input selection only writes the TV's
- * current input. It never reads or changes HDMI color settings. No persistence. Missing ports
- * fail validation, and an unconfirmed switch returns false.
+ * Reads TV ports and confirms source changes on a worker. Hidden inputs still report status
+ * but cannot be selected. Switching only writes the current input and never reads or changes
+ * HDMI color settings. No persistence. Missing ports fail validation, and an unconfirmed switch
+ * returns false.
  */
 package app.lumoremote
 
@@ -13,12 +14,16 @@ internal data class TvInput(
     val customName: String,
     val enabled: Boolean,
     val selected: Boolean,
+    val visible: Boolean = true,
 ) {
     val label
         get() = customName.ifBlank { name }
 
-    val availableOnRemote
+    val enabledOnRemote
         get() = enabled && id.lowercase() !in listOf("airplay", "watchfree")
+
+    val availableOnRemote
+        get() = enabledOnRemote && visible
 
     val smartCast
         get() = id.equals("cast", true) || id.equals("smartcast", true)
@@ -38,6 +43,7 @@ internal fun Device.inputs() =
             it.string("CUSTOM_NAME"),
             it.flag("ENABLED"),
             it.flag("SELECTED"),
+            it.optBoolean("VISIBLE", true),
         )
     }
 

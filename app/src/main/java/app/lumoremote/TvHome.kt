@@ -2,9 +2,9 @@
  * Owns the paired TV's Home input. Workers use DeviceStore for the input ID and for the flag that
  * keeps it as Home while TV apps are allowed, and recheck the TV before switching. A restricted TV
  * with no preference starts with the current usable input, and an explicit empty choice disables
- * its return. An allowed TV returns only from SmartCast's own Home screen. Unavailable inputs and
- * stale requests never pick another port. User actions report errors. The monitor retries missed
- * reads on a later pass.
+ * its return. An allowed TV returns only from SmartCast's own Home screen. A hidden or unavailable
+ * Home input stays saved. Lumo never substitutes another port. User actions report errors. The
+ * monitor retries missed reads on a later pass.
  */
 package app.lumoremote
 
@@ -132,6 +132,7 @@ internal class TvHome(private val store: DeviceStore, private val apps: TvAppAcc
             if (automatic) {
                 val live = device.inputs()
                 if (live.singleOrNull { it.selected }?.smartCast != true) return@switchInput false
+                if (live.none { it.id == choice && it.homeEligible }) return@switchInput false
                 if (latest.appsAllowed && !device.visibleApp(live).isStockHome())
                     return@switchInput false
             }

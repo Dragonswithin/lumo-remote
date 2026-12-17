@@ -40,7 +40,7 @@ internal class HandsetSignal(private val now: () -> Long) {
         private set
 
     fun observe(input: TvInput?, refresh: Boolean = false): Read? {
-        val active = input?.takeIf { it.selected && it.availableOnRemote && it.id.startsWith("hdmi", true) }?.id
+        val active = input?.takeIf { it.selected && it.enabledOnRemote && it.id.startsWith("hdmi", true) }?.id
         if (port != active) {
             port = active
             pending = null

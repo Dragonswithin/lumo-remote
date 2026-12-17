@@ -21,6 +21,7 @@ class TvHomeTest {
     private var power = 1
     private var accepted = false
     private var missing = ""
+    private var hidden = ""
     private val writes = mutableListOf<String>()
     private var beforeHash: () -> Unit = {}
     private val stockHome = "http://127.0.0.1:12345/scfs/sctv/main.html#/home"
@@ -55,6 +56,7 @@ class TvHomeTest {
                                         "CNAME" to id,
                                         "NAME" to name,
                                         "ENABLED" to (id != missing),
+                                        "VISIBLE" to (id != hidden),
                                         "CUSTOM_NAME" to
                                             if (id.startsWith("hdmi")) "Console" else "",
                                         "SELECTED" to (id == selected),
@@ -149,6 +151,28 @@ class TvHomeTest {
         store.update { selectDevice(it, first) }
         assertEquals("hdmi1", active().returnInput)
         assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun hiddenPortsStayOutOfHomeChoicesAndAStoredChoiceReturnsWhenVisible() {
+        val id = add("first")
+        hidden = selected
+        assertEquals(listOf("hdmi2", "tuner"), home.inputs(id).map { it.id })
+        assertNull(active().homeInput)
+        assertThrows(IllegalArgumentException::class.java) { home.choose(id, hidden) }
+        home.choose(id, "hdmi2")
+        selected = "cast"
+        hidden = "hdmi2"
+        assertThrows(IllegalStateException::class.java) { home.go(active(), true) { true } }
+        assertEquals("hdmi2", active().homeInput)
+        hidden = ""
+        beforeHash = { hidden = "hdmi2" }
+        assertFalse(home.go(active(), true) { true })
+        assertTrue(writes.isEmpty())
+        hidden = ""
+        beforeHash = {}
+        assertTrue(home.go(active(), true) { true })
+        assertEquals(listOf("hdmi2"), writes)
     }
 
     @Test

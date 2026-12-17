@@ -27,7 +27,7 @@
     <string name="issue_missing_bar">Choose a soundbar in Volume controls.</string>
     <string name="issue_bar_input">Choose an available soundbar input.</string>
     <string name="issue_select_app">Choose an available TV app.</string>
-    <string name="issue_select_input">Choose an enabled input.</string>
+    <string name="issue_select_input">Choose a visible, enabled input.</string>
     <string name="issue_sync_route">Choose Both before enabling sync and use a percentage from 0 to 100.</string>
     <string name="issue_select_value">Choose one of the available values.</string>
     <string name="issue_wifi_now_open">Choose the network again. It now appears open.</string>
