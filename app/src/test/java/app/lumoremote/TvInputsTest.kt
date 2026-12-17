@@ -35,6 +35,9 @@ class TvInputsTest {
         val buttons = home.handsetOptions(plain, true)
         assertEquals("SmartCast", buttons.single { it.selected }.label)
         assertEquals(listOf("SmartCast", "Chromecast"), inputRows(buttons) { it.id }.first().map { it.label })
+        val caps = listOf(cast.copy(name = "SMARTCAST"))
+        val pair = home.copy(inputs = caps).handsetOptions(caps.inputOptions(emptyMap()), true)
+        assertEquals(listOf("SMARTCAST", "CHROMECAST"), pair.map { it.label })
         val idle = home.copy(foregroundApp = "0/$CAST_BACKDROP")
         val chosen = idle.handsetOptions(plain, true).single { it.selected }
         assertTrue(chosen.wallpaper)

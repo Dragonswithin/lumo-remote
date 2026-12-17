@@ -1,11 +1,13 @@
 /**
  * Presents an adaptive input or preset picker anchored to the handset on the UI thread. The caller
- * owns dismissal and sends the selected value. No I/O, storage or device errors occur here.
+ * owns dismissal and sends the selected value. Input buttons share one measured label size.
+ * No I/O, storage or device errors occur here.
  */
 package app.lumoremote
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,10 +19,41 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+
+private val pickerPadding = 10.dp
+private val buttonPadding = 6.dp
+private val buttonGap = 6.dp
+
+// Fit the whole grid at once. Exceptionally long custom names can wrap at the minimum.
+internal fun inputLabelSize(labels: List<String>, fits: (String, Int) -> Boolean): Int =
+    (KEY_LABEL_SP downTo 13).firstOrNull { size -> labels.all { fits(it, size) } } ?: 12
+
+@Composable
+private fun inputLabelStyle(labels: List<String>, width: Dp) = with(LocalDensity.current) {
+    val measurer = rememberTextMeasurer()
+    val style = keyLabelStyle()
+    val check = selectionCheckStyle()
+    remember(labels, width, style, check, measurer, this) {
+        // Reserve the check on every button, so switching never resizes the list.
+        val column = (width.roundToPx() - 2 * pickerPadding.roundToPx() - buttonGap.roundToPx()) / 2
+        val checkWidth = measurer.measure(SELECTION_CHECK, check).size.width
+        val space = (column - 2 * buttonPadding.roundToPx() - checkWidth).coerceAtLeast(1)
+        val size = inputLabelSize(labels) { label, sp ->
+            !measurer.measure(
+                label,
+                style.copy(fontSize = sp.sp),
+                maxLines = 1,
+                constraints = Constraints(maxWidth = space),
+            ).hasVisualOverflow
+        }
+        style.copy(fontSize = size.sp)
+    }
+}
 
 // Start one check after the cached buttons are on screen, never on recomposition.
 @Composable
@@ -100,8 +133,8 @@ internal fun <T> HandsetPicker(
                 .border(3.dp, Color(0xFF1C221E), keyShape)
                 .semantics { paneTitle = title }
                 .verticalScroll(rememberScrollState())
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(pickerPadding),
+            verticalArrangement = Arrangement.spacedBy(buttonGap),
         ) {
             if (options.isNullOrEmpty())
                 KeyLabel(
@@ -114,9 +147,11 @@ internal fun <T> HandsetPicker(
             val rows =
                 if (group == null) options.orEmpty().chunked(columns)
                 else inputRows(options.orEmpty(), group)
+            val labels = options.orEmpty().associateWith { label(it) }
+            val style = if (group == null) keyLabelStyle() else inputLabelStyle(labels.values.toList(), width)
             for (pair in rows) Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(buttonGap),
             ) {
                 for (option in pair) key(option) {
                     val active = option == current
@@ -129,14 +164,15 @@ internal fun <T> HandsetPicker(
                         fill = if (active) litFill else keyFill,
                     ) {
                         Row(
-                            Modifier.padding(6.dp),
+                            Modifier.padding(buttonPadding),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (active) SelectionCheck()
-                            KeyLabel(
-                                label(option),
+                            Text(
+                                labels.getValue(option),
                                 Modifier.weight(1f),
-                                if (active) litInk else keyInk,
+                                color = if (active) litInk else keyInk,
+                                style = style,
                             )
                         }
                     }

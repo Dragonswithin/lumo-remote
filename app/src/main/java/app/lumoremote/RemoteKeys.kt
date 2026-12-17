@@ -102,10 +102,12 @@ internal fun ConsoleButton(
     )
 }
 
+internal const val KEY_LABEL_SP = 14
+
 @Composable
 internal fun keyLabelStyle() =
     LocalTextStyle.current.copy(
-        fontSize = 14.sp,
+        fontSize = KEY_LABEL_SP.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Center,
@@ -263,9 +265,14 @@ internal fun HandsetDialogHeader(title: String, close: () -> Unit) {
     }
 }
 
+internal const val SELECTION_CHECK = "✓"
+
+@Composable
+internal fun selectionCheckStyle() = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold)
+
 @Composable
 internal fun SelectionCheck() {
-    Text("✓", Modifier.clearAndSetSemantics {}, fontWeight = FontWeight.Bold, color = litInk)
+    Text(SELECTION_CHECK, Modifier.clearAndSetSemantics {}, style = selectionCheckStyle(), color = litInk)
 }
 
 @Composable

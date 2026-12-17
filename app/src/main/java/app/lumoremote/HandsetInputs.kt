@@ -14,8 +14,9 @@ internal fun TvState.handsetOptions(options: List<TvInputOption>, appsAvailable:
     val cast = inputs.singleOrNull { it.smartCast && it.availableOnRemote } ?: return options
     val button = options.singleOrNull { it.id == cast.id } ?: return options
     val active = cast.selected && foregroundApp == "0/$CAST_BACKDROP"
+    val title = if (button.label == button.label.uppercase()) CHROMECAST.uppercase() else CHROMECAST
     return options.map { if (it == button && active) it.copy(selected = false) else it } +
-        button.copy(label = CHROMECAST, selected = active, wallpaper = true)
+        button.copy(label = title, selected = active, wallpaper = true)
 }
 
 internal class HandsetInputs {
