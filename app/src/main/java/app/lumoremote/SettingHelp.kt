@@ -60,6 +60,7 @@ private val explanations =
         "service_check" to R.string.help_service_check,
         "cast_name" to R.string.help_cast_name,
         "hide_input" to R.string.help_hide_input,
+        "hdmi_color" to R.string.help_hdmi_color,
         "closed_captions_enabled" to R.string.help_closed_captions_enabled,
         "auto_power_off_timer" to R.string.help_auto_power_off_timer,
         "soundbar:sleep_timer" to R.string.help_bar_sleep_timer,

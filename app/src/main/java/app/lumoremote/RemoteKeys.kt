@@ -1,6 +1,7 @@
 /**
  * Draws handset keys, glyphs, menus and dialog headers in Compose. Presses are forwarded on the UI
- * thread. Only a menu's open state is held locally. No I/O or persistence occurs here.
+ * thread. The optional HDMI caption displays the model's current reading. Only a menu's open
+ * state is held locally. No I/O or persistence occurs here.
  */
 package app.lumoremote
 
@@ -276,7 +277,13 @@ internal fun SelectionCheck() {
 }
 
 @Composable
-internal fun InputDisplay(value: String?, enabled: Boolean, hold: RemoteAction, click: () -> Unit) {
+internal fun InputDisplay(
+    value: String?,
+    enabled: Boolean,
+    hold: RemoteAction,
+    signal: HdmiSignal? = null,
+    click: () -> Unit,
+) {
     val source = value ?: "—"
     BoxWithConstraints(
         Modifier.fillMaxWidth()
@@ -308,18 +315,29 @@ internal fun InputDisplay(value: String?, enabled: Boolean, hold: RemoteAction, 
                     color = litInk,
                 )
             }
-        if (compact)
-            Column {
+        Column {
+            if (compact) {
                 caption()
                 current()
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    caption()
+                    current()
+                }
             }
-        else
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                caption()
-                current()
+            if (signal != null) {
+                val rate = signal.hz?.let { stringResource(R.string.signal_hz, it) }
+                Text(
+                    listOfNotNull(signal.resolution, rate, signal.range).joinToString(" · "),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = litInk,
+                )
             }
+        }
     }
 }

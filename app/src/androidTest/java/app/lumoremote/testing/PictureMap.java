@@ -283,7 +283,7 @@ public final class PictureMap extends Instrumentation {
 
     private void switchInput(String id) {
         check(id.equals(home) || CAST.equals(id));
-        if (!id.equals(source())) backend.input(target, id, null);
+        if (!id.equals(source())) backend.input(target, id);
         for (int i = 0; i < 16; i++) {
             if (id.equals(source())) {
                 SystemClock.sleep(1000);

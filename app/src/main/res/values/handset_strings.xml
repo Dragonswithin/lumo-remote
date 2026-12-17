@@ -12,10 +12,7 @@
     <string name="key_menu">Menu</string>
     <string name="key_exit">Exit</string>
     <string name="key_info">Info</string>
-    <string name="input_uhd_on">%1$s · UHD On</string>
-    <string name="input_keeps_on">%1$s · UHD stays On</string>
-    <string name="input_keeps_off">%1$s · UHD stays Off</string>
-    <string name="input_uhd_off">%1$s · UHD Off</string>
+    <string name="signal_hz">%1$s Hz</string>
     <string name="check_tv_power">Could not verify the new power state for the TV.</string>
     <string name="check_bar_power">Could not verify the new power state for the soundbar.</string>
     <string name="bar_checking">Checking soundbar power and controls…</string>
@@ -52,9 +49,6 @@
     <string name="guide_phone">Phone shortcuts open in your phone’s browser, even when the TV is off.</string>
     <string name="guide_screen">Tap the screen icon to listen with the picture off. A red button with a check means the picture is off. Tap again or press Exit to bring it back. Amber means the TV didn’t confirm the change.</string>
     <string name="guide_sleep">Tap the moon to choose when the TV turns off.</string>
-    <string name="input_applied">%1$s · Full UHD Color %2$s</string>
-    <string name="input_uhd_unchanged">%1$s selected. Full UHD Color is locked and stays %2$s.</string>
-    <string name="input_uhd_unavailable">%1$s selected. Lumo left Full UHD Color unchanged.</string>
     <string name="input_unconfirmed">The device did not confirm the selected input.</string>
     <string name="keyboard_hint">Select a text box on the TV. Lumo sends text as you type. Use up to 200 English letters, numbers or keyboard symbols. Backspace also deletes on the TV.</string>
     <string name="label_all_devices">All devices</string>
@@ -149,7 +143,6 @@
     <string name="tv_off">The TV is off. Tap Power on the remote to turn it on.</string>
     <string name="tv_unavailable">TV controls are available when the TV is on and connected.</string>
     <string name="tv_volume_error">TV: %1$s</string>
-    <string name="uhd_no_signal">No signal at 4K? Try UHD On. If an older device loses its picture, try UHD Off.</string>
     <string name="unconfirmed_launch">Couldn’t confirm that the TV opened %1$s. Check the TV.</string>
     <string name="volume_route">Volume · %1$s</string>
 </resources>

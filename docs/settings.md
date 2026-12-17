@@ -20,7 +20,8 @@ Choose the remote for the device you want to change. Each TV and soundbar keeps 
 | TV speakers, sound processing and equalizer | Hold a TV volume button or **Mute** |
 | Which devices respond to TV volume, mute and Power | Tap the label above the volume keys |
 | Input names and visibility | Hold **Current input** |
-| Full UHD Color | Tap **Current input** and choose an HDMI port and UHD setting |
+| HDMI signal | The **Current input** display shows the detected resolution, refresh rate and HDR or SDR when available. |
+| Full UHD Color | Hold **Current input** → choose the HDMI port → **Full UHD Color** if the TV offers it. |
 | TV privacy, channel buttons and backups | Open **Settings** on this TV’s remote |
 | Reset the advertising ID | **Settings → TV privacy → Reset advertising ID**. Applying private settings leaves the ID alone. |
 | Allow TV apps, Home app or Home input | Open **Apps** on this TV’s remote |

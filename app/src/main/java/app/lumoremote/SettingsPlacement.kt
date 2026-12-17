@@ -1,7 +1,7 @@
 /**
  * Assigns firmware controls to one screen per selected device. Runs on the menu worker with a
  * supplied reader, never persists values and never sends commands. An optional missing folder
- * leaves the main menu usable. The unfiltered firmware inventory is still available to backups.
+ * leaves the main menu usable. HDMI color stays in each port’s settings. Backups use the full inventory.
  */
 package app.lumoremote
 
@@ -135,7 +135,7 @@ internal fun menuEntries(
             }
             folder == INPUT_NAMES -> entry.groupRename()
             folder == "devices" -> name != "current_input" && name != "current_inputs"
-            input -> name !in setOf("picture_size", "picture_position", "hdmi_color") &&
+            input -> name !in setOf("picture_size", "picture_position") &&
                 !(groupedNames && name == "name_input")
             folder == "system" -> name != "aspect_ratio"
             folder == "timers" -> name != "sleep_timer" && name != "blank_screen"

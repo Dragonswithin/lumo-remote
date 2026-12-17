@@ -1,7 +1,7 @@
 /**
  * Lays out the TV remote, SmartCast playback row, pins and input picker on the UI thread. While a
  * TV page is cast, the arrows, Back and the keyboard drive that page, and the source shows its name
- * and opens the page options. Input buttons distinguish switching alone from changing UHD.
+ * and opens the page options. The input display includes the detected HDMI signal.
  * Focus and popovers are transient. The model sends commands and reports errors. No I/O or persistence.
  */
 package app.lumoremote
@@ -161,6 +161,7 @@ private fun TvSource(
                     source,
                     website != null || enabled && !model.changingInput && hasInputs,
                     RemoteAction.TV_INPUT,
+                    signal = if (website == null && enabled) model.inputSignal else null,
                 ) {
                     // A cast page may have no pin, so its name always opens the page options.
                     if (website != null) website.options()
@@ -170,7 +171,7 @@ private fun TvSource(
             PowerKey(model, tv = true)
         }
         if (showInputs && enabled && state != null && hasInputs) {
-            val options = state.handsetOptions(model.inputOptions, appsAvailable)
+            val options = state.handsetOptions(appsAvailable)
             HandsetPicker(
                 stringResource(R.string.label_tv_inputs),
                 options,
@@ -178,22 +179,10 @@ private fun TvSource(
                 maxWidth,
                 false,
                 { showInputs = false },
-                { model.selectInput(it.id, it.uhd, it.wallpaper) },
+                { model.selectInput(it.id, it.wallpaper) },
                 model::loadInputOptions,
                 group = { it.id },
-                guidance =
-                    if (options.any { it.uhd != null })
-                        stringResource(R.string.uhd_no_signal)
-                    else null,
-                label = { option ->
-                    when {
-                        option.readOnlyUhd == UhdColor.ON -> stringResource(R.string.input_keeps_on, option.label)
-                        option.readOnlyUhd == UhdColor.OFF -> stringResource(R.string.input_keeps_off, option.label)
-                        option.uhd == UhdColor.ON -> stringResource(R.string.input_uhd_on, option.label)
-                        option.uhd == UhdColor.OFF -> stringResource(R.string.input_uhd_off, option.label)
-                        else -> option.label
-                    }
-                },
+                label = { it.label },
             )
         }
     }

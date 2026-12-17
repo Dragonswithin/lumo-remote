@@ -21,9 +21,8 @@ permission to change the value answer different questions.
 2. The dynamic menu adds current values and flags. Lumo joins the responses by `CNAME` and gives
    live fields precedence. A static default alone cannot tell you the current state.
 3. `ENABLED=FALSE` or `READONLY=TRUE` prevents a normal settings write. A field can also be
-   marked `HIDDEN`. A locked HDMI setting appears as **UHD stays On** or **UHD stays Off**
-   when the value is known. The button still selects the port. If the value is missing,
-   the button shows just the input name.
+   marked `HIDDEN`. Hold **Current input** and choose a port to check its Full UHD Color value.
+   Lumo omits the control if the TV reports no live value.
 4. Before a menu change, Lumo checks the current leaf and validates the requested choice or range.
    A change uses its fresh `HASHVAL` and the device's `MODIFY` request. The client reads the
    result back. An acknowledgement alone does not confirm that a change took effect.
@@ -33,10 +32,10 @@ permission to change the value answer different questions.
    example, including a display artifact at 4K.
 
 SmartCast can hide an HDMI port’s Full UHD Color switch while that port remains available.
-Lumo discards the previous source’s UHD permissions when it observes a source change.
-It confirms the selected input before checking a requested UHD value. A matching value
-or a locked control needs no write. Lumo checks the active port again immediately before a
-change and reports an unsuccessful write or readback.
+Each HDMI port has one button. Selecting it sends only the input command. The visible remote
+reads the active HDMI signal separately from display information. It shows recognized resolution,
+refresh rate and dynamic range values, and drops late replies after a source change. An unknown
+signal leaves the input name and button usable. Signal detection never changes a port setting.
 
 [DeviceMenus](../app/src/main/java/app/lumoremote/DeviceMenus.kt) interprets the wire fields.
 [SettingCapabilities](../app/src/main/java/app/lumoremote/SettingCapabilities.kt) checks the
@@ -129,9 +128,10 @@ input-list read for a TV. The move preserves the device ID, volume links and set
 | Read settings or a leaf | GET `/menu_native/dynamic/{root}/{path}` | DeviceMenus |
 | Change a writable setting or confirm an action | PUT the dynamic leaf using `MODIFY` or `ACTION` | DeviceMenus, SettingActions |
 | Read the active app or launch an app | GET `/app/current`, PUT `/app/launch` | Shortcuts |
-| List inputs, switch or check Full UHD Color | TV `devices/current_inputs`, `devices/current_input`, `devices/{port}/hdmi_color` | TvInputs |
+| List inputs or switch | TV `devices/current_inputs`, `devices/current_input` | TvInputs |
+| Check or edit Full UHD Color | TV `devices/{port}/hdmi_color` | DeviceMenus |
 | Read mode, change preset or save a custom mode | TV `picture/picture_mode`, `picture/picture_mode_edit` | PictureModes |
-| Get resolution, refresh rate and HDR | TV `system/system_information/tv_information` | DeviceMenus |
+| Get resolution, refresh rate and HDR | TV `system/system_information/tv_information` | HdmiSignal, DeviceMenus |
 | Read paired mobile devices | TV `system/mobile_devices` | DeviceMenus |
 | Read or apply TV privacy choices | TV `system/reset_and_admin` and its `advertising` submenu | PrivacyControls |
 | Return from SmartCast to a saved input | TV `devices/current_inputs`, `devices/current_input` | TvHome, TvInputs |

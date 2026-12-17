@@ -1,7 +1,6 @@
 /**
  * Exercises handset state across delayed replies, navigation and failed commands using an
  * in-memory store on the JVM. No device or disk I/O. Stale readings and cross-TV changes fail.
- * HDMI source choices remain usable when the TV changes UHD permissions during a tap.
  */
 package app.lumoremote
 
@@ -20,42 +19,6 @@ class HandsetStateTest {
         }
     private val first = add("192.0.2.1")
     private val second = add("192.0.2.2")
-
-    @Test
-    fun aPortTapSurvivesARefreshWithoutInventingPermissionToChangeUhd() {
-        val picker = HandsetInputs()
-        val source = TvInput("hdmi1", "HDMI-1", "", enabled = true, selected = true)
-        val scan = checkNotNull(picker.observe(first, listOf(source)))
-        val plain = picker.options.single()
-        picker.finish(scan, mapOf(source.id to InputColor(true, UhdColor.ON)))
-        assertNull(picker.choice("missing", UhdColor.ON))
-        assertNull(checkNotNull(picker.choice(plain.id, plain.uhd)).uhd)
-        val off = checkNotNull(picker.choice(source.id, UhdColor.OFF))
-        assertEquals(UhdColor.OFF, off.uhd)
-        picker.confirmed(source.id, InputColor(false, UhdColor.ON))
-        val locked = checkNotNull(picker.choice(off.id, off.uhd))
-        assertNull(locked.uhd)
-        assertEquals(UhdColor.ON, locked.readOnlyUhd)
-        picker.confirmed(source.id, null)
-        assertEquals(plain, picker.options.single())
-    }
-
-    @Test
-    fun resumingOnSmartCastDoesNotReusePermissionsFromHdmi() {
-        val picker = HandsetInputs()
-        val hdmi = TvInput("hdmi1", "HDMI-1", "", enabled = true, selected = true)
-        val cast = TvInput("cast", "SmartCast", "", enabled = true, selected = false)
-        val scan = checkNotNull(picker.observe(first, listOf(hdmi, cast)))
-        picker.finish(scan, mapOf(hdmi.id to InputColor(true, UhdColor.ON)))
-        picker.leave()
-        val now = listOf(hdmi.copy(selected = false), cast.copy(selected = true))
-        val fresh = checkNotNull(picker.observe(first, now))
-        assertTrue(fresh.previous.isEmpty())
-        picker.confirmed(hdmi.id, InputColor(true, UhdColor.ON))
-        picker.finish(fresh, null)
-        assertEquals("cast", picker.options.single { it.selected }.id)
-        assertNull(picker.options.single { it.id == hdmi.id }.uhd)
-    }
 
     @Test
     fun screenOffSurvivesRestartOnlyOnTheOriginalTvAndInput() {

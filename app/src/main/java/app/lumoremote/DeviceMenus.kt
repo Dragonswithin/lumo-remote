@@ -108,6 +108,8 @@ internal class Menus(val device: Device, private val kind: String) {
     ): MenuEntry? {
         val item = setting.wire
         if (excludedField(path, name)) return null
+        // The static port menu includes a factory default even if the port is unavailable.
+        if (kind == "tv" && name == "hdmi_color" && setting.live?.string("VALUE").isNullOrBlank()) return null
         val type = item.string("TYPE")
         val full = listOf(path, name).filter(String::isNotEmpty).joinToString("/")
         val label = settingLabel(name, item.string("NAME"))
@@ -225,11 +227,8 @@ internal class Menus(val device: Device, private val kind: String) {
         return null
     }
 
-    /** TvInputs owns Full UHD Color. Keep the wire item available to the input picker only. */
     fun browse(path: String, entries: Map<String, AdvertisedSetting> = items(path)) =
-        entries.mapNotNull { (name, item) ->
-            if (kind == "tv" && name == "hdmi_color") null else describe(path, name, item)
-        }
+        entries.mapNotNull { (name, item) -> describe(path, name, item) }
 
     private fun tvInput(path: String, name: String, item: JSONObject) =
         kind == "tv" && item.string("TYPE") == "T_DEVICE_V1" && item.string("CNAME") == name &&

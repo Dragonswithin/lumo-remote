@@ -64,8 +64,8 @@ internal fun RefreshOnOpen(refresh: () -> Unit) {
     }
 }
 
-// A port with two UHD choices keeps its row. Single choices can share a row even
-// across such a pair. Put the one possible spare button at the end.
+// Keep SmartCast beside its optional Chromecast wallpaper shortcut. Pair the remaining
+// inputs in order and put the one possible spare button at the end.
 internal fun <T> inputRows(options: List<T>, port: (T) -> String): List<List<T>> {
     val rows = mutableListOf<List<T>>()
     var single = emptyList<T>()
@@ -95,7 +95,6 @@ internal fun <T> HandsetPicker(
     choose: (T) -> Unit,
     refresh: () -> Unit,
     group: ((T) -> String)? = null,
-    guidance: String? = null,
     label: @Composable (T) -> String = { it.toString() },
 ) {
     val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
@@ -179,7 +178,6 @@ internal fun <T> HandsetPicker(
                 }
                 if (group != null && pair.size == 1) Spacer(Modifier.weight(1f))
             }
-            if (guidance != null) SettingsNote(guidance)
         }
     }
 }

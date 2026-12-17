@@ -2,8 +2,8 @@
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
  * foreground power polling. TV keys, power and source changes update playback. Screen requests
- * follow the saved TV across restarts. Source selection and UHD results are reported separately.
- * HDMI, picture and timer readings refresh on input changes and opening their menus.
+ * follow the saved TV across restarts. A separate read detects the HDMI signal without delaying
+ * the input picker or changing any port settings. Failed signal reads clear only the caption.
  * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
  * Errors reach the originating screen. DeviceStore owns saved state.
  */
@@ -41,10 +41,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     var inputResult by mutableStateOf("")
         private set
 
-    private val clearInputResult = Runnable { inputResult = "" }
-
-    private val inputs = HandsetInputs()
-    val inputOptions get() = inputs.options
+    private val signal = HandsetSignal(SystemClock::elapsedRealtime)
+    val inputSignal get() = signal.value
 
     var changingInput by mutableStateOf(false)
         private set
@@ -136,7 +134,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         linkedPower = null
         failedPower = null
         inputResult = ""
-        inputs.leave()
+        signal.observe(null)
         changingInput = false
         screenButton.reset()
         bar = null
@@ -194,7 +192,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             screenButton.update(screen)
             if (!wasLocked && tvControlsLocked) keyboard.clear()
             recent.recordPower(id, value)
-            if (tvControlsLocked) updateTv(null)
+            if (tvControlsLocked) showTv(null)
             if (wasLocked && !tvControlsLocked && !powerOnly) refresh()
             main.postDelayed(powerPoll, 4000)
         }
@@ -215,7 +213,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         if (kind == "tv") {
             val locked = tvControlsLocked
             if (locked) {
-                updateTv(null)
+                showTv(null)
                 next()
             } else {
                 val cached = if (checkInputs) null else tv?.inputs
@@ -227,16 +225,14 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                         state to screens.observeInput(id, state.selected?.id, before)
                     },
                     {
-                        if (revision == pollRevision && !checkInputs) updateTv(null)
+                        if (revision == pollRevision && !checkInputs) showTv(null)
                         next()
                     },
                 ) { (state, screen) ->
                     if (revision == pollRevision && !changingInput && !tvControlsLocked) {
                         screenButton.update(screen)
                         if (tv == null || tv?.selected?.id != state.selected?.id) loadOptions(fresh = true)
-                        updateTv(state)
-                        val scan = inputs.observe(id, state.inputs) ?: if (checkInputs) inputs.request() else null
-                        scan?.let(::readInputColors)
+                        showTv(state, checkInputs)
                     }
                     next()
                 }
@@ -330,7 +326,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val wanted = if (power == DevicePower.ON) DevicePower.OFF else DevicePower.ON
         desiredPower = wanted
         linkedPower = null
-        updateTv(null)
+        showTv(null)
         recent.recordPower(id, DevicePower.UNKNOWN)
         power = DevicePower.UNKNOWN
         keyboard.clear()
@@ -460,42 +456,42 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
     }
 
-    private fun readInputColors(read: HandsetInputs.Read) {
+    private fun showTv(state: TvState?, refreshSignal: Boolean = false) {
+        updateTv(state)
+        val read = signal.observe(state?.selected, refreshSignal) ?: return
         val id = target
         run(
             RemoteWorker.READ,
-            { device(id, "tv").inputColors(read.sources, read.previous) },
-            { inputs.finish(read, null) },
-        ) { inputs.finish(read, it) }
+            { device(id, "tv").hdmiSignal() },
+            { signal.finish(read, null) },
+        ) { signal.finish(read, it) }
     }
 
     fun home(row: RemoteDevice) {
         if (tvControlsLocked || changingInput || row.id != target || row.kind != "tv") return
         val choice = row.returnInput
-        if (choice != null) return changeInput(choice, null, row)
+        if (choice != null) return changeInput(choice, row)
         if (row.appsAllowed || row.homeInput == "") return key("home")
         message = uiString(R.string.choose_home_in_apps)
     }
 
-    fun selectInput(name: String, uhd: UhdColor? = null, wallpaper: Boolean = false) {
-        if (wallpaper && (kind != "tv" || uhd != null ||
-                tv?.inputs?.none { it.id == name && it.smartCast && it.availableOnRemote } != false)) return
-        changeInput(name, uhd, null, wallpaper)
+    fun selectInput(name: String, wallpaper: Boolean = false) {
+        if (kind == "tv") {
+            val port = tv?.inputs?.singleOrNull { it.id == name && it.availableOnRemote } ?: return
+            if (wallpaper && !port.smartCast) return
+        } else if (kind != "soundbar" || wallpaper) return
+        changeInput(name, null, wallpaper)
     }
 
-    private fun changeInput(name: String, requested: UhdColor?, home: RemoteDevice?, wallpaper: Boolean = false) {
+    private fun changeInput(name: String, home: RemoteDevice?, wallpaper: Boolean = false) {
         if (tvControlsLocked) return
         val id = target
         val deviceKind = kind
-        val choice =
-            if (deviceKind == "tv" && home == null) inputs.choice(name, requested) ?: return else null
         if (deviceKind == "tv") {
             if (changingInput) return
             dismiss()
             changingInput = true
-            inputs.changing()
-            if (tv?.selected?.id != name) updateTv(null)
-            main.removeCallbacks(clearInputResult)
+            if (tv?.selected?.id != name) showTv(null)
             inputResult = if (wallpaper) uiString(R.string.chromecast_opening) else ""
         }
         if (
@@ -507,12 +503,12 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             if (wallpaper) RemoteWorker.LAUNCH else RemoteWorker.MUTATION,
             {
                 val result = when {
-                    home != null -> InputSelection(tvHome.go(home, automatic = false) { true })
-                    wallpaper -> InputSelection(openWallpaper(id, name))
-                    deviceKind == "tv" -> input(id, name, choice?.uhd)
-                    else -> InputSelection(Soundbar(device(id, deviceKind)).input(name))
+                    home != null -> tvHome.go(home, automatic = false) { true }
+                    wallpaper -> openWallpaper(id, name)
+                    deviceKind == "tv" -> input(id, name)
+                    else -> Soundbar(device(id, deviceKind)).input(name)
                 }
-                if (result.selected && deviceKind == "tv") screens.restored(id)
+                if (result && deviceKind == "tv") screens.restored(id)
                 result
             },
             {
@@ -524,14 +520,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         ) {
             changingInput = false
             inputResult = ""
-            if (!it.selected) {
-                message = uiString(if (wallpaper) R.string.chromecast_unconfirmed else R.string.input_unconfirmed)
-            } else if (choice != null && requested != null) {
-                if (choice.uhd != null) inputs.confirmed(name, it.color)
-                inputResult = display(it.colorNotice(choice.label, requested))
-                main.removeCallbacks(clearInputResult)
-                main.postDelayed(clearInputResult, 3500)
-            }
+            if (!it) message = uiString(if (wallpaper) R.string.chromecast_unconfirmed else R.string.input_unconfirmed)
             refresh()
         }
     }

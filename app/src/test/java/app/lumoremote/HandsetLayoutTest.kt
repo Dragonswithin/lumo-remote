@@ -12,7 +12,7 @@ import org.junit.Test
 class HandsetLayoutTest {
     @Test
     fun inputLabelsChooseOneSizeThatFitsEvenTheLongestSelectedButton() {
-        val names = listOf("HDMI-2", "HDMI-1 · UHD Off", "SMARTCAST", "CHROMECAST")
+        val names = listOf("HDMI-2", "Long input label", "SMARTCAST", "CHROMECAST")
         fun size(labels: List<String>, width: Int) = inputLabelSize(labels) { text, sp -> text.length * sp <= width }
         val longest = names.maxOf { it.length }
         assertEquals(14, size(names, longest * 14))
@@ -23,16 +23,15 @@ class HandsetLayoutTest {
     }
 
     @Test
-    fun inputRowsPackSingleButtonsWithoutSplittingUhdPairs() {
-        val buttons = listOf("1 on", "1 off", "2", "3", "4", "5 on", "5 off", "component", "cast")
+    fun inputRowsKeepTheWallpaperBesideSmartCast() {
+        val buttons = listOf("1", "2", "3", "cast home", "4", "5", "component", "cast wallpaper")
         val rows = inputRows(buttons) { it.substringBefore(" ") }
         assertEquals(
             listOf(
-                listOf("1 on", "1 off"),
-                listOf("2", "3"),
-                listOf("4", "component"),
-                listOf("5 on", "5 off"),
-                listOf("cast"),
+                listOf("1", "2"),
+                listOf("3", "4"),
+                listOf("cast home", "cast wallpaper"),
+                listOf("5", "component"),
             ),
             rows,
         )

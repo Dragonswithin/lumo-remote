@@ -37,7 +37,7 @@ class SettingsPlacementTest {
                     "T_VALUE_V1", "T_VALUE_ABS_V1" -> item.put("MINIMUM", 0).put("MAXIMUM", 10)
                         .put("INCREMENT", 1).put("VALUE", 1)
                     "T_LIST_V1", "T_LIST_X_V1" -> {
-                        val switch = name in setOf("mute", "trusurround", "truvolume")
+                        val switch = name in setOf("mute", "trusurround", "truvolume", "hdmi_color")
                         val options = if (switch) listOf("On", "Off") else listOf("Example")
                         item.put("ELEMENTS", JSONArray(options)).put("VALUE", options.first())
                     }
@@ -90,10 +90,10 @@ class SettingsPlacementTest {
                 for (name in pictureGroups.values.flatten()) {
                     routes += picture.map { "$it/$name" }.single { it in device.inventory }
                 }
-                // These controls have their own picker, calibration page or per-port editor.
+                // These controls have their own calibration page or per-port picture editor.
                 routes += device.inventory.filter { (path, wireType) ->
                     wireType in editable && (path.startsWith("$CALIBRATION/") ||
-                        path.endsWith("/hdmi_color") || "/picture_size/" in path || "/picture_position/" in path)
+                        "/picture_size/" in path || "/picture_position/" in path)
                 }.keys
             } else {
                 walk("audio", "bar-tuning")
@@ -154,9 +154,9 @@ class SettingsPlacementTest {
         assertTrue("name_input" in tv.names("devices"))
         assertFalse(tv.names("devices").any { it.startsWith("current_input") })
         assertEquals(7, tv.names("devices/name_input").size)
-        assertEquals(setOf("hide_input"), tv.names("devices/hdmi1"))
+        assertEquals(setOf("hide_input", "hdmi_color"), tv.names("devices/hdmi1"))
         tv.folders.getValue("devices/name_input").removeAll { it.name == "hdmi1" }
-        assertEquals(setOf("hide_input", "name_input"), tv.names("devices/hdmi1"))
+        assertEquals(setOf("hide_input", "name_input", "hdmi_color"), tv.names("devices/hdmi1"))
         tv.folders.remove("devices/name_input")
         assertTrue("name_input" in tv.names("devices/hdmi2"))
     }

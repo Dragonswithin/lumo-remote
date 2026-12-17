@@ -74,6 +74,7 @@
     <string name="help_game_low_latency">Reduces input lag. Turning this on can disable motion smoothing and noise reduction. At 4K and 60 Hz with RGB, some TVs show green bars or a split picture when this is off. Turn it back on to restore the picture.</string>
     <string name="help_gamma">How quickly the picture brightens from black. Higher numbers look darker and deeper (for a dark room). Lower numbers look brighter (for a bright room).</string>
     <string name="help_hidden_network_info">Joins a Wi-Fi network that does not broadcast its name.</string>
+    <string name="help_hdmi_color">Full UHD Color can enable 4K at 60 Hz on this HDMI port. Changing it may briefly interrupt the picture. Switching inputs in Lumo keeps this setting.</string>
     <string name="help_hide_input">Removes this input from the TV\'s input list.</string>
     <string name="help_limit_ad_tracking">When on, the TV\'s advertising ID is not used for personalized ads (see Privacy).</string>
     <string name="help_lip_sync">Delays the sound to match the picture when voices are out of step with lip movement.</string>

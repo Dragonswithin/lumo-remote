@@ -1,9 +1,10 @@
 # Picture controls by input and mode
 
-**A setting can be on while the TV prevents changes to it.** In **Current input**, tap the HDMI
-port directly to leave SmartCast. **UHD stays On** or **UHD stays Off** means that tapping the
-button selects the port without changing Full UHD Color. Lumo checks the controls again when
-the source changes.
+**A setting can be on while the TV prevents changes to it.** Tap **Current input** and choose
+the HDMI port directly to leave SmartCast. The remote shows the signal the TV is receiving.
+For example, a port with Full UHD Color on can still receive 1080p. Lumo leaves the port
+setting alone at every resolution. Hold **Current input** and choose the port to check or
+change Full UHD Color where available.
 
 If you want to edit a locked HDMI setting after selecting the port, try switching
 to SmartCast and back to the original HDMI input, then reopen the picture page. The screen will
