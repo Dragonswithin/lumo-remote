@@ -1,6 +1,6 @@
 /**
- * Checks the handset's width breakpoints and pixel budget on the JVM. Synthetic window sizes
- * require no display or saved data. Tests run synchronously and JUnit reports failures.
+ * Checks handset breakpoints and the pixel budget for navigation and playback on the JVM.
+ * Synthetic windows require no display or saved data. JUnit reports failures synchronously.
  */
 package app.lumoremote
 
@@ -10,6 +10,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HandsetLayoutTest {
+    @Test
+    fun volumeMeterShowsTheSelectedOutput() {
+        assertEquals(R.drawable.remote_screen, VolumeOutput.TV.meterIcon)
+        assertEquals(R.drawable.remote_sb, VolumeOutput.SOUNDBAR.meterIcon)
+        assertEquals(R.drawable.remote_link, VolumeOutput.BOTH.meterIcon)
+    }
+
     @Test
     fun inputLabelsChooseOneSizeThatFitsEvenTheLongestSelectedButton() {
         val names = listOf("HDMI-2", "Long input label", "SMARTCAST", "CHROMECAST")
@@ -62,6 +69,77 @@ class HandsetLayoutTest {
     }
 
     @Test
+    fun playbackReservesTitleSpaceAndStacksForNarrowColumnsOrLargeText() {
+        assertNull(PlaybackLayout.statusWidth(279.dp, 1f))
+        assertEquals(136.dp, PlaybackLayout.statusWidth(280.dp, 1f))
+        assertEquals(168.dp, PlaybackLayout.statusWidth(344.dp, 1f))
+        assertNull(PlaybackLayout.statusWidth(344.dp, 1.3f))
+        assertEquals(204.dp, PlaybackLayout.statusWidth(416.dp, 1.5f))
+    }
+
+    @Test
+    fun remoteHeaderFitsTheGuideBesideSettingsBeforeOfferingArrows() {
+        assertTrue(fitsHeaderArrows(344.dp, 1f, guide = true))
+        assertTrue(fitsHeaderArrows(320.dp, 1f, guide = true))
+        assertFalse(fitsHeaderArrows(319.dp, 1f, guide = true))
+        assertFalse(fitsHeaderArrows(344.dp, 1.5f, guide = true))
+        assertTrue(fitsHeaderArrows(308.dp, 1f, guide = false))
+        assertFalse(fitsHeaderArrows(307.dp, 1f, guide = false))
+    }
+
+    @Test
+    fun portraitFitsTwoAppRowsChannelsAndAnEpisodeWithSeeking() {
+        for (dpi in listOf(320, 420, 440, 450, 480, 560)) {
+            with(Density(dpi / 160f)) {
+                val width = 384.dp
+                val height = 800.dp
+                val layout = HandsetLayout(width, height, this, tv = true, channels = true)
+                val contentWidth = width - layout.horizontalPadding * 4
+                assertNotNull(PlaybackLayout.statusWidth(contentWidth, fontScale))
+                val edges = 2 * (layout.margin.roundToPx() + layout.inset.roundToPx())
+                // Header, input, two pin rows, menu, channels and transport.
+                val keys = 7 * 48.dp.roundToPx()
+                val pad = NavigationPadLayout(contentWidth, layout.padHeight, this)
+                assertFalse(pad.narrow)
+                assertFalse(pad.separateAux)
+                assertEquals(36.dp, pad.inset)
+                val wheel = pad.rowHeight.roundToPx() + 5.dp.roundToPx()
+                val keyboard = 56.dp.roundToPx() + 2 * 1.dp.roundToPx()
+                val gaps = 11 * layout.gap.roundToPx()
+                val timeline =
+                    PlaybackLayout.titleHeight.roundToPx() + PlaybackLayout.detailHeight.roundToPx() +
+                        PlaybackLayout.seekHeight.roundToPx()
+                val used = edges + keys + wheel + keyboard + gaps + timeline
+                assertTrue("Overflow at $dpi dpi by ${used - height.roundToPx()} px", used <= height.roundToPx())
+            }
+        }
+    }
+
+    @Test
+    fun meterSpaceEndsAtTheDiscAndSmallWindowsKeepTheAuxiliaryKeys() {
+        for (dpi in listOf(240, 320, 375, 420, 450, 480)) {
+            with(Density(dpi / 160f)) {
+                val side = 48.dp.roundToPx()
+                for (width in 256..376) {
+                    val pad = NavigationPadLayout(width.dp, 210.dp, this)
+                    if (pad.narrow) {
+                        assertTrue(pad.separateAux)
+                        continue
+                    }
+                    val gap = (width.dp.roundToPx() - 2 * side - pad.diameter.roundToPx()) / 2
+                    assertTrue(pad.inset.roundToPx() <= gap + 1)
+                    assertTrue(pad.inset >= 12.dp)
+                    val auxiliary = if (pad.headerAux) side else 0
+                    assertTrue(pad.rowHeight.roundToPx() + auxiliary <= 210.dp.roundToPx())
+                }
+                assertTrue(NavigationPadLayout(256.dp, null, this).narrow)
+                assertTrue(NavigationPadLayout(290.dp, 210.dp, this).headerAux)
+                assertFalse(NavigationPadLayout(344.dp, 210.dp, this).headerAux)
+            }
+        }
+    }
+
+    @Test
     fun splitOnlyWhenBothColumnsFit() {
         fun handset(width: Int) =
             HandsetLayout(width.dp, 320.dp, Density(2f), tv = true, channels = false)
@@ -90,7 +168,7 @@ class HandsetLayoutTest {
                     val key = 48.dp.roundToPx()
                     val gap = remote.gap.roundToPx()
                     val padding = (remote.margin.roundToPx() + remote.inset.roundToPx()) * 2
-                    assertEquals(screen, padding + 3 * key + 2 * gap + pad)
+                    assertEquals(screen, padding + 2 * key + 2 * gap + pad)
                     assertEquals(pad - key - gap, requireNotNull(tuner.padHeight).roundToPx())
                 }
                 val typing = HandsetLayout(780.dp, 80.dp, this, tv = true, channels = true)

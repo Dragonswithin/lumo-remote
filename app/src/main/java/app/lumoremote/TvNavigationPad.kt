@@ -1,6 +1,7 @@
 /**
- * Fits the centered directional disc and side keys to the space in the handset. Drawing uses model
- * state on the UI thread without blocking or persisting. The model handles actions and errors.
+ * Fits the directional disc, side keys and volume meter to the space in the TV remote.
+ * Drawing uses model state on the UI thread without blocking or persisting. The model handles
+ * actions and errors.
  */
 package app.lumoremote
 
@@ -19,7 +20,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
 
 private val sideKeySize = 48.dp
@@ -27,40 +27,47 @@ private val discRim = 3.dp
 private val maxDisc = 208.dp
 private val auxiliaryInset = 36.dp
 
+internal class NavigationPadLayout(maxWidth: Dp, heightLimit: Dp?, density: Density) {
+    // The three targets and both sides of the rim round to pixels independently.
+    private val minimumDisc =
+        with(density) { (sideKeySize.roundToPx() * 3 + discRim.roundToPx() * 2).toDp() }
+    // Reserve the same space on both sides, even when the timer and screen keys move below.
+    private val keyWidth = with(density) { sideKeySize.roundToPx().toDp() }
+    private val available = (maxWidth - minimumDisc) / 2 - keyWidth
+    val narrow = available < 12.dp
+    // Only reserve a row for the timer and screen keys if they cannot fit beside the disc.
+    val separateAux = available < auxiliaryInset
+    val headerAux = heightLimit != null && separateAux
+    private val discLimit = heightLimit?.let { if (separateAux) it - keyWidth else it } ?: maxDisc
+    val inset = if (separateAux) available.coerceIn(0.dp, 20.dp) else auxiliaryInset
+    val diameter =
+        if (narrow) minOf(maxWidth, 182.dp)
+        else
+            minOf(maxWidth - (keyWidth + inset) * 2, maxDisc, discLimit)
+                .coerceAtLeast(minimumDisc)
+    // Keep the timer and screen targets clear of the disc's curved edge.
+    val rowHeight = maxOf(if (headerAux) minimumDisc else if (separateAux) 158.dp else 180.dp, diameter)
+}
+
 @Composable
 internal fun TvNavigationPad(
     model: DeviceRemoteModel,
     enabled: Boolean,
-    volumeEnabled: Boolean,
+    route: VolumeRoute,
     heightLimit: Dp?,
     website: TvPageDisplay?,
     home: () -> Unit,
-    destination: @Composable () -> Unit,
 ) {
+    val volumeEnabled = enabled || route.output != VolumeOutput.TV
     BoxWithConstraints(
         Modifier.fillMaxWidth().padding(bottom = if (heightLimit == null) 5.dp else 0.dp)
     ) {
         var picker by remember(model.target, enabled) { mutableStateOf("") }
         fun open(name: String) { picker = name }
         val density = LocalDensity.current
-        // The three targets and both sides of the rim round to pixels independently.
-        val minimumDisc =
-            with(density) { (sideKeySize.roundToPx() * 3 + discRim.roundToPx() * 2).toDp() }
-        // Reserve the same space on both sides, even when the timer and screen keys move below.
-        val keyWidth = with(density) { sideKeySize.roundToPx().toDp() }
-        val available = (maxWidth - minimumDisc) / 2 - keyWidth
-        val narrow = available < 12.dp
-        // In short windows the timer and screen keys can share the row above the wheel.
-        val headerAux = heightLimit != null && (available < auxiliaryInset || heightLimit < 180.dp)
-        val separateAux = headerAux || available < auxiliaryInset
-        val inset = if (separateAux) minOf(available, 20.dp) else auxiliaryInset
-        val diameter =
-            if (narrow) minOf(maxWidth, 182.dp)
-            else
-                minOf(maxWidth - (keyWidth + inset) * 2, maxDisc, heightLimit ?: maxDisc)
-                    .coerceAtLeast(minimumDisc)
+        val pad = NavigationPadLayout(maxWidth, heightLimit, density)
         val reading = model.audio
-        val showLevel = narrow || density.fontScale > 1.35f
+        val largeText = density.fontScale > 1.35f
         val navigating = website?.ready ?: enabled
         val press: (String) -> Unit = if (website != null) website::key else model::key
         // D-pad left and right must stay physical even under a right-to-left system locale.
@@ -71,13 +78,12 @@ internal fun TvNavigationPad(
                         .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (narrow) DirectionDisc(diameter, navigating, press)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { destination() }
-                        if (headerAux) AuxiliaryKeys(model, enabled) { open("sleep") }
-                        HandsetGuide(tv = true)
-                    }
-                    if (narrow) {
+                    if (pad.headerAux)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AuxiliaryKeys(model, enabled) { open("sleep") }
+                        }
+                    if (pad.narrow) {
+                        DirectionDisc(pad.diameter, navigating, press)
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -91,14 +97,8 @@ internal fun TvNavigationPad(
                             SideKeys(model, enabled, website, home) { open("picture") }
                         }
                     } else {
-                        // Keep the 48 dp timer and screen targets clear of the disc's curved edge.
-                        val height =
-                            maxOf(
-                                if (headerAux) minimumDisc else if (separateAux) 158.dp else 180.dp,
-                                diameter,
-                            )
                         Row(
-                            Modifier.fillMaxWidth().height(height),
+                            Modifier.fillMaxWidth().height(pad.rowHeight),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(
@@ -112,12 +112,13 @@ internal fun TvNavigationPad(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 VolumeMeter(
+                                    route,
                                     reading,
-                                    !showLevel,
-                                    Modifier.align(Alignment.CenterStart).width(inset),
+                                    Modifier.align(Alignment.CenterStart).width(pad.inset),
+                                    showNumber = !largeText,
                                 )
-                                DirectionDisc(diameter, navigating, press)
-                                if (!separateAux)
+                                DirectionDisc(pad.diameter, navigating, press)
+                                if (!pad.separateAux)
                                     Column(
                                         Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                                         verticalArrangement = Arrangement.SpaceBetween,
@@ -133,13 +134,14 @@ internal fun TvNavigationPad(
                             }
                         }
                     }
-                    if (separateAux && !headerAux)
+                    if (pad.separateAux && !pad.headerAux)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AuxiliaryKeys(model, enabled) { open("sleep") }
                         }
                 }
             }
-            if (showLevel && reading?.level != null) Text(volumeText(reading))
+            if (pad.narrow) VolumeMeter(route, reading, Modifier, horizontal = true)
+            else if (largeText && reading?.level != null) Text(volumeText(reading))
             val timer = model.sleep.entry?.value
             if (enabled && timer != null && !timer.equals("Off", true))
                 Text(stringResource(R.string.sleep_timer_status, sleepLabel(timer)))
@@ -248,48 +250,6 @@ private fun KeyCheck(modifier: Modifier, ink: Color) {
         val center = Offset(size.width * .32f, size.height * .8f)
         drawLine(ink, Offset(0f, size.height * .5f), center, stroke)
         drawLine(ink, center, Offset(size.width, 0f), stroke)
-    }
-}
-
-@Composable
-private fun volumeText(reading: VolumeReading) =
-    stringResource(
-        if (reading.muted) R.string.muted_level_description else R.string.level_reading,
-        reading.level ?: "—",
-    )
-
-@Composable
-private fun VolumeMeter(reading: VolumeReading?, showNumber: Boolean, modifier: Modifier) {
-    Column(
-        modifier.fillMaxHeight().padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val level = reading?.level ?: return@Column
-        Box(
-            Modifier.weight(1f).width(6.dp).clip(CircleShape).background(Color(0xFF14251D)),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Spacer(
-                Modifier.fillMaxWidth()
-                    .fillMaxHeight((level.toFloat() / reading.maximum).coerceIn(0f, 1f))
-                    .background(
-                        if (reading.muted) Color(0xFF98A59E) else Color(0xFF5FD68A),
-                        CircleShape,
-                    )
-            )
-        }
-        val description = volumeText(reading)
-        if (showNumber)
-            Text(
-                level.toString(),
-                Modifier.wrapContentWidth(unbounded = true).clearAndSetSemantics {
-                    contentDescription = description
-                },
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                color = litInk,
-                fontFamily = FontFamily.Monospace,
-            )
     }
 }
 

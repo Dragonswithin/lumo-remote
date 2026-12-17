@@ -8,6 +8,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+// Budget 48 dp per control. With the guide next to Settings, the selector can use two lines.
+internal fun fitsHeaderArrows(width: Dp, fontScale: Float, guide: Boolean): Boolean =
+    if (guide) width >= 240.dp + 80.dp * fontScale
+    else width >= 192.dp + 116.dp * fontScale
+
 internal class HandsetLayout(
     width: Dp,
     height: Dp,
@@ -34,15 +39,15 @@ internal class HandsetLayout(
     val inset = if (compact) 4.dp else 8.dp
     val gap = if (compact) 4.dp else 6.dp
 
-    // Reserve the title, guide, menu and optional channel row. Compose rounds every padding,
+    // Reserve the header, menu and optional channel row. Compose rounds every padding,
     // gap and key independently. Rounding the sum instead can leave a few pixels of scroll.
     val padHeight: Dp? =
         if (!split) null
         else
             with(density) {
-                val rows = if (channels) 4 else 3
+                val rows = if (channels) 3 else 2
                 val edges = 2 * (margin.roundToPx() + inset.roundToPx())
-                val fixed = rows * 48.dp.roundToPx() + (rows - 1) * gap.roundToPx()
+                val fixed = rows * (48.dp.roundToPx() + gap.roundToPx())
                 (height.roundToPx() - edges - fixed).coerceAtLeast(0).toDp()
             }
 }

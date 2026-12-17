@@ -1,7 +1,7 @@
 /**
- * Renders the playback timeline and transport keys on the main thread. Timers animate playback
- * progress and held seek keys without blocking. Lifting a finger, sliding off the key or leaving
- * the player ends repetition. No persistence. The model handles failures.
+ * Renders the compact playback summary, seek bar and transport keys on the main thread. Timers
+ * update progress and held seek keys without blocking. Lifting a finger, sliding off the key or
+ * leaving the player ends repetition. No persistence. The model handles failures.
  */
 package app.lumoremote
 
@@ -23,12 +23,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.roundToLong
+
+internal object PlaybackLayout {
+    val columnGap = 8.dp
+    val titleHeight = 20.sp
+    val detailHeight = 18.sp
+    val seekHeight = 32.dp
+
+    // Leave at least half the row for the title. Stack if an hour-long clock would crowd it.
+    fun statusWidth(width: Dp, fontScale: Float): Dp? =
+        ((width - columnGap) / 2).takeIf { it >= 136.dp * fontScale }
+}
 
 internal fun playbackTime(value: Double): String {
     val sec = value.coerceAtLeast(0.0).roundToLong()
@@ -130,28 +146,15 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
                 SliderState(pos.toFloat(), 0, 0f..playing.duration.toFloat())
             }
         } else null
-    Column {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                stringResource(
-                    if (playing.paused) R.string.paused_on else R.string.playing_on,
-                    playing.serverName,
-                ),
-                Modifier.padding(end = 8.dp),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            if (slider != null) {
-                val shown = if (dragging) slider.value.toDouble() else pos
-                Text(
-                    playbackTime(shown) + " / " + playbackTime(playing.duration),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+    Column(Modifier.fillMaxWidth()) {
+        val time =
+            slider?.let {
+                val shown = if (dragging) it.value.toDouble() else pos
+                playbackTime(shown) + " / " + playbackTime(playing.duration)
             }
-        }
-        Text(playing.title, style = MaterialTheme.typography.titleMedium)
-        if (playing.subtitle.isNotEmpty())
-            Text(playing.subtitle, style = MaterialTheme.typography.bodyMedium)
+        PlaybackDetails(playing, time)
         if (slider != null) {
+            val interactions = remember { MutableInteractionSource() }
             SideEffect { if (!dragging) slider.value = pos.toFloat() }
             Slider(
                 slider,
@@ -160,7 +163,8 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
                     slider.value = it
                 },
                 modifier =
-                    Modifier.semantics {
+                    // Compose expands the touch area into the surrounding non-interactive space.
+                    Modifier.fillMaxWidth().height(PlaybackLayout.seekHeight).semantics {
                         contentDescription = resources.getString(R.string.label_playback_position)
                         stateDescription =
                             resources.getString(
@@ -174,6 +178,76 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
                     model.seek(slider.value.toDouble())
                     dragging = false
                 },
+                interactionSource = interactions,
+                thumb = {
+                    SliderDefaults.Thumb(
+                        interactions,
+                        enabled = playing.canSeek,
+                        thumbSize = DpSize(14.dp, 14.dp),
+                    )
+                },
+                track = {
+                    SliderDefaults.Track(
+                        it,
+                        Modifier.height(4.dp),
+                        enabled = playing.canSeek,
+                        drawStopIndicator = null,
+                        thumbTrackGapSize = 0.dp,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaybackDetails(playing: PlayingSession, time: String?) {
+    val status =
+        stringResource(
+            if (playing.paused) R.string.paused_on else R.string.playing_on,
+            playing.serverName,
+        )
+    val clock = MaterialTheme.typography.labelLarge
+    val state = MaterialTheme.typography.labelMedium
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = PlaybackLayout.statusWidth(maxWidth, LocalDensity.current.fontScale)
+        if (width == null) {
+            Column {
+                PlaybackTitle(playing, Modifier, maxLines = Int.MAX_VALUE)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(status, Modifier.padding(end = PlaybackLayout.columnGap), style = state)
+                    if (time != null) Text(time, style = clock)
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PlaybackLayout.columnGap)) {
+                PlaybackTitle(playing, Modifier.weight(1f), maxLines = 1)
+                Column(Modifier.widthIn(max = width), horizontalAlignment = Alignment.End) {
+                    if (time != null) Text(time, style = clock)
+                    Text(status, style = state, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaybackTitle(playing: PlayingSession, modifier: Modifier, maxLines: Int) {
+    Column(modifier) {
+        Text(
+            playing.title,
+            style = MaterialTheme.typography.titleMedium,
+            lineHeight = PlaybackLayout.titleHeight,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (playing.subtitle.isNotEmpty()) {
+            Text(
+                playing.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                lineHeight = PlaybackLayout.detailHeight,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -176,11 +176,12 @@ See [Where to find each setting](docs/settings.md) for the TV, soundbar and phon
 
 The remote opens with **Apps** (the grid) at the top left and **Settings** (the gear) at the top right. Apps is available even when nothing is pinned. Tap the device name or swipe left or right to switch remotes. Wider screens also show arrows. The list distinguishes identical models by address. Use the individual remote to edit that device’s settings. The optional **All devices** remote is off by default.
 
-Tap a button to use it. Press and hold one of the buttons below to open its settings without sending the usual command. Use Back to return to the remote. Tap **?** for a guide to the icons and buttons.
+Tap a button to use it. Press and hold one of the controls below to open its settings without sending the usual command. Use Back to return to the remote. Tap **?** next to **Settings** for a guide to the icons and buttons.
 
 | Hold | On a TV | On a soundbar |
 |---|---|---|
 | Volume +, Volume − or Mute | TV audio and equalizer | — |
+| Volume meter | Volume controls for the TV and soundbar | — |
 | Current input | Input names, visibility and Full UHD Color | Rename soundbar inputs |
 | PIC | Picture | — |
 | Menu | More TV settings, including System, Network and Timers | — |
@@ -191,7 +192,7 @@ On a soundbar that supports naming, hold **Current input**, tap **Rename** for t
 
 The playback row appears only on **SmartCast**. Tap **Rewind** or **Fast forward** once for a single press. Hold to repeat and release to stop sending presses. The TV app controls the speed and whether playback resumes. If the video stays paused, tap **Play**. The TV doesn’t report playback status, so the **Play/Pause** icon follows your taps. **Stop** sends **Back**, which some apps use for navigation.
 
-During Jellyfin playback, the icon follows the player. **Stop** ends the video, and seeking leaves the player’s pause state alone.
+During Jellyfin playback, the icon follows the player. The title and episode appear beside the time and playback status when space allows. Drag the bar to seek. Seeking keeps the player’s pause state. **Stop** ends the video.
 
 Each remote uses the controls its device currently allows. **Tuning**, **Closed Captions** and per-input picture adjustments can still work when a TV marks their menu inactive. Use **Check availability** on a picture page or **Refresh** in a menu to check again. The [control review](docs/smartcast.md#tv-and-soundbar-control-review) covers supported controls and remaining restrictions.
 
@@ -239,7 +240,7 @@ Captured on Android 17 with two simulated TVs and two simulated soundbars.
 
 ### Choose what the TV remote controls for power and volume
 
-Tap the label above the TV volume keys to select **TV**, **Soundbar** or **Both**. This choice also determines what the TV’s **Power** button controls. With one soundbar paired, a TV without a saved preference defaults to that bar.
+Hold the vertical volume meter beside the TV volume keys to open **Volume controls**. On narrow screens, hold the volume readout below the keys. The badge shows the selected output. The TV icon means TV speakers, **SB** means soundbar, and the chain link means **Both**. This choice also determines what the TV’s **Power** button controls. With one soundbar paired, a TV without a saved preference defaults to that bar.
 
 - **TV** sends power only to this TV.
 - **Soundbar** or **Both** sends the TV’s power request first. After the TV acknowledges it, Lumo checks the assigned soundbar and requests standby or wake if needed. This works over the local network even with optical audio. If HDMI-CEC already put the bar in the requested state, Lumo skips the extra command.

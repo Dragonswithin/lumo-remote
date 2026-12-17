@@ -18,7 +18,7 @@ Choose the remote for the device you want to change. Each TV and soundbar keeps 
 | Picture presets, adjustments, size, position and calibration | Hold **PIC** |
 | Color tuner reset | Hold **PIC** → **Calibration**. Check the warning before confirming. |
 | TV speakers, sound processing and equalizer | Hold a TV volume button or **Mute** |
-| Which devices respond to TV volume, mute and Power | Tap the label above the volume keys |
+| Which devices respond to TV volume, mute and Power | Hold the volume meter or its TV, **SB** or chain-link badge. On narrow screens, hold the volume readout. |
 | Input names and visibility | Hold **Current input** |
 | HDMI signal | The **Current input** display shows the detected resolution, refresh rate and HDR or SDR when available. |
 | Full UHD Color | Hold **Current input** → choose the HDMI port → **Full UHD Color** if the TV offers it. |

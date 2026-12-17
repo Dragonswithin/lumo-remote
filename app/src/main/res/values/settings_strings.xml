@@ -235,7 +235,6 @@
     <string name="tv_speakers_off_note">TV speakers are off. Some adjustments only affect the built-in speakers.</string>
     <string name="type_phrase">Type %1$s</string>
     <string name="viewing_data_help">Off stops the TV from reporting what is on its screen to Vizio.</string>
-    <string name="volume_controls_hint">Choose which devices change volume and mute</string>
     <string name="volume_pair_help">Pair a soundbar to choose another output.</string>
     <string name="volume_route_question">What should the volume and mute buttons control?</string>
     <string name="tv_power_link">The TV’s Power button also wakes the selected soundbar and puts it in standby. The soundbar’s own Power button controls just the soundbar.</string>

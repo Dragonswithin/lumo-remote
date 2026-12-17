@@ -60,18 +60,14 @@ internal fun SoundbarControls(
     else if (model.power == DevicePower.UNKNOWN && !model.checkingPower && !model.changingPower)
         SettingsNote(stringResource(R.string.bar_unknown_power))
     else if (!enabled) SettingsNote(stringResource(R.string.bar_checking))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (reachable)
-            Text(
-                stringResource(
-                    if (muted) R.string.muted_volume
-                    else R.string.level_reading,
-                    bar.controls["volume"]?.value ?: "—",
-                )
+    if (reachable)
+        Text(
+            stringResource(
+                if (muted) R.string.muted_volume
+                else R.string.level_reading,
+                bar.controls["volume"]?.value ?: "—",
             )
-        Spacer(Modifier.weight(1f))
-        HandsetGuide(tv = false)
-    }
+        )
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((label, action, icon) in
             listOf(

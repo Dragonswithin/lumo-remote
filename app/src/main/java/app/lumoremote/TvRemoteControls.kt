@@ -8,7 +8,6 @@ package app.lumoremote
 
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,14 +25,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -53,7 +48,6 @@ internal fun TvRemoteControls(
     shell: RemoteShellModel,
     route: VolumeRoute,
     showChannels: Boolean,
-    hasSoundbar: Boolean,
     layout: HandsetLayout,
     web: WebsiteActions,
     website: TvPageControls?,
@@ -68,13 +62,11 @@ internal fun TvRemoteControls(
             TvNavigationPad(
                 model,
                 enabled,
-                enabled || route.output != VolumeOutput.TV,
+                route,
                 layout.padHeight,
                 website?.display,
                 home = { model.home(tv) },
-            ) {
-                if (hasSoundbar) VolumeDestination(route, enabled)
-            }
+            )
         }
     val apps =
         @Composable {
@@ -225,39 +217,6 @@ private fun MenuKeys(model: DeviceRemoteModel, enabled: Boolean) {
                 model.key(key)
             }
         }
-    }
-}
-
-@Composable
-private fun VolumeDestination(route: VolumeRoute, enabled: Boolean) {
-    val navigate = LocalRemoteNavigation.current
-    val output =
-        if (!enabled && route.output == VolumeOutput.BOTH) VolumeOutput.SOUNDBAR else route.output
-    val label = stringResource(output.label)
-    val description =
-        stringResource(R.string.volume_route, label) +
-            if (route.sync && enabled) stringResource(R.string.sync_active) else ""
-    Box(
-        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .focusRing()
-            .clickable(
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.volume_controls_hint),
-                onClick = { navigate(RemoteAction.VOLUME.route) },
-            )
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            Modifier.clearAndSetSemantics {}
-                .background(litFill, keyShape)
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            color = litInk,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
     }
 }
 

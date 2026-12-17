@@ -1,6 +1,7 @@
 /**
- * Fits the selected remote to the safe window on the UI thread. Layout, gestures and drafts are
- * transient. The ViewModel handles blocking work, saved changes, commands and errors.
+ * Fits the selected remote and its key guide to the safe window on the UI thread. Layout,
+ * gestures and drafts are transient. The ViewModel handles blocking work, saved changes,
+ * commands and errors.
  */
 package app.lumoremote
 
@@ -112,7 +113,6 @@ internal fun DeviceRemoteScreen(
                                 shell,
                                 checkNotNull(selected.volume),
                                 selected.showChannels,
-                                roster.devices.any { it.kind == "soundbar" },
                                 layout,
                                 web,
                                 website,
@@ -132,7 +132,8 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
     val ink = Color(0xFFC9D3CB)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // On narrow displays the selector and swipe gestures still reach every remote.
-        val arrows = multiple && maxWidth >= 192.dp + 116.dp * LocalDensity.current.fontScale
+        val device = roster.current
+        val arrows = multiple && fitsHeaderArrows(maxWidth, LocalDensity.current.fontScale, device != null)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { navigate("apps") }, enabled = !shell.switching) {
                 Icon(
@@ -206,6 +207,7 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
                 HeaderArrow(stringResource(R.string.label_next_remote), 90f, !shell.switching) {
                     shell.cycleRemote(next = true)
                 }
+            if (device != null) HandsetGuide(tv = device.kind == "tv")
             IconButton(onClick = { navigate("settings") }, enabled = !shell.switching) {
                 Icon(
                     painterResource(R.drawable.remote_settings),
