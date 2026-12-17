@@ -275,6 +275,22 @@ internal class RemoteBackend(context: Context) {
             launchOnTv(current.tv, id, current.apps())
         }
 
+    fun openWallpaper(target: String, inputId: String): Boolean =
+        synchronized(launchLock) {
+            val before = checkedLaunch(target)
+            val tv = before.tv
+            val receiver = CastReceiver(tv.peer.host, tv.googleCastId())
+            net.castChannel(receiver).wallpaper {
+                val current = checkedLaunch(target)
+                requireInput(
+                    current.members == before.members && current.tv.googleCastId() == receiver.id &&
+                        tv.inputs().any { it.id == inputId && it.smartCast && it.availableOnRemote } &&
+                        selection(target).members == before.members
+                ) { Guidance(R.string.issue_remote_changed) }
+            }
+            tv.awaitApp(8) { it.isBackdrop() }
+        }
+
     fun tvPage(target: String, id: String): TvPage {
         requireInput(target != "all") { Guidance(R.string.issue_remote_changed) }
         return TvPage.from(shortcuts(checkedLaunch(target).state), id)
@@ -449,7 +465,7 @@ internal class RemoteBackend(context: Context) {
         val tv = s.tv
         val inputs = tv.inputs()
         val observed = tv.visibleApp(inputs)
-        val apps = if (observed.length() == 0) emptyMap() else s.apps()
+        val apps = if (observed.length() == 0 || observed.isBackdrop()) emptyMap() else s.apps()
         val app = identifyApp(observed, apps)
         val appId = observed.string("APP_ID")
         val namespace = observed.string("NAME_SPACE")
@@ -458,6 +474,7 @@ internal class RemoteBackend(context: Context) {
             when {
                 appId.startsWith("hdmi") -> appId.uppercase()
                 home -> "SmartCast"
+                observed.isBackdrop() -> CHROMECAST
                 else -> apps[app]?.name ?: "App"
             }
         return TvState(

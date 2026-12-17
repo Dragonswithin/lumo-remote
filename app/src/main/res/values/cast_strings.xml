@@ -1,4 +1,7 @@
 <resources>
+    <string name="chromecast_opening">Opening Chromecast wallpaper…</string>
+    <string name="chromecast_busy">A Cast session is already active. End it before opening the wallpaper.</string>
+    <string name="chromecast_unconfirmed">The TV didn’t confirm the Chromecast wallpaper. Check Cast settings on the TV.</string>
     <string name="cast_mode">TV mode via Cast</string>
     <string name="cast_name">Cast %1$s in TV mode</string>
     <string name="cast_page">Cast TV page</string>

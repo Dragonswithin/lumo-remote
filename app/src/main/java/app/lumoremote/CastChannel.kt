@@ -1,6 +1,6 @@
 /**
  * Owns one authenticated Google Cast control channel on a paired TV's Wi-Fi or Ethernet network.
- * A worker runs TLS, the nonce challenge, status, mirror negotiation and heartbeats. A watchdog
+ * A worker runs TLS, the nonce challenge, status, wallpaper, mirroring and heartbeats. A watchdog
  * bounds even a stalled handshake or write. No persistence or device credentials. Errors are
  * mapped to fixed connection, verification, launch or disconnect messages.
  */
@@ -36,6 +36,13 @@ internal class CastChannel(
         withSession(active, Guidance(R.string.cast_status_missing)) { session, _, _ ->
             limit(5000)
             session.mirrorRunning()
+        }
+
+    fun wallpaper(authorize: () -> Unit) =
+        withSession({ true }, Guidance(R.string.chromecast_unconfirmed)) { session, _, _ ->
+            limit(12000)
+            authorize()
+            session.wallpaper()
         }
 
     fun run(

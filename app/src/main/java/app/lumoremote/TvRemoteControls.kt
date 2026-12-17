@@ -59,6 +59,7 @@ internal fun TvRemoteControls(
     website: TvPageControls?,
 ) {
     val enabled = !model.tvControlsLocked
+    val appsAvailable = shell.appsAvailable(tv)
     val state = model.tv.takeIf { enabled }
     val keyboard = website?.display?.keyboard ?: model.keyboard
     val typing = website?.display?.ready ?: enabled
@@ -80,7 +81,7 @@ internal fun TvRemoteControls(
             PinnedKeys(
                 model,
                 state,
-                enabled && shell.appsAvailable(tv),
+                enabled && appsAvailable,
                 shell.artworkVersion,
                 web,
                 website,
@@ -90,7 +91,7 @@ internal fun TvRemoteControls(
     if (layout.split) {
         Row(horizontalArrangement = Arrangement.spacedBy(layout.columnGap)) {
             Column(Modifier.weight(1f), verticalArrangement = columnSpacing) {
-                TvSource(model, state, enabled, website)
+                TvSource(model, state, enabled, website, appsAvailable)
                 if (model.showPlayback) PlaybackControls(model)
                 KeyboardRow(keyboard, typing)
                 apps()
@@ -103,7 +104,7 @@ internal fun TvRemoteControls(
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = columnSpacing) {
-            TvSource(model, state, enabled, website)
+            TvSource(model, state, enabled, website, appsAvailable)
             apps()
             MenuKeys(model, enabled)
             navigationPad()
@@ -124,6 +125,7 @@ private fun TvSource(
     state: TvState?,
     enabled: Boolean,
     website: TvPageControls?,
+    appsAvailable: Boolean,
 ) {
     val hasInputs = state?.hasInputs == true
     val source =
@@ -153,19 +155,20 @@ private fun TvSource(
             }
             PowerKey(model, tv = true)
         }
-        if (showInputs && enabled && hasInputs)
+        if (showInputs && enabled && state != null && hasInputs) {
+            val options = state.handsetOptions(model.inputOptions, appsAvailable)
             HandsetPicker(
                 stringResource(R.string.label_tv_inputs),
-                model.inputOptions,
-                model.inputOptions.find { it.selected },
+                options,
+                options.find { it.selected },
                 maxWidth,
                 false,
                 { showInputs = false },
-                { model.selectInput(it.id, it.uhd) },
+                { model.selectInput(it.id, it.uhd, it.wallpaper) },
                 model::loadInputOptions,
                 group = { it.id },
                 guidance =
-                    if (model.inputOptions.any { it.uhd != null })
+                    if (options.any { it.uhd != null })
                         stringResource(R.string.uhd_no_signal)
                     else null,
                 label = { option ->
@@ -179,6 +182,7 @@ private fun TvSource(
                     else name
                 },
             )
+        }
     }
     StatusMessage(model.inputResult)
     if (model.failedPower != null)

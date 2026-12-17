@@ -472,9 +472,13 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         message = uiString(R.string.choose_home_in_apps)
     }
 
-    fun selectInput(name: String, uhd: UhdColor? = null) = changeInput(name, uhd, null)
+    fun selectInput(name: String, uhd: UhdColor? = null, wallpaper: Boolean = false) {
+        if (wallpaper && (kind != "tv" || uhd != null ||
+                tv?.inputs?.none { it.id == name && it.smartCast && it.availableOnRemote } != false)) return
+        changeInput(name, uhd, null, wallpaper)
+    }
 
-    private fun changeInput(name: String, uhd: UhdColor?, home: RemoteDevice?) {
+    private fun changeInput(name: String, uhd: UhdColor?, home: RemoteDevice?, wallpaper: Boolean = false) {
         if (tvControlsLocked) return
         val id = target
         val deviceKind = kind
@@ -487,7 +491,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             changingInput = true
             inputs.changing()
             if (tv?.selected?.id != name) updateTv(null)
-            inputResult = ""
+            main.removeCallbacks(clearInputResult)
+            inputResult = if (wallpaper) uiString(R.string.chromecast_opening) else ""
         }
         if (
             deviceKind == "soundbar" &&
@@ -495,10 +500,11 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         )
             return
         run(
-            RemoteWorker.MUTATION,
+            if (wallpaper) RemoteWorker.LAUNCH else RemoteWorker.MUTATION,
             {
                 val changed =
                     if (home != null) tvHome.go(home, automatic = false) { true }
+                    else if (wallpaper) openWallpaper(id, name)
                     else if (deviceKind == "tv") input(id, name, uhd)
                     else Soundbar(device(id, deviceKind)).input(name)
                 if (changed && deviceKind == "tv") screens.restored(id)
@@ -506,12 +512,14 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             },
             {
                 changingInput = false
+                inputResult = ""
                 message = display(it.userMessage())
                 refresh()
             },
         ) {
             changingInput = false
-            if (!it) message = uiString(R.string.input_unconfirmed)
+            inputResult = ""
+            if (!it) message = uiString(if (wallpaper) R.string.chromecast_unconfirmed else R.string.input_unconfirmed)
             else if (deviceKind == "tv") {
                 if (uhd != null) {
                     inputs.confirmed(name, uhd)

@@ -7,6 +7,17 @@ package app.lumoremote
 
 import androidx.compose.runtime.*
 
+// Both screens use the same physical input. Keep the wallpaper action out of TV
+// setup, Home and device writes, and group it beside SmartCast in the picker.
+internal fun TvState.handsetOptions(options: List<TvInputOption>, appsAvailable: Boolean): List<TvInputOption> {
+    if (!appsAvailable || inputs.any { it.id.equals("chromecast", true) }) return options
+    val cast = inputs.singleOrNull { it.smartCast && it.availableOnRemote } ?: return options
+    val button = options.singleOrNull { it.id == cast.id } ?: return options
+    val active = cast.selected && foregroundApp == "0/$CAST_BACKDROP"
+    return options.map { if (it == button && active) it.copy(selected = false) else it } +
+        button.copy(label = CHROMECAST, selected = active, wallpaper = true)
+}
+
 internal class HandsetInputs {
     class Read(val sources: List<TvInput>, val previous: Map<String, InputColor>)
 

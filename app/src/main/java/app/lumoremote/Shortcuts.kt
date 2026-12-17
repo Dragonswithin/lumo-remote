@@ -184,6 +184,10 @@ internal fun Device.visibleApp(sources: List<TvInput> = inputs()): JSONObject {
     return get("/app/current").optJSONObject("ITEM")?.optJSONObject("VALUE") ?: JSONObject()
 }
 
+internal const val CHROMECAST = "Chromecast"
+
+internal fun JSONObject.isBackdrop() = string("NAME_SPACE") == "0" && string("APP_ID") == CAST_BACKDROP
+
 /** SmartCast's own Home screen, the only page a Home app or an allowed TV's Home input replaces. */
 internal fun JSONObject.isStockHome(): Boolean {
     if (string("NAME_SPACE") != "4" || string("APP_ID") != "1") return false
@@ -202,14 +206,18 @@ internal fun Device.launch(id: String, apps: Map<String, CatalogApp>): Boolean {
             )
     val wanted = app.payload
     put("/app/launch", json("VALUE" to wanted.toWire()))
-    val deadline = System.nanoTime() + 4_000_000_000L
+    return awaitApp(4) { seen ->
+        seen.string("APP_ID") == wanted.appId &&
+            seen.string("NAME_SPACE") == wanted.namespace.toString() &&
+            (!wanted.webPage || seen.opt("MESSAGE") == (wanted.message ?: JSONObject.NULL))
+    }
+}
+
+internal fun Device.awaitApp(seconds: Int, matches: (JSONObject) -> Boolean): Boolean {
+    val deadline = System.nanoTime() + seconds * 1_000_000_000L
     while (true) {
         try {
-            val seen = visibleApp()
-            val confirmed =
-                seen.string("APP_ID") == wanted.appId &&
-                    seen.string("NAME_SPACE") == wanted.namespace.toString() &&
-                    (!wanted.webPage || seen.opt("MESSAGE") == (wanted.message ?: JSONObject.NULL))
+            val confirmed = matches(visibleApp())
             if (confirmed || System.nanoTime() >= deadline) return confirmed
         } catch (e: Exception) {
             // Some TVs briefly stop reporting the foreground app as it changes.

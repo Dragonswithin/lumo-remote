@@ -1,5 +1,5 @@
 /**
- * Reads receiver status and negotiates native Google Cast mirroring on an authenticated channel.
+ * Reads receiver status, opens the idle wallpaper or negotiates mirroring on an authenticated channel.
  * The channel worker supplies bounded reads. No website, pairing data or saved state. Unexpected
  * replies, a replaced session and rejected offers stop streaming.
  */
@@ -20,6 +20,8 @@ internal const val CAST_AUDIO = 96 // Cast RTP Opus
 internal const val CAST_SAMPLE_RATE = 48_000
 internal const val CAST_AUDIO_RATE = 96_000
 internal const val CAST_MIRROR = "0F5096E8"
+internal const val CAST_BACKDROP = "E8C28D3C"
+private const val DEFAULT_RECEIVER = "CC1AD845"
 
 internal class CastStream(private val audio: Boolean = false) {
     private val random = SecureRandom()
@@ -64,13 +66,37 @@ internal class CastSession(
     private var transport = ""
     private var session = ""
 
-    /** Checking the receiver never launches or takes ownership of an application. */
-    fun mirrorRunning(): Boolean {
+    private fun status(): JSONObject {
         connect(PLATFORM_RECEIVER)
         send("receiver", json("type" to "GET_STATUS", "requestId" to 1))
-        val status = await("receiver", 1)
-        require(status.string("type") == "RECEIVER_STATUS")
-        return status.mirror() != null
+        return receiverReply(1)
+    }
+
+    private fun receiverReply(request: Int): JSONObject {
+        val reply = await("receiver", request)
+        require(reply.string("type") == "RECEIVER_STATUS")
+        return reply
+    }
+
+    /** Checking the receiver never launches or takes ownership of an application. */
+    fun mirrorRunning() = status().mirror() != null
+
+    // Backdrop is the receiver's idle screen and cannot be launched directly. Open an
+    // empty receiver, then release only the session returned by our LAUNCH. Never LOAD.
+    fun wallpaper() {
+        val state = status().getJSONObject("status")
+        if (state.has("applications")) {
+            val apps = state.getJSONArray("applications")
+            if (apps.length() == 1 && apps.getJSONObject(0).string("appId") == CAST_BACKDROP) return
+            if (apps.length() != 0) unavailable(Guidance(R.string.chromecast_busy))
+        }
+        send("receiver", json("type" to "LAUNCH", "requestId" to 2, "appId" to DEFAULT_RECEIVER))
+        val apps = receiverReply(2).getJSONObject("status").getJSONArray("applications")
+        require(apps.length() == 1)
+        val app = apps.getJSONObject(0)
+        require(app.string("appId") == DEFAULT_RECEIVER)
+        stopSession(app.route("sessionId"))
+        receiverReply(4)
     }
 
     fun start(beforeLaunch: () -> Unit): CastDestination {
@@ -78,8 +104,7 @@ internal class CastSession(
         if (mirrorRunning()) unavailable(Guidance(R.string.issue_device_busy))
         beforeLaunch()
         send("receiver", json("type" to "LAUNCH", "requestId" to 2, "appId" to CAST_MIRROR))
-        val launched = await("receiver", 2)
-        require(launched.string("type") == "RECEIVER_STATUS")
+        val launched = receiverReply(2)
         val app = requireNotNull(launched.mirror())
         session = app.route("sessionId")
         transport = app.route("transportId")
@@ -111,6 +136,10 @@ internal class CastSession(
         if (session.isEmpty()) return
         val owned = session
         session = ""
+        stopSession(owned)
+    }
+
+    private fun stopSession(owned: String) {
         send("receiver", json("type" to "STOP", "requestId" to 4, "sessionId" to owned))
     }
 

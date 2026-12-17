@@ -43,6 +43,7 @@ internal data class TvInputOption(
     val uhd: UhdColor?,
     val selected: Boolean,
     val readOnlyUhd: UhdColor? = null,
+    val wallpaper: Boolean = false,
 )
 
 internal fun Device.inputs() =

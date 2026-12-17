@@ -21,6 +21,54 @@ class CastSessionTest {
     private var active = ""
     private val commands get() = sent.map { it.jsonBody().getString("type") }
 
+    private fun wallpaperSession(current: JSONObject? = null, launch: JSONObject? = null) =
+        CastSession({ sent.add(it) }) {
+            val request = sent.last().jsonBody().getInt("requestId")
+            val app = when (request) {
+                1 -> current
+                2 -> launch ?: json("appId" to "CC1AD845", "sessionId" to "empty")
+                4 -> null
+                else -> error("Unexpected request")
+            }
+            val state = if (app == null) JSONObject() else json("applications" to JSONArray().put(app))
+            event("receiver", json("type" to "RECEIVER_STATUS", "requestId" to request, "status" to state))
+        }
+
+    @Test
+    fun wallpaperReleasesOnlyTheNewEmptySessionWithoutSendingMedia() {
+        val session = wallpaperSession()
+        session.wallpaper()
+        session.stop()
+        assertEquals(listOf("CONNECT", "GET_STATUS", "LAUNCH", "STOP"), commands)
+        assertEquals("CC1AD845", sent[2].jsonBody().string("appId"))
+        assertEquals("empty", sent.last().jsonBody().string("sessionId"))
+        assertTrue(sent.all { it.destination == PLATFORM_RECEIVER })
+    }
+
+    @Test
+    fun existingWallpaperAndBusyCastSessionsAreLeftAlone() {
+        wallpaperSession(json("appId" to CAST_BACKDROP)).wallpaper()
+        assertEquals(listOf("CONNECT", "GET_STATUS"), commands)
+        for (app in listOf("CC1AD845", CAST_MIRROR, "another", "")) {
+            sent.clear()
+            val session = wallpaperSession(json("appId" to app, "sessionId" to "theirs"))
+            assertThrows(IllegalStateException::class.java) { session.wallpaper() }
+            session.stop()
+            assertEquals(listOf("CONNECT", "GET_STATUS"), commands)
+        }
+    }
+
+    @Test
+    fun unrecognizedLaunchRepliesCannotStopAnySession() {
+        for (app in listOf(json("appId" to CAST_MIRROR, "sessionId" to "foreign"), json("appId" to "CC1AD845"))) {
+            sent.clear()
+            val session = wallpaperSession(launch = app)
+            assertThrows(RuntimeException::class.java) { session.wallpaper() }
+            session.stop()
+            assertEquals(listOf("CONNECT", "GET_STATUS", "LAUNCH"), commands)
+        }
+    }
+
     @Test
     fun onlyPairedHostWithMatchingVideoIdAndPortCanReceive() {
         assertTrue(receiver.matches(listOf(host), 8009, id.uppercase(), "5"))

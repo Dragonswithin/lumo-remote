@@ -25,6 +25,35 @@ class TvInputsTest {
 
     private fun Device.inputOptions() = inputs().let { it.inputOptions(inputColors(it)) }
 
+    @Test
+    fun wallpaperIsAdjacentToSmartCastAndOnlyBackdropSelectsIt() {
+        val cast = TvInput("cast", "SmartCast", "", true, true)
+        val physical = listOf(cast, TvInput("hdmi2", "HDMI-2", "", true, false))
+        val plain = physical.inputOptions(emptyMap())
+        val home = TvState(physical, null, "SmartCast", null, null)
+        assertEquals(plain, home.handsetOptions(plain, false))
+        val buttons = home.handsetOptions(plain, true)
+        assertEquals("SmartCast", buttons.single { it.selected }.label)
+        assertEquals(listOf("SmartCast", "Chromecast"), inputRows(buttons) { it.id }.first().map { it.label })
+        val idle = home.copy(foregroundApp = "0/$CAST_BACKDROP")
+        val chosen = idle.handsetOptions(plain, true).single { it.selected }
+        assertTrue(chosen.wallpaper)
+        assertEquals("Chromecast", chosen.label)
+        assertEquals(plain, idle.copy(inputs = listOf(cast.copy(enabled = false))).handsetOptions(plain, true))
+        val native = physical + cast.copy(id = "chromecast", name = "Chromecast", selected = false)
+        val options = native.inputOptions(emptyMap())
+        assertEquals(options, home.copy(inputs = native).handsetOptions(options, true))
+    }
+
+    @Test
+    fun wallpaperConfirmationRequiresCastAndTheActualBackdropApp() {
+        assertTrue(json("NAME_SPACE" to 0, "APP_ID" to CAST_BACKDROP).isBackdrop())
+        assertFalse(json("NAME_SPACE" to 4, "APP_ID" to CAST_BACKDROP).isBackdrop())
+        assertFalse(json("NAME_SPACE" to 0, "APP_ID" to "CC1AD845").isBackdrop())
+        assertFalse(tv.awaitApp(0) { it.isBackdrop() })
+        assertEquals(0, appReads)
+    }
+
     private fun listing(vararg items: JSONObject) = json("ITEMS" to JSONArray(items.toList()))
 
     private val tv =
