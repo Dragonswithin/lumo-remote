@@ -19,9 +19,9 @@ The app's source code is licensed under the [Apache License, Version 2.0](LICENS
 
 | TV remote | Picture settings | TV privacy |
 | :---: | :---: | :---: |
-| [![Remote with app shortcuts, navigation, volume and channel controls](docs/screenshots/remote.png)](docs/screenshots/remote.png) | [![Picture mode, calibration and input settings](docs/screenshots/picture.png)](docs/screenshots/picture.png) | [![Viewing data, ad tracking and ad replacement controls](docs/screenshots/privacy.png)](docs/screenshots/privacy.png) |
+| [![TV remote with three rows of app shortcuts, soundbar volume, channel keys and Jellyfin playback controls](docs/screenshots/remote.png)](docs/screenshots/remote.png) | [![Picture mode, calibration and input settings](docs/screenshots/picture.png)](docs/screenshots/picture.png) | [![Viewing data, ad tracking and ad replacement controls](docs/screenshots/privacy.png)](docs/screenshots/privacy.png) |
 
-Captured on Android 17 with a simulated TV. Select a screenshot to see it at full size. See the [guide to settings](docs/settings.md) and [device groups](#control-a-group-of-devices) for more examples.
+All three screenshots were captured on Android 17. The remote shows Jellyfin playback on a paired TV. The picture and privacy screens use a simulated TV. Select a screenshot to see it at full size. See the [guide to settings](docs/settings.md) and [device groups](#control-a-group-of-devices) for more examples.
 
 ## First use
 
