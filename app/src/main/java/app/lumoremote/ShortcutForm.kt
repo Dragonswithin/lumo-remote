@@ -14,8 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 
 @Composable
 internal fun ShortcutDialogs(model: AppsModel) {
@@ -129,6 +132,8 @@ private fun ShortcutForm(model: AppsModel, entry: CustomShortcut) {
     val original = model.buttons.custom.find { it.id == entry.id }
     AlertDialog(
         onDismissRequest = cancel,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        modifier = Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 8.dp),
         title = {
             Text(
                 if (creating) stringResource(R.string.label_add_shortcut)
@@ -167,19 +172,7 @@ private fun ShortcutForm(model: AppsModel, entry: CustomShortcut) {
                         )
                     },
                 )
-                OutlinedTextField(
-                    entry.url,
-                    { model.edit(entry.copy(url = it)) },
-                    Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = enabled,
-                    label = { Text(stringResource(R.string.label_web_address)) },
-                    shape = keyShape,
-                    isError = problems.address != null,
-                    placeholder = { Text("https://example.org") },
-                    keyboardOptions =
-                        KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                )
+                ShortcutAddressField(entry, enabled, problems.address != null) { model.edit(entry.copy(url = it)) }
                 problems.address?.let { StatusMessage(it.text()) }
                 SettingsNote(
                     stringResource(
@@ -231,4 +224,57 @@ private fun ShortcutForm(model: AppsModel, entry: CustomShortcut) {
             model::closeEditor,
             stringResource(R.string.label_keep_editing),
         )
+}
+
+@Composable
+private fun ShortcutAddressField(
+    entry: CustomShortcut,
+    enabled: Boolean,
+    invalid: Boolean,
+    change: (String) -> Unit,
+) {
+    val prefix = entry.scheme.prefix
+    val address = entry.url.removePrefix(prefix)
+    OutlinedTextField(
+        value = address,
+        onValueChange = { change(prefix + it) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        enabled = enabled,
+        label = { Text(stringResource(R.string.label_web_address)) },
+        shape = keyShape,
+        isError = invalid,
+        placeholder = { Text("example.org", maxLines = 1) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+        leadingIcon = {
+            if (entry.opens == "cast") {
+                Text(prefix, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            } else {
+                var open by remember { mutableStateOf(false) }
+                val description = stringResource(R.string.shortcut_protocol, prefix)
+                Box {
+                    TextButton(
+                        onClick = { open = true },
+                        enabled = enabled,
+                        modifier = Modifier.semantics { contentDescription = description },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text("$prefix ▾", style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                    }
+                    DropdownMenu(open && enabled, { open = false }) {
+                        for (choice in ShortcutScheme.entries) {
+                            DropdownMenuItem(
+                                text = { Text(choice.prefix) },
+                                trailingIcon = if (choice == entry.scheme) { { SelectionCheck() } } else null,
+                                onClick = {
+                                    open = false
+                                    change(choice.prefix + address)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
 }

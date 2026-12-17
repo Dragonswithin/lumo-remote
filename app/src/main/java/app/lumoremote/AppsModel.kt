@@ -245,7 +245,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
 
     fun begin(row: CustomShortcut? = null) {
         if (row?.jellyfin == true) return
-        original = row ?: CustomShortcut("", "", "", "")
+        original = (row ?: CustomShortcut("", "", "", "")).editorDraft()
         draft = original
         pinNew = true
         dismiss()
@@ -254,13 +254,14 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     fun edit(value: CustomShortcut) {
         val current = draft ?: return
         if (saving) return
-        draft =
+        val updated =
             current.copy(
                 name = value.name.take(128),
-                url = value.url.take(SHORTCUT_URL_LIMIT + 1),
+                url = value.url,
                 opens = value.opens,
-            )
-        if (errors.first != null) errors = value.errors()
+            ).editorDraft()
+        draft = updated
+        if (errors.first != null) errors = updated.errors()
         dismiss()
     }
 

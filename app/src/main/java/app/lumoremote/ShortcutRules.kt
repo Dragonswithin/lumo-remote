@@ -1,5 +1,5 @@
 /**
- * Validates labels and web addresses and filters handset pins without editing the saved order. Pure
+ * Formats shortcut drafts, validates web addresses and filters pins without editing the saved order. Pure
  * parsing cannot resolve hosts or fetch pages. Errors never include user-supplied secrets.
  */
 package app.lumoremote
@@ -8,6 +8,34 @@ import java.net.URI
 import java.net.URISyntaxException
 
 internal const val SHORTCUT_URL_LIMIT = 500
+
+internal enum class ShortcutScheme(val prefix: String) {
+    HTTPS("https://"),
+    HTTP("http://"),
+}
+
+internal val CustomShortcut.scheme: ShortcutScheme
+    get() = if (url.startsWith(ShortcutScheme.HTTP.prefix)) ShortcutScheme.HTTP else ShortcutScheme.HTTPS
+
+// The editor supplies its current scheme first. A pasted URL can replace it. Only consume
+// consecutive leading schemes, leaving links in the path, query and fragment untouched.
+internal fun CustomShortcut.editorDraft(): CustomShortcut {
+    val raw = url.trim()
+    var start = 0
+    var protocol = ShortcutScheme.HTTPS
+    while (start < raw.length) {
+        val next = ShortcutScheme.entries.firstOrNull { raw.startsWith(it.prefix, start, ignoreCase = true) }
+            ?: break
+        protocol = next
+        start += next.prefix.length
+        while (start < raw.length && raw[start].isWhitespace()) start++
+    }
+    if (opens == "cast") protocol = ShortcutScheme.HTTPS
+    // A truncated paste must remain too long to save even after switching to the shorter prefix.
+    val body = raw.substring(start, start + minOf(raw.length - start, SHORTCUT_URL_LIMIT))
+    return copy(url = protocol.prefix + body)
+}
+
 private val spaces = Regex("""\s+""")
 private val privateField =
     Regex(
@@ -74,10 +102,13 @@ internal data class ShortcutErrors(
         get() = name ?: address ?: destination
 }
 
-internal fun CustomShortcut.addressError(): Guidance? =
-    webAddressError(url.trim())
-        ?: if (opens == "cast" && !url.trim().startsWith("https://")) Guidance(R.string.cast_https)
+internal fun CustomShortcut.addressError(): Guidance? {
+    val address = url.trim()
+    if (address == scheme.prefix) return Guidance(R.string.issue_address_required)
+    return webAddressError(address)
+        ?: if (opens == "cast" && !address.startsWith("https://")) Guidance(R.string.cast_https)
         else null
+}
 
 internal val CustomShortcut.canCast: Boolean
     get() =
