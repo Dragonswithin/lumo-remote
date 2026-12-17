@@ -28,7 +28,7 @@
     <string name="home_app_summary">Open an app or input instead of SmartCast Home</string>
     <string name="label_add_shortcut">Add shortcut</string>
     <string name="label_back_to_search">Back to search</string>
-    <string name="label_browse_tv_apps">Browse TV apps</string>
+    <string name="label_browse_tv_apps">Browse apps and shortcuts</string>
     <string name="label_cancel">Cancel</string>
     <string name="label_choose_server_to_open">Choose server to open</string>
     <string name="label_clear_search">Clear search</string>
@@ -57,7 +57,25 @@
     <string name="label_reorder_pins">Reorder pins</string>
     <string name="label_retry">Retry</string>
     <string name="label_save_shortcut">Save shortcut</string>
-    <string name="label_search_tv_apps">Search TV apps</string>
+    <string name="label_search">Search</string>
+    <string name="search_apps_hint">TV apps, Chromecast and shortcuts</string>
+    <string name="category_chromecast">Chromecast</string>
+    <string name="cast_directory_hint">Choose a site to review and save a Cast shortcut. Sites are experimental. Controls and sound vary.</string>
+    <string name="add_cast_site">Add %1$s as a Cast shortcut</string>
+    <string name="add_site">Add</string>
+    <string name="site_spelunkr">Archive channels. Press OK for the TV guide.</string>
+    <string name="site_random_tv">Retro TV and cartoons. Press OK, then use the arrows.</string>
+    <string name="site_vidiyo">Live channels. Use Up and Down to switch.</string>
+    <string name="site_plex">Free live TV. Use Tab to move through the guide.</string>
+    <string name="site_pbs">Kids’ shows. Use Tab to highlight Play, then press OK.</string>
+    <string name="site_nasa_tv">Earth from orbit. Use Tab to reach Play Video, then press OK.</string>
+    <string name="site_nasa_earth">Follow satellites and see Earth from orbit.</string>
+    <string name="site_solar">See the planets and spacecraft in orbit.</string>
+    <string name="site_stars">Watch the night sky in a virtual planetarium.</string>
+    <string name="site_wind">Watch wind patterns move across the globe.</string>
+    <string name="site_aquarium">Turn the TV into a virtual fish tank.</string>
+    <string name="site_clock">Show the time and date in large type.</string>
+    <string name="site_tiles">Slide and merge numbered tiles with the arrows.</string>
     <string name="label_set_up_jellyfin">Set up Jellyfin</string>
     <string name="label_shortcuts">Shortcuts</string>
     <string name="label_tv_web_page">TV web page</string>
@@ -74,7 +92,7 @@
     <string name="move_pin_down">Move %1$s down</string>
     <string name="move_pin_up">Move %1$s up</string>
     <string name="no_catalog">Download the app list to search more TV apps.</string>
-    <string name="no_matching_apps">No matching TV apps. Try a different name.</string>
+    <string name="no_matching_apps">No matching apps or shortcuts. Try another name or search for Chromecast.</string>
     <string name="no_pinned_apps">No pins yet. Choose a TV app or custom shortcut to pin.</string>
     <string name="opening_app">Opening %1$s…</string>
     <string name="shortcut_clears_home">Only TV web pages can replace Home. Saving this will restore SmartCast Home.</string>
@@ -94,7 +112,7 @@
     <string name="server_host">Server · %1$s</string>
     <string name="label_with_detail">%1$s · %2$s</string>
     <string name="shortcut_opener_hint">The selected device opens this link. Leave out passwords and API keys.</string>
-    <string name="shortcut_summary">Add a link to open on the TV, cast from your phone or open in your phone’s browser. Find Jellyfin under Streaming services.</string>
+    <string name="shortcut_summary">Add a link to open on the TV, cast from your phone or open in your phone’s browser. In Apps, search for Chromecast to find suggested sites or Jellyfin to set up a server.</string>
     <string name="unpin">Unpin</string>
     <string name="unpin_name">Unpin %1$s</string>
 </resources>

@@ -92,6 +92,7 @@ internal fun TvRemoteControls(
         Row(horizontalArrangement = Arrangement.spacedBy(layout.columnGap)) {
             Column(Modifier.weight(1f), verticalArrangement = columnSpacing) {
                 TvSource(model, state, enabled, website, appsAvailable)
+                if (website != null) PageFocusKeys(website.display)
                 if (model.showPlayback) PlaybackControls(model)
                 KeyboardRow(keyboard, typing)
                 apps()
@@ -105,6 +106,7 @@ internal fun TvRemoteControls(
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = columnSpacing) {
             TvSource(model, state, enabled, website, appsAvailable)
+            if (website != null) PageFocusKeys(website.display)
             apps()
             MenuKeys(model, enabled)
             navigationPad()
@@ -115,6 +117,18 @@ internal fun TvRemoteControls(
                 HorizontalDivider(color = Color(0xFF566058))
                 PlaybackControls(model)
             }
+        }
+    }
+}
+
+@Composable
+private fun PageFocusKeys(display: TvPageDisplay) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        RemoteKey(stringResource(R.string.cast_previous), Modifier.weight(1f), enabled = display.ready) {
+            display.key("shift-tab")
+        }
+        RemoteKey(stringResource(R.string.cast_next), Modifier.weight(1f), enabled = display.ready) {
+            display.key("tab")
         }
     }
 }

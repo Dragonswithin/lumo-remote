@@ -291,6 +291,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
                 ?: updated.custom.lastIndex
         save(updated) {
             closeEditor()
+            if (page == AppsPage.CATALOG) show(AppsPage.SHORTCUTS)
             scrollTo = index + 1
         }
     }

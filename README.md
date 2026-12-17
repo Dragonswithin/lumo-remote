@@ -245,7 +245,8 @@ With **Both**, each volume press adjusts both devices by one step while the TV a
 
 Each TV has its own pinned apps, button names, order and Home choice. Existing TVs keep their previous choices when you update. The remote shows all available pins in their saved order. Extra pins add rows. Swipe up to reach the lower controls when the remote extends past the bottom of the screen.
 
-- Use **Apps** to search or browse TV apps. The first TV pairing starts the U.S. catalog download. Lumo checks for changes daily while in use and caches icons as they appear. **Update app list** checks immediately. Without internet the last downloaded catalog stays available. A soundbar-only setup skips the catalog.
+- **Apps → Search** finds TV apps, saved shortcuts, pin names and suggested Chromecast sites together. Open **Apps → Chromecast** to browse the [suggested sites and controls](docs/casting.md#suggested-sites). Tap **Add** to review the address, change the name or turn off pinning before you save. The suggestions are built in. Searching them contacts no sites.
+- The first TV pairing starts the U.S. catalog download. Lumo checks for changes daily while in use and caches icons as they appear. **Update app list** checks immediately. Without internet the last downloaded catalog stays available. A soundbar-only setup skips the catalog.
 - Choose **Apps → Shortcuts → Add shortcut**. Select **TV web page**, **Phone browser** or **TV mode via Cast** and enter the name and web address. Open **Apps → On the Remote** and choose **Reorder pins** to change their order. New installs have no custom websites or servers.
 - The badge in the top right of each shortcut shows where it opens. A green screen opens the app or page directly on the TV. An amber screen with waves casts the page from your phone to Chromecast. A blue phone opens the link in your phone’s browser, even when the TV is off. Tap **?** on the remote to see the three symbols.
 - **Web address** starts with `https://`. Type a domain and optional path, or paste a full link. The selector follows the pasted link and removes any repeated prefixes. TV web pages and phone links also support `http://`. TV mode via Cast always uses `https://`.
@@ -260,7 +261,7 @@ Use **TV mode via Cast** for a site that’s too demanding for the TV’s browse
 
 1. Select the TV’s remote. In **Apps → Shortcuts → Add shortcut**, choose **TV mode via Cast** and enter an HTTPS page designed for keyboard or TV navigation. Only shortcuts saved in this mode use Cast. **TV web page** and Jellyfin shortcuts open directly on the TV.
 2. Tap the shortcut or its pin. Lumo checks the TV’s Cast ID and network address and connects directly. It opens the site only after that receiver acknowledges video. Speakers, other displays and groups are skipped.
-3. Use the arrows, **OK**, **Back** and the keyboard to control the site. Tap its name above the pins or its highlighted pin and choose **Close page** to stop. Keep Lumo open. Leaving the app, switching TVs or losing the receiver ends direct sharing.
+3. Use the arrows, **OK**, **Back** and the keyboard to control the site. **Tab** moves to the next control and **Shift+Tab** goes back. Tap the page name above the pins or its highlighted pin and choose **Close page** to stop. Keep Lumo open. Leaving the app, switching TVs or losing the receiver ends direct sharing.
 
 Sound goes to the selected TV automatically when the page plays audio. Lumo mutes only the cast page on your phone. It leaves the phone’s volume and other apps alone and needs no microphone or screen recording permission. If the receiver accepts only video or a site restricts audio, you’ll get a silent picture. Some embedded players and media served from other sites have this limitation.
 

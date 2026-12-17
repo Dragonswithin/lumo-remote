@@ -154,14 +154,14 @@ internal class TvPageDisplay(
 
     fun key(action: String) {
         if (!ready) return
-        tvPageKey(action)?.let(::press)
+        tvPageKey(action)?.let { press(it, if (action == "shift-tab") KeyEvent.META_SHIFT_ON else 0) }
     }
 
-    private fun press(code: Int) {
+    private fun press(code: Int, modifiers: Int = 0) {
         val view = browser ?: return
         val now = SystemClock.uptimeMillis()
-        view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
-        view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
+        view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, modifiers))
+        view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, modifiers))
     }
 
     private fun release() {

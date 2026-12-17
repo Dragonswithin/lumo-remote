@@ -306,10 +306,10 @@ export async function checkHome(context) {
   assert(!(await service()));
   assert(!(await ui()).some(n=>n.text===toggle),'The background preference appeared twice');
   await tap('Use SmartCast Home');
-  await type('Search TV apps','nosuchapp');
+  await type('Search','nosuchapp');
   await capture('empty-home','No TV apps match.');
   await tap('Clear search');
-  await type('Search TV apps','44');
+  await type('Search','44');
   await tap('Example app 44');
   assert(!(await service()));
   await tap('Apply');

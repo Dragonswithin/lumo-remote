@@ -3,6 +3,8 @@
     <string name="chromecast_busy">A Cast session is already active. End it before opening the wallpaper.</string>
     <string name="chromecast_unconfirmed">The TV didn’t confirm the Chromecast wallpaper. Check Cast settings on the TV.</string>
     <string name="cast_mode">TV mode via Cast</string>
+    <string name="cast_previous">Shift+Tab</string>
+    <string name="cast_next">Tab</string>
     <string name="cast_name">Cast %1$s in TV mode</string>
     <string name="cast_title">TV page</string>
     <string name="cast_hint">Lumo runs this HTTPS page on your phone and sends the picture and supported sound to the selected TV. Use a site with keyboard navigation. Viewers can see what you enter. Leave out passwords and keys.</string>

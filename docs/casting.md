@@ -2,6 +2,28 @@
 
 A **TV mode via Cast** pin opens the HTTPS page on the phone. The TV needs a working Google Cast video receiver with mirroring. A speaker, a TV browser, and a SmartCast control connection alone cannot display the stream.
 
+## Suggested sites
+
+Open **Apps → Chromecast** or use **Search** to look up a name or topic. A native TV app and a Cast page can both appear for the same service. The amber badge identifies Cast. Tap **Add**, review the shortcut, then save it. A saved Cast link takes the place of its suggestion. You can find it again by its original site name or your own label.
+
+These suggestions were checked for loading and basic controls in desktop Chromium. Playback, controls, availability by region and sound can vary in Android System WebView. For interactive sites, try **Tab** or **Shift+Tab** to move focus, then **OK** to select.
+
+| Site | First thing to try |
+| --- | --- |
+| [Spelunkr](https://spelunkr.tv/) | Press **OK** to start an archive channel. |
+| [Random TV Time](https://randomtvtime.com/) | Press **OK**, then try the arrows to browse vintage shows. |
+| [Vidiyo](https://vidiyo.com/watch) | Use **Up** and **Down** to change channels. |
+| [Plex Live TV](https://watch.plex.tv/live-tv) | Use **Tab** to reach the guide and player controls. |
+| [PBS KIDS Live](https://pbskids.org/videos/watch/live) | Tab to Play and press **OK**. |
+| [NASA+ Earth from Space](https://plus.nasa.gov/video/earth-from-space-in-4k/) | Tab to Play Video and press **OK**. |
+| [NASA Eyes on Earth](https://eyes.nasa.gov/apps/earth/) | Follow satellites over Earth. |
+| [NASA Eyes on the Solar System](https://eyes.nasa.gov/apps/solar-system/) | Watch the planets move in their orbits. |
+| [Stellarium](https://stellarium.com/sky/) | Explore the night sky. |
+| [Earth Wind Map](https://earth.nullschool.net/) | Watch wind patterns across the globe. |
+| [WebGL Aquarium](https://webglsamples.org/aquarium/aquarium.html) | Leave a virtual aquarium on the TV. |
+| [Clock Tab](https://www.clocktab.com/) | Display a large clock. |
+| [2048](https://play2048.co/) | Use the arrows to slide matching numbers together. |
+
 ## How the destination is chosen
 
 1. Lumo takes the individual TV from the open remote. It checks power, the TV app switch, terms and the saved shortcut. It reads the Google Cast ID through the paired SmartCast connection.

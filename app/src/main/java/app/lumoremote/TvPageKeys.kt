@@ -13,6 +13,7 @@ internal fun tvPageKey(action: String): Int? =
         "left" -> KeyEvent.KEYCODE_DPAD_LEFT
         "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
         "ok" -> KeyEvent.KEYCODE_ENTER
+        "tab", "shift-tab" -> KeyEvent.KEYCODE_TAB
         "back" -> KeyEvent.KEYCODE_ESCAPE
         else -> null
     }

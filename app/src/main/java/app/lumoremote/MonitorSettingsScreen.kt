@@ -324,7 +324,7 @@ private fun HomePicker(model: MonitorSettingsModel) {
                                 model.search,
                                 model::query,
                                 singleLine = true,
-                                label = { Text(stringResource(R.string.label_search_tv_apps)) },
+                                label = { Text(stringResource(R.string.label_search)) },
                             )
                             if (model.search.isNotEmpty())
                                 TextButton(onClick = { model.query("") }) {

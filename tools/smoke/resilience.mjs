@@ -428,7 +428,7 @@ export async function checkFullScreen(context) {
   await systemBars(context,true);
   await systemBars(context,false);
   await tap('Apps');
-  await capture('full-screen-apps','Search TV apps');
+  await capture('full-screen-apps','Search');
   await systemBars(context,false);
   await tap('Back to Remote');
   await tap('Keyboard');

@@ -164,6 +164,8 @@ class TvPageTest {
         assertEquals(KeyEvent.KEYCODE_DPAD_RIGHT, tvPageKey("right"))
         assertEquals(KeyEvent.KEYCODE_DPAD_DOWN, tvPageKey("down"))
         assertEquals(KeyEvent.KEYCODE_ENTER, tvPageKey("ok"))
+        assertEquals(KeyEvent.KEYCODE_TAB, tvPageKey("tab"))
+        assertEquals(KeyEvent.KEYCODE_TAB, tvPageKey("shift-tab"))
         assertEquals(KeyEvent.KEYCODE_ESCAPE, tvPageKey("back"))
         for (other in listOf("volume-up", "mute", "power-off", "home", "unknown")) assertNull(
             tvPageKey(other)
