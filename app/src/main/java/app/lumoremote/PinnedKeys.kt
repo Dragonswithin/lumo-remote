@@ -22,6 +22,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import kotlin.math.ceil
 
 private val pinPadding = 5.dp
@@ -37,10 +38,10 @@ private fun pinColumns(pins: List<PinnedShortcut>, width: Dp): Int {
     val style = keyLabelStyle()
     return remember(pins, width, style, density, measurer) {
         with(density) {
-            // Reserve space for icon and padding. Long labels can wrap at word boundaries.
+            // Keep the badge, artwork and label separate. Long labels can wrap at word boundaries.
             (minOf(3, pins.size) downTo 2).firstOrNull { count ->
                 val keyWidth = (width - pinGap * (count - 1)) / count
-                val available = (keyWidth - pinPadding * 2 - iconGap - minIcon).roundToPx()
+                val available = (keyWidth - shortcutBadgeWidth - pinPadding * 2 - iconGap - minIcon).roundToPx()
                 available > 0 &&
                     pins.all { pin ->
                         val result =
@@ -103,16 +104,23 @@ internal fun PinnedKeys(
     }
 }
 
+/** Center the artwork and label together, shifting only as far as needed to clear the corner tag. */
+private fun Modifier.pinContent() = layout { row, constraints ->
+    val end = minOf(shortcutBadgeWidth.roundToPx(), constraints.maxWidth)
+    val content = row.measure(constraints.offset(horizontal = -end))
+    val start = (constraints.maxWidth - end - content.width).coerceIn(0, end)
+    layout(start + content.width + end, content.height) { content.placeRelative(start, 0) }
+}
+
 /** Grow into the label's unused width without changing the grid or wrapping another line. */
 @Composable
-private fun Modifier.pinIcon(label: String, onPhone: Boolean, opening: Boolean): Modifier {
+private fun Modifier.pinIcon(label: String, opening: Boolean): Modifier {
     val measurer = rememberTextMeasurer()
     val style = keyLabelStyle()
-    val arrowWidth = if (onPhone) measurer.measure("↗", LocalTextStyle.current).size.width else 0
     return padding(end = iconGap)
         .layout { image, constraints ->
             val minimum = minIcon.roundToPx()
-            val available = constraints.maxWidth - arrowWidth - minimum
+            val available = constraints.maxWidth - minimum
             // Intrinsic row sizing and the transient opening message keep the original reservation.
             val extra =
                 if (!constraints.hasBoundedWidth || available <= 0 || opening) 0
@@ -138,7 +146,8 @@ private fun PinKey(
     click: () -> Unit,
 ) {
     val custom = model.buttons.custom.find { it.id == pin.app }
-    val onPhone = custom?.opens == "phone"
+    val destination = custom.destination
+    val onPhone = destination == ShortcutDestination.PHONE
     val opening = model.launching == pin.app
     ConsoleButton(
         click,
@@ -147,24 +156,18 @@ private fun PinKey(
         description = model.buttons.openLabel(pin.app, pin.label).text(),
         fill = if (active) litFill else keyFill,
     ) {
-        Row(Modifier.padding(pinPadding), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.pinContent().padding(pinPadding), verticalAlignment = Alignment.CenterVertically) {
             if (active) SelectionCheck()
             else
                 AppIcon(
                     pin.app,
                     custom?.url ?: artworkVersion,
-                    Modifier.pinIcon(pin.label, onPhone, opening),
+                    Modifier.pinIcon(pin.label, opening),
                 )
             if (opening)
                 StatusMessage(stringResource(R.string.label_opening), Modifier.weight(1f))
-            else {
-                // Center artwork and text together, keeping edge markers in place when present.
-                KeyLabel(
-                    pin.label,
-                    Modifier.weight(1f, fill = active || onPhone).clearAndSetSemantics {},
-                )
-                if (onPhone) Text("↗", Modifier.clearAndSetSemantics {}, color = keyInk)
-            }
+            else KeyLabel(pin.label, Modifier.weight(1f, fill = active).clearAndSetSemantics {})
         }
+        ShortcutBadge(destination, Modifier.align(Alignment.TopEnd).padding(1.dp))
     }
 }

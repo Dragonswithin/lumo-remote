@@ -94,7 +94,7 @@
     <string name="server_host">Server · %1$s</string>
     <string name="label_with_detail">%1$s · %2$s</string>
     <string name="shortcut_opener_hint">The selected device opens this link. Leave out passwords and API keys.</string>
-    <string name="shortcut_summary">Add a link to open on the TV or phone. Find Jellyfin under Streaming services.</string>
+    <string name="shortcut_summary">Add a link to open on the TV, cast from your phone or open in your phone’s browser. Find Jellyfin under Streaming services.</string>
     <string name="unpin">Unpin</string>
     <string name="unpin_name">Unpin %1$s</string>
 </resources>

@@ -31,11 +31,13 @@ internal fun AppLaunch(
     tvReady: Boolean,
     modifier: Modifier = Modifier,
     setup: Boolean = false,
+    fromPins: Boolean = false,
     action: () -> Unit,
 ) {
     val resources = LocalResources.current
     val custom = model.buttons.custom.find { it.id == id }
-    val phone = custom?.opens == "phone"
+    val phone = custom.destination == ShortcutDestination.PHONE
+    val showBadge = fromPins || custom != null
     val current = model.active == id
     val pending = model.launching == id
     val enabled =
@@ -60,22 +62,27 @@ internal fun AppLaunch(
         contentColor = if (enabled) keyInk else MaterialTheme.colorScheme.onSurfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(9.dp, 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            if (current) SelectionCheck()
-            if (id != jellyfinListing.id) AppIcon(id, custom?.url ?: model.listing?.fetched)
-            if (pending)
-                StatusMessage(stringResource(R.string.opening_app, name), Modifier.weight(1f))
-            else
-                Text(
-                    name,
-                    Modifier.weight(1f).clearAndSetSemantics {},
-                    fontWeight = FontWeight.SemiBold,
-                )
-            if (phone) Text("↗", Modifier.clearAndSetSemantics {})
+        Box {
+            Row(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .padding(end = if (showBadge) shortcutBadgeWidth else 0.dp)
+                    .padding(9.dp, 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                if (current) SelectionCheck()
+                if (id != jellyfinListing.id) AppIcon(id, custom?.url ?: model.listing?.fetched)
+                if (pending)
+                    StatusMessage(stringResource(R.string.opening_app, name), Modifier.weight(1f))
+                else
+                    Text(
+                        name,
+                        Modifier.weight(1f).clearAndSetSemantics {},
+                        fontWeight = FontWeight.SemiBold,
+                    )
+            }
+            if (showBadge) ShortcutBadge(custom.destination, Modifier.align(Alignment.TopEnd).padding(1.dp))
         }
     }
 }
@@ -133,7 +140,7 @@ internal fun LaunchAndPin(
                 tvReady,
                 Modifier.fillMaxWidth(),
                 server && model.servers.isEmpty(),
-                open,
+                action = open,
             )
             action()
         }
@@ -150,7 +157,7 @@ internal fun LaunchAndPin(
                 tvReady,
                 Modifier.weight(1f),
                 server && model.servers.isEmpty(),
-                open,
+                action = open,
             )
             action()
         }
@@ -217,7 +224,7 @@ internal fun PinRow(
                 }
                 Text("${index + 1} · ${pin.label}", Modifier.weight(1f))
             } else {
-                AppLaunch(model, pin.app, pin.label, tvReady, Modifier.weight(1f)) {
+                AppLaunch(model, pin.app, pin.label, tvReady, Modifier.weight(1f), fromPins = true) {
                     model.open(pin.app, pin.label, web)
                 }
                 SettingsButton(

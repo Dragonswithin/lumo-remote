@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -53,9 +52,9 @@ internal fun HandsetGuide(tv: Boolean) {
                         SettingsNote(stringResource(R.string.guide_intro))
                         GuideItem(R.string.guide_sleep) { RemoteIcon(R.drawable.remote_sleep) }
                         GuideItem(R.string.guide_screen) { RemoteIcon(R.drawable.remote_screen) }
-                        GuideItem(R.string.guide_phone) {
-                            Text("↗", color = keyInk, fontSize = 20.sp)
-                        }
+                        GuideItem(R.string.guide_tv_shortcut) { ShortcutBadge(ShortcutDestination.TV) }
+                        GuideItem(R.string.guide_cast_shortcut) { ShortcutBadge(ShortcutDestination.CAST) }
+                        GuideItem(R.string.guide_phone) { ShortcutBadge(ShortcutDestination.PHONE) }
                     } else SettingsNote(stringResource(R.string.guide_soundbar))
                     GuideItem(R.string.guide_apps) { RemoteIcon(R.drawable.remote_apps) }
                     GuideItem(R.string.guide_settings) { RemoteIcon(R.drawable.remote_settings) }

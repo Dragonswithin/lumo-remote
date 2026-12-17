@@ -13,6 +13,23 @@ class ShortcutRulesTest {
     private val blank = ShortcutList(emptyList(), emptyList())
 
     @Test
+    fun badgesAndSpokenActionsUseTheSavedDestinationEvenForIdenticalLinks() {
+        val tv = site.copy(id = "tv", opens = "tv")
+        val server = tv.copy(id = "server", jellyfin = true)
+        val cast = site.copy(id = "cast", opens = "cast")
+        val phone = site.copy(id = "phone")
+        val saved = blank.copy(custom = listOf(tv, server, cast, phone))
+        for (id in listOf("catalog", tv.id, server.id)) {
+            assertEquals(ShortcutDestination.TV, saved.custom.find { it.id == id }.destination)
+            assertEquals(guidance(R.string.launch_on_tv, "Library"), saved.openLabel(id, "Library"))
+        }
+        assertEquals(ShortcutDestination.CAST, cast.destination)
+        assertEquals(guidance(R.string.cast_name, "Library"), saved.openLabel(cast.id, "Library"))
+        assertEquals(ShortcutDestination.PHONE, phone.destination)
+        assertEquals(guidance(R.string.launch_on_phone, "Library"), saved.openLabel(phone.id, "Library"))
+    }
+
+    @Test
     fun newShortcutsStartWithHttpsAndTheAddressIsRequired() {
         val draft = site.copy(url = "").editorDraft()
         assertEquals("https://", draft.url)

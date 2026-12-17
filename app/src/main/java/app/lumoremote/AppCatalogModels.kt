@@ -53,6 +53,17 @@ internal data class CustomShortcut(
     fun toJson() = json("id" to id, "name" to name, "url" to url, "opens" to opens)
 }
 
+internal enum class ShortcutDestination { TV, CAST, PHONE }
+
+/** Catalog pins have no custom entry and open on the TV. */
+internal val CustomShortcut?.destination: ShortcutDestination
+    get() =
+        when (this?.opens) {
+            "phone" -> ShortcutDestination.PHONE
+            "cast" -> ShortcutDestination.CAST
+            else -> ShortcutDestination.TV
+        }
+
 internal data class PinnedShortcut(val app: String, val label: String) {
     fun toJson() = json("type" to "app", "app" to app, "label" to label)
 }
@@ -65,10 +76,10 @@ internal data class ShortcutList(val pins: List<PinnedShortcut>, val custom: Lis
             ?.takeIf { webAddressError(it) == null }
 
     fun openLabel(id: String, label: String) =
-        when {
-            phoneUrl(id) != null -> guidance(R.string.launch_on_phone, label)
-            custom.any { it.id == id && it.opens == "cast" } -> guidance(R.string.cast_name, label)
-            else -> guidance(R.string.launch_on_tv, label)
+        when (custom.firstOrNull { it.id == id }.destination) {
+            ShortcutDestination.PHONE -> guidance(R.string.launch_on_phone, label)
+            ShortcutDestination.CAST -> guidance(R.string.cast_name, label)
+            ShortcutDestination.TV -> guidance(R.string.launch_on_tv, label)
         }
 }
 

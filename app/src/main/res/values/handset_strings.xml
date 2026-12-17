@@ -45,7 +45,9 @@
     <string name="guide_apps">Tap the grid at the top left for TV apps and shortcuts.</string>
     <string name="guide_settings">Tap the gear at the top right to add devices or change app settings.</string>
     <string name="stop_tv_back">Stop (sends Back on TV)</string>
-    <string name="guide_phone">Apps marked with this arrow open on your phone.</string>
+    <string name="guide_tv_shortcut">TV shortcuts open the app or page directly on your TV.</string>
+    <string name="guide_cast_shortcut">Chromecast shortcuts run the page on your phone and cast it to the TV. Keep Lumo open.</string>
+    <string name="guide_phone">Phone shortcuts open in your phone’s browser, even when the TV is off.</string>
     <string name="guide_screen">Tap the screen icon to listen with the picture off. A red button with a check means the picture is off. Tap again or press Exit to bring it back. Amber means the TV didn’t confirm the change.</string>
     <string name="guide_sleep">Tap the moon to choose when the TV turns off.</string>
     <string name="input_applied">%1$s · Full UHD Color %2$s</string>
