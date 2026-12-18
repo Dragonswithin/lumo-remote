@@ -134,6 +134,10 @@ class HandsetLayoutTest {
                 }
                 assertTrue(NavigationPadLayout(256.dp, null, this).narrow)
                 assertTrue(NavigationPadLayout(290.dp, 210.dp, this).headerAux)
+                val noAux = NavigationPadLayout(290.dp, 210.dp, this, hasAux = false)
+                assertFalse(noAux.headerAux)
+                assertTrue(noAux.diameter >= NavigationPadLayout(290.dp, 210.dp, this).diameter)
+                assertTrue(noAux.rowHeight <= 210.dp)
                 assertFalse(NavigationPadLayout(344.dp, 210.dp, this).headerAux)
             }
         }

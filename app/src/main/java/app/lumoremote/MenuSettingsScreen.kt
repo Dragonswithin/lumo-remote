@@ -339,26 +339,24 @@ internal fun MenuSettingsScreen(
             SettingsNote(stringResource(R.string.bar_input_hint))
         if (model.route == "audio" && model.kind == "tv") {
             val speakers = model.rows.find { it.entry.name == "tv_speakers" }
-            val tuning = model.rows.find { it.entry.name == "equalizer" }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.label_tv_speakers),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (speakers != null)
-                    settingHelp("tv", "audio", "tv_speakers")?.let {
-                        SettingHelpButton(stringResource(R.string.label_tv_speakers), it)
+            val tuning = model.rows.find { it.entry.name == "equalizer" && it.entry.canOpen }
+            if (speakers != null || tuning != null) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    if (speakers != null) {
+                        val label = stringResource(R.string.label_tv_speakers)
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        settingHelp("tv", "audio", "tv_speakers")?.let { SettingHelpButton(label, it) }
                     }
-                if (tuning != null)
-                    SettingsButton(
-                        stringResource(R.string.open_tuning),
-                        { navigate("tv-tuning") },
-                        enabled = !model.busy && tuning.entry.canOpen,
-                    )
+                    if (tuning != null)
+                        SettingsButton(
+                            stringResource(R.string.open_tuning),
+                            { navigate("tv-tuning") },
+                            enabled = !model.busy,
+                        )
+                }
             }
             if (speakers != null) {
                 val entry = speakers.entry
@@ -373,7 +371,7 @@ internal fun MenuSettingsScreen(
                 else SettingsNote(entry.value ?: stringResource(R.string.label_unavailable))
                 entry.availabilityHint()?.let { SettingsNote(stringResource(it)) }
             }
-            if (tuning != null && !tuning.entry.enabled && tuning.entry.canOpen)
+            if (tuning != null && !tuning.entry.enabled)
                 SettingsNote(stringResource(R.string.tuning_available_note))
         }
         if (model.route == "bar-tuning" && model.rows.isEmpty() && !model.busy && model.status.isEmpty())
@@ -398,7 +396,7 @@ internal fun MenuSettingsScreen(
                 model.castSetup == null &&
                 !model.busy &&
                 model.status.isEmpty() &&
-                model.route !in listOf("audio", "bar-tuning", "wifi", "tv-menu/$MOBILE_DEVICES")
+                model.route !in listOf("bar-tuning", "wifi", "tv-menu/$MOBILE_DEVICES")
         ) {
             SettingsNote(stringResource(R.string.no_menu_options))
         }

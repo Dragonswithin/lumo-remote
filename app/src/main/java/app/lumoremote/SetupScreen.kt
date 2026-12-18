@@ -1,5 +1,5 @@
 /**
- * Presents device discovery, LAN access and PIN entry on the main thread. Only non-secret UI
+ * Presents discovery, per-TV setup notes, LAN access and PIN entry on the main thread. Only non-secret UI
  * choices survive recreation. The ViewModel verifies inputs, reports failures and owns pairing.
  */
 package app.lumoremote
@@ -185,7 +185,7 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean) 
             TextButton(onClick = { model.connectAddress(found.host) }, enabled = enabled) {
                 Text(stringResource(R.string.label_pair_again))
             }
-        } else
+        } else {
             SettingsLink(
                 found.name,
                 { model.connectAddress(found.host) },
@@ -199,6 +199,8 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean) 
                     else found.host,
                 enabled = enabled,
             )
+            if (tv) found.guide?.let { TvSetupNote(it) }
+        }
     }
     SettingsLink(
         stringResource(R.string.device_hotspot, device),
@@ -315,6 +317,7 @@ private fun PinForm(model: SetupModel, enabled: Boolean) {
             else stringResource(R.string.label_no_pin_on_the_tv)
         )
     }
+    model.tv?.guide?.let { TvSetupNote(it) }
     if (help) {
         SettingsNote(stringResource(R.string.tv_language_help))
         SettingsNote(stringResource(R.string.store_demo_help))

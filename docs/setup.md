@@ -80,6 +80,18 @@ its own network. If the TV offers setup Wi-Fi and allows pairing, your phone can
 directly without an Ethernet cable or internet connection.
 If your TV has different buttons and the wizard blocks pairing, you may need a compatible remote.
 
+### Bluetooth proximity pairing on the VIZIO M60-D1
+
+Stock M60-D1 firmware disables the Bluetooth proximity service. Enabling it requires custom
+firmware. Lumo Remote currently pairs over Wi-Fi using the four-digit PIN on the TV. The
+[modified firmware tests](proximity-pairing.md#what-the-tv-does) confirmed that the TV can
+listen for nearby phones. Pairing a phone over Bluetooth is still unverified.
+
+Lumo shows model-specific help when it recognizes your TV. If the TV is still offline, tap
+**Setup help by TV model** on the setup Wi-Fi screen and choose **M60-D1**. Selecting a guide
+only changes the instructions. You can choose **Other model or unsure** to return to the
+standard steps.
+
 ## Use the device’s setup Wi-Fi
 
 A new TV or soundbar may broadcast its own temporary network. Use this connection to set up home Wi-Fi. If you can connect an Ethernet cable to the router, you can also [add it directly](#add-a-device).
@@ -122,7 +134,8 @@ tap **No PIN on the TV?** for help. To leave a store demo, hold the rear **INPUT
 ## Change Wi-Fi
 
 Open the device’s remote while Lumo can still reach it. On a TV, hold **Menu** and choose **Network**.
-On a soundbar, tap **Soundbar settings → Network**.
+On a soundbar, tap **Soundbar settings → Network**. Lumo shows **Change Wi-Fi network** for
+a TV when the TV offers Wi-Fi search. If the option is missing, wake the TV and try **Refresh**.
 
 1. Select **Change Wi-Fi network**. Choose a network the device can see and enter its password if needed.
 2. Tap **Join network** and confirm the switch. The remote may disconnect immediately.

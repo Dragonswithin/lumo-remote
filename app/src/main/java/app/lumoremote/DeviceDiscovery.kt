@@ -1,6 +1,7 @@
 /**
  * Resolves SmartCast LAN advertisements and verifies device identities on workers. Discovery
- * never sends a TV token. Only verified saved devices can update their address or identity in
+ * never sends a TV token. Setup keeps the advertised model separate from user labels and prefers
+ * a saved TV's own report after verification. Only verified devices can update their address or identity in
  * DeviceStore. Missing or ambiguous results leave the pairing untouched.
  */
 package app.lumoremote
@@ -130,6 +131,7 @@ internal fun SetupNetwork.nearby(kind: String, state: JSONObject): List<SetupCan
         .filter { isLanIpv4(it.host) }
         .map { found ->
             val row = saved.singleOrNull { it.string("host") == found.host }
+            var tvModel = if (type == WifiDevice.TV) found.model else ""
             val verified =
                 row?.let {
                     runCatching {
@@ -142,11 +144,13 @@ internal fun SetupNetwork.nearby(kind: String, state: JSONObject): List<SetupCan
                                     "pin" to peer.peer.pin,
                                     "serial" to serial(info),
                                 )
-                            matching(state, kind, identity)?.getString("id")
+                            val id = matching(state, kind, identity)?.getString("id")
+                            if (id != null && type == WifiDevice.TV) tvModel = reportedModel(info, tvModel)
+                            id
                         }
                         .getOrNull()
                 }
-            SetupCandidate(found.host, found.name, verified)
+            SetupCandidate(found.host, found.name, verified, tvModel)
         }
 }
 

@@ -204,10 +204,10 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
             return
         }
         addressError = ""
-        val hint = found.orEmpty().find { it.host == address }?.name.orEmpty()
+        val candidate = found.orEmpty().singleOrNull { it.host == address }
         stopSearch()
         when (step) {
-            SetupStep.TV -> requestPin { startTv(address, hint) }
+            SetupStep.TV -> requestPin { startTv(address, candidate?.tvModel.orEmpty(), candidate?.name.orEmpty()) }
             SetupStep.BAR -> openBar(address, false)
             SetupStep.RECONNECT -> finishOnHomeWifi(address)
             else -> Unit

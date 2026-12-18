@@ -113,13 +113,6 @@ internal data class BackupProfile(val type: WifiDevice, val identity: String, va
             return BackupProfile(type, identity, model, pairing)
         }
 
-        private fun usableModel(model: String) =
-            safeDeviceText(model) && model.lowercase() !in setOf(
-                "tv", "display", "smartcast", "vizio", "vizio tv", "unknown", "n/a", "none", "null",
-                "soundbar", "sound bar", "smartcast soundbar", "smartcast sound bar", "vizio soundbar",
-                "vizio sound bar", "vizio smartcast soundbar", "vizio smartcast sound bar", "smartcast tv",
-            )
-
         fun savedIdentity(record: JSONObject) =
             deviceKey(record.getString("kind"), record.string("serial")) ?: pairingKey(record)
 

@@ -9,6 +9,10 @@ Tap the **grid** for [Apps](apps.md), **?** for the button guide or the **gear**
 
 ## TV
 
+The remote and its **?** guide show **PIC**, **Sleep timer** and **Screen Off** when the selected
+TV offers those controls on the current input. These buttons can change when you switch TVs or
+inputs. If you turned the display off in Lumo, **Screen On** stays available to bring it back.
+
 **Tap a button to use it. Hold it to open its settings** without sending the usual command.
 
 | Control | Normal use | Press and hold |

@@ -1,7 +1,8 @@
 /**
  * Displays privacy choices and the current terms status for one TV. A worker verifies writes and
  * checks terms through TvAppAccess, which maintains the saved app restriction. Reset guidance
- * points to the single control under System. No UI state is persisted here.
+ * points to the single control under System. Missing settings are omitted and failed reads stay
+ * visible as unconfirmed. No UI state is persisted here.
  */
 package app.lumoremote
 
@@ -120,6 +121,12 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, 
         if (model.busy) StatusMessage(stringResource(R.string.label_reading_privacy))
         StatusMessage(model.status)
         for (reading in readings) {
+            val stateLabel = when (reading.state) {
+                PrivacyState.UNAVAILABLE -> continue
+                PrivacyState.PRIVATE -> R.string.label_private
+                PrivacyState.SHARED -> R.string.label_not_private
+                PrivacyState.UNVERIFIED -> R.string.label_unconfirmed
+            }
             val control = reading.control
             HorizontalDivider()
             Row(
@@ -133,12 +140,7 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, 
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    when (reading.state) {
-                        PrivacyState.PRIVATE -> stringResource(R.string.label_private)
-                        PrivacyState.SHARED -> stringResource(R.string.label_not_private)
-                        PrivacyState.UNAVAILABLE -> stringResource(R.string.label_unavailable)
-                        PrivacyState.UNVERIFIED -> stringResource(R.string.label_unconfirmed)
-                    },
+                    stringResource(stateLabel),
                     color =
                         when (reading.state) {
                             PrivacyState.PRIVATE -> Color(0xFF9EE0AE)

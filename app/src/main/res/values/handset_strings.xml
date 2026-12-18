@@ -37,7 +37,8 @@
     <string name="group_step">Group volume sends one step to each device. Proportional sync pauses here.</string>
     <string name="open_setting">Open %1$s</string>
     <string name="input_settings">Input settings</string>
-    <string name="guide_intro">Hold Menu for System, Network and Timers. Hold Current input to rename inputs, PIC for picture settings, or a volume button for TV audio.</string>
+    <string name="guide_intro">Hold Menu for TV settings, Current input for input settings, or a volume button for TV audio.</string>
+    <string name="guide_picture">Tap PIC to choose a picture mode. Hold it for picture settings.</string>
     <string name="guide_volume">Hold the volume meter to open Volume controls. The screen means TV, the bar with two speakers means soundbar, and the link means both.</string>
     <string name="choose_home_in_apps">Choose a Home input under Apps to use this button.</string>
     <string name="guide_soundbar">Hold Current input to rename inputs. Tap Soundbar settings below Soundbar tuning for network, pairing and system controls.</string>

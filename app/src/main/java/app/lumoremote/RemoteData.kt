@@ -36,17 +36,24 @@ internal fun JSONObject.flag(key: String) = string(key).equals("true", true)
 
 internal fun uid() = UUID.randomUUID().toString().replace("-", "")
 
+private val genericModels = setOf(
+    "tv", "display", "smartcast", "vizio", "vizio tv", "unknown", "n/a", "none", "null",
+    "soundbar", "sound bar", "smartcast soundbar", "smartcast sound bar", "vizio soundbar",
+    "vizio sound bar", "vizio smartcast soundbar", "vizio smartcast sound bar", "smartcast tv",
+)
+
+internal fun usableModel(model: String) = safeDeviceText(model) && model.trim().lowercase() !in genericModels
+
+private fun modelFields(info: JSONObject, hint: String) =
+    sequenceOf(info.opt("MODEL_NAME"), info.optJSONObject("SYSTEM_INFO")?.opt("MODEL_NAME"), hint)
+        .filterIsInstance<String>()
+
+/** The display name is editable. Only explicit model fields and the discovery model guide setup. */
+internal fun reportedModel(info: JSONObject, advertised: String = "") =
+    modelFields(info, advertised).firstOrNull(::usableModel).orEmpty().trim()
+
 internal fun model(info: JSONObject, hint: String = "") =
-    listOf(
-            info.string("MODEL_NAME"),
-            info.optJSONObject("SYSTEM_INFO")?.string("MODEL_NAME").orEmpty(),
-            hint,
-            info.string("NAME"),
-        )
-        .firstOrNull { it.isNotBlank() }
-        .orEmpty()
-        .trim()
-        .take(100)
+    (modelFields(info, hint).firstOrNull { it.isNotBlank() } ?: info.string("NAME")).trim().take(100)
 
 internal fun serial(info: JSONObject) =
     info

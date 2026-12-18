@@ -59,10 +59,12 @@ internal fun NetworkSettings(model: MenuSettingsModel, target: String, navigate:
         }
     }
     SettingsLink(stringResource(R.string.label_network_details), model::networkDetails, enabled = !model.busy)
-    SettingsLink(
-        stringResource(R.string.label_change_wifi_network),
-        { navigate(if (tv) CHANGE_TV_WIFI else "setup/change") },
-        detail = if (tv) stringResource(R.string.tv_wifi_change) else stringResource(R.string.bar_wifi_change, target),
-        enabled = !model.busy,
-    )
+    if (model.wifi?.canChangeNetwork == true)
+        SettingsLink(
+            stringResource(R.string.label_change_wifi_network),
+            { navigate(if (tv) CHANGE_TV_WIFI else "setup/change") },
+            detail = if (tv) stringResource(R.string.tv_wifi_change)
+                else stringResource(R.string.bar_wifi_change, target),
+            enabled = !model.busy,
+        )
 }

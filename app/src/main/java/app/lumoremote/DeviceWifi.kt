@@ -1,7 +1,8 @@
 /**
  * Reads and provisions the selected device’s home Wi-Fi and setup broadcast on workers. Credentials
  * go only to the pinned device and are never stored here. Each action is sent at most once. A missing
- * broadcast reading disables the control until a fresh read succeeds.
+ * broadcast reading disables the control until a fresh read succeeds. TV network selection checks
+ * for a usable search command without starting a scan.
  */
 package app.lumoremote
 
@@ -16,7 +17,12 @@ internal enum class WifiDevice(val kind: String, val label: Guidance, val root: 
 
 internal data class WifiConnection(val link: String, val status: String, val ssid: String)
 
-internal data class SetupWifiStatus(val hotspot: Boolean?, val connection: WifiConnection?, val canChange: Boolean)
+internal data class SetupWifiStatus(
+    val hotspot: Boolean?,
+    val connection: WifiConnection?,
+    val canChange: Boolean,
+    val canChangeNetwork: Boolean,
+)
 
 internal enum class WifiSecurity {
     OPEN,
@@ -61,6 +67,7 @@ internal fun HomeNetwork.checkPassword(password: String) {
 
 internal class DeviceWifi(private val device: Device, private val type: WifiDevice) {
     private val networkPath = "/menu_native/dynamic/${type.root}/network/"
+    private val startSearch = networkPath + "start_ap_search"
     private val broadcast = "/menu_native/dynamic/${type.root}/cast/"
 
     private fun wifi(name: String) = device.value(networkPath + name)
@@ -89,7 +96,9 @@ internal class DeviceWifi(private val device: Device, private val type: WifiDevi
 
     private fun status(active: Boolean?): SetupWifiStatus {
         val supported = active != null && runCatching { device.wifiCommand(action(!active)) }.isSuccess
-        return SetupWifiStatus(active, runCatching { connection() }.getOrNull(), supported)
+        // Soundbar setup starts with rediscovery. The TV wizard starts a search on this TV.
+        val changeNetwork = type == WifiDevice.SOUNDBAR || runCatching { device.wifiCommand(startSearch) }.isSuccess
+        return SetupWifiStatus(active, runCatching { connection() }.getOrNull(), supported, changeNetwork)
     }
 
     fun wifiStatus() = status(runCatching { hotspot() }.getOrNull())
@@ -115,7 +124,7 @@ internal class DeviceWifi(private val device: Device, private val type: WifiDevi
     private fun accessPoints() = (wifi("wireless_access_points") as JSONArray).rows()
 
     fun scan(): List<HomeNetwork> {
-        device.wifiAction(networkPath + "start_ap_search")
+        device.wifiAction(startSearch)
         try {
             Thread.sleep(4000)
         } finally {
@@ -140,7 +149,7 @@ internal class DeviceWifi(private val device: Device, private val type: WifiDevi
                 if (name != "set_wifi_password" || e is SSLException) throw e
             }
         }
-        device.wifiAction(networkPath + "start_ap_search")
+        device.wifiAction(startSearch)
         try {
             val network =
                 homeNetworks(accessPoints().toList()).singleOrNull { it.name == ssid }

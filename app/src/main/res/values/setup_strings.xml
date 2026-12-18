@@ -109,6 +109,10 @@
     <string name="setup_title">Set up a %1$s</string>
     <string name="store_demo_help">If a store demo is playing and your TV has a rear INPUT button, hold it until the demo exits.</string>
     <string name="tv_already_connected">Already on the TV’s setup Wi-Fi? Tap here if the PIN field hasn’t opened.</string>
+    <string name="tv_help_by_model">Setup help by TV model</string>
+    <string name="tv_change_guide">Change TV model guide</string>
+    <string name="tv_other_model">Other model or unsure</string>
+    <string name="tv_proximity_custom_firmware">On the VIZIO %1$s, stock firmware disables Bluetooth proximity pairing. It requires custom firmware with the proximity service enabled. For now, pair in Lumo over Wi-Fi using the PIN on your TV.</string>
     <string name="tv_hotspot_detail">Start here without a remote or if your phone is already on the TV’s setup Wi-Fi.</string>
     <string name="tv_hotspot_help">The TV’s network list shows nearby Wi-Fi networks. Look for the TV’s own setup Wi-Fi on your phone. It may appear only briefly.</string>
     <string name="tv_language_help">Stuck on the language screen? If your TV has rear INPUT and VOL + (Volume Up) buttons, hold both for up to 10 seconds. Release when the screen changes, even if it says No Signal.</string>

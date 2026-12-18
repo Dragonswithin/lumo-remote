@@ -219,6 +219,39 @@ class SettingCapabilitiesTest {
     }
 
     @Test
+    fun tvMenusKeepStaticFoldersButRequireLiveActionsAndRespectHiddenFlags() {
+        val f = Fixture("tv", "timers/blank_screen", "T_ACTION_V1", 0)
+        val folder = json("CNAME" to "timers", "TYPE" to "T_MENU_V1")
+        val root = f.menu.browse("", mapOf("timers" to AdvertisedSetting(folder, null)))
+        assertEquals("timers", root.single().path)
+        val factoryOnly = mapOf(f.name to AdvertisedSetting(f.row, null))
+        assertTrue(f.menu.browse(f.folder, factoryOnly).isEmpty())
+        assertTrue(f.control()!!.enabled)
+        for (hidden in listOf(true, 1, "TRUE", "unknown")) {
+            f.row.put("HIDDEN", hidden)
+            assertNull(f.control())
+            assertThrows(IllegalArgumentException::class.java) { f.menu.action(f.folder, f.name) }
+        }
+        f.row.put("HIDDEN", "false")
+        assertTrue(f.control()!!.enabled)
+        f.leaf.put("HIDDEN", true)
+        assertThrows(IllegalArgumentException::class.java) { f.menu.action(f.folder, f.name) }
+        assertTrue(f.requests.isEmpty())
+    }
+
+    @Test
+    fun aVisibleTimerCannotBeChangedAfterTheTvHidesIt() {
+        val f = Fixture("tv", "timers/sleep_timer", "T_LIST_V1", "Off")
+        f.row.put("ELEMENTS", JSONArray(listOf("Off", "30")))
+        assertTrue(f.control()!!.enabled)
+        f.leaf.put("HIDDEN", 1)
+        assertThrows(IllegalArgumentException::class.java) { f.change("30") }
+        f.row.put("HIDDEN", true)
+        assertNull(f.control())
+        assertTrue(f.requests.isEmpty())
+    }
+
+    @Test
     fun advertiserActionBelongsToTheTvAndRechecksTheDevice() {
         val tv = Fixture("tv", "$TV_ADS/$RESET_AD_ID", "T_ACTION_V1", "start")
         assertEquals(R.string.confirm_ad_reset, tv.control()?.confirm)

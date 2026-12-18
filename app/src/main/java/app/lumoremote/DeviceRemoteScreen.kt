@@ -94,7 +94,7 @@ internal fun DeviceRemoteScreen(
                         .padding(layout.horizontalPadding, layout.inset),
                     verticalArrangement = Arrangement.spacedBy(layout.gap),
                 ) {
-                    RemoteHeader(title, roster, shell)
+                    RemoteHeader(title, roster, shell, model)
                     StatusMessage(shell.message)
                     StatusMessage(model.message)
                     when {
@@ -126,7 +126,7 @@ internal fun DeviceRemoteScreen(
 }
 
 @Composable
-private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShellModel) {
+private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShellModel, model: DeviceRemoteModel) {
     val navigate = LocalRemoteNavigation.current
     val multiple = roster.devices.size > 1
     val ink = Color(0xFFC9D3CB)
@@ -207,7 +207,8 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
                 HeaderArrow(stringResource(R.string.label_next_remote), 90f, !shell.switching) {
                     shell.cycleRemote(next = true)
                 }
-            if (device != null) HandsetGuide(tv = device.kind == "tv")
+            if (device != null && model.target == device.id)
+                HandsetGuide(if (device.kind == "tv") model.tvFeatures else null)
             IconButton(onClick = { navigate("settings") }, enabled = !shell.switching) {
                 Icon(
                     painterResource(R.drawable.remote_settings),

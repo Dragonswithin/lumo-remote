@@ -1,7 +1,7 @@
 /**
  * Fits the directional disc, side keys and volume meter to the space in the TV remote.
- * Drawing uses model state on the UI thread without blocking or persisting. The model handles
- * actions and errors.
+ * Drawing uses live control availability on the UI thread without blocking or persisting. The
+ * model handles actions and errors. A refresh can remove an open picker and its shortcut.
  */
 package app.lumoremote
 
@@ -27,7 +27,7 @@ private val discRim = 3.dp
 private val maxDisc = 208.dp
 private val auxiliaryInset = 36.dp
 
-internal class NavigationPadLayout(maxWidth: Dp, heightLimit: Dp?, density: Density) {
+internal class NavigationPadLayout(maxWidth: Dp, heightLimit: Dp?, density: Density, hasAux: Boolean = true) {
     // The three targets and both sides of the rim round to pixels independently.
     private val minimumDisc =
         with(density) { (sideKeySize.roundToPx() * 3 + discRim.roundToPx() * 2).toDp() }
@@ -37,8 +37,8 @@ internal class NavigationPadLayout(maxWidth: Dp, heightLimit: Dp?, density: Dens
     val narrow = available < 12.dp
     // Only reserve a row for the timer and screen keys if they cannot fit beside the disc.
     val separateAux = available < auxiliaryInset
-    val headerAux = heightLimit != null && separateAux
-    private val discLimit = heightLimit?.let { if (separateAux) it - keyWidth else it } ?: maxDisc
+    val headerAux = heightLimit != null && separateAux && hasAux
+    private val discLimit = heightLimit?.let { if (headerAux) it - keyWidth else it } ?: maxDisc
     val inset = if (separateAux) available.coerceIn(0.dp, 20.dp) else auxiliaryInset
     val diameter =
         if (narrow) minOf(maxWidth, 182.dp)
@@ -46,7 +46,7 @@ internal class NavigationPadLayout(maxWidth: Dp, heightLimit: Dp?, density: Dens
             minOf(maxWidth - (keyWidth + inset) * 2, maxDisc, discLimit)
                 .coerceAtLeast(minimumDisc)
     // Keep the timer and screen targets clear of the disc's curved edge.
-    val rowHeight = maxOf(if (headerAux) minimumDisc else if (separateAux) 158.dp else 180.dp, diameter)
+    val rowHeight = maxOf(if (headerAux || !hasAux) minimumDisc else if (separateAux) 158.dp else 180.dp, diameter)
 }
 
 @Composable
@@ -61,10 +61,12 @@ internal fun TvNavigationPad(
     val volumeEnabled = enabled || route.output != VolumeOutput.TV
     // The handset column supplies the same gap above and below the pad.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        var picker by remember(model.target, enabled) { mutableStateOf("") }
+        val features = model.tvFeatures
+        val hasAux = features.sleep || features.screen
+        var picker by remember(model.target, enabled, model.tv?.selected?.id) { mutableStateOf("") }
         fun open(name: String) { picker = name }
         val density = LocalDensity.current
-        val pad = NavigationPadLayout(maxWidth, heightLimit, density)
+        val pad = NavigationPadLayout(maxWidth, heightLimit, density, hasAux)
         val reading = model.audio
         val largeText = density.fontScale > 1.35f
         val navigating = website?.ready ?: enabled
@@ -117,7 +119,7 @@ internal fun TvNavigationPad(
                                     showNumber = !largeText,
                                 )
                                 DirectionDisc(pad.diameter, navigating, press)
-                                if (!pad.separateAux)
+                                if (hasAux && !pad.separateAux)
                                     Column(
                                         Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                                         verticalArrangement = Arrangement.SpaceBetween,
@@ -133,7 +135,7 @@ internal fun TvNavigationPad(
                             }
                         }
                     }
-                    if (pad.separateAux && !pad.headerAux)
+                    if (hasAux && pad.separateAux && !pad.headerAux)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AuxiliaryKeys(model, enabled) { open("sleep") }
                         }
@@ -142,13 +144,15 @@ internal fun TvNavigationPad(
             if (pad.narrow) VolumeMeter(route, reading, Modifier, horizontal = true)
             else if (largeText && reading?.level != null) Text(volumeText(reading))
             val timer = model.sleep.entry?.value
-            if (enabled && timer != null && !timer.equals("Off", true))
+            if (enabled && features.sleep && timer != null && !timer.equals("Off", true))
                 Text(stringResource(R.string.sleep_timer_status, sleepLabel(timer)))
         }
         val picture = picker == "picture"
+        val offered = if (picture) features.picture else features.sleep
         val option = if (picture) model.mode else model.sleep
         val menu = option.entry?.takeIf { it.enabled }
-        if (picker.isNotEmpty() && enabled)
+        if (picker.isNotEmpty() && !offered) SideEffect { picker = "" }
+        else if (picker.isNotEmpty() && enabled)
             HandsetPicker(
                 if (picture) stringResource(R.string.label_picture_modes)
                 else stringResource(R.string.label_sleep_timer),
@@ -201,10 +205,11 @@ private fun SideKeys(
     ) {
         RemoteIcon(R.drawable.remote_home)
     }
+    if (!model.tvFeatures.picture) return
     val mode = model.mode.entry
     RoundKey(
         stringResource(R.string.label_picture_mode) + (mode?.value?.let { " · $it" } ?: ""),
-        enabled && mode?.enabled == true && mode.choices.isNotEmpty(),
+        enabled,
         showPicture,
         sideKeySize,
         hold = RemoteAction.PICTURE,
@@ -254,18 +259,21 @@ private fun KeyCheck(modifier: Modifier, ink: Color) {
 
 @Composable
 private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer: () -> Unit) {
-    val timer = model.sleep.entry
-    RoundKey(
-        stringResource(R.string.label_sleep_timer) +
-            (timer?.value?.let { " · ${sleepLabel(it)}" } ?: ""),
-        enabled && timer?.enabled == true && timer.choices.isNotEmpty(),
-        openTimer,
-        30.dp,
-        modifier = Modifier.shortTapOnly(),
-        fill = if (timer?.value?.equals("Off", true) == false) litFill else keyFill,
-    ) {
-        RemoteIcon(R.drawable.remote_sleep, size = 18.dp)
+    val features = model.tvFeatures
+    if (features.sleep) {
+        val value = model.sleep.entry?.value
+        RoundKey(
+            stringResource(R.string.label_sleep_timer) + (value?.let { " · ${sleepLabel(it)}" } ?: ""),
+            enabled,
+            openTimer,
+            30.dp,
+            modifier = Modifier.shortTapOnly(),
+            fill = if (value?.equals("Off", true) == false) litFill else keyFill,
+        ) {
+            RemoteIcon(R.drawable.remote_sleep, size = 18.dp)
+        }
     }
+    if (!features.screen) return
     val screen = model.screenButton
     val fill =
         when {

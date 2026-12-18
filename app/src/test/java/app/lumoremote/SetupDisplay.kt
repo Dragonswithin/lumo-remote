@@ -24,6 +24,7 @@ internal class SetupDisplay : SetupNetwork {
     override fun deviceName() = "Test phone"
 
     var discovered = emptyList<DiscoveredDevice>()
+    val info = json("SETTINGS_ROOT" to "tv_settings", "MODEL_NAME" to "Display", "SERIAL_NUMBER" to "fixture")
 
     override fun discover(type: WifiDevice) = discovered
 
@@ -44,17 +45,7 @@ internal class SetupDisplay : SetupNetwork {
         fun listing(vararg items: JSONObject) = json("ITEMS" to JSONArray(items.toList()))
         val r =
             when (path) {
-                INFO ->
-                    listing(
-                        json(
-                            "VALUE" to
-                                json(
-                                    "SETTINGS_ROOT" to "tv_settings",
-                                    "MODEL_NAME" to "Display",
-                                    "SERIAL_NUMBER" to "fixture",
-                                )
-                        )
-                    )
+                INFO -> listing(json("VALUE" to info))
                 "/pairing/start" -> {
                     refusal?.let { SmartCastProtocol.requireSuccess(it) }
                     json("ITEM" to challenge)

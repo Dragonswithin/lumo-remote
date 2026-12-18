@@ -1,6 +1,6 @@
 /**
  * Renders the Wi-Fi wizard for new devices and network changes on paired devices, including
- * joining the device's setup Wi-Fi, choosing home Wi-Fi, and finishing on home Wi-Fi. Runs on the
+ * offline model help, joining setup Wi-Fi, choosing home Wi-Fi, and finishing on home Wi-Fi. Runs on the
  * main thread without I/O. [SetupModel] owns the held setup network, sessions and verification. The
  * wizard holds password drafts only in memory. While [SetupStep.RECONNECT] is visible the screen
  * keeps [SetupModel.checkHomeWifi] running, and stops it when hidden or closed.
@@ -67,6 +67,7 @@ internal fun SetupJoinDeviceWifi(model: SetupModel, enabled: Boolean) {
         )
     }
     if (model.connection.waiting) return
+    if (tv) TvModelHelp()
     TextButton(onClick = { help = !help }) {
         Text(
             if (help) stringResource(R.string.label_hide_setup_help)
@@ -91,6 +92,29 @@ internal fun SetupJoinDeviceWifi(model: SetupModel, enabled: Boolean) {
     if (!tv) SetupButton(stringResource(R.string.label_im_on_the_soundbars_wifi), enabled) {
         model.openBar("", true)
     }
+}
+
+/** Before Wi-Fi there is no identified TV. Choosing a guide only changes the text on this screen. */
+@Composable
+private fun TvModelHelp() {
+    var guide by rememberSaveable { mutableStateOf<TvSetupGuide?>(null) }
+    val other = stringResource(R.string.tv_other_model)
+    RemoteMenu<TvSetupGuide?>(
+        options = TvSetupGuide.entries + null,
+        selected = guide,
+        choose = { guide = it },
+        label = { it?.number ?: other },
+    ) { open ->
+        TextButton(onClick = open) {
+            Text(stringResource(if (guide == null) R.string.tv_help_by_model else R.string.tv_change_guide))
+        }
+    }
+    guide?.let { TvSetupNote(it) }
+}
+
+@Composable
+internal fun TvSetupNote(guide: TvSetupGuide) {
+    SettingsNote(stringResource(guide.note, guide.number))
 }
 
 @Composable

@@ -223,6 +223,21 @@ class RemoteControlsTest {
     }
 
     @Test
+    fun privacySeparatesOmittedSettingsFromAnUnansweredMenu() {
+        val tv = mock { method, path, _ ->
+            assertEquals("GET", method)
+            if (path.endsWith(TV_ADS)) throw java.io.IOException()
+            listing()
+        }
+        val readings = Menus(tv, "tv").privacy().readings
+        assertEquals(PrivacyState.UNAVAILABLE, readings.single { it.control.folder == TV_ADMIN }.state)
+        val ads = readings.filter { it.control.folder == TV_ADS }
+        assertEquals(2, ads.size)
+        assertTrue(ads.all { it.state == PrivacyState.UNVERIFIED })
+        assertTrue(readings.none { it.canMakePrivate })
+    }
+
+    @Test
     fun privacyOffersResetOnlyForConfirmedAcceptanceAndAnAvailableResetAction() {
         val reset = json("CNAME" to "factory_reset", "TYPE" to "T_ACTION_V1")
         val tv = mock { method, path, body ->

@@ -20,6 +20,19 @@ The [privacy policy](../PRIVACY.md) lists network destinations and local data. T
 that policy and the [license](../LICENSE) for offline reading. Keep credentials, addresses, raw
 device reports and local configuration out of commits and public issues.
 
+## Supporting another TV
+
+- Add advice specific to a model in [TvSetupGuide](../app/src/main/java/app/lumoremote/TvSetupGuide.kt).
+  Setup uses the TV’s reported model number first and the discovery model as a fallback.
+  A friendly name or a guide chosen offline cannot enable a feature or identify a pairing.
+- Use live controls from the selected device for feature availability.
+  [TvHandsetFeatures](../app/src/main/java/app/lumoremote/TvHandsetFeatures.kt) supplies both
+  the optional TV keys and their guide. Test a missing control, a locked control, a working one
+  and a switch between devices or inputs. Keep status values readable when a switch is locked.
+- Treat [proximity pairing](proximity-pairing.md) separately. The M60-D1 reported the same
+  Bluetooth flag with and without its scanner running. A model number, a general Bluetooth flag
+  or a successful scan cannot establish that Lumo can complete pairing.
+
 ## Verification
 
 Start with the [host checks](../README.md#build-and-verify). They run the
@@ -43,6 +56,9 @@ They require no paired hardware.
   results that still need confirmation on a physical receiver.
 
 ### Setup coverage
+
+[Proximity pairing research](proximity-pairing.md) covers the original phone setup flow, the
+TV’s Bluetooth role and the offline Android checks. Current pairing uses Wi-Fi or the home LAN.
 
 | Check | Result |
 | --- | --- |

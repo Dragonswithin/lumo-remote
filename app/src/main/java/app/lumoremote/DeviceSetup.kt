@@ -1,7 +1,8 @@
 /**
  * Coordinates expiring setup sessions on workers. Hotspot provisioning stays on the selected Wi-Fi.
  * TV pairing enables Quick Start, checks terms and seeds the Home input when needed. DeviceStore
- * saves verified home LAN pairings. Moving a saved device preserves its ID and volume routes.
+ * saves verified home LAN pairings. Model-specific setup guidance stays in the pairing session.
+ * Moving a saved device preserves its ID and volume routes.
  * Expired sessions, certificate changes and firmware errors reach the setup screen.
  */
 package app.lumoremote
@@ -20,6 +21,7 @@ internal class DeviceSetup(
     private data class Television(
         val peer: Endpoint,
         val model: String,
+        val guide: TvSetupGuide?,
         val serial: String,
         val phoneName: String,
         val phoneId: String,
@@ -71,7 +73,7 @@ internal class DeviceSetup(
     private var completed: Completed? = null
     private var wireless: WifiSession? = null
 
-    private fun inspectTv(host: String, hint: String, wifi: SetupHotspot?): Television {
+    private fun inspectTv(host: String, modelHint: String, fallbackName: String, wifi: SetupHotspot?): Television {
         for (port in listOf(SmartCastProtocol.TV_PORT, 9000)) {
             val (device, info) =
                 try {
@@ -79,9 +81,11 @@ internal class DeviceSetup(
                 } catch (_: Exception) {
                     continue
                 }
+            val number = reportedModel(info, modelHint)
             return Television(
                 device.peer,
-                model(info, hint),
+                number.ifEmpty { model(info, fallbackName) },
+                TvSetupGuide.forModel(number),
                 serial(info),
                 net.deviceName(),
                 store.deviceId(),
@@ -93,16 +97,17 @@ internal class DeviceSetup(
         )
     }
 
-    fun startTv(host: String, modelHint: String) = startTv(net.lanAddress(host), modelHint, null)
+    fun startTv(host: String, modelHint: String, fallbackName: String = "") =
+        startTv(net.lanAddress(host), modelHint, fallbackName, null)
 
-    fun startHotspotTv(wifi: SetupHotspot = net.setupHotspot()) = startTv(wifi.host, "", wifi)
+    fun startHotspotTv(wifi: SetupHotspot = net.setupHotspot()) = startTv(wifi.host, "", "", wifi)
 
     @Synchronized
-    private fun startTv(host: String, modelHint: String, wifi: SetupHotspot?): PairingPrompt {
+    private fun startTv(host: String, modelHint: String, fallbackName: String, wifi: SetupHotspot?): PairingPrompt {
         expireWifi()
         requireInput(wireless == null) { Guidance(R.string.issue_setup_in_progress) }
         requireInput((tv?.expires ?: 0) <= now()) { Guidance(R.string.pairing_in_progress) }
-        val details = inspectTv(host, modelHint, wifi)
+        val details = inspectTv(host, modelHint, fallbackName, wifi)
         val identity = details.record()
         if (wifi != null) identity.remove("host")
         val previous = matching(store.snapshot(), "tv", identity)?.toString()
@@ -153,6 +158,7 @@ internal class DeviceSetup(
             details.model.ifEmpty { WifiDevice.TV.genericModel },
             wifi != null,
             session.expires,
+            details.guide,
         )
     }
 

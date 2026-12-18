@@ -10,6 +10,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.SettingsMap"
         android:targetPackage="app.lumoremote" />
+    <!-- Local BLE advertiser capability and packet construction only. No radio operations or grants. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.ProximityCheck"
+        android:targetPackage="app.lumoremote" />
     <!-- Offline emulator check for a website rendered to a private second display. -->
     <instrumentation
         android:name="app.lumoremote.testing.TvPageCheck"

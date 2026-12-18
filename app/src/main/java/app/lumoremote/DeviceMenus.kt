@@ -1,7 +1,7 @@
 /**
  * Reads and verifies advertised SmartCast settings on a worker. Network setup uses dedicated
- * device adapters. Terms stay read-only. Honor hidden HDMI color controls on both menu and
- * individual setting reads. No persistence. Reports rejected readbacks.
+ * device adapters. TV controls require a live entry and respect hidden flags. A hidden HDMI
+ * color value stays readable. Terms stay read-only. No persistence. Reports rejected readbacks.
  */
 package app.lumoremote
 
@@ -47,8 +47,7 @@ private fun JSONObject.allows(key: String, expected: Boolean) =
     }
 
 internal fun writable(item: JSONObject) =
-    item.allows("ENABLED", true) && item.allows("READONLY", false) &&
-        (item.string("CNAME") != "hdmi_color" || item.allows("HIDDEN", false))
+    item.allows("ENABLED", true) && item.allows("READONLY", false) && item.allows("HIDDEN", false)
 
 private fun excludedField(path: String, name: String) =
     name == PICTURE_LOCK || path == "network/hidden_network_info" ||
@@ -228,7 +227,16 @@ internal class Menus(val device: Device, private val kind: String) {
     }
 
     fun browse(path: String, entries: Map<String, AdvertisedSetting> = items(path)) =
-        entries.mapNotNull { (name, item) -> describe(path, name, item) }
+        entries.mapNotNull { (name, item) ->
+            val entry = describe(path, name, item) ?: return@mapNotNull null
+            // A static folder can lead to live children. A factory action alone proves no support.
+            when {
+                kind != "tv" -> entry
+                name != "hdmi_color" && !item.wire.allows("HIDDEN", false) -> null
+                item.live == null && entry.kind != ControlKind.MENU -> null
+                else -> entry
+            }
+        }
 
     private fun tvInput(path: String, name: String, item: JSONObject) =
         kind == "tv" && item.string("TYPE") == "T_DEVICE_V1" && item.string("CNAME") == name &&

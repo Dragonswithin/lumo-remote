@@ -1,7 +1,7 @@
 /**
  * Opens the individual remote's header guide and explains long presses and icons on the main thread.
- * Only the open dialog is remembered. The guide performs no I/O, sends no device commands and has
- * no device failure paths.
+ * Only the open dialog is remembered. TV instructions follow the current handset's available
+ * controls. The guide performs no I/O, sends no device commands and has no device failure paths.
  */
 package app.lumoremote
 
@@ -23,7 +23,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 @Composable
-internal fun HandsetGuide(tv: Boolean) {
+internal fun HandsetGuide(features: TvHandsetFeatures?) {
     var show by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(R.string.label_remote_key_guide)
     IconButton(
@@ -49,15 +49,18 @@ internal fun HandsetGuide(tv: Boolean) {
                     Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (tv) {
+                    if (features != null) {
                         SettingsNote(stringResource(R.string.guide_intro))
+                        if (features.picture) SettingsNote(stringResource(R.string.guide_picture))
                         GuideItem(R.string.guide_volume) {
                             Column {
                                 for (output in VolumeOutput.entries) RemoteIcon(output.meterIcon, litInk)
                             }
                         }
-                        GuideItem(R.string.guide_sleep) { RemoteIcon(R.drawable.remote_sleep) }
-                        GuideItem(R.string.guide_screen) { RemoteIcon(R.drawable.remote_screen) }
+                        if (features.sleep)
+                            GuideItem(R.string.guide_sleep) { RemoteIcon(R.drawable.remote_sleep) }
+                        if (features.screen)
+                            GuideItem(R.string.guide_screen) { RemoteIcon(R.drawable.remote_screen) }
                         GuideItem(R.string.guide_tv_shortcut) { ShortcutBadge(ShortcutDestination.TV) }
                         GuideItem(R.string.guide_cast_shortcut) { ShortcutBadge(ShortcutDestination.CAST) }
                         GuideItem(R.string.guide_cast_app) { ShortcutBadge(ShortcutDestination.CAST) }

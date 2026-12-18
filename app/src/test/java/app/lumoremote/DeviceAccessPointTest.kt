@@ -27,6 +27,8 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
     private var dropReply = false
     private var details = true
     private var writable = true
+    private var search = true
+    private var searchReads = 0
     private val actions = mutableListOf<String>()
     private val transport = DeviceTransport { endpoint, method, path, body ->
         assertEquals(peer, endpoint)
@@ -37,6 +39,19 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
                 if (supported) json("VALUE" to state, "CNAME" to statusName) else throw IOException()
             "network/connection_type" -> if (details) json("VALUE" to "Ethernet") else throw IOException()
             "network/connection_status" -> json("VALUE" to "Connected")
+            "network/start_ap_search" -> {
+                assertTrue(tv)
+                assertEquals("GET", method)
+                searchReads++
+                if (!search) throw IOException()
+                json(
+                    "CNAME" to if (wrongAction) "other" else "start_ap_search",
+                    "TYPE" to "T_ACTION_V1",
+                    "ENABLED" to writable,
+                    "HASHVAL" to 19,
+                    "VALUE" to 0,
+                )
+            }
             "cast/start_soft_ap", "cast/stop_soft_ap" -> json(
                 "CNAME" to if (wrongAction) "unrelated" else name.substringAfter('/'),
                 "TYPE" to "T_ACTION_V1",
@@ -59,7 +74,7 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
 
     @Test
     fun readsNeverSendCommandsAndChangesAreVerified() {
-        assertEquals(SetupWifiStatus(false, WifiConnection("Ethernet", "Connected", ""), true), wifi.wifiStatus())
+        assertEquals(SetupWifiStatus(false, WifiConnection("Ethernet", "Connected", ""), true, true), wifi.wifiStatus())
         assertTrue(actions.isEmpty())
         assertEquals(true, wifi.setHotspot(true).hotspot)
         assertEquals(false, wifi.setHotspot(false).hotspot)
@@ -70,7 +85,7 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
     fun expiredBroadcastAndMissingConnectionDetailsCannotCauseAnAccidentalStart() {
         details = false
         state = "ON"
-        assertEquals(SetupWifiStatus(true, null, true), wifi.wifiStatus())
+        assertEquals(SetupWifiStatus(true, null, true, true), wifi.wifiStatus())
         state = "Off"
         assertEquals(false, wifi.setHotspot(false).hotspot)
         assertTrue(actions.isEmpty())
@@ -118,6 +133,27 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
     }
 
     @Test
+    fun tvSearchIsCheckedWithoutStartingItAndIsIndependentOfTheSetupBroadcast() {
+        search = false
+        val noSearch = wifi.wifiStatus()
+        assertTrue(noSearch.canChange)
+        assertEquals(!tv, noSearch.canChangeNetwork)
+        assertSame(noSearch, wifi.checkBroadcast(noSearch))
+        assertEquals(if (tv) 1 else 0, searchReads)
+        supported = false
+        search = true
+        val noBroadcast = wifi.wifiStatus()
+        assertFalse(noBroadcast.canChange)
+        assertTrue(noBroadcast.canChangeNetwork)
+        wrongAction = true
+        assertEquals(!tv, wifi.wifiStatus().canChangeNetwork)
+        wrongAction = false
+        writable = false
+        assertEquals(!tv, wifi.wifiStatus().canChangeNetwork)
+        assertTrue(actions.isEmpty())
+    }
+
+    @Test
     fun unknownAndReadOnlyStatesCannotBeChanged() {
         state = "Starting"
         assertNull(wifi.wifiStatus().hotspot)
@@ -132,7 +168,7 @@ internal class DeviceAccessPointTest(private val type: WifiDevice) {
     @Test
     fun aMissingStatusOrUnexpectedActionDoesNotHideConnectionDetailsOrAllowAWrongCommand() {
         supported = false
-        assertEquals(SetupWifiStatus(null, WifiConnection("Ethernet", "Connected", ""), false), wifi.wifiStatus())
+        assertEquals(SetupWifiStatus(null, WifiConnection("Ethernet", "Connected", ""), false, true), wifi.wifiStatus())
         supported = true
         state = "On"
         wrongAction = true

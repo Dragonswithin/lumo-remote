@@ -6,7 +6,14 @@ package app.lumoremote
 
 internal const val INFO = "/state/device/deviceinfo"
 
-internal data class SetupCandidate(val host: String, val name: String, val pairedId: String?)
+internal data class SetupCandidate(
+    val host: String,
+    val name: String,
+    val pairedId: String?,
+    val tvModel: String,
+) {
+    val guide = TvSetupGuide.forModel(tvModel)
+}
 
 internal data class PairingPrompt(
     val session: String,
@@ -14,6 +21,7 @@ internal data class PairingPrompt(
     val model: String,
     val hotspot: Boolean,
     val expiresAt: Long,
+    val guide: TvSetupGuide?,
 )
 
 internal data class SoundbarPrompt(

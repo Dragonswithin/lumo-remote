@@ -2,7 +2,8 @@
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
  * foreground power polling. TV keys, power and source changes update playback. Screen requests
- * follow the saved TV across restarts. A separate read detects the HDMI signal without delaying
+ * follow the saved TV across restarts. The TV's live picture and timer menus determine optional
+ * keys for that input. A separate read detects the HDMI signal without delaying
  * the input picker or changing any port settings. Failed signal reads clear only the caption.
  * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
  * Errors reach the originating screen. DeviceStore owns saved state.
@@ -59,6 +60,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     val sleep = HandsetOption()
     val mode = HandsetOption()
+    private val blank = HandsetOption()
+    val tvFeatures by derivedStateOf {
+        TvHandsetFeatures.from(mode.entry, sleep.entry, blank.entry, screenButton.off)
+    }
 
     private val recent = RecentReadings(SystemClock::elapsedRealtime)
 
@@ -143,6 +148,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         buttons = ShortcutList(emptyList(), emptyList())
         mode.clear()
         sleep.clear()
+        blank.clear()
         groupResult = GroupResult()
         members = emptyMap()
         audio = null
@@ -231,7 +237,12 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 ) { (state, screen) ->
                     if (revision == pollRevision && !changingInput && !tvControlsLocked) {
                         screenButton.update(screen)
-                        if (tv == null || tv?.selected?.id != state.selected?.id) loadOptions(fresh = true)
+                        if (tv == null || tv?.selected?.id != state.selected?.id) {
+                            loadOptions(fresh = true)
+                        } else {
+                            if (mode.retryOnPoll) readOption(mode, fresh = false)
+                            if (sleep.retryOnPoll) readOption(sleep, fresh = false)
+                        }
                         showTv(state, checkInputs)
                     }
                     next()
@@ -306,12 +317,18 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val folder = if (option === mode) "picture" else if (deviceKind == "tv") "timers" else "system"
         val name = if (option === mode) "picture_mode" else "sleep_timer"
         val receive = option.request(fresh)
+        val screen = if (deviceKind == "tv" && option === sleep) blank.request(fresh) else null
         run(
             RemoteWorker.READ,
-            { browse(id, deviceKind, folder).find { it.name == name } },
-            { receive(option.entry) },
-            receive,
-        )
+            { browse(id, deviceKind, folder) },
+            {
+                receive.failed(it)
+                screen?.failed(it)
+            },
+        ) { rows ->
+            receive(rows.singleOrNull { it.name == name })
+            screen?.invoke(rows.singleOrNull { it.name == "blank_screen" })
+        }
     }
 
     fun togglePower() {
@@ -526,7 +543,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     }
 
     fun selectMode(name: String) {
-        if (tvControlsLocked) return
+        if (kind != "tv" || tvControlsLocked || !tvFeatures.picture || mode.entry?.inputError(name) != null) return
         val id = target
         run(RemoteWorker.MUTATION, { picture(id, true) { select(name) } }) {
             if (!tvControlsLocked) readOption(mode, fresh = false)
@@ -538,7 +555,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             return
         val option = when {
             kind == "soundbar" && folder == "audio" -> bar?.controls?.get(name)
-            name == "sleep_timer" && folder == (if (kind == "tv") "timers" else "system") -> sleep.entry
+            kind == "soundbar" && folder == "system" && name == "sleep_timer" -> sleep.entry
+            kind == "tv" && folder == "timers" && name == "sleep_timer" && tvFeatures.sleep -> sleep.entry
             else -> null
         } ?: return
         if (option.inputError(value) != null) return
@@ -552,7 +570,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     }
 
     fun screen() {
-        if (kind != "tv" || tvControlsLocked || screenButton.busy) return
+        if (kind != "tv" || tvControlsLocked || screenButton.busy || !tvFeatures.screen) return
         val id = target
         val input = tv?.selected?.id
         val wake = screenButton.off
