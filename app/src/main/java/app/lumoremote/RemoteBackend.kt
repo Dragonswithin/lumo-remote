@@ -2,8 +2,8 @@
  * Supplies device domains to native ViewModels and the monitor on workers. Rechecks the selected TV
  * and reports the active input and app for launches, Home, seeking and player commands. DeviceStore
  * persists state. Groups use the exact approved membership. Individual TV power follows the
- * selected volume route. Selecting a source leaves per-port settings alone. Firmware and validation
- * errors propagate.
+ * selected volume route. Selecting a source leaves per-port settings alone. The monitor asks whether
+ * the TV shows an app for the phone's volume buttons. Firmware and validation errors propagate.
  */
 package app.lumoremote
 
@@ -456,6 +456,21 @@ internal class RemoteBackend(context: Context) {
         return PowerReading(state)
     }
 
+    @Volatile private var volumeKeyInputs: List<TvInput>? = null
+
+    /**
+     * Returns the remote whose TV should follow the phone's volume buttons now, or null. Runs on the
+     * monitor worker. The TV must be on and showing a SmartCast app or cast; an HDMI source does not
+     * count.
+     */
+    fun volumeKeysTarget(): String? {
+        val s = Selection(store.snapshot())
+        val tv = runCatching { s.tv }.getOrNull() ?: return null
+        if (tv.power() != DevicePower.ON) return null
+        val inputs = tv.currentInputs(volumeKeyInputs).also { volumeKeyInputs = it }
+        return s.selected.takeIf { volumeKeysApply(DevicePower.ON, inputs) }
+    }
+
     fun tvRemoteVolume(target: String, tvLocked: Boolean): DeviceVolume? {
         val s = selection(target)
         val source = s.volumeBar ?: if (tvLocked) return null else s.row("tv")
@@ -567,11 +582,11 @@ internal class RemoteBackend(context: Context) {
             ?.copy(profileId = expected.profileId, serverName = expected.serverName)
     }
 
-    fun monitorPlan(allowed: Boolean): MonitorPlan {
+    fun monitorPlan(allowed: Boolean, volumeKeys: Boolean): MonitorPlan {
         val current = store.snapshot()
         val id = current.homeApp()
         val available = id.isNotEmpty() && id in launchable(catalog.apps(), current)
-        return publicDevices(current).monitorPlan(available, allowed)
+        return publicDevices(current).monitorPlan(available, allowed, volumeKeys)
     }
 
     fun homeChoices(): HomeChoices {

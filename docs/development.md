@@ -91,13 +91,15 @@ and `local.properties` out of Git. A local build does not create a public releas
 
 ## Roadmap
 
-- Test website casting with more TV receivers and sites, including audio on physical receivers.
-- Explore controlling the separate Lumo TV project’s browser and media player on older SmartCast TVs.
+Nothing is scheduled. The backlog below waits for Lumo TV.
 
 ## Backlog
 
+Each item waits until Lumo TV is installed on a TV to test with.
+
+- Explore controlling the separate Lumo TV project’s browser and media player on older SmartCast TVs.
 - Bluetooth setup with Lumo TV. The app has no Bluetooth code or permission, and Bluetooth stays
-  disabled until Lumo TV is ready to test with. The
+  disabled until then. The
   [Lumo TV contract test](../app/src/test/java/app/lumoremote/LumoTvContractTest.kt) keeps an
   offline check of the firmware's advertisement format for when this work resumes. Follow the
   [requirements for any future Bluetooth setup](proximity-pairing.md#requirements-for-any-future-bluetooth-setup).

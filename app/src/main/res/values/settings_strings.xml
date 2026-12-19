@@ -20,12 +20,12 @@
     <string name="apply_picture_changes">Changes apply directly to %1$s</string>
     <string name="applying_setting">Applying %1$s…</string>
     <string name="background_needs_permission">Return to the remote and allow Nearby devices to use background controls.</string>
-    <string name="background_needs_task">Choose a Home app or enable volume sync for a TV to use background controls.</string>
+    <string name="background_needs_task">Choose a Home app, enable volume sync or turn on phone volume buttons for a TV to use background controls.</string>
     <string name="background_network">Keep your phone on the same network. Allow notifications for a Stop button.</string>
     <string name="background_notifications_denied">Notifications are off. Turn off the switch here to stop background controls.</string>
     <string name="background_paused">Paused until the selected TV has an active task.</string>
     <string name="background_start_failed">Android couldn’t start the service. Turn background controls off and on to retry.</string>
-    <string name="background_summary">Keep Home or volume sync active when you leave Lumo</string>
+    <string name="background_summary">Keep Home, volume sync or phone volume buttons active when you leave Lumo</string>
     <string name="background_switch">Keep controls active in the background</string>
     <string name="bar_destination">Soundbar · %1$s</string>
     <string name="bar_tuning_empty">This soundbar didn’t report any tuning controls.</string>
@@ -164,6 +164,9 @@
     <string name="label_using_preset">Using preset</string>
     <string name="label_volume_controls">Volume controls</string>
     <string name="label_volume_sync">Volume sync</string>
+    <string name="label_volume_keys">Phone volume buttons</string>
+    <string name="volume_keys_switch">Phone volume buttons control the TV</string>
+    <string name="volume_keys_note">While the TV is on and showing a SmartCast app or cast, your phone’s volume buttons adjust it, even when the phone is locked. They follow the TV’s volume output, such as a soundbar. On an HDMI input they control the phone. To keep this working after you leave Lumo, also turn on the switch below.</string>
     <string name="label_white_balance">White balance</string>
     <string name="missing_browser">Install a browser to open this link.</string>
     <string name="mode_based_on">%1$s · Based on %2$s</string>
@@ -179,6 +182,7 @@
     <string name="notify_home">Home app control is active</string>
     <string name="notify_home_and_sync">Home app and volume sync are active</string>
     <string name="notify_sync">Volume sync is active</string>
+    <string name="notify_volume_keys">Phone volume buttons control the TV</string>
     <string name="open_tuning">Tuning</string>
     <string name="paired_devices_empty">The TV reports no paired mobile devices.</string>
     <string name="phone_links_access">Open Apps to use your phone shortcuts.</string>

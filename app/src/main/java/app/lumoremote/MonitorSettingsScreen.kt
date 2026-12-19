@@ -1,8 +1,9 @@
 /**
  * Presents Home app, input and background controls on the main thread. Holding Home on the TV remote
- * opens the Home choice; other entries open background controls. Workers check TV app access
- * and save preferences. An allowed TV offers its inputs beside the apps. A restricted TV offers
- * inputs only. The picker keeps unsaved state in memory on failure.
+ * opens the Home choice; other entries open background controls, including the opt-in for the
+ * phone's volume buttons. Workers check TV app access and save preferences. An allowed TV offers
+ * its inputs beside the apps. A restricted TV offers inputs only. The picker keeps unsaved state in
+ * memory on failure.
  */
 package app.lumoremote
 
@@ -29,6 +30,9 @@ internal class MonitorSettingsModel(app: Application) :
         private set
 
     var notifications by mutableStateOf(false)
+        private set
+
+    var volumeKeys by mutableStateOf(false)
         private set
 
     var picking by mutableStateOf(false)
@@ -65,9 +69,16 @@ internal class MonitorSettingsModel(app: Application) :
 
     fun refresh() {
         val target = editorTarget
-        work({ readChoices(target) to MonitorService.notificationsAvailable(getApplication()) }) {
+        work({
+            Triple(
+                readChoices(target),
+                MonitorService.notificationsAvailable(getApplication()),
+                settings.volumeKeysEnabled(),
+            )
+        }) {
             choices = it.first
             notifications = it.second
+            volumeKeys = it.third
         }
     }
 
@@ -111,13 +122,27 @@ internal class MonitorSettingsModel(app: Application) :
         work({
             if (enable)
                 requireInput(
-                    backend.monitorPlan(getApplication<Application>().localAccess()).active
+                    backend
+                        .monitorPlan(
+                            getApplication<Application>().localAccess(),
+                            settings.volumeKeysEnabled(),
+                        )
+                        .active
                 ) {
                     Guidance(R.string.issue_background_task)
                 }
             settings.background(enable)
         }) {
             if (enable && !notifications) configured()
+        }
+    }
+
+    fun volumeKeys(enable: Boolean) {
+        work({
+            settings.volumeKeys(enable)
+            enable
+        }) {
+            volumeKeys = it
         }
     }
 
@@ -162,7 +187,7 @@ internal fun MonitorSettingsScreen(
             return@NativeSettingsPage
         }
         val app = data.apps.find { it.id == data.selected }
-        val plan = data.roster.monitorPlan(app != null, localAccess)
+        val plan = data.roster.monitorPlan(app != null, localAccess, model.volumeKeys)
         if (editHome && data.useInput) HomeInputPanel(model, data, plan)
         else if (editHome)
             SettingsPanel {
@@ -210,11 +235,33 @@ internal fun MonitorSettingsScreen(
                     plan.sync -> stringResource(R.string.label_volume_sync)
                     else -> ""
                 }
-            if (plan.active) Text("$tasks · ${plan.target}")
+            val volumeKeys = stringResource(R.string.label_volume_keys).takeIf { plan.volumeKeys }
+            val summary = listOfNotNull(tasks.ifEmpty { null }, volumeKeys, plan.target)
+            if (plan.active) Text(summary.joinToString(" · "))
             else if (!localAccess)
                 SettingsNote(stringResource(R.string.background_needs_permission))
             else if (data.useInput) SettingsNote(stringResource(R.string.home_input_needed))
             else SettingsNote(stringResource(R.string.background_needs_task))
+            Row(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(
+                        value = model.volumeKeys,
+                        enabled = !model.busy && (model.volumeKeys || localAccess),
+                        role = Role.Switch,
+                        onValueChange = model::volumeKeys,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(stringResource(R.string.volume_keys_switch), Modifier.weight(1f))
+                Switch(
+                    model.volumeKeys,
+                    onCheckedChange = null,
+                    enabled = model.volumeKeys || localAccess,
+                )
+            }
+            SettingsNote(stringResource(R.string.volume_keys_note))
             Row(
                 Modifier.fillMaxWidth()
                     .heightIn(min = 48.dp)

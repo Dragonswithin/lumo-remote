@@ -1,6 +1,7 @@
 /**
  * Decides which background controls have a unique target. Pure snapshots perform no I/O or writes.
- * A TV with a Home input returns to it instead of launching an app. Sync is independent.
+ * A TV with a Home input returns to it instead of launching an app. Sync is independent. Phone volume
+ * buttons follow any single active TV once the user opts in; the monitor decides when they apply.
  */
 package app.lumoremote
 
@@ -9,12 +10,17 @@ internal data class MonitorPlan(
     val home: Boolean = false,
     val sync: Boolean = false,
     val input: Boolean = false,
+    val volumeKeys: Boolean = false,
 ) {
     val active
-        get() = home || sync || input
+        get() = home || sync || input || volumeKeys
 }
 
-internal fun DeviceRoster.monitorPlan(homeAvailable: Boolean, allowed: Boolean): MonitorPlan {
+internal fun DeviceRoster.monitorPlan(
+    homeAvailable: Boolean,
+    allowed: Boolean,
+    volumeKeys: Boolean = false,
+): MonitorPlan {
     val tv = activeTv ?: return MonitorPlan()
     val route = tv.volume
     val sync =
@@ -27,5 +33,6 @@ internal fun DeviceRoster.monitorPlan(homeAvailable: Boolean, allowed: Boolean):
         allowed && homeAvailable && tv.appsAllowed && tv.returnInput == null,
         allowed && sync,
         input = allowed && tv.returnInput != null,
+        volumeKeys = allowed && volumeKeys,
     )
 }

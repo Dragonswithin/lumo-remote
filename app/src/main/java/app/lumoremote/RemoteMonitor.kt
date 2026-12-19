@@ -1,10 +1,13 @@
 /**
  * Runs one scheduled worker only while a resumed activity or opted-in service owns a Home app, a
- * Home input or volume sync. Main-thread owner changes never wait for storage or a device. Workers
- * read private preferences and report service start failures without logging identifiers.
+ * Home input, volume sync or the phone's volume buttons. Main-thread owner changes never wait for
+ * storage or a device. Workers read private preferences and report service start failures without
+ * logging identifiers. The worker checks at most every five seconds whether the TV shows an app and
+ * hands the answer to TvVolumeKeys on the main thread; stopping the worker releases those buttons.
  */
 package app.lumoremote
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,6 +18,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -28,6 +32,11 @@ internal object RemoteMonitor {
     private var request = 0
     private var starting = false
     @Volatile private var task = 0
+    @Volatile private var volumeKeysWanted = false
+    private var nextVolumeCheck = 0L
+    // TvVolumeKeys keeps only the application context, which outlives this process-wide monitor.
+    @SuppressLint("StaticFieldLeak")
+    private var volumeKeys: TvVolumeKeys? = null
     var plan by mutableStateOf(MonitorPlan())
         private set
 
@@ -66,6 +75,7 @@ internal object RemoteMonitor {
         task++
         poll?.cancel(false)
         poll = null
+        volumeKeys?.show(null)
     }
 
     private fun resolve() {
@@ -79,8 +89,9 @@ internal object RemoteMonitor {
         MonitorPreferences.worker.execute {
             val settings = MonitorPreferences(app)
             val desired = settings.backgroundEnabled()
+            val keys = settings.volumeKeysEnabled()
             val work =
-                runCatching { RemoteBackend.get(app).monitorPlan(app.localAccess()) }
+                runCatching { RemoteBackend.get(app).monitorPlan(app.localAccess(), keys) }
                     .getOrDefault(MonitorPlan())
             main.post {
                 if (ticket != request) return@post
@@ -88,6 +99,8 @@ internal object RemoteMonitor {
                 startFailed = false
                 val changed = work != plan
                 plan = work
+                volumeKeysWanted = work.volumeKeys
+                if (!work.volumeKeys) volumeKeys?.show(null)
                 val service = owners.filterIsInstance<MonitorService>().firstOrNull()
                 val visible = owners.any { it !is MonitorService }
                 if (!desired || !work.active) {
@@ -115,6 +128,7 @@ internal object RemoteMonitor {
                                     changed()
                                     return@scheduleWithFixedDelay
                                 }
+                                checkVolumeKeys(app, current)
                                 // A missed read is retried on the next scheduled pass.
                                 runCatching {
                                     RemoteBackend.get(app).monitor {
@@ -128,6 +142,17 @@ internal object RemoteMonitor {
                         )
                 }
             }
+        }
+    }
+
+    /** Monitor worker only. Device reads stay off the main thread; the session changes on it. */
+    private fun checkVolumeKeys(app: Context, current: Int) {
+        if (!volumeKeysWanted || SystemClock.elapsedRealtime() < nextVolumeCheck) return
+        nextVolumeCheck = SystemClock.elapsedRealtime() + 5000
+        val id = runCatching { RemoteBackend.get(app).volumeKeysTarget() }.getOrNull()
+        main.post {
+            if (current != task || !volumeKeysWanted) return@post
+            (volumeKeys ?: TvVolumeKeys(app).also { volumeKeys = it }).show(id)
         }
     }
 }
@@ -178,12 +203,17 @@ class MonitorService : Service() {
                 work.home && work.sync -> getString(R.string.notify_home_and_sync)
                 work.home -> getString(R.string.notify_home)
                 work.sync -> getString(R.string.notify_sync)
+                work.volumeKeys -> ""
                 else -> getString(R.string.notify_checking)
             }
+        val text =
+            if (!work.volumeKeys) task
+            else listOf(task, getString(R.string.notify_volume_keys)).filter { it.isNotEmpty() }
+                .joinToString(" · ")
         val notification =
             Notification.Builder(this, CHANNEL)
                 .setContentTitle(getString(R.string.app_name))
-                .setContentText(task)
+                .setContentText(text)
                 .setSmallIcon(R.drawable.ic_monitor)
                 .setContentIntent(open)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)

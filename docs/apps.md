@@ -84,5 +84,16 @@ on the group remote. Background controls pause when there’s nothing to do.
 Turn the switch off or tap **Stop** in the notification to end background controls.
 If notifications are off, use the switch.
 
+### Phone volume buttons
+
+Turn on **Phone volume buttons control the TV** in **Settings → Background controls** to adjust the
+TV with your phone’s volume buttons, even when the phone is locked. The buttons follow the TV only
+while it is on and showing a SmartCast app or cast; on an HDMI input they control the phone. Lumo
+checks the TV about every five seconds, so the buttons can take a few seconds to switch over. They
+use the TV’s [volume output](settings.md#volume-and-power), so a linked soundbar changes instead.
+SmartCast can’t report whether an app is actually playing, so the buttons stay with the TV while an
+app is open, even when it is paused. Also turn on **Keep controls active in the background** to keep
+this working after you leave Lumo.
+
 You can also hold the Lumo Remote icon on your Android home screen to jump straight to
 **Paired devices** or **Apps**.

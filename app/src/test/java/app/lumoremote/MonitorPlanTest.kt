@@ -103,4 +103,19 @@ class MonitorPlanTest {
         assertEquals("1:40", playbackTime(100.0))
         assertEquals("1:00:00", playbackTime(3600.0))
     }
+
+    @Test
+    fun phoneVolumeButtonsNeedOptInPermissionAndOneTv() {
+        val single = group.copy(devices = listOf(tv), selected = tv.id)
+        assertEquals(MonitorPlan("TV", volumeKeys = true), single.monitorPlan(false, true, true))
+        assertTrue(single.monitorPlan(false, true, true).active)
+        assertFalse(single.monitorPlan(false, true, false).active)
+        assertFalse(single.monitorPlan(false, false, true).active)
+        assertFalse(DeviceRoster(emptyList(), null, false, null).monitorPlan(false, true, true).active)
+        // A group with exactly one TV follows it, like Home; two TVs leave no unique target.
+        assertTrue(group.monitorPlan(false, true, true).volumeKeys)
+        assertFalse(
+            group.copy(devices = group.devices + tv.copy(id = "two")).monitorPlan(true, true, true).active
+        )
+    }
 }

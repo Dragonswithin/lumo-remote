@@ -181,5 +181,6 @@ you can change how Lumo works on this phone.
   brightness alone on phones without a light sensor.
 - **Full screen** hides the status and navigation bars. Swipe in from the top or bottom to see them
   briefly. Auto dim and Full screen both start on.
-- **Background controls** can keep [Home and volume sync](apps.md#background-controls) active.
+- **Background controls** can keep [Home and volume sync](apps.md#background-controls) active, and
+  let the [phone’s volume buttons](apps.md#phone-volume-buttons) control the TV.
 - **About Lumo Remote** has connection help, the version and an offline copy of the privacy policy.
