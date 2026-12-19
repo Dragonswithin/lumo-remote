@@ -114,7 +114,7 @@ private fun TvModelHelp() {
 
 @Composable
 internal fun TvSetupNote(guide: TvSetupGuide) {
-    SettingsNote(stringResource(guide.note, guide.number))
+    SettingsNote(stringResource(guide.note, guide.number, guide.testedFirmware))
 }
 
 @Composable

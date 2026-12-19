@@ -22,6 +22,7 @@ internal val LocalRemoteNavigation =
 
 internal enum class RemoteAction(val route: String, @get:StringRes val title: Int) {
     PICTURE("picture", R.string.label_picture),
+    HOME("monitor/home", R.string.label_home_app),
     AUDIO("audio", R.string.label_audio),
     VOLUME("volume", R.string.label_volume_controls),
     TV_MENU("tv-menu", R.string.label_more_tv_settings),

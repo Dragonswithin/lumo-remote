@@ -186,7 +186,7 @@ No behaviour changes during the refactor unless Ken approves them.
 - **Required documents:** an open-source license and a privacy policy stating
   that the app collects nothing, plus the network destinations from section 6.
   `PRIVACY.md` is the source of truth. It is published at
-  <https://lumoremote.app/privacy/> (see section 10).
+  <https://lumotv.org/remote/privacy/> (see section 10).
 
 ## 8. Testing and verification
 
@@ -225,52 +225,34 @@ No behaviour changes during the refactor unless Ken approves them.
 
 ## 10. Website and publishing
 
-`site/` is the static source of <https://lumoremote.app>, served by the Cloudflare
-Pages project `lumo-remote`. It holds `index.html` (the landing page),
-`privacy/index.html` (the public privacy policy), `style.css` and `_headers`
-(the CSP and security headers). `www.lumoremote.app`, `lumoremote.com` and
-`www.lumoremote.com` redirect to it through Cloudflare redirect rules. The
-Pages project is not connected to GitHub: a push alone never changes the
-live site.
+Lumo Remote's website is <https://lumotv.org/remote/>, with the privacy policy at
+<https://lumotv.org/remote/privacy/>. Its source is `site/remote/` in the sibling
+`lumo-tv` repository (public `Dragonswithin/lumo-tv`), served by the Cloudflare
+Pages project `lumo-tv`. This repository holds no website files. Change and deploy
+the site only in that checkout, following its `tools/deploy-site.sh`, and only when
+Ken asks.
+
+`lumoremote.app` and `lumoremote.com` (and their `www` names) stay registered. Each
+zone's single Cloudflare redirect rule sends every request to
+`https://lumotv.org/remote` plus the path (301, query kept), so
+`lumoremote.app/privacy/` still reaches the policy.
 
 **Content rules**
-- `PRIVACY.md` is the source of truth for the privacy policy. Change
-  `site/privacy/index.html` in the same commit, and update its "Last updated"
-  date.
-- No scripts, fonts, images or third-party resources. The CSP in `_headers`
-  blocks them anyway.
+- `PRIVACY.md` is the source of truth for the privacy policy. When it changes,
+  update `site/remote/privacy/index.html` in `lumo-tv` to match, with a new
+  "Last updated" date, and deploy it when Ken asks.
+- No scripts, fonts, images or third-party resources. The CSP in that site's
+  `_headers` blocks them anyway.
 - The site must match the app's real status. Until Ken publishes a build, it
   says "in development" and offers no download or store link.
 - It must not imply that Vizio made or endorses the app (section 7a).
 
-**Deploying, only when Ken asks:**
-1. Commit the `site/` change and push it to `origin/main`, with Ken's approval
-   for the push (section 9). The script deploys only commits that are already
-   on `origin/main`, never the working tree.
-2. Run `tools/deploy-site.sh`. This is a read-only dry run: it checks the
-   token and the Pages project, then lists the files it would deploy.
-3. Run `tools/deploy-site.sh --apply`. It deploys with a pinned `wrangler`
-   from a temporary folder, then fetches `https://lumoremote.app/` and
-   `/privacy/` and compares them with the committed files. Expect two
-   `verified:` lines. A `MISMATCH` usually means Cloudflare is still
-   updating: re-run the dry run, wait a minute and check the URL. Report a
-   mismatch that persists instead of retrying in a loop.
-4. Report the commit deployed and the verified URLs.
-
-**Requirements:** `git`, `curl`, `python3`, Node.js with `npx`, and `sudo`.
-The Cloudflare token is in `/root/.cloudflare-lumoremote.ini` (root only).
-The script reads it with sudo and never prints it. Another machine can set
-`CLOUDFLARE_API_TOKEN` (and optionally `CLOUDFLARE_ACCOUNT_ID`) or
-`LUMO_CF_TOKEN_FILE` instead. The token covers only the two lumoremote zones
-plus Cloudflare Pages: Edit on the account. It cannot manage Workers.
-
 **Never:**
-- Run `wrangler` inside the repo. A failed run writes `wrangler.jsonc`, a
+- Run `wrangler` inside a repository. A failed run writes `wrangler.jsonc`, a
   `.gitignore` block and `.wrangler/` into the current folder.
 - Run `wrangler pages project create`. Wrangler 4 sends it to Workers, which
-  the token cannot do, so it fails with 403. The project already exists. If a
-  new one is ever needed, create it through the Pages REST API, with Ken's
-  approval.
+  the token cannot do, so it fails with 403. Create any new project through
+  the Pages REST API, with Ken's approval.
 - Change DNS, redirect rules or zone settings unless Ken asks.
   `AIControl/docs/setup/network.md` records the live Cloudflare setup, and
   any change to it is recorded there as well.

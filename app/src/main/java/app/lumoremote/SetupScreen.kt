@@ -1,6 +1,7 @@
 /**
- * Presents discovery, per-TV setup notes, LAN access and PIN entry on the main thread. Only non-secret UI
- * choices survive recreation. The ViewModel verifies inputs, reports failures and owns pairing.
+ * Presents discovery, per-TV setup notes, LAN access and PIN entry on the main thread.
+ * Setup Wi-Fi stays above the TV search results as they arrive. Only non-secret UI choices survive
+ * recreation. The ViewModel verifies inputs, reports failures and owns pairing.
  */
 package app.lumoremote
 
@@ -164,9 +165,21 @@ internal fun NearbyAccess(device: String, settingsRequired: Boolean, ask: () -> 
 }
 
 @Composable
+private fun SetupWifiLink(model: SetupModel, enabled: Boolean) {
+    val tv = model.step == SetupStep.TV
+    SettingsLink(
+        stringResource(R.string.device_hotspot, model.deviceName),
+        { model.move(if (tv) SetupStep.TV_HOTSPOT else SetupStep.BAR_HOTSPOT) },
+        detail = stringResource(if (tv) R.string.tv_hotspot_detail else R.string.bar_hotspot_detail),
+        enabled = enabled,
+    )
+}
+
+@Composable
 private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean) {
     val tv = model.step == SetupStep.TV
-    val device = model.deviceName
+    // Adding a discovered TV must never move a pairing button under a tap meant for setup.
+    if (tv) SetupWifiLink(model, enabled)
     LaunchedEffect(visible) { if (visible && model.found == null && !model.searching) model.find() }
     if (model.searching)
         StatusMessage(
@@ -202,12 +215,7 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean) 
             if (tv) found.guide?.let { TvSetupNote(it) }
         }
     }
-    SettingsLink(
-        stringResource(R.string.device_hotspot, device),
-        { model.move(if (tv) SetupStep.TV_HOTSPOT else SetupStep.BAR_HOTSPOT) },
-        detail = stringResource(if (tv) R.string.tv_hotspot_detail else R.string.bar_hotspot_detail),
-        enabled = enabled,
-    )
+    if (!tv) SetupWifiLink(model, enabled)
     if (!model.searching)
         SetupButton(stringResource(R.string.label_search_again), enabled, model::find)
     ManualAddress(

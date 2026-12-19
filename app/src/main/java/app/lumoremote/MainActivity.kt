@@ -396,7 +396,7 @@ class MainActivity : ComponentActivity() {
             navigate(
                 when (page) {
                     "jellyfin" -> "apps"
-                    "monitor" -> route.substringAfter('/', "remote")
+                    "monitor" -> monitorOrigin(route)
                     else -> parent
                 }
             )
@@ -549,9 +549,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             page == "monitor" -> {
-                val origin = route.substringAfter('/', "remote").takeUnless { it == "apps" && !tv } ?: "remote"
-                DisposableEffect(inForeground, id, origin) {
-                    if (inForeground) monitor.enter(id, editHome = origin == "apps")
+                val origin = monitorOrigin(route)
+                // Holding Home opens the Home choice for the selected TV. Other entries show background controls.
+                val editHome = tv && route == RemoteAction.HOME.route
+                DisposableEffect(inForeground, id, editHome) {
+                    if (inForeground) monitor.enter(id, editHome)
                     onDispose { if (!isChangingConfigurations) monitor.leave() }
                 }
                 MonitorSettingsScreen(
@@ -566,6 +568,7 @@ class MainActivity : ComponentActivity() {
                     },
                     ::navigate,
                     origin,
+                    editHome,
                 )
             }
             page == "picture" && tv -> {
@@ -614,4 +617,8 @@ class MainActivity : ComponentActivity() {
             tvSettingsPages.keys + setOf("remote", "bar-menu", "bar-tuning", "volume")
         private val setupPages = setOf("welcome", "tv-setup", "setup")
     }
+
+    /** The Home choice and the launcher shortcut return to the remote; Settings returns to Settings. */
+    private fun monitorOrigin(route: String) =
+        route.substringAfter('/', "remote").takeIf { it == "settings" } ?: "remote"
 }

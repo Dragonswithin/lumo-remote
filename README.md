@@ -7,7 +7,7 @@ Switch to a game console, open Jellyfin or turn down the soundbar from one scree
 
 **The app is in development.** To try it before the first public release, [build it from source](#build-and-verify).
 
-[Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumoremote.app/)
+[Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 
 ## TV remote
 

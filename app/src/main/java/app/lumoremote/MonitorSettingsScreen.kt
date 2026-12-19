@@ -1,5 +1,6 @@
 /**
- * Presents Home app, input and background controls on the main thread. Workers check TV app access
+ * Presents Home app, input and background controls on the main thread. Holding Home on the TV remote
+ * opens the Home choice; other entries open background controls. Workers check TV app access
  * and save preferences. An allowed TV offers its inputs beside the apps. A restricted TV offers
  * inputs only. The picker keeps unsaved state in memory on failure.
  */
@@ -136,8 +137,8 @@ internal fun MonitorSettingsScreen(
     notificationSettings: () -> Unit,
     navigate: (String) -> Unit,
     origin: String,
+    editHome: Boolean,
 ) {
-    val editHome = origin == "apps"
     val title = when {
         !editHome -> R.string.label_background_controls
         model.choices?.useInput == true -> R.string.home_input
@@ -148,11 +149,7 @@ internal fun MonitorSettingsScreen(
         back = { navigate(origin) },
         backLabel =
             stringResource(
-                when (origin) {
-                    "apps" -> R.string.shortcut_apps
-                    "settings" -> R.string.label_settings
-                    else -> R.string.label_remote
-                }
+                if (origin == "settings") R.string.label_settings else R.string.label_remote
             ),
     ) {
         val data = model.choices

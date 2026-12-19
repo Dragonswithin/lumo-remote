@@ -300,8 +300,8 @@ export async function checkHome(context) {
   };
   await background();
   assert.equal((await ui()).find(n => n.text === toggle).enabled,'false');
-  await catalog();
-  await tap('Home app');
+  await context.goRemote();
+  await context.hold('TV Home');
   await capture('background-idle','Use SmartCast Home');
   assert(!(await service()));
   assert(!(await ui()).some(n=>n.text===toggle),'The background preference appeared twice');
@@ -339,7 +339,8 @@ export async function checkHome(context) {
   await until('TV resumes service',service);
   await catalog();
   await tap('Allow TV apps in Lumo');
-  await tap('Home input');
+  await context.goRemote();
+  await context.hold('TV Home');
   await capture('input-background','HDMI-2');
   await until('Home input uses the existing service',service);
   await shell('input','keyevent','HOME');
@@ -350,7 +351,8 @@ export async function checkHome(context) {
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
   await catalog();
   await tap('Allow TV apps in Lumo');
-  await tap('Home app');
+  await context.goRemote();
+  await context.hold('TV Home');
   await capture('app-home-reenabled','Example app 44');
   await shell('cmd','statusbar','expand-notifications');
   await delay(1150);
@@ -378,8 +380,8 @@ export async function checkHome(context) {
   await shell('cmd','statusbar','collapse');
   await background();
   assert((await ui()).some(n => n.checkable === 'true' && n.checked === 'false'));
-  await catalog();
-  await tap('Home app');
+  await context.goRemote();
+  await context.hold('TV Home');
   await tap('Example app 44');
   await tap('Use SmartCast Home');
   await tap('Apply');

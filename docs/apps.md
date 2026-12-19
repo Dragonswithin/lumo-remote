@@ -44,7 +44,7 @@ instead of a website, choose [Cast an app](casting.md#sharing-an-android-app).
 
 ## Choose what Home opens
 
-Open **Apps → Home app** on the selected TV’s remote. Choose a TV app, TV web shortcut or visible
+Hold **Home** on the selected TV’s remote to open **Home app**. Choose a TV app, TV web shortcut or visible
 input and tap **Apply**. Inputs appear above apps while the TV is on.
 To undo the change, choose **Use SmartCast Home** and tap **Apply**.
 
@@ -62,7 +62,7 @@ from launching TV apps and web pages on that TV. Your shortcuts and Home app sta
 The switch leaves the TV’s own SmartCast preferences alone.
 
 With TV apps off or [SmartCast terms pending](setup.md#review-smartcast-terms-on-a-tv),
-**Apps → Home input** replaces **Home app**. Lumo starts with the current input if it qualifies.
+holding **Home** opens **Home input** instead of **Home app**. Lumo starts with the current input if it qualifies.
 If you’re on SmartCast with no input saved, choose one first.
 
 - Choose an input and tap **Apply**. **Home** goes there, and Lumo returns there whenever

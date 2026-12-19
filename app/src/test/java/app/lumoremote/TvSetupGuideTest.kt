@@ -18,6 +18,7 @@ class TvSetupGuideTest {
     @Test
     fun onlyTheExactModelNumberGetsTheCustomFirmwareNote() {
         assertEquals(R.string.tv_proximity_custom_firmware, guide.note)
+        assertEquals("11.0.120.1-1", guide.testedFirmware)
         for (number in listOf("M60-D1", "  m60-d1  ", "VIZIO M60‑D1", "Vizio M60‐D1")) {
             assertEquals(guide, TvSetupGuide.forModel(number))
         }

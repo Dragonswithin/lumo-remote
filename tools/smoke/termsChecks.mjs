@@ -45,8 +45,7 @@ export async function checkTerms(context, tvLabel = 'Open YouTube on TV', phoneL
     assert.equal(devices.panel().termsAccepted,false);
     await goRemote();
   }
-  await catalog();
-  await tap('Home input');
+  await context.hold('TV Home');
   await button('Home input',true);
   await button('HDMI-1',true);
   await capture('terms-home');
@@ -54,8 +53,7 @@ export async function checkTerms(context, tvLabel = 'Open YouTube on TV', phoneL
   await until('pending terms return to the Home input',() => devices.panel().source === 'HDMI-1');
   await catalog();
   await button(review,true);
-  await button('Home input',true);
-  assert(!(await ui()).some(n => n.text === 'Home app'));
+  assert(!(await ui()).some(n => ['Home app','Home input'].includes(n.text)),'Apps still links the Home choice');
   await capture('terms-apps');
   await tap(phoneLabel ? 'Shortcuts' : 'On the Remote');
   const blocked = await button(tvLabel,false);
@@ -116,9 +114,10 @@ export async function checkTvAppSwitch(context, tvLabel, phoneLabel) {
   assert(devices.panel().termsAccepted);
   await catalog();
   await tap(toggle);
-  await button('Home input');
   await capture('tv-apps-off');
-  await tap('Home input');
+  await goRemote();
+  await context.hold('TV Home');
+  await button('Home input');
   await tap('HDMI-1');
   await capture('home-input-picker','HDMI-2');
   assert(!(await ui()).some(n => n.text === 'SmartCast' || n.text?.includes('UHD')));
@@ -144,6 +143,8 @@ export async function checkTvAppSwitch(context, tvLabel, phoneLabel) {
   await button(phoneLabel);
   await tap('Back to Apps');
   await tap(toggle);
+  await goRemote();
+  await context.hold('TV Home');
   await button('Home app');
   await goRemote();
   await button(tvLabel);

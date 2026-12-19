@@ -18,6 +18,7 @@ inputs. If you turned the display off in Lumo, **Screen On** stays available to 
 | Control | Normal use | Press and hold |
 | --- | --- | --- |
 | **Current input** | Switch inputs | Rename or hide ports, change Full UHD Color |
+| **Home** | Go to SmartCast Home or your chosen Home | [Choose what Home opens](apps.md#choose-what-home-opens) |
 | **PIC** | Choose a picture mode | Adjust picture, size, position and calibration |
 | **Volume +**, **Volume −**, **Mute** | Change volume or mute | Adjust TV audio, speakers and equalizer |
 | **Volume meter** | Shows the selected output and level | [Choose a soundbar or TV](#volume-and-power) |

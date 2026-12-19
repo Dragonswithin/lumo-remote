@@ -123,20 +123,6 @@ internal fun AppsScreen(
                             }
                             requirement()
                             AppsSearch(model, tvNotice)
-                            if (model.query.isBlank())
-                                SettingsLink(
-                                    stringResource(
-                                        if (tv.appsAllowed) R.string.label_home_app
-                                        else R.string.home_input
-                                    ),
-                                    { navigate("monitor/apps") },
-                                    detail =
-                                        stringResource(
-                                            if (tv.appsAllowed) R.string.home_app_summary
-                                            else R.string.home_input_summary
-                                        ),
-                                    enabled = !shell.switching,
-                                )
                         }
                     }
                     catalogRows(model, results, tvReady, navigate, web)

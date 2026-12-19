@@ -4,7 +4,7 @@ agp = "9.5.3"
 #noinspection NewerVersionAvailable
 kotlin = "2.2.10"
 composeBom = "2026.12.00"
-activity = "1.13.0"
+activity = "1.13.1"
 lifecycle = "2.11.1"
 webkit = "1.18.0"
 # Keep the existing JVM test double aligned with Android org.json behavior.

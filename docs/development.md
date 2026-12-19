@@ -29,9 +29,8 @@ device reports and local configuration out of commits and public issues.
   [TvHandsetFeatures](../app/src/main/java/app/lumoremote/TvHandsetFeatures.kt) supplies both
   the optional TV keys and their guide. Test a missing control, a locked control, a working one
   and a switch between devices or inputs. Keep status values readable when a switch is locked.
-- Treat [proximity pairing](proximity-pairing.md) separately. The M60-D1 reported the same
-  Bluetooth flag with and without its scanner running. A model number, a general Bluetooth flag
-  or a successful scan cannot establish that Lumo can complete pairing.
+- Do not add stock SmartCast Bluetooth pairing. The [proximity pairing research](proximity-pairing.md)
+  records why. A model number or a general Bluetooth flag cannot establish pairing support.
 
 ## Verification
 
@@ -57,8 +56,15 @@ They require no paired hardware.
 
 ### Setup coverage
 
+[Lumo TV v1](../app/src/test/java/app/lumoremote/LumoTvContractTest.kt) runs against
+[synthetic replies](../app/src/test/resources/lumo-tv-v1.json) from the open firmware's Rust tests.
+It exercises PIN cancellation, pairing, saved controls, unsupported stock settings and HDMI changes.
+The service data check covers the Lumo UUID and dynamic channel number. It makes no radio connection
+and adds no Bluetooth permission to the app. With both projects side by side, run
+`make check-remote` in the firmware project to compare its current replies with this fixture.
+
 [Proximity pairing research](proximity-pairing.md) covers the original phone setup flow, the
-TV’s Bluetooth role and the offline Android checks. Current pairing uses Wi-Fi or the home LAN.
+TV’s Bluetooth role and the physical trials. Current pairing uses Wi-Fi or the home LAN.
 
 | Check | Result |
 | --- | --- |
@@ -88,13 +94,18 @@ and `local.properties` out of Git. A local build does not create a public releas
 - Test website casting with more TV receivers and sites, including audio on physical receivers.
 - Explore controlling the separate Lumo TV project’s browser and media player on older SmartCast TVs.
 
+## Backlog
+
+- Bluetooth setup with Lumo TV. The app has no Bluetooth code or permission, and Bluetooth stays
+  disabled until Lumo TV is ready to test with. The
+  [Lumo TV contract test](../app/src/test/java/app/lumoremote/LumoTvContractTest.kt) keeps an
+  offline check of the firmware's advertisement format for when this work resumes. Follow the
+  [requirements for any future Bluetooth setup](proximity-pairing.md#requirements-for-any-future-bluetooth-setup).
+
 ## Website
 
-[`site/`](../site) contains the landing page, [privacy page](../site/privacy/index.html) and
-[response headers](../site/_headers) for [lumoremote.app](https://lumoremote.app/).
-Update the privacy page together with [PRIVACY.md](../PRIVACY.md) when the policy changes.
-
-GitHub pushes leave the live site unchanged. The [deployment script](../tools/deploy-site.sh)
-checks Cloudflare Pages credentials and lists files by default. With `--apply` it deploys the
-committed site from `origin/main` and checks the published pages. See the
-[project instructions](../AGENTS.md) for the publishing process.
+Lumo Remote's website is [lumotv.org/remote](https://lumotv.org/remote/), with the
+[privacy policy](https://lumotv.org/remote/privacy/) beside it. Its source lives under `site/remote/`
+in the [Lumo TV repository](https://github.com/Dragonswithin/lumo-tv), which also deploys it.
+`lumoremote.app` and `lumoremote.com` redirect there with the path kept. When
+[PRIVACY.md](../PRIVACY.md) changes, update the published privacy page to match.

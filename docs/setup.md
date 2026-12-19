@@ -82,10 +82,9 @@ If your TV has different buttons and the wizard blocks pairing, you may need a c
 
 ### Bluetooth proximity pairing on the VIZIO M60-D1
 
-Stock M60-D1 firmware disables the Bluetooth proximity service. Enabling it requires custom
-firmware. Lumo Remote currently pairs over Wi-Fi using the four-digit PIN on the TV. The
-[modified firmware tests](proximity-pairing.md#what-the-tv-does) confirmed that the TV can
-listen for nearby phones. Pairing a phone over Bluetooth is still unverified.
+Stock M60-D1 firmware disables the Bluetooth proximity service, and Lumo Remote does not pair
+with stock firmware over Bluetooth. Pair over Wi-Fi using the four-digit PIN on the TV.
+The [proximity pairing research](proximity-pairing.md) explains this decision.
 
 Lumo shows model-specific help when it recognizes your TV. If the TV is still offline, tap
 **Setup help by TV model** on the setup Wi-Fi screen and choose **M60-D1**. Selecting a guide

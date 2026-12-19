@@ -104,4 +104,32 @@ class TvHandsetFeaturesTest {
         screen.request(fresh = true)(null)
         assertFalse(TvHandsetFeatures.from(null, null, screen.entry, false).screen)
     }
+
+    @Test
+    fun unreadOptionsKeepTheirDisabledKeysUntilTheMenuAnswers() {
+        val pending = TvHandsetFeatures.from(null, null, null, false, false, false, false)
+        assertTrue(pending.showPicture && pending.showSleep && pending.showScreen)
+        assertFalse(pending.picture || pending.sleep || pending.screen)
+        val missing = TvHandsetFeatures.from(null, null, null, false)
+        assertFalse(missing.showPicture || missing.showSleep || missing.showScreen)
+        val offered = TvHandsetFeatures.from(mode, timer, blank, false, false, false, false)
+        assertTrue(offered.picture && offered.showPicture && offered.sleep && offered.screen)
+    }
+
+    @Test
+    fun anOptionIsAnsweredByAReplyOrFailureAndResetBySwitchingSource() {
+        val option = HandsetOption()
+        assertFalse(option.answered)
+        option.request(fresh = true)(null)
+        assertTrue(option.answered)
+        option.request(fresh = false)
+        assertTrue(option.answered)
+        option.request(fresh = true).also { assertFalse(option.answered) }.failed(SSLException("closed"))
+        assertTrue(option.answered)
+        val late = option.request(fresh = true)
+        option.clear()
+        late(mode)
+        assertFalse(option.answered)
+        assertNull(option.entry)
+    }
 }

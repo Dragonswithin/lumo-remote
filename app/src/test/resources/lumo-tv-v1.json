@@ -1,0 +1,344 @@
+{
+  "advertisements": [
+    {
+      "ad": [
+        20,
+        33,
+        211,
+        108,
+        87,
+        233,
+        42,
+        20,
+        248,
+        142,
+        151,
+        71,
+        152,
+        242,
+        78,
+        124,
+        255,
+        17,
+        1,
+        128,
+        0
+      ],
+      "psm": 128
+    },
+    {
+      "ad": [
+        20,
+        33,
+        211,
+        108,
+        87,
+        233,
+        42,
+        20,
+        248,
+        142,
+        151,
+        71,
+        152,
+        242,
+        78,
+        124,
+        255,
+        17,
+        1,
+        145,
+        0
+      ],
+      "psm": 145
+    },
+    {
+      "ad": [
+        20,
+        33,
+        211,
+        108,
+        87,
+        233,
+        42,
+        20,
+        248,
+        142,
+        151,
+        71,
+        152,
+        242,
+        78,
+        124,
+        255,
+        17,
+        1,
+        255,
+        0
+      ],
+      "psm": 255
+    }
+  ],
+  "busy": {
+    "STATUS": {
+      "RESULT": "BUSY"
+    }
+  },
+  "cancel": {
+    "STATUS": {
+      "RESULT": "SUCCESS"
+    }
+  },
+  "challenge": {
+    "ITEM": {
+      "CHALLENGE_TYPE": 1,
+      "PAIRING_REQ_TOKEN": 17
+    },
+    "STATUS": {
+      "RESULT": "SUCCESS"
+    }
+  },
+  "current": {
+    "ITEMS": [
+      {
+        "CNAME": "current_input",
+        "HASHVAL": 2,
+        "VALUE": "HDMI-2"
+      }
+    ],
+    "STATUS": {
+      "RESULT": "SUCCESS"
+    }
+  },
+  "home": {
+    "KEYLIST": [
+      {
+        "ACTION": "KEYPRESS",
+        "CODE": 15,
+        "CODESET": 4
+      }
+    ]
+  },
+  "identity": {
+    "DEVICE_ID": "contract-phone",
+    "DEVICE_NAME": "Lumo Remote"
+  },
+  "info": {
+    "ITEMS": [
+      {
+        "VALUE": {
+          "MODEL_NAME": "Display",
+          "NAME": "Lumo TV",
+          "SETTINGS_ROOT": "tv_settings"
+        }
+      }
+    ],
+    "STATUS": {
+      "RESULT": "SUCCESS"
+    }
+  },
+  "initial": {
+    "ITEMS": [
+      {
+        "CNAME": "current_inputs",
+        "VALUE": [
+          {
+            "CNAME": "hdmi1",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-1",
+            "SELECTED": true,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "hdmi2",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-2",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "hdmi3",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-3",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "hdmi4",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-4",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "hdmi5",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-5",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "comp",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "Component",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "av",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "AV",
+            "SELECTED": false,
+            "VISIBLE": true
+          }
+        ]
+      }
+    ],
+    "STATUS": {
+      "RESULT": "SUCCESS"
+    }
+  },
+  "modify": {
+    "HASHVAL": 2,
+    "REQUEST": "MODIFY",
+    "VALUE": "HDMI-5"
+  },
+  "ok": {
+    "KEYLIST": [
+      {
+        "ACTION": "KEYPRESS",
+        "CODE": 2,
+        "CODESET": 3
+      }
+    ]
+  },
+  "paired": {
+    "ITEM": {
+      "AUTH_TOKEN": "<synthetic>"
+    },
+    "STATUS": {
+      "RESULT": "SUCCESS"
+    }
+  },
+  "port": 7345,
+  "power": {
+    "ITEMS": [
+      {
+        "CNAME": "power_mode",
+        "VALUE": 1
+      }
+    ],
+    "STATUS": {
+      "RESULT": "SUCCESS"
+    }
+  },
+  "right": {
+    "KEYLIST": [
+      {
+        "ACTION": "KEYPRESS",
+        "CODE": 7,
+        "CODESET": 3
+      }
+    ]
+  },
+  "selected": {
+    "ITEMS": [
+      {
+        "CNAME": "current_inputs",
+        "VALUE": [
+          {
+            "CNAME": "hdmi1",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-1",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "hdmi2",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-2",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "hdmi3",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-3",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "hdmi4",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-4",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "hdmi5",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "HDMI-5",
+            "SELECTED": true,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "comp",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "Component",
+            "SELECTED": false,
+            "VISIBLE": true
+          },
+          {
+            "CNAME": "av",
+            "CUSTOM_NAME": "",
+            "ENABLED": true,
+            "NAME": "AV",
+            "SELECTED": false,
+            "VISIBLE": true
+          }
+        ]
+      }
+    ],
+    "STATUS": {
+      "RESULT": "SUCCESS"
+    }
+  },
+  "stale": {
+    "STATUS": {
+      "RESULT": "INVALID_HASHVAL"
+    }
+  },
+  "success": {
+    "STATUS": {
+      "RESULT": "SUCCESS"
+    }
+  },
+  "unsupported": {
+    "STATUS": {
+      "RESULT": "NOT_SUPPORTED"
+    }
+  },
+  "version": 1,
+  "volume": {
+    "KEYLIST": [
+      {
+        "ACTION": "KEYPRESS",
+        "CODE": 1,
+        "CODESET": 5
+      }
+    ]
+  }
+}

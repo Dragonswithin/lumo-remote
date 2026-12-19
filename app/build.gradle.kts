@@ -69,12 +69,9 @@ android {
     }
     // The receiver fixture issues ephemeral test certificates entirely in memory.
     sourceSets.getByName("test").kotlin.directories.add("src/castTest/java")
-    // Share the offline proximity fixtures with the handset check, outside both app builds.
-    sourceSets.getByName("test").kotlin.directories.add("src/proximityTest/java")
     // Exercise menu placement against the public firmware inventories without packaging them.
     sourceSets.getByName("test").resources.directories.add("../docs/reference")
     sourceSets.getByName("androidTest").kotlin.directories.add("src/castTest/java")
-    sourceSets.getByName("androidTest").kotlin.directories.add("src/proximityTest/java")
     // Only the read-only instrumentation APK needs the public menu inventory on device.
     sourceSets.getByName("androidTest").assets.directories.add("../docs/reference")
     defaultConfig {

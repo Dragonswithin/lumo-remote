@@ -25,7 +25,6 @@
     <string name="discard_shortcut_detail">Your changes haven’t been saved.</string>
     <string name="edit_name">Edit %1$s</string>
     <string name="edit_pin_name">Edit pin %1$s</string>
-    <string name="home_app_summary">Open an app or input instead of SmartCast Home</string>
     <string name="label_add_shortcut">Add shortcut</string>
     <string name="label_back_to_search">Back to search</string>
     <string name="label_browse_tv_apps">Browse apps and shortcuts</string>

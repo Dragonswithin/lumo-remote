@@ -62,7 +62,9 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     val mode = HandsetOption()
     private val blank = HandsetOption()
     val tvFeatures by derivedStateOf {
-        TvHandsetFeatures.from(mode.entry, sleep.entry, blank.entry, screenButton.off)
+        TvHandsetFeatures.from(
+            mode.entry, sleep.entry, blank.entry, screenButton.off, mode.answered, sleep.answered, blank.answered
+        )
     }
 
     private val recent = RecentReadings(SystemClock::elapsedRealtime)
@@ -489,7 +491,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val choice = row.returnInput
         if (choice != null) return changeInput(choice, row)
         if (row.appsAllowed || row.homeInput == "") return key("home")
-        message = uiString(R.string.choose_home_in_apps)
+        message = uiString(R.string.choose_home_by_holding)
     }
 
     fun selectInput(name: String, wallpaper: Boolean = false) {

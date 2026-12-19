@@ -62,7 +62,7 @@ internal fun TvNavigationPad(
     // The handset column supplies the same gap above and below the pad.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val features = model.tvFeatures
-        val hasAux = features.sleep || features.screen
+        val hasAux = features.showSleep || features.showScreen
         var picker by remember(model.target, enabled, model.tv?.selected?.id) { mutableStateOf("") }
         fun open(name: String) { picker = name }
         val density = LocalDensity.current
@@ -201,15 +201,16 @@ private fun SideKeys(
         enabled,
         home,
         sideKeySize,
-        modifier = Modifier.shortTapOnly(),
+        hold = RemoteAction.HOME,
     ) {
         RemoteIcon(R.drawable.remote_home)
     }
-    if (!model.tvFeatures.picture) return
+    val features = model.tvFeatures
+    if (!features.showPicture) return
     val mode = model.mode.entry
     RoundKey(
         stringResource(R.string.label_picture_mode) + (mode?.value?.let { " · $it" } ?: ""),
-        enabled,
+        enabled && features.picture,
         showPicture,
         sideKeySize,
         hold = RemoteAction.PICTURE,
@@ -260,11 +261,11 @@ private fun KeyCheck(modifier: Modifier, ink: Color) {
 @Composable
 private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer: () -> Unit) {
     val features = model.tvFeatures
-    if (features.sleep) {
+    if (features.showSleep) {
         val value = model.sleep.entry?.value
         RoundKey(
             stringResource(R.string.label_sleep_timer) + (value?.let { " · ${sleepLabel(it)}" } ?: ""),
-            enabled,
+            enabled && features.sleep,
             openTimer,
             30.dp,
             modifier = Modifier.shortTapOnly(),
@@ -273,7 +274,7 @@ private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer:
             RemoteIcon(R.drawable.remote_sleep, size = 18.dp)
         }
     }
-    if (!features.screen) return
+    if (!features.showScreen) return
     val screen = model.screenButton
     val fill =
         when {
@@ -289,7 +290,7 @@ private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer:
                 else -> R.string.label_screen_off
             }
         ),
-        enabled && !screen.busy,
+        enabled && features.screen && !screen.busy,
         model::screen,
         30.dp,
         fill = fill,

@@ -1,4 +1,4 @@
-// Gradle settings for the phone-only Vizio SmartCast remote: plugin and
+// Gradle settings for Lumo Remote, the phone-only SmartCast remote: plugin and
 // dependency repositories, and the single :app module.
 pluginManagement {
     repositories {
@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "vizio-android"
+rootProject.name = "lumo-remote"
 include(":app")

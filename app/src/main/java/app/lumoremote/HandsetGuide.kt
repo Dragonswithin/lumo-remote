@@ -51,6 +51,7 @@ internal fun HandsetGuide(features: TvHandsetFeatures?) {
                 ) {
                     if (features != null) {
                         SettingsNote(stringResource(R.string.guide_intro))
+                        SettingsNote(stringResource(R.string.guide_home))
                         if (features.picture) SettingsNote(stringResource(R.string.guide_picture))
                         GuideItem(R.string.guide_volume) {
                             Column {
