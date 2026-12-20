@@ -97,8 +97,24 @@ what your TV currently allows.
 For the equalizer, hold a volume button and choose **Tuning**. Some TVs let you change individual
 bands, balance and processing even with the built-in speakers off.
 
-Use the **gear** for [TV privacy](setup.md#what-changes-on-the-tv), channel controls and
-[TV settings backups](backups.md). Use the **grid** for [pin order and Home](apps.md).
+Use the **gear** for [TV privacy](setup.md#what-changes-on-the-tv), channel controls,
+[return to the last input](#return-to-the-last-input) and [TV settings backups](backups.md). Use the
+**grid** for [pin order and Home](apps.md).
+
+### Return to the last input
+
+Some TVs always start on the same input, such as HDMI-1, instead of the one you were using. Turn on
+**Settings → Return to the last input** for that TV, and Lumo puts it back for you:
+
+- When you turn the TV off with Lumo, Lumo saves the input the remote was showing. An input you pick
+  in Lumo is saved too.
+- When you turn the TV on with Lumo, or restart it from **System → Reset & admin**, Lumo waits for
+  the TV to answer, switches it to the saved input once, and checks again about 10 seconds later.
+- Lumo only follows its own power buttons, so it never checks the TV in the background. If you use
+  another remote, the saved input catches up the next time Lumo turns the TV off.
+- If the saved input is hidden or unavailable, Lumo leaves the TV where it started.
+
+The setting starts off and applies only to that TV. Turning it off forgets the saved input.
 
 ## Soundbar
 

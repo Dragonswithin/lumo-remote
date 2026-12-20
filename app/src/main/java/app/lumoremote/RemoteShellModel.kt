@@ -207,6 +207,12 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         updateRoster { channels(id, show) }
     }
 
+    fun setReturnLastInput(id: String, enabled: Boolean) {
+        val current = roster?.current ?: return
+        if (current.id != id || current.kind != "tv" || current.returnLastInput == enabled) return
+        updateRoster { returnLastInput(id, enabled) }
+    }
+
     private fun updateRoster(saved: () -> Unit = {}, action: RemoteBackend.() -> DeviceRoster) {
         if (switching) return
         dismiss()

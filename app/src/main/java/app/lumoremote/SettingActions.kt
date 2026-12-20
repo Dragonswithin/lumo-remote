@@ -8,6 +8,7 @@ internal const val TV_ADS = "$TV_ADMIN/advertising"
 internal const val RESET_AD_ID = "tvad_id_reset"
 internal const val CALIBRATION = "picture/color_calibration"
 internal const val RESET_TUNER = "reset_color_tuner"
+internal const val TV_RESTART = "$TV_ADMIN/service_reset"
 
 private val connectionTests = mapOf(
     "network/test_connection/test_connection" to R.string.confirm_network_test,
@@ -17,7 +18,7 @@ private val connectionTests = mapOf(
 internal val tvActions =
     connectionTests + mapOf(
         "timers/blank_screen" to R.string.confirm_timers_blank_screen,
-        "$TV_ADMIN/service_reset" to R.string.confirm_system_reset_and_admin_service_reset,
+        TV_RESTART to R.string.confirm_system_reset_and_admin_service_reset,
         "$TV_ADS/$RESET_AD_ID" to R.string.confirm_ad_reset,
     )
 

@@ -79,6 +79,7 @@ internal data class RemoteDevice(
     val privacy: PrivacyReport?,
     val volume: VolumeRoute?,
     val showChannels: Boolean = false,
+    val returnLastInput: Boolean = false,
     val termsPending: Boolean = false,
     val appsEnabled: Boolean = true,
     val homeInput: String? = null,
@@ -162,6 +163,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                 privacy?.savedPrivacy(),
                 if (kind == "tv") volumeRoute(state, row) else null,
                 showChannels = kind == "tv" && row.optBoolean("show_channels"),
+                returnLastInput = kind == "tv" && row.optBoolean(RETURN_LAST_INPUT),
                 termsPending = kind == "tv" && row.optBoolean(TV_TERMS_PENDING),
                 appsEnabled = row.optBoolean(TV_APPS_ENABLED, true),
                 homeInput = if (kind == "tv") row.opt(HOME_INPUT) as? String else null,
@@ -269,6 +271,19 @@ internal fun showChannelControls(state: JSONObject, id: String, show: Boolean) {
         Guidance(R.string.issue_remote_changed)
     }
     row.put("show_channels", show)
+}
+
+/** A handset preference for TVs that always start on one port. Turning it off forgets the input. */
+internal fun returnToLastInput(state: JSONObject, id: String, enabled: Boolean) {
+    val row = state.rows("devices").find { it.string("id") == id && it.string("kind") == "tv" }
+    requireInput(row != null && state.string("selected") == id) {
+        Guidance(R.string.issue_remote_changed)
+    }
+    if (enabled) row.put(RETURN_LAST_INPUT, true)
+    else {
+        row.remove(RETURN_LAST_INPUT)
+        row.remove(LAST_INPUT)
+    }
 }
 
 internal fun remember(state: JSONObject, kind: String, details: JSONObject): String {

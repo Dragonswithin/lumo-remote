@@ -3,7 +3,8 @@
  * and reports the active input and app for launches, Home, seeking and player commands. DeviceStore
  * persists state. Groups use the exact approved membership. Individual TV power follows the
  * selected volume route. Selecting a source leaves per-port settings alone. The monitor asks whether
- * the TV shows an app for the phone's volume buttons. Firmware and validation errors propagate.
+ * the TV shows an app for the phone's volume buttons. Power, restart and input changes made here
+ * tell LastInput, which may return the TV to its last input. Firmware and validation errors propagate.
  */
 package app.lumoremote
 
@@ -48,6 +49,7 @@ internal class RemoteBackend(context: Context) {
     fun backupsFor(type: WifiDevice) = if (type == WifiDevice.TV) tvBackups else soundbarBackups
     private val launchLock = Any()
     private var nextHome = 0L
+    private val lastInput = LastInput(store, tvApps, launchLock)
 
     private inner class Selection(val state: JSONObject) {
         val selected = state.string("selected")
@@ -228,11 +230,17 @@ internal class RemoteBackend(context: Context) {
             if (saveBeforeReset && reset && confirmation == "RESET") {
                 backupsFor(type).save(target, active, reset = true)
             }
+            val restart = kind == "tv" && "$folder/$name" == TV_RESTART
+            if (restart)
+                lastInput.poweringOff(target) {
+                    runCatching { device.inputs().singleOrNull { it.selected } }.getOrNull()
+                }
             Menus(device, kind).action(folder, name, confirmation, text) {
                 requireInput(!saveBeforeReset || active()) {
                     Guidance(R.string.issue_active_pairing_changed)
                 }
             }.also {
+                if (restart) lastInput.restarted(target)
                 // A wired soundbar can restart with the same address and certificate, without
                 // asking to pair again. A lost reset reply may also mean it already restarted.
                 if (barReset) store.update { state ->
@@ -398,6 +406,12 @@ internal class RemoteBackend(context: Context) {
             publicDevices(it)
         }
 
+    fun returnLastInput(id: String, enabled: Boolean) =
+        store.update {
+            returnToLastInput(it, id, enabled)
+            publicDevices(it)
+        }
+
     fun previewVolume(id: String, barId: String) = selection(id).preview(barId)
 
     fun chooseVolume(id: String, route: VolumeRoute, confirmed: SyncPreview?): DeviceRoster {
@@ -421,7 +435,10 @@ internal class RemoteBackend(context: Context) {
         requireInput(s.targetGroup == expected) { Guidance(R.string.issue_remote_changed) }
         val results = group.send(s.members, key, expected)
         if (key.startsWith("power-"))
-            for (delivery in results) if (delivery.error == null) screens.restored(delivery.id)
+            for (delivery in results) if (delivery.error == null) {
+                screens.restored(delivery.id)
+                if (key == "power-on") lastInput.poweredOn(delivery.id)
+            }
         return results
     }
 
@@ -435,10 +452,16 @@ internal class RemoteBackend(context: Context) {
         return if (kind == "tv") screens.restored(target) else null
     }
 
-    fun requestPower(target: String, kind: String, wanted: DevicePower): LinkedPower? {
+    /** shown is the input the TV remote last displayed, saved before Lumo turns the TV off. */
+    fun requestPower(target: String, kind: String, wanted: DevicePower, shown: TvInput? = null): LinkedPower? {
         val s = selection(target)
-        val link = standby.request(s.row(kind), s.volumeBar, wanted, net)
-        if (kind == "tv") screens.restored(target)
+        val row = s.row(kind)
+        if (kind == "tv" && wanted == DevicePower.OFF) lastInput.poweringOff(row.id) { shown }
+        val link = standby.request(row, s.volumeBar, wanted, net)
+        if (kind == "tv") {
+            screens.restored(target)
+            if (wanted == DevicePower.ON) lastInput.poweredOn(row.id)
+        }
         return link
     }
 
@@ -516,12 +539,17 @@ internal class RemoteBackend(context: Context) {
         )
     }
 
-    fun input(target: String, id: String) =
-        synchronized(settingsLock) {
-            val tv = device(target, "tv")
-            tv.requirePower()
-            tv.selectInput(id)
-        }
+    fun input(target: String, id: String): Boolean {
+        val confirmed =
+            synchronized(settingsLock) {
+                val tv = device(target, "tv")
+                tv.requirePower()
+                tv.selectInput(id)
+            }
+        val tvId = publicDevices(store.snapshot()).activeTv?.id
+        if (confirmed && tvId != null) lastInput.chosen(tvId, id)
+        return confirmed
+    }
 
     private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): Boolean {
         val confirmed = tv.launch(id, apps)

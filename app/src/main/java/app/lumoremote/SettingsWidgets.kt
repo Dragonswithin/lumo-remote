@@ -364,6 +364,14 @@ internal fun SettingsDirectory(
                     ) {
                         shell.setChannels(current.id, it)
                     }
+                    PreferenceSwitch(
+                        stringResource(R.string.return_last_input),
+                        stringResource(R.string.return_last_input_detail),
+                        current.returnLastInput,
+                        !shell.switching,
+                    ) {
+                        shell.setReturnLastInput(current.id, it)
+                    }
                 }
                 SettingsLink(
                     stringResource(type.backupTitle),

@@ -343,6 +343,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val id = target
         val deviceKind = kind
         val wanted = if (power == DevicePower.ON) DevicePower.OFF else DevicePower.ON
+        val shown = tv?.selected
         desiredPower = wanted
         linkedPower = null
         showTv(null)
@@ -353,7 +354,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         main.removeCallbacks(powerPoll)
         run(
             RemoteWorker.KEY,
-            { requestPower(id, deviceKind, wanted) },
+            { requestPower(id, deviceKind, wanted, shown) },
             {
                 desiredPower = null
                 if (deviceKind == "tv" && it is IOException && it !is SSLException)
