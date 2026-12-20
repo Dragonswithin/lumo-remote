@@ -114,6 +114,7 @@ without sending the page to the TV browser or trying another display.
 
 ## Verification and limits
 
-Phone tests confirmed that a test receiver could decode the page’s picture and sound.
-Audio through a physical Cast receiver still needs confirmation. A receiver that appears in search
-may still decline a mirroring session. See the [Cast implementation and test notes](cast-reference.md).
+In a physical test, the M60-D1 showed a test page and played all eight tones through the
+linked soundbar while the page stayed muted on the phone. The sound appeared to lag the
+picture. Timing and playback can vary by site and receiver. Direct website casting remains
+experimental. See the [Cast implementation and test notes](cast-reference.md#physical-receiver-test).

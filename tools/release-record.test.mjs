@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { identity, packagedPolicy, releaseOutput, signing } from './release-record.mjs';
 
-const apk = { type: 'SINGLE', versionCode: 6, versionName: '1.4', outputFile: 'app-release.apk' };
+const apk = { type: 'SINGLE', versionCode: 7, versionName: '1.0.0', outputFile: 'app-release.apk' };
 const metadata = {
   artifactType: { type: 'APK' }, applicationId: 'app.lumoremote', variantName: 'release', elements: [apk]
 };
 const badge = [
-  "package: name='app.lumoremote' versionCode='6' versionName='1.4'",
+  "package: name='app.lumoremote' versionCode='7' versionName='1.0.0'",
   "minSdkVersion:'37'",
   "targetSdkVersion:'37'",
   "application-label:'Lumo Remote'",
@@ -28,7 +28,7 @@ test('rejects old IDs and launcher names even at the right version', () => {
   for (const candidate of [
     badge.replace('app.lumoremote', 'example.old'), badge.replace('Lumo Remote', 'Old Remote'),
     badge.replace("label=''", "label='Old Remote'"), badge.replace('MainActivity', 'OtherActivity'),
-    badge.replace('37', '29'), badge.replace('1.4', '1.3'), badge.replace("'6'", "'5'"),
+    badge.replace('37', '29'), badge.replace('1.0.0', '1.4'), badge.replace("'7'", "'6'"),
     badge + '\napplication-debuggable'
   ]) assert.throws(() => identity(apk, candidate));
 });

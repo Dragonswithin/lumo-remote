@@ -11,5 +11,8 @@ dist/
 .codex-attachments/
 *.jks
 *.keystore
+*.p12
+*.pfx
 *.apk
+*.apk.idsig
 *.aab

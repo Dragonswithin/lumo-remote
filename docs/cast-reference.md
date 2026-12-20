@@ -54,4 +54,19 @@ Protected players, embedded frames and cross-origin media without permission to 
 - An additional Android 17 check streamed a locally generated 720p MP4 with a 1 kHz soundtrack. The receiver decoded the moving picture and its sound with both script policies.
 - An earlier loopback test verified H.264 and Opus interoperability with the Open Screen standalone receiver. The automatic page audio path was tested with the Android fixture.
 - On a physical Android 17 phone, a temporary test app ran the real Spelunkr player and Lumo’s private display. An in-memory receiver decoded H.264 and Opus from encrypted Cast packets. Checks covered mute, unmute, pause, resume, volume and program changes. A separate local clip alternated 440 Hz and 1,320 Hz tones. Ten seeks across gaps in the buffered data reproduced the expected pitch with the MP4 index at either end of the file.
-- The phone checks used no TV connection. Sound through a physical receiver still needs confirmation. A receiver can advertise Cast even when it cannot start a session.
+
+### Physical receiver test
+
+On December 20, 2026, an Android 17 phone running the debug build sent a test page to the
+M60-D1’s built-in Cast receiver with a linked soundbar. The receiver accepted the Opus audio
+track and acknowledged the video. Lumo’s WebView was muted on the phone.
+
+The page generated eight tones paired with color changes. A temporary test package used the
+phone’s rear camera to measure average color and its microphone to measure tone levels. The
+camera matched the color sequence and the microphone detected all eight tones in order.
+The test saved no photos or audio recordings. Lumo itself has no camera or microphone permission.
+
+The sound appeared to follow the picture by roughly a quarter second. The measurement includes
+the phone’s camera and microphone processing delays, so the exact playback offset is unknown.
+The check covered the direct website Cast path with a controlled page. It does not establish
+lip sync for streaming sites, sound through the TV’s internal speakers or playback on other models.

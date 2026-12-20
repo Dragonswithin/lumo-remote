@@ -5,15 +5,14 @@
 Lumo Remote is a free Android app for Vizio SmartCast TVs and compatible soundbars.
 Switch to a game console, open Jellyfin or turn down the soundbar from one screen.
 
+**[Download Lumo Remote for Android 17 or newer](https://github.com/Dragonswithin/lumo-remote/releases/latest/download/Lumo-Remote.apk)** · [Release notes and checksum](https://github.com/Dragonswithin/lumo-remote/releases/latest)
+
 **[Check your Vizio TV model](https://dragonswithin.github.io/lumo-remote/)** · [Model guide on lumotv.org](https://lumotv.org/remote/compatibility/) · [Model list and sources](docs/tv-models.csv)
 
 **The Vizio M60-D1 is the only TV tested and confirmed with Lumo Remote.**
 The other 220 models in the guide are untested. Features can vary by model and firmware.
 
-**In development for Android 17 and newer.** To try Lumo before the first public release,
-[build it from source](#build-and-verify) and [pair your TV](#first-use).
-
-[Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
+[Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 
 ## TV remote
 
@@ -22,6 +21,17 @@ The other 220 models in the guide are untested. Features can vary by model and f
     <img src="docs/screenshots/remote.png" width="320" alt="Lumo Remote with three rows of app shortcuts, soundbar volume, channel buttons and a Jellyfin playback timeline">
   </a>
 </p>
+
+## Install
+
+Download `Lumo-Remote.apk` from [GitHub Releases](https://github.com/Dragonswithin/lumo-remote/releases/latest)
+on your Android 17 or newer phone. Open the APK and follow Android’s installation prompts.
+The same link provides updates. You can also [build from source](#build-and-verify).
+
+**Switching from a debug build?** Android checks the signing certificate when installing an update.
+Before removing a build signed with a different key, [save your settings copies to a file](docs/backups.md#keep-copies-outside-lumo).
+Removing the app deletes its private data. After installing the release, re-pair your devices,
+load your saved copies and reconnect any shortcuts or Jellyfin servers you used.
 
 ## First use
 
@@ -67,6 +77,12 @@ Lumo uses the internet to download the TV app catalog and artwork.
 The [privacy policy](PRIVACY.md) explains what stays on your phone and which services Lumo contacts.
 
 ## Build and verify
+
+To check the download on a computer, put the APK and `Lumo-Remote.apk.sha256` from the same
+release in one folder and run `sha256sum -c Lumo-Remote.apk.sha256` there.
+With Android SDK Build Tools, run `apksigner verify --print-certs Lumo-Remote.apk`.
+The release signing certificate’s SHA-256 fingerprint is
+`48a0b6ccda6a341b38a09485e068f0195a97651b401db983f804853761e1b106`.
 
 Use JDK 21 and Android SDK Platform 37.1. Set the SDK location in Android Studio or in an untracked `local.properties`.
 From the repository root, build a debug APK with the included Gradle wrapper.

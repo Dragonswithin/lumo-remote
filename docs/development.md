@@ -51,8 +51,8 @@ They require no paired hardware.
 - The [read-only menu audit](smartcast.md#optional-read-only-audit) compares device permissions.
   The [picture comparison](picture-compatibility.md#repeat-the-comparison) has an optional active
   test that changes inputs and picture settings. Review its warnings first.
-- The [Cast test notes](cast-reference.md#verification-and-limits) distinguish phone tests from
-  results that still need confirmation on a physical receiver.
+- The [Cast test notes](cast-reference.md#verification-and-limits) cover both isolated receivers
+  and a [physical TV and soundbar check](cast-reference.md#physical-receiver-test).
 
 ### Setup coverage
 

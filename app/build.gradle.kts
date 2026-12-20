@@ -78,8 +78,8 @@ android {
         applicationId = "app.lumoremote"
         minSdk = 37
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.4"
+        versionCode = 7
+        versionName = "1.0.0"
     }
     val signingVariables = listOf("STORE_FILE", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
         .associateWith { providers.environmentVariable("REMOTE_RELEASE_$it").orNull }
