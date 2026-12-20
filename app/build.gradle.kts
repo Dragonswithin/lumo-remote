@@ -67,6 +67,10 @@ android {
         compose = true
         buildConfig = true
     }
+    // Keep direct APK builds reproducible. Play bundles retain the SDK dependency metadata.
+    dependenciesInfo {
+        includeInApk = false
+    }
     // The receiver fixture issues ephemeral test certificates entirely in memory.
     sourceSets.getByName("test").kotlin.directories.add("src/castTest/java")
     // Exercise menu placement against the public firmware inventories without packaging them.

@@ -79,6 +79,10 @@ The earliest wizard screen that accepts a PIN request remains unverified. It may
 
 The release uses R8 and resource shrinking. With no signing variables set, `assembleRelease` produces
 an unsigned APK. Distribution requires a dedicated keystore outside the repository.
+Direct APKs omit the optional [Google Play dependency metadata](https://developer.android.com/build/dependencies#dependency-info-play)
+so independent builds with the same key and toolchain can be compared byte for byte. App bundles
+keep the default metadata.
+
 Set all four variables in the private build environment.
 
 - `REMOTE_RELEASE_STORE_FILE`
