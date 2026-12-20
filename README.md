@@ -5,7 +5,13 @@
 Lumo Remote is a free Android app for Vizio SmartCast TVs and compatible soundbars.
 Switch to a game console, open Jellyfin or turn down the soundbar from one screen.
 
-**The app is in development.** To try it before the first public release, [build it from source](#build-and-verify).
+**[Check your Vizio TV model](https://dragonswithin.github.io/lumo-remote/)** · [Model guide on lumotv.org](https://lumotv.org/remote/compatibility/) · [Model list and sources](docs/tv-models.csv)
+
+**The Vizio M60-D1 is the only TV tested and confirmed with Lumo Remote.**
+The other 220 models in the guide are untested. Features can vary by model and firmware.
+
+**In development for Android 17 and newer.** To try Lumo before the first public release,
+[build it from source](#build-and-verify) and [pair your TV](#first-use).
 
 [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 

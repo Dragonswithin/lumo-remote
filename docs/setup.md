@@ -5,6 +5,9 @@
 Lumo connects to the device over your home network. Use an Android 17 or newer phone on Wi-Fi.
 Your SmartCast TV or soundbar can connect to the same router over Wi-Fi or Ethernet.
 
+[Check your Vizio TV model](https://lumotv.org/remote/compatibility/).
+Only the **M60-D1** has been tested and confirmed with Lumo Remote.
+
 - **Already connected to the router?** [Add the device](#add-a-device).
 - **Connected but missing the code?** [Get the pairing PIN](#get-the-pairing-pin).
 - **Stuck on the language screen without a remote?** [Start with the buttons on the TV](#set-up-a-tv-without-a-remote).

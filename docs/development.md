@@ -125,3 +125,13 @@ Lumo Remote's website is [lumotv.org/remote](https://lumotv.org/remote/), with t
 in the [Lumo TV repository](https://github.com/Dragonswithin/lumo-tv), which also deploys it.
 `lumoremote.app` and `lumoremote.com` redirect there with the path kept. When
 [PRIVACY.md](../PRIVACY.md) changes, update the published privacy page to match.
+
+The [TV model guide](https://lumotv.org/remote/compatibility/) uses the
+[model list and evidence](tv-models.csv). Keep third-party results separate from Lumo tests.
+After editing the list, run `python3 tools/remote-models.py` in the sibling Lumo TV checkout.
+Use `--check` to compare the page with the list without writing changes.
+
+The [GitHub Pages mirror](https://dragonswithin.github.io/lumo-remote/) serves the same
+`index.html` and `guide.css` from the root of the `gh-pages` branch. When publishing the
+guide, copy both files from the committed `site/remote/compatibility/` directory in Lumo TV
+and keep the empty `.nojekyll` file in that branch.
