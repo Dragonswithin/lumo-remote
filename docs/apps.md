@@ -5,6 +5,10 @@
 Select a TV and tap the **grid** at the top left of the remote. It opens **Apps** even when you
 haven’t pinned anything yet. Each TV has its own buttons, labels, order and Home choice.
 
+If you haven’t saved a pin list for a TV, its remote starts with **YouTube**, **Prime Video**,
+**Netflix** and **Tubi**, in that order. Lumo keeps your saved choices, even if you’ve unpinned
+every app. [Jellyfin](jellyfin.md) is optional and only gets a button when you pin it.
+
 ## Put a favorite on the remote
 
 1. Tap **Search**. Enter the name of a TV app, suggested site or saved shortcut. Search also finds custom

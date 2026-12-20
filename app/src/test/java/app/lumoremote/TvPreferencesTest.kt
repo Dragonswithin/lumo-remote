@@ -1,5 +1,5 @@
 /**
- * Verifies independent pin layouts and Home choices on identical TVs using in-memory pairing
+ * Verifies default pins, saved layouts and Home choices on identical TVs using in-memory pairing
  * records. Runs on the JVM without device or disk access. Any cross-device mutation fails a test.
  */
 package app.lumoremote
@@ -15,7 +15,13 @@ class TvPreferencesTest {
 
     private val store = open()
     private val first = add("first")
-    private val catalog = setOf("33", "44")
+    private val expectedPins = listOf(
+        PinnedShortcut("44", "YouTube"),
+        PinnedShortcut("33", "Prime Video"),
+        PinnedShortcut("34", "Netflix"),
+        PinnedShortcut("90", "Tubi"),
+    )
+    private val catalog = expectedPins.map { it.app }.toSet()
 
     private fun add(number: String): String = store.update {
         remember(
@@ -35,11 +41,28 @@ class TvPreferencesTest {
     }
 
     @Test
+    fun firstTvOffersOnlyCatalogPinsInOrderWhenTvAppsAreAvailable() {
+        val buttons = shortcuts(open().snapshot())
+        assertEquals(ShortcutList(expectedPins, emptyList()), buttons)
+        assertTrue(buttons.remotePins(false).isEmpty())
+        assertEquals(expectedPins, buttons.remotePins(true))
+        assertTrue(buttons.pins.all { buttons.destination(it.app) == ShortcutDestination.TV })
+    }
+
+    @Test
+    fun savedTwoButtonAndEmptyLayoutsStayIntactAfterReopening() {
+        for (pins in listOf(expectedPins.take(2), emptyList())) {
+            store.update { saveShortcuts(it, shortcuts(it).copy(pins = pins), emptySet()) }
+            assertEquals(pins, shortcuts(open().snapshot()).pins)
+        }
+    }
+
+    @Test
     fun homeAndPinnedAppsAreIndependentAfterReopeningAndChangingAddresses() {
         edit(first, "44", "First")
         val next = add("second")
         assertEquals("", store.snapshot().homeApp())
-        assertEquals(2, shortcuts(store.snapshot()).pins.size)
+        assertEquals(expectedPins, shortcuts(store.snapshot()).pins)
         edit(next, "33", "Second")
         assertThrows(IllegalArgumentException::class.java) { store.update { it.setHomeApp(first, "") } }
         val reopened = open()
@@ -73,7 +96,7 @@ class TvPreferencesTest {
         assertEquals("44", store.snapshot().homeApp())
         add("third")
         assertEquals("", store.snapshot().homeApp())
-        assertEquals(2, shortcuts(store.snapshot()).pins.size)
+        assertEquals(expectedPins, shortcuts(store.snapshot()).pins)
         val bar = store.update { remember(it, "soundbar", json("host" to "bar", "pin" to "bar-pin")) }
         assertThrows(IllegalArgumentException::class.java) { store.update { it.setHomeApp(bar, "44") } }
         assertEquals("", store.snapshot().homeApp())
@@ -87,7 +110,7 @@ class TvPreferencesTest {
         }
         add("replacement")
         assertEquals("", store.snapshot().homeApp())
-        assertEquals(2, shortcuts(store.snapshot()).pins.size)
+        assertEquals(expectedPins, shortcuts(store.snapshot()).pins)
     }
 
     @Test

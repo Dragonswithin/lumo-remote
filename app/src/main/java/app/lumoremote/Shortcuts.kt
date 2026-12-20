@@ -1,6 +1,7 @@
 /**
- * Validates shortcut edits and identifies visible apps on workers. Launches poll the device on a
- * dedicated worker. Firmware errors propagate to the caller. No direct persistence.
+ * Supplies default TV pins, validates shortcut edits and identifies visible apps on workers.
+ * Launches poll the device on a dedicated worker. Firmware errors propagate to the caller.
+ * No direct persistence.
  */
 package app.lumoremote
 
@@ -8,8 +9,13 @@ import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val defaultPins =
-    listOf(PinnedShortcut("44", "YouTube"), PinnedShortcut("33", "Prime Video"))
+// Use catalog IDs. The downloaded catalog supplies the launch payload and artwork.
+private val defaultPins = listOf(
+    PinnedShortcut("44", "YouTube"),
+    PinnedShortcut("33", "Prime Video"),
+    PinnedShortcut("34", "Netflix"),
+    PinnedShortcut("90", "Tubi"),
+)
 
 /** Older installations have phone-wide defaults. The first edit shadows them on just one TV. */
 private fun JSONObject.tvForApps(): JSONObject? {
