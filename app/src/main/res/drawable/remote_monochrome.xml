@@ -1,7 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed launcher variant with an open horizon and a separate sun. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="15" android:fillColor="@android:color/transparent"
-        android:pathData="M256,108a148,148 0,1 1,0 296a148,148 0,1 1,0 -296zM232,158l24,-24 24,24M232,354l24,24 24,-24M158,232l-24,24 24,24M354,232l24,24 -24,24"
-        android:strokeLineCap="round" android:strokeLineJoin="round"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M256,198a58,58 0,1 1,0 116a58,58 0,1 1,0 -116z"/>
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path
+        android:pathData="M24,54a30,30 0 1,0 60,0a30,30 0 1,0 -60,0Z"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path
+        android:pathData="M49,34 L54,29 L59,34 M49,74 L54,79 L59,74 M34,49 L29,54 L34,59 M74,49 L79,54 L74,59"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path
+        android:pathData="M52.5,47.5a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M38.8,56L47,47L56,56L58.5,56.7L66.8,51.5L70,57.5H38Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M42,60H66L55,67Z"
+        android:fillColor="#FFFFFF" />
 </vector>

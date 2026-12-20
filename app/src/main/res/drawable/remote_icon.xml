@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The default Lumo TV sunrise sits inside the navigation pad. The outer 22.5dp remain clear. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path
+        android:pathData="M22.5,54a31.5,31.5 0 1,0 63,0a31.5,31.5 0 1,0 -63,0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="35" android:startY="23"
+                android:endX="65" android:endY="87"
+                android:startColor="#83ABC6"
+                android:endColor="#385C77" />
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M24.1,54a29.9,29.9 0 1,0 59.8,0a29.9,29.9 0 1,0 -59.8,0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54" android:startY="22"
+                android:endX="54" android:endY="86"
+                android:startColor="#23445F"
+                android:endColor="#0C2236" />
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M38.1,54a15.9,15.9 0 1,0 31.8,0a15.9,15.9 0 1,0 -31.8,0Z"
+        android:fillColor="#FFC276" />
+    <path
+        android:pathData="M39.5,54a14.5,14.5 0 1,0 29,0a14.5,14.5 0 1,0 -29,0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54" android:startY="39"
+                android:endX="54" android:endY="58"
+                android:startColor="#D38088"
+                android:centerColor="#FFAD64"
+                android:endColor="#FFD392" />
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M52.8,49a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0Z"
+        android:fillColor="#FFF3BE" />
+    <path
+        android:pathData="M44,56L49.4,51.5L53,54L55.5,51.7L61,54.6L66.9,48.2Q69,52 68.3,56.8Z"
+        android:fillColor="#8C5167" />
+    <path
+        android:pathData="M39.5,53L42.5,54.2L47.3,48.2L52.3,53.2L55.6,55.2L58.5,55.9L64,53.8L68.3,51.4 A14.5,14.5 0 0,1 39.5,53Z"
+        android:fillColor="#273555" />
+    <path
+        android:pathData="M47.3,48.2L52.3,53.2L55.6,55.2L50.3,53.6L48.7,51.8L48.5,52.8Z"
+        android:fillColor="#6D5479" />
+    <path
+        android:pathData="M39.55,55L44,56.4L50,57.2L63,56L68.45,54.8 A14.5,14.5 0 0,1 39.55,55Z"
+        android:fillColor="#081C30" />
+    <path
+        android:pathData="M43.8,57.2H65L59,59.1L63.6,59.9L55,65.7L45.8,61L52,59.7Z"
+        android:fillColor="#D38088" />
+    <path
+        android:pathData="M52,57.2H64L58,59H54Z M51,60H61L56,62.4Z"
+        android:fillColor="#FFE9A2" />
+    <path
+        android:pathData="M49,34 L54,29 L59,34 M49,74 L54,79 L59,74 M34,49 L29,54 L34,59 M74,49 L79,54 L74,59"
+        android:strokeColor="#FFF8EB" android:strokeWidth="3.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

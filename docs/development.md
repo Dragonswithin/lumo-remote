@@ -79,6 +79,9 @@ The earliest wizard screen that accepts a PIN request remains unverified. It may
 
 The release uses R8 and resource shrinking. With no signing variables set, `assembleRelease` produces
 an unsigned APK. Distribution requires a dedicated keystore outside the repository.
+Use a fresh Git clone for a reproducible release. A linked worktree can omit the revision from
+the APK, and incremental Compose compilation can change the resulting bytecode. Compare the APK
+from a second fresh clone of the same commit before publishing.
 Direct APKs omit the optional [Google Play dependency metadata](https://developer.android.com/build/dependencies#dependency-info-play)
 so independent builds with the same key and toolchain can be compared byte for byte. App bundles
 keep the default metadata.
@@ -139,6 +142,8 @@ After editing the list, run `python3 tools/remote-models.py` in the sibling Lumo
 Use `--check` to compare the page with the list without writing changes.
 
 The [GitHub Pages mirror](https://dragonswithin.github.io/lumo-remote/) serves the same
-`index.html` and `guide.css` from the root of the `gh-pages` branch. When publishing the
-guide, copy both files from the committed `site/remote/compatibility/` directory in Lumo TV
-and keep the empty `.nojekyll` file in that branch.
+`index.html`, `guide.css`, `lumo-remote.svg` and `lumo-remote.png` from the root of the
+`gh-pages` branch. When publishing the guide, copy those files from the committed
+`site/remote/compatibility/` directory in Lumo TV and keep the empty `.nojekyll` file.
+The website icon uses the artwork from the Android
+[launcher foreground](../app/src/main/res/drawable/remote_icon.xml) on the Lumo TV background.
