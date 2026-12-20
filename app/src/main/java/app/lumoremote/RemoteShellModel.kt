@@ -184,6 +184,11 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         if (current.fullScreen != enabled) updateRoster { fullScreen(enabled) }
     }
 
+    fun setAppearance(choice: RemoteAppearance) {
+        val current = roster ?: return
+        if (current.appearance != choice) updateRoster { appearance(choice) }
+    }
+
     fun setShowAllDevices(enabled: Boolean) {
         val current = roster ?: return
         if (current.showAllDevices != enabled) updateRoster { showAllDevices(enabled) }

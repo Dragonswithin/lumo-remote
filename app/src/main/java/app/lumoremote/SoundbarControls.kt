@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -91,14 +92,15 @@ internal fun SoundbarControls(
             // A read-only level does not disable the volume keys. Some bars also wake on a volume key.
             val keyEnabled = if (action == "mute") enabled && muteOptions != null && mute.enabled
                 else reachable && model.power != DevicePower.UNKNOWN
+            val active = action == "mute" && muted
             ConsoleButton(
                 press,
                 Modifier.weight(1f).height(48.dp).shortTapOnly(),
                 keyEnabled,
                 label,
-                fill = if (action == "mute" && muted) offFill else keyFill,
+                fill = if (active) offFill else keyFill,
             ) {
-                RemoteIcon(icon)
+                RemoteIcon(icon, if (active) Color.White else keyInk)
             }
         }
     }

@@ -1,0 +1,14 @@
+<resources>
+    <string name="appearance">Appearance</string>
+    <string name="appearance_black_summary">%1$s · True black</string>
+    <string name="true_black">True black background</string>
+    <string name="true_black_detail">Turn off the scenery and use pure black behind the controls and on idle keys.</string>
+    <string name="theme_title">Theme</string>
+    <string name="theme_default">Default</string>
+    <string name="theme_lumo_tv">Lumo TV</string>
+    <string name="theme_aurora">Aurora</string>
+    <string name="theme_moonrise">Moonrise</string>
+    <string name="theme_daylight">Daylight</string>
+    <string name="theme_evergreen">Evergreen</string>
+    <string name="theme_meaning">Lumo means “light” in Esperanto and “charm” in Finnish.</string>
+</resources>

@@ -103,6 +103,7 @@ internal fun SetupScreen(
             if (!access) {
                 NearbyAccess(device, settingsRequired, ask)
                 TextButton(onClick = back) { Text(stringResource(R.string.label_back_to_devices)) }
+                FeedbackLink()
                 return@NativeSettingsPage
             }
             if (model.changingTvWifi && roster != null && active != null)
@@ -148,6 +149,8 @@ internal fun SetupScreen(
                 SetupStep.RECONNECT -> SetupFinishOnHomeWifi(model, visible, enabled, wifi)
                 else -> Unit
             }
+            if (!model.busy && (step == SetupStep.TV || step == SetupStep.PIN && model.status.isNotBlank()))
+                FeedbackLink()
         }
     }
 }

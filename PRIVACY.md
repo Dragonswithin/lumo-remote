@@ -1,8 +1,8 @@
 # Privacy policy for Lumo Remote
 
-Last updated December 20, 2026
+Last updated December 20, 2026 at 10:24 a.m. Pacific
 
-The developer collects no personal information through this app. The app contains no analytics, ads, crash reporting, or tracking SDK. You can use the remote without an account.
+Lumo Remote collects no personal information automatically. The app contains no analytics, ads, crash reporting, or tracking SDK. You can use the remote without an account.
 
 ## Data stored on your phone
 
@@ -17,6 +17,18 @@ Google’s privacy opt-in is separate from the SmartCast terms. Cast Settings re
 TV and soundbar settings backups stay on this phone unless you save them to a file. They include the model, a hashed device identifier, the time, the active TV input when available and supported settings such as picture adjustments, soundbar tuning, custom input names and privacy choices. They exclude credentials, PINs and pairing tokens. When automatic backups are on, Lumo saves copies while you use the remote. Lumo can also save a copy before a reset. It saves recovery copies before a restore or a temporary picture adjustment needed to create a mode, even if automatic backups are off. Copies survive removal of a pairing. From the selected remote, open Settings and choose TV settings backups or Soundbar settings backups. You can turn automatic copies off for that device and delete saved copies. Only after you confirm a restore does Lumo send the selected settings to the paired TV or soundbar you choose. The destination can be another device of the same type and model. If you choose **Save copies to a file**, Lumo writes every saved TV and soundbar copy to the location you pick in Android’s file picker, such as a folder on your phone or a cloud drive. That service then holds the file under its own privacy practices. Lumo never uploads it itself, and the file contains no credentials, PINs or pairing tokens. **Load copies from a file** reads only the file you pick and adds its copies to this phone.
 
 Auto dim uses the phone’s light sensor while you use Lumo. The app saves your on or off preference and the dark-room brightness you choose. It never stores or sends light readings or changes your phone’s system brightness setting. You can turn Auto dim off in Settings → App settings.
+
+## Optional feedback
+
+For TV models this version has yet to confirm, Lumo counts up to three different days of remote use on your phone. It keeps the model number, count and most recent day until the question is due, then only the model and reminder status. This lets Lumo ask once per model, even after re-pairing. This history stays on the phone and is excluded from reports. Clearing app storage removes it.
+
+Feedback is voluntary. A TV report includes the model number and the result you select. You can write a comment or choose general feedback without a model. Avoid private details in your own words. Your draft stays in memory until you close it or the app process ends.
+
+The diagnostic log is off by default. It can include Lumo and Android versions, Nearby devices permission status, the type of remote or setup screen, the volume destination and the latest result of each check or control category. Lumo keeps these results in memory. The log excludes raw replies, Android system logs, addresses, serial numbers, device names, identifiers, credentials, PINs, typed commands and viewing history.
+
+Review the exact text before sharing. **Open email draft** passes it to your email app, addressed to support@lumotv.org. Your email provider may save drafts. You decide whether to send. **Copy report** places the text on Android’s clipboard. Lumo never sends reports itself.
+
+If you send email, support receives your message and sender address to respond, investigate issues and review compatibility. Only the TV model and compatibility result are intended for the public model guide. Reports do not automatically change that guide.
 
 ## Network destinations
 
@@ -40,4 +52,4 @@ After saving a new pairing and confirming the TV is on, Lumo asks supported TVs 
 
 ## Contact
 
-For privacy questions, open an issue at github.com/Dragonswithin/lumo-remote/issues. Issues are public. Never include passwords, keys, PINs or private network details.
+For privacy questions, email support@lumotv.org. Issues at github.com/Dragonswithin/lumo-remote/issues are public. Never include passwords, keys, PINs or private network details.

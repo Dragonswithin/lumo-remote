@@ -289,6 +289,12 @@ internal class RemoteBackend(context: Context) {
 
     fun fullScreen(enabled: Boolean) = store.saveFullScreen(enabled)
 
+    fun appearance(choice: RemoteAppearance) = store.saveAppearance(choice)
+
+    fun recordTvUse(target: String, today: Long) = store.recordTvUse(target, today)
+
+    fun finishTvPrompt(number: String) = store.finishTvPrompt(number)
+
     fun showAllDevices(enabled: Boolean) = store.saveGroupVisible(enabled)
 
     fun changeGroups(action: JSONObject.() -> Unit) = store.update {

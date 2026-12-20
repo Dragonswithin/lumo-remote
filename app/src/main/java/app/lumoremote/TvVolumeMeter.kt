@@ -11,12 +11,12 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -112,14 +112,17 @@ internal fun VolumeMeter(
     ) {
         RemoteIcon(route.output.meterIcon, litInk, 22.dp)
         Box(
-            Modifier.weight(1f).width(6.dp).clip(CircleShape).background(Color(0xFF14251D)),
+            Modifier.weight(1f).width(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant),
             contentAlignment = Alignment.BottomCenter,
         ) {
             if (reading?.level != null) {
                 Spacer(
                     Modifier.fillMaxWidth()
                         .fillMaxHeight((reading.level.toFloat() / reading.maximum).coerceIn(0f, 1f))
-                        .background(if (reading.muted) Color(0xFF98A59E) else Color(0xFF5FD68A), CircleShape)
+                        .background(
+                            if (reading.muted) MaterialTheme.colorScheme.onSurfaceVariant else litInk,
+                            CircleShape,
+                        )
                 )
             }
         }

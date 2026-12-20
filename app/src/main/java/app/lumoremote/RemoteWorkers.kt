@@ -59,7 +59,13 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
     var launching by mutableStateOf<String?>(null)
         private set
 
-    protected fun launchApp(target: String, id: String, name: String, refresh: () -> Unit) {
+    protected fun launchApp(
+        target: String,
+        id: String,
+        name: String,
+        refresh: () -> Unit,
+        diagnostics: RemoteDiagnostics? = null,
+    ) {
         if (launching != null) return
         dismiss()
         launching = id
@@ -67,10 +73,12 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
             RemoteWorker.LAUNCH,
             { launch(target, id) },
             {
+                diagnostics?.failed(RemoteCheck.APP, it)
                 launching = null
                 message = display(it.userMessage())
             },
         ) {
+            diagnostics?.record(RemoteCheck.APP, it)
             launching = null
             if (!it) message = uiString(R.string.unconfirmed_launch, name)
             refresh()

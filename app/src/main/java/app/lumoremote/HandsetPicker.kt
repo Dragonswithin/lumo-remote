@@ -7,13 +7,13 @@ package app.lumoremote
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
@@ -128,8 +128,8 @@ internal fun <T> HandsetPicker(
                 .then(if (overPad) Modifier.heightIn(max = 320.dp) else Modifier)
                 .shadow(8.dp, keyShape)
                 .clip(keyShape)
-                .background(Color(0xFF14251D))
-                .border(3.dp, Color(0xFF1C221E), keyShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .border(3.dp, MaterialTheme.colorScheme.outlineVariant, keyShape)
                 .semantics { paneTitle = title }
                 .verticalScroll(rememberScrollState())
                 .padding(pickerPadding),

@@ -192,11 +192,37 @@ Tap a saved group to rename it, change members or delete it. Devices can belong 
 Deleting a group keeps the pairings. Removing a device removes it from all groups and clears any
 empty group. Hiding the group remote keeps your groups on the phone.
 
+## Feedback
+
+Open **Settings → Feedback** or **? → Give feedback**. You can also reach Feedback during TV
+setup if you can’t pair. You can report an issue even if the TV is offline.
+
+1. Choose **TV report**, check the model number and pick **Worked**, **Partly** or **Didn’t work**.
+   A short comment about which controls you tried helps us review the result. For ideas or other
+   problems, choose **General feedback**. Leave private details out of your comments.
+2. If useful, turn on **Include diagnostic log**. This adds version and permission information
+   and a short list of check results when available. See [what the log includes](../PRIVACY.md#optional-feedback).
+3. Tap **Review report**. Check the exact text, then tap **Open email draft** to address a message
+   to **support@lumotv.org**. Check the draft in your mail app and send it if you wish. Support
+   will see your email address. **Copy report** also works without a mail app.
+
+After you use the TV remote on three different days, you may see a small question below the
+controls. Lumo asks once on this phone for each model that this version hasn’t confirmed.
+Tap the question to give feedback or **×** to dismiss it. The manual options remain available.
+Reports are reviewed before any changes to the [model guide](tv-models.csv).
+
 ## Phone preferences
 
 Open **Settings → Paired devices** to [add or remove a remote](setup.md). Under **App settings**,
 you can change how Lumo works on this phone.
 
+- **Appearance** previews each theme as you select it. **Lumo TV**, the default, shows a sunrise over
+  the lake. Choose **Aurora** for northern lights, **Moonrise** for a violet night sky,
+  **Daylight** for light controls or **Evergreen** for the original green look without scenery.
+  The choice applies to the TV, soundbar and group remotes on this phone.
+- **True black background** in **Appearance** switches off the scenery and turns the background
+  and idle keys pure black (`#000000`). The theme still sets the accent colors. Mute and Screen Off
+  still turn red. Turn True black off to bring back your theme’s background.
 - **Auto dim** uses the light sensor to dim Lumo in a dark room. Drag **Dark-room brightness** to
   preview a level from 1% to 30%. It starts at 3%. Lumo keeps a dimmer system setting and leaves
   brightness alone on phones without a light sensor. If you leave during a preview or the phone

@@ -108,6 +108,7 @@ internal data class DeviceRoster(
     val showAllDevices: Boolean = false,
     val groups: List<DeviceGroup> = emptyList(),
     val groupId: String = "all",
+    val appearance: RemoteAppearance = RemoteAppearance(),
 ) {
     val groupAvailable get() = showAllDevices && devices.size > 1
     val groupTarget: DeviceGroup?
@@ -183,6 +184,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
         showAllDevices = state.showAllDevices,
         groups = state.groups(),
         groupId = state.activeGroupId(),
+        appearance = RemoteAppearance.read(state),
     )
 }
 

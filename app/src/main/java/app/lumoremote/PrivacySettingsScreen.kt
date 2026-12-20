@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -148,8 +149,9 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, 
                     stringResource(stateLabel),
                     color =
                         when (reading.state) {
-                            PrivacyState.PRIVATE -> Color(0xFF9EE0AE)
-                            PrivacyState.SHARED -> Color(0xFFFFA398)
+                            PrivacyState.PRIVATE ->
+                                if (keyInk.luminance() < .5f) Color(0xFF116434) else Color(0xFF9EE0AE)
+                            PrivacyState.SHARED -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     style = MaterialTheme.typography.bodySmall,

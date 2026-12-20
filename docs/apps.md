@@ -32,7 +32,7 @@ The badge in the corner of the button shows the destination.
 
 | Badge | Choose | What happens |
 | --- | --- | --- |
-| Green screen | **TV web page** | The TV opens the link directly. TV apps also use this badge. |
+| Screen in your theme’s accent color | **TV web page** | The TV opens the link directly. TV apps also use this badge. |
 | Amber screen with waves | **TV mode via Cast** | The phone loads the page and [sends it to the TV](casting.md#cast-a-website). This is experimental. |
 | Blue phone | **Phone browser** | The link opens on your phone, even when the TV is off. |
 

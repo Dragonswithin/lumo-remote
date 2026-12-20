@@ -77,20 +77,11 @@ internal fun DeviceRemoteScreen(
                         tv = selected?.kind == "tv",
                         channels = selected?.showChannels == true,
                     )
-                val shape = RoundedCornerShape(28.dp)
                 Column(
                     Modifier.fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(layout.horizontalPadding, layout.margin)
-                        .clip(shape)
-                        .background(
-                            Brush.linearGradient(listOf(Color(0xFF343B38), Color(0xFF232926)))
-                        )
-                        .border(
-                            1.dp,
-                            Brush.verticalGradient(listOf(Color(0xFF59605B), Color(0xFF171D19))),
-                            shape,
-                        )
+                        .handsetFrame(roster.appearance)
                         .padding(layout.horizontalPadding, layout.inset),
                     verticalArrangement = Arrangement.spacedBy(layout.gap),
                 ) {
@@ -106,7 +97,7 @@ internal fun DeviceRemoteScreen(
                             }
                         model.target != selected.id ->
                             Text(stringResource(R.string.label_loading_remote))
-                        selected.kind == "tv" ->
+                        selected.kind == "tv" -> {
                             TvRemoteControls(
                                 model,
                                 selected,
@@ -117,6 +108,8 @@ internal fun DeviceRemoteScreen(
                                 web,
                                 website,
                             )
+                            model.feedbackQuestion?.let { FeedbackQuestion(it, model) }
+                        }
                         else -> SoundbarControls(model, navigate)
                     }
                 }
@@ -126,10 +119,25 @@ internal fun DeviceRemoteScreen(
 }
 
 @Composable
+private fun Modifier.handsetFrame(appearance: RemoteAppearance): Modifier {
+    if (appearance.trueBlack) return this
+    val shape = RoundedCornerShape(28.dp)
+    if (appearance.theme == HandsetTheme.EVERGREEN)
+        return clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF343B38), Color(0xFF232926))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color(0xFF59605B), Color(0xFF171D19))), shape)
+    // The remote can grow over the horizon with extra pins, channel keys or large text.
+    val colors = MaterialTheme.colorScheme
+    return clip(shape)
+        .background(colors.surface.copy(alpha = .84f))
+        .border(1.dp, colors.outlineVariant, shape)
+}
+
+@Composable
 private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShellModel, model: DeviceRemoteModel) {
     val navigate = LocalRemoteNavigation.current
     val multiple = roster.devices.size > 1
-    val ink = Color(0xFFC9D3CB)
+    val ink = MaterialTheme.colorScheme.onSurface
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // On narrow displays the selector and swipe gestures still reach every remote.
         val device = roster.current
@@ -231,7 +239,7 @@ private fun HeaderArrow(description: String, rotation: Float, enabled: Boolean, 
     ) {
         RemoteIcon(
             R.drawable.remote_chevron,
-            Color(0xFFADBAB1),
+            MaterialTheme.colorScheme.onSurfaceVariant,
             18.dp,
             if (LocalLayoutDirection.current == LayoutDirection.Rtl) -rotation else rotation,
         )
@@ -251,9 +259,9 @@ internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) {
         }
     val tint =
         when (model.power) {
-            DevicePower.ON -> litInk
-            DevicePower.OFF -> Color(0xFFFFA398)
-            DevicePower.UNKNOWN -> Color(0xFFADBAB1)
+            DevicePower.ON -> MaterialTheme.colorScheme.secondary
+            DevicePower.OFF -> MaterialTheme.colorScheme.error
+            DevicePower.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         RoundKey(

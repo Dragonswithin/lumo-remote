@@ -3,7 +3,8 @@
  * on a serial worker. The domain stores pairings and refreshes terms status. Failures leave the
  * current step available for retry and closing the wizard releases pending sessions. The selected
  * network and password draft live only in memory across rotations. A change of network, submission
- * or exit clears the password.
+ * or exit clears the password. Only fixed discovery and pairing results are available for an
+ * optional feedback preview during this setup. The results never include entered values.
  *
  * For a device not yet on home Wi-Fi, the wizard asks Android to join the device's setup Wi-Fi (see
  * `DeviceNetwork.requestSetupWifi`) and holds that network until the device accepts home Wi-Fi.
@@ -47,6 +48,9 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         }
     private var homeChecks: Runnable? = null
     private val verification = RequestLifetime()
+    private var diagnostics = RemoteDiagnostics()
+
+    fun diagnosticSnapshot() = diagnostics.snapshot()
 
     private fun domain() = session ?: backend.newSetup().also { session = it }
 
@@ -188,7 +192,13 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
                 main.post {
                     if (ticket != searchId) return@post
                     searching = false
-                    result.fold({ found = it }, { status = display(it.userMessage()) })
+                    result.fold({
+                        if (kind == "tv") diagnostics.record(RemoteCheck.DISCOVERY, it.isNotEmpty())
+                        found = it
+                    }, {
+                        if (kind == "tv") diagnostics.failed(RemoteCheck.DISCOVERY, it)
+                        status = display(it.userMessage())
+                    })
                 }
             }
     }
@@ -249,10 +259,12 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         work(
             { domain().start() },
             { error ->
+                diagnostics.failed(RemoteCheck.PIN_REQUEST, error)
                 if (step == SetupStep.PIN) pinExpired = true else connection.close()
                 status = display(error.userMessage())
             },
         ) {
+            diagnostics.record(RemoteCheck.PIN_REQUEST)
             tv = it
             accepted = false
             move(SetupStep.PIN)
@@ -295,6 +307,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
                 }
             },
             failed = {
+                diagnostics.failed(RemoteCheck.PAIRING, it)
                 accepted = retry && !pinExpired
                 status = if (pinExpired) uiString(R.string.pin_expired) else display(it.userMessage())
             },
@@ -484,6 +497,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     }
 
     override fun clearDraft() {
+        diagnostics = RemoteDiagnostics()
         stopSearch()
         main.removeCallbacks(expirePin)
         connection.close()

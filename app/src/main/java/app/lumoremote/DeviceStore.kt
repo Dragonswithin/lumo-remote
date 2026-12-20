@@ -252,6 +252,34 @@ internal class DeviceStore(
 
     fun saveFullScreen(enabled: Boolean) = saveDisplaySwitch("full_screen", enabled)
 
+    // A color change cannot affect a pairing or route. Leave pending keys and the monitor alone.
+    @Synchronized
+    fun saveAppearance(appearance: RemoteAppearance) = write {
+        it.put(RemoteAppearance.THEME, appearance.theme.id)
+        it.put(RemoteAppearance.BLACK, appearance.trueBlack)
+        publicDevices(it)
+    }
+
+    // As with appearance, these phone-only writes must leave in-flight remote commands alone.
+    @Synchronized
+    fun recordTvUse(target: String, today: Long): String? {
+        if (state.string("selected") != target) return null
+        val model = unconfirmedTvModel(state.tv(target)?.string("model").orEmpty()) ?: return null
+        val previous = TvFeedbackPrompt.read(state, model)
+        val current = previous.used(today)
+        if (current != previous) write { current.save(it, model) }
+        return model.takeIf { current.ready }
+    }
+
+    @Synchronized
+    fun finishTvPrompt(number: String) {
+        val model = unconfirmedTvModel(number) ?: return
+        if (state.rows("devices").none { it.string("kind") == "tv" && feedbackTvModel(it.string("model")) == model })
+            return
+        if (TvFeedbackPrompt.read(state, model) != TvFeedbackPrompt.seen)
+            write { TvFeedbackPrompt.seen.save(it, model) }
+    }
+
     fun saveGroupVisible(enabled: Boolean) = update {
         setGroupVisible(it, enabled)
         publicDevices(it)
@@ -269,12 +297,17 @@ internal class DeviceStore(
 
     @Synchronized
     fun <T> update(change: (JSONObject) -> T): T {
+        val result = write(change)
+        revision++
+        updated()
+        return result
+    }
+
+    private fun <T> write(change: (JSONObject) -> T): T {
         val next = state.copyJson()
         val result = change(next)
         file.replaceVerified(next.toString().toByteArray())
         state = next
-        revision++
-        updated()
         return result
     }
 }

@@ -7,6 +7,7 @@ package app.lumoremote
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +29,8 @@ internal fun ShortcutBadge(destination: ShortcutDestination, modifier: Modifier 
         modifier.size(shortcutBadgeWidth, 20.dp).background(fill, badgeShape),
         contentAlignment = Alignment.Center,
     ) {
-        RemoteIcon(symbol, tint = Color(0xFF13241E), size = 18.dp)
+        val ink =
+            if (destination == ShortcutDestination.TV) MaterialTheme.colorScheme.onPrimary else Color(0xFF13241E)
+        RemoteIcon(symbol, tint = ink, size = 18.dp)
     }
 }

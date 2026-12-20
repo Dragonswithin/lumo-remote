@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -36,9 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.roundToInt
-
-internal val panelFill = Color(0xFF1B221E)
-internal val controlFill = Color(0xFF29312D)
 
 @Composable
 internal fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
@@ -112,7 +108,7 @@ internal fun SettingsButton(
     active: Boolean = false,
     description: String? = null,
 ) {
-    val color = if (active) Color(0xFF789881) else MaterialTheme.colorScheme.outline
+    val color = if (active) litInk else MaterialTheme.colorScheme.outline
     Surface(
         onClick = click,
         modifier =
@@ -208,7 +204,7 @@ internal fun SettingsChoices(
                     .background(if (selected) litFill else controlFill)
                     .border(
                         1.dp,
-                        if (selected) Color(0xFF789881) else MaterialTheme.colorScheme.outline,
+                        if (selected) litInk else MaterialTheme.colorScheme.outline,
                         keyShape,
                     )
                     .focusRing()
@@ -396,6 +392,13 @@ internal fun SettingsDirectory(
             )
         }
         DirectoryGroup(stringResource(R.string.label_app_settings)) {
+            FeedbackLink()
+            SettingsLink(
+                stringResource(R.string.appearance),
+                { navigate("appearance") },
+                detail = roster.appearance.summary(),
+                enabled = !shell.switching,
+            )
             PreferenceSwitch(
                 stringResource(R.string.show_all_devices),
                 stringResource(R.string.show_all_devices_detail),

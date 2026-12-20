@@ -103,10 +103,10 @@ internal fun TvRemoteControls(
             MenuKeys(model, enabled)
             navigationPad()
             if (showChannels) ChannelControls(model, enabled)
-            HorizontalDivider(color = Color(0xFF566058))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             KeyboardRow(keyboard, typing)
             if (model.showPlayback) {
-                HorizontalDivider(color = Color(0xFF566058))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 PlaybackControls(model)
             }
         }

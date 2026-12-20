@@ -12,9 +12,15 @@ Switch to a game console, open Jellyfin or turn down the soundbar from one scree
 **The Vizio M60-D1 is the only TV tested and confirmed with Lumo Remote.**
 The other 220 models in the guide are untested. Features can vary by model and firmware.
 
+**Does Lumo work with your TV?** Open **Settings → Feedback** or **? → Give feedback** to
+[report your model and what worked](docs/settings.md#feedback). You can also report a failed pairing.
+
 [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 
 ## TV remote
+
+Choose a theme in **Settings → Appearance**. Lumo TV is the default. You can also choose
+Aurora, Moonrise, Daylight or Evergreen and use a true black background with any theme.
 
 <p align="center">
   <a href="docs/screenshots/remote.png">
@@ -26,7 +32,8 @@ The other 220 models in the guide are untested. Features can vary by model and f
 
 Download `Lumo-Remote.apk` from [GitHub Releases](https://github.com/Dragonswithin/lumo-remote/releases/latest)
 on your Android 17 or newer phone. Open the APK and follow Android’s installation prompts.
-The same link provides updates. You can also [build from source](#build-and-verify).
+The same link provides updates. Install over an existing GitHub release to keep your pairings,
+shortcuts and saved settings. You can also [build from source](#build-and-verify).
 
 **Switching from a debug build?** Android checks the signing certificate when installing an update.
 Before removing a build signed with a different key, [save your settings copies to a file](docs/backups.md#keep-copies-outside-lumo).
@@ -74,6 +81,8 @@ See the [button and settings guide](docs/settings.md) for channel keys, typing a
 
 Pairing and remote buttons work over your home network without internet access or a Lumo account.
 Lumo uses the internet to download the TV app catalog and artwork.
+Optional feedback opens a draft to **support@lumotv.org** in your email app. You review the
+report first and decide whether to send it. Diagnostics are off by default. Lumo never uploads logs.
 The [privacy policy](PRIVACY.md) explains what stays on your phone and which services Lumo contacts.
 
 ## Build and verify
@@ -105,8 +114,9 @@ See the [developer guide](docs/development.md) and [SmartCast reference](docs/sm
 
 ## Help and license
 
-If something goes wrong, [open an issue](https://github.com/Dragonswithin/lumo-remote/issues) with the steps to reproduce it.
-Issues are public. Leave out passwords, pairing codes, API keys and private network details.
+For help, open **Settings → Feedback** or email **support@lumotv.org**. You can also
+[open a public issue](https://github.com/Dragonswithin/lumo-remote/issues) with steps to reproduce
+the problem. Leave out passwords, pairing codes, API keys and private network details.
 
 Lumo Remote is an independent project under the [Apache License 2.0](LICENSE).
 Vizio has no affiliation with the project and does not endorse it.

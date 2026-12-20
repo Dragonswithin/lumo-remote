@@ -8,6 +8,7 @@ package app.lumoremote
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +17,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -239,10 +241,10 @@ private fun VolumeKeys(model: DeviceRemoteModel, enabled: Boolean) {
             { model.volume(action) },
             sideKeySize,
             modifier = if (model.tvControlsLocked) Modifier.shortTapOnly() else Modifier,
-            fill = if (active) offFill else Color(0xFF34463C),
+            fill = if (active) offFill else MaterialTheme.colorScheme.secondaryContainer,
             hold = if (model.tvControlsLocked) null else RemoteAction.AUDIO,
         ) {
-            RemoteIcon(icon, if (active) keyInk else Color(0xFFE0F5E4))
+            RemoteIcon(icon, if (active) Color.White else MaterialTheme.colorScheme.onSecondaryContainer)
             if (active) KeyCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(10.dp))
         }
     }
@@ -253,8 +255,8 @@ private fun KeyCheck(modifier: Modifier) {
     Canvas(modifier) {
         val stroke = 2.dp.toPx()
         val center = Offset(size.width * .32f, size.height * .8f)
-        drawLine(keyInk, Offset(0f, size.height * .5f), center, stroke)
-        drawLine(keyInk, center, Offset(size.width, 0f), stroke)
+        drawLine(Color.White, Offset(0f, size.height * .5f), center, stroke)
+        drawLine(Color.White, center, Offset(size.width, 0f), stroke)
     }
 }
 
@@ -278,7 +280,7 @@ private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer:
     val screen = model.screenButton
     val fill =
         when {
-            screen.failed -> Color(0xFF965000)
+            screen.failed -> warningFill
             screen.off -> offFill
             else -> keyFill
         }
@@ -296,24 +298,32 @@ private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer:
         fill = fill,
         checked = !screen.off,
     ) {
-        RemoteIcon(R.drawable.remote_screen, size = 20.dp)
+        RemoteIcon(R.drawable.remote_screen, if (screen.off || screen.failed) Color.White else keyInk, 20.dp)
         if (screen.off) KeyCheck(Modifier.offset(y = (-1.5).dp).size(7.dp, 5.dp))
     }
 }
 
 @Composable
+internal fun Modifier.discFace(): Modifier {
+    val colors = MaterialTheme.colorScheme
+    val face = keyFill
+    val rim = this.shadow(if (face == Color.Black) 0.dp else 3.dp, CircleShape)
+        .background(colors.surface, CircleShape)
+        .padding(discRim)
+        .clip(CircleShape)
+        .border(1.dp, colors.outline, CircleShape)
+    if (face == Color.Black) return rim.background(Color.Black)
+    return rim.background(
+        Brush.linearGradient(listOf(lerp(face, colors.outline, .22f), face, colors.surfaceContainerHigh))
+    )
+}
+
+@Composable
 internal fun DirectionDisc(diameter: Dp, enabled: Boolean, press: (String) -> Unit) {
-    val bevel =
-        Brush.linearGradient(listOf(Color(0xFF7A847C), Color(0xFF404A43), Color(0xFF303932)))
     Column(
         Modifier.size(diameter)
             .alpha(if (enabled) 1f else .35f)
-            .shadow(3.dp, CircleShape)
-            .background(Color(0xFF232A25), CircleShape)
-            .padding(discRim)
-            .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF515B54), Color(0xFF39423C))))
-            .border(1.dp, bevel, CircleShape),
+            .discFace(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Arrow(stringResource(R.string.label_up), 0f, enabled, Modifier.fillMaxWidth().weight(1f)) {
@@ -364,6 +374,6 @@ private fun Arrow(
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        RemoteIcon(R.drawable.remote_chevron, Color(0xFFE0E5DB), 23.dp, rotation)
+        RemoteIcon(R.drawable.remote_chevron, keyInk, 23.dp, rotation)
     }
 }

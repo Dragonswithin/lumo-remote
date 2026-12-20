@@ -1,5 +1,5 @@
 /**
- * Owns the shared controller palette, screen widths and settings layout. Main-thread presentation
+ * Owns the shared screen widths and settings layout. Main-thread presentation
  * only. Navigation is delegated to the shell. There is no I/O, persistence or device failure here.
  */
 package app.lumoremote
@@ -22,31 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-internal val remoteColors =
-    darkColorScheme(
-        primary = Color(0xFFA5D8B5),
-        onPrimary = Color(0xFF16291D),
-        primaryContainer = Color(0xFF284535),
-        onPrimaryContainer = Color(0xFFC5F0D0),
-        secondary = Color(0xFFB1C6B7),
-        secondaryContainer = Color(0xFF34463C),
-        onSecondaryContainer = Color(0xFFE0F5E4),
-        tertiary = Color(0xFFFFB366),
-        background = Color(0xFF101413),
-        onBackground = Color(0xFFE6EEE8),
-        surface = Color(0xFF101413),
-        onSurface = Color(0xFFE6EEE8),
-        onSurfaceVariant = Color(0xFFADBAB1),
-        outline = Color(0xFF7C9083),
-        outlineVariant = Color(0xFF39433D),
-        surfaceContainer = Color(0xFF222C26),
-        surfaceContainerHigh = Color(0xFF29332D),
-        surfaceContainerHighest = Color(0xFF344039),
-    )
-
 @Composable
 internal fun PageFrame(remote: Boolean = false, content: @Composable () -> Unit) {
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = if (remote) Color.Transparent else MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
         Box(contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = if (remote) 940.dp else 600.dp).fillMaxSize()) { content() }
         }

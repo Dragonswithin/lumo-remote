@@ -24,6 +24,7 @@ import androidx.compose.ui.window.DialogProperties
 
 @Composable
 internal fun HandsetGuide(features: TvHandsetFeatures?) {
+    val feedback = LocalFeedback.current
     var show by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(R.string.label_remote_key_guide)
     IconButton(
@@ -49,6 +50,10 @@ internal fun HandsetGuide(features: TvHandsetFeatures?) {
                     Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    SettingsLink(stringResource(R.string.feedback_short), {
+                        close()
+                        feedback()
+                    })
                     if (features != null) {
                         SettingsNote(stringResource(R.string.guide_intro))
                         SettingsNote(stringResource(R.string.guide_home))

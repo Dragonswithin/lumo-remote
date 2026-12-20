@@ -1,10 +1,10 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:forceDarkAllowed">false</item>
-        <item name="android:windowBackground">@color/remote_background</item>
-        <item name="android:windowSplashScreenBackground">@color/remote_background</item>
-        <item name="android:navigationBarColor">@color/remote_background</item>
-        <item name="android:statusBarColor">@color/remote_background</item>
-        <item name="android:colorAccent">#A5D8B5</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:colorAccent">#FFC276</item>
     </style>
 </resources>

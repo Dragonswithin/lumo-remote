@@ -116,7 +116,10 @@ internal fun SavedRemotes(
         ) {
             Text(stringResource(R.string.label_set_up_later))
         }
-    if (roster?.complete != true) AboutLink(compact = true)
+    if (roster?.complete != true) {
+        FeedbackLink()
+        AboutLink(compact = true)
+    }
 }
 
 @Composable

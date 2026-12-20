@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -45,38 +44,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-internal val keyInk = Color(0xFFFAFBF3)
-internal val keyFill = Color(0xFF424A45)
-internal val offFill = Color(0xFFB32636)
-internal val litInk = Color(0xFFB1E7BE)
-internal val litFill = Color(0xFF284535)
 internal val keyShape = RoundedCornerShape(12.dp)
 
 /** Draw the focus ring inside the hit area so surrounding clips cannot cut it off. */
 @Composable
 internal fun Modifier.focusRing(): Modifier {
     var focused by remember { mutableStateOf(false) }
+    val ring = MaterialTheme.colorScheme.primary
     return onFocusChanged { focused = it.isFocused }
         .drawWithContent {
             drawContent()
             if (focused)
                 drawRoundRect(
-                    Color(0xFFFFD4A5),
+                    ring,
                     cornerRadius = CornerRadius(10.dp.toPx()),
                     style = Stroke(5.dp.toPx()),
                 )
         }
 }
 
-internal fun Modifier.keyFace(fill: Color = keyFill, shape: Shape = keyShape): Modifier =
-    shadow(2.dp, shape)
+@Composable
+internal fun Modifier.keyFace(fill: Color = keyFill, shape: Shape = keyShape): Modifier {
+    val colors = MaterialTheme.colorScheme
+    val center = fill == colors.tertiary
+    return shadow(if (fill == Color.Black) 0.dp else 2.dp, shape)
         .clip(shape)
         .background(fill)
-        .border(
-            1.dp,
-            Brush.verticalGradient(listOf(Color(0xFF9FAFA5), Color(0xFF94A398), Color(0xFF91A096))),
-            shape,
-        )
+        .border(if (center) 1.5.dp else 1.dp, if (center) colors.primary else colors.outline, shape)
+}
 
 @Composable
 internal fun ConsoleButton(
@@ -176,12 +171,12 @@ internal fun OkKey(
         enabled,
         stringResource(R.string.label_ok),
         shape,
-        Color(0xFFFFB366),
+        MaterialTheme.colorScheme.tertiary,
     ) {
         KeyLabel(
             stringResource(R.string.printed_ok),
             Modifier.clearAndSetSemantics {},
-            color = Color(0xFF392616),
+            color = MaterialTheme.colorScheme.onTertiary,
         )
     }
 }
@@ -290,8 +285,8 @@ internal fun InputDisplay(
         Modifier.fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(keyShape)
-            .background(Color(0xFF14251D))
-            .border(1.dp, Color(0xFF879E90), keyShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .border(1.dp, MaterialTheme.colorScheme.outline, keyShape)
             .focusRing()
             .keyPress(enabled, click, hold)
             .padding(horizontal = 10.dp, vertical = 6.dp),

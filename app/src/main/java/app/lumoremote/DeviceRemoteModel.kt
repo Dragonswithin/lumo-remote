@@ -8,7 +8,8 @@
  * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
  * Volume steps update the handset immediately. Only a settled meter or soundbar read replaces
  * that estimate. The active phone volume panel shares the matching handset's level.
- * Errors reach the originating screen. DeviceStore owns saved state.
+ * Errors reach the originating screen. A fixed set of recent results stays in memory. A TV
+ * control attempt can advance the one-time feedback prompt on a worker. DeviceStore owns saved state.
  */
 package app.lumoremote
 
@@ -16,6 +17,7 @@ import android.app.Application
 import android.os.SystemClock
 import androidx.compose.runtime.*
 import java.io.IOException
+import java.time.LocalDate
 import javax.net.ssl.SSLException
 
 internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
@@ -23,6 +25,36 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         private set
 
     private var kind = ""
+    private val diagnostics = RemoteDiagnostics()
+    private var useDay: Long? = null
+    var feedbackQuestion by mutableStateOf<String?>(null)
+        private set
+
+    fun diagnosticSnapshot(id: String?) = diagnostics.snapshot(id)
+
+    // Called from the handset's user actions only. Refreshes, background work and setup never count.
+    private fun usedRemote() {
+        if (kind != "tv" || powerOnly) return
+        val today = LocalDate.now().toEpochDay()
+        if (useDay == today) return
+        useDay = today
+        val id = target
+        run(RemoteWorker.MUTATION, { recordTvUse(id, today) }, failed = {}) {
+            feedbackQuestion = it
+        }
+    }
+
+    fun markFeedbackShown(number: String) {
+        // A preference write must not interrupt a remote command or display a device error.
+        run(RemoteWorker.MUTATION, { finishTvPrompt(number) }, failed = {})
+    }
+
+    // A report opened through the guide can also answer the current question.
+    fun dismissFeedback(number: String) {
+        if (feedbackQuestion == number) feedbackQuestion = null
+        markFeedbackShown(number)
+    }
+
     var power by mutableStateOf(DevicePower.UNKNOWN)
         private set
 
@@ -100,6 +132,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     val keyboard =
         RemoteTyping({ kind == "tv" && !powerOnly && !tvControlsLocked }) { text, back, done ->
             val id = target
+            usedRemote()
             run(
                 RemoteWorker.KEY,
                 { device(id, "tv").type(text, back) },
@@ -120,6 +153,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val lastPower = if (sameDevice) power else DevicePower.UNKNOWN
         leave()
         target = id
+        diagnostics.select(id)
         kind = device
         route = volumeRoute
         power = lastPower
@@ -141,6 +175,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     override fun leave() {
         super.leave()
+        useDay = null
+        feedbackQuestion = null
         target = ""
         kind = ""
         power = DevicePower.UNKNOWN
@@ -201,6 +237,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             { readPower(id, deviceKind) to screens.read(id) },
             failed = {
                 if (!changingPower && revision == powerRevision) {
+                    diagnostics.failed(RemoteCheck.POWER_READ, it)
                     checkingPower = false
                     power = DevicePower.UNKNOWN
                     main.postDelayed(powerPoll, 4000)
@@ -208,6 +245,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             },
         ) { (reading, screen) ->
             if (changingPower || revision != powerRevision) return@run
+            diagnostics.record(RemoteCheck.POWER_READ, reading.state != DevicePower.UNKNOWN)
             checkingPower = false
             if (!reading.memorySaved) message = uiString(R.string.power_memory_warning)
             if (reading.enteringStandby) {
@@ -254,11 +292,13 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                     state to screens.observeInput(id, state.selected?.id, before)
                 },
                 {
+                    if (revision == pollRevision) diagnostics.failed(RemoteCheck.INPUTS, it)
                     if (revision == pollRevision && !checkInputs) showTv(null)
                     next()
                 },
             ) { (state, screen) ->
                 if (revision == pollRevision && !changingInput && !tvControlsLocked) {
+                    diagnostics.record(RemoteCheck.INPUTS, state.inputs.isNotEmpty())
                     screenButton.update(screen)
                     if (tv == null || tv?.selected?.id != state.selected?.id) {
                         loadOptions(fresh = true)
@@ -288,6 +328,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             { if (read.obsolete) null else tvRemoteVolume(id, locked, previous) },
             {
                 if (levels.receive(read, null, it)) {
+                    diagnostics.failed(RemoteCheck.AUDIO_READ, it)
                     volumeOffline = true
                     meter = null
                     recent.invalidate(power = false)
@@ -295,6 +336,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             },
         ) { value ->
             if (!levels.receive(read, value?.reading)) return@run
+            if (value != null) diagnostics.record(RemoteCheck.AUDIO_READ)
             volumeOffline = false
             meter = value
             if (value != null) recent.recordLevel(value.id, value.reading.level, value.reading.muted)
@@ -310,6 +352,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             { if (read.obsolete) null else Soundbar(device(id, "soundbar")).status(cached) },
             {
                 if (levels.receive(read, null, it)) {
+                    diagnostics.failed(RemoteCheck.AUDIO_READ, it)
                     barOffline = true
                     recent.recordPower(id, DevicePower.UNKNOWN)
                     main.postDelayed(poll, 4000)
@@ -317,6 +360,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             },
         ) {
             if (!levels.receive(read, it?.volume) || it == null) return@run
+            diagnostics.record(RemoteCheck.AUDIO_READ)
             // Keep names refreshed by the picker while this status was in flight.
             val latest = bar?.inputs
             bar = if (cached != null && latest != null && latest !== cached) it.copy(inputs = latest) else it
@@ -370,6 +414,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val id = target
         val deviceKind = kind
         val wanted = if (power == DevicePower.ON) DevicePower.OFF else DevicePower.ON
+        usedRemote()
         val shown = tv?.selected
         desiredPower = wanted
         linkedPower = null
@@ -383,6 +428,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             RemoteWorker.KEY,
             { requestPower(id, deviceKind, wanted, shown) },
             {
+                diagnostics.failed(RemoteCheck.POWER, it)
                 desiredPower = null
                 if (deviceKind == "tv" && it is IOException && it !is SSLException)
                     failedPower = wanted
@@ -430,6 +476,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             }
             desiredPower = null
             power = reading.state
+            diagnostics.record(RemoteCheck.POWER, power == wanted)
             if (power != wanted)
                 message = uiString(if (deviceKind == "tv") R.string.check_tv_power else R.string.check_bar_power)
             checkingPower = false
@@ -446,6 +493,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     override fun key(name: String, hold: SeekHold?) {
         if (tvControlsLocked || kind == "soundbar" && barOffline || hold?.begin() == false) return
+        usedRemote()
         val id = target
         val deviceKind = kind
         val barKey = deviceKind == "soundbar"
@@ -458,10 +506,12 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             RemoteWorker.KEY,
             { if (hold?.active != false && (!barKey || active())) press(id, deviceKind, name) else null },
             {
+                diagnostics.failed(RemoteCheck.KEYS, it)
                 feedback?.invoke(false)
                 failed(it)
             },
         ) {
+            if (hold == null) diagnostics.record(RemoteCheck.KEYS)
             hold?.complete()
             it?.let(screenButton::update)
             feedback?.invoke(true)
@@ -493,6 +543,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         if (kind != "tv" || powerOnly || action !in volumeActions) return
         val locked = tvControlsLocked
         if (locked && output.output == VolumeOutput.TV) return
+        usedRemote()
         val active = operationActive()
         recent.invalidate(power = false)
         val feedback = levels.press(action)
@@ -500,12 +551,14 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             RemoteWorker.VOLUME,
             { if (active()) volume(id, action, locked) else null },
             {
+                diagnostics.failed(RemoteCheck.VOLUME, it)
                 feedback(false)
                 message = display(it.userMessage())
             },
         ) { result ->
             feedback(result?.meterDelivered(output) == true)
             if (result == null) return@run
+            diagnostics.record(RemoteCheck.VOLUME, result.televisionError == null && result.soundbarError == null)
             message =
                 listOfNotNull(
                         result.soundbarError?.let {
@@ -568,6 +621,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val deviceKind = kind
         if (deviceKind == "tv") {
             if (changingInput) return
+            usedRemote()
             dismiss()
             changingInput = true
             if (tv?.selected?.id != name) showTv(null)
@@ -591,12 +645,14 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 result
             },
             {
+                diagnostics.failed(RemoteCheck.INPUT, it)
                 changingInput = false
                 inputResult = ""
                 message = display(it.userMessage())
                 refresh()
             },
         ) {
+            diagnostics.record(RemoteCheck.INPUT, it)
             changingInput = false
             inputResult = ""
             if (!it) message = uiString(if (wallpaper) R.string.chromecast_unconfirmed else R.string.input_unconfirmed)
@@ -606,6 +662,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     fun selectMode(name: String) {
         if (kind != "tv" || tvControlsLocked || !tvFeatures.picture || mode.entry?.inputError(name) != null) return
+        usedRemote()
         val id = target
         val active = operationActive()
         run(RemoteWorker.MUTATION, { settings.picture(id, active, true) { select(name) } }) {
@@ -623,6 +680,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             else -> null
         } ?: return
         if (option.inputError(value) != null) return
+        usedRemote()
         val id = target
         val deviceKind = kind
         if (folder == "audio" && name == "mute") recent.recordLevel(id, null, false)
@@ -635,6 +693,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     fun screen() {
         if (kind != "tv" || tvControlsLocked || screenButton.busy || !tvFeatures.screen) return
+        usedRemote()
         val id = target
         val input = tv?.selected?.id
         val wake = screenButton.off
@@ -642,15 +701,22 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         run(
             if (wake) RemoteWorker.KEY else RemoteWorker.MUTATION,
             { toggleScreen(id, input, wake) },
-            { screenButton.complete(null) },
-            screenButton::complete,
+            {
+                diagnostics.failed(RemoteCheck.SCREEN, it)
+                screenButton.complete(null)
+            },
+            {
+                diagnostics.record(RemoteCheck.SCREEN, it != null)
+                screenButton.complete(it)
+            },
         )
     }
 
     fun openApp(id: String, web: WebsiteActions) {
         if (!web.open(buttons, id) && !tvControlsLocked) {
             val name = buttons.pins.find { it.app == id }?.label ?: return
-            launchApp(target, id, name, ::refresh)
+            usedRemote()
+            launchApp(target, id, name, ::refresh, diagnostics)
         }
     }
 }

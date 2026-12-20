@@ -132,6 +132,9 @@ in the [Lumo TV repository](https://github.com/Dragonswithin/lumo-tv), which als
 
 The [TV model guide](https://lumotv.org/remote/compatibility/) uses the
 [model list and evidence](tv-models.csv). Keep third-party results separate from Lumo tests.
+Review compatibility emails before updating the list. Keep the sender address, comments and
+diagnostics out of public files. Each build reads the model codes marked **Tested and confirmed**
+in the CSV to skip repeat questions offline. The app never downloads a list of confirmations.
 After editing the list, run `python3 tools/remote-models.py` in the sibling Lumo TV checkout.
 Use `--check` to compare the page with the list without writing changes.
 

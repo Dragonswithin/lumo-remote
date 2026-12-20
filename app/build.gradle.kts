@@ -82,8 +82,18 @@ android {
         applicationId = "app.lumoremote"
         minSdk = 37
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.0.0"
+        versionCode = 8
+        versionName = "1.1.0"
+
+        // The public model guide is the only source of confirmations. Ship just the model codes.
+        val guide = providers.fileContents(rootProject.layout.projectDirectory.file("docs/tv-models.csv"))
+        val confirmed = guide.asText.get().lineSequence().drop(1).filter { it.isNotBlank() }.mapNotNull { row ->
+            // These three columns are plain fields. The remaining prose can contain quoted commas.
+            val (model, _, status) = row.split(',', limit = 4)
+            require(model.matches(Regex("[A-Za-z0-9-]+")) && !status.contains('"'))
+            model.uppercase().takeIf { status == "Tested and confirmed" }
+        }.distinct().sorted().joinToString(",")
+        buildConfigField("String", "CONFIRMED_TVS", "\"$confirmed\"")
     }
     val signingVariables = listOf("STORE_FILE", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
         .associateWith { providers.environmentVariable("REMOTE_RELEASE_$it").orNull }

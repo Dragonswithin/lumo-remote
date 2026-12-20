@@ -3,6 +3,7 @@
  * Device and preference I/O runs on workers. Saves the open page and permission request history.
  * Web links go to a browser or a separate Cast display. The app picker saves only the pending
  * TV ID. Disabled apps or a changed remote invalidate sharing. Unavailable dimming leaves Android in control.
+ * Feedback is handed to an email app or clipboard only from an explicit preview action.
  */
 package app.lumoremote
 
@@ -17,6 +18,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,6 +41,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private val shell by lazy { ViewModelProvider(this)[RemoteShellModel::class.java] }
     private val remote by lazy { ViewModelProvider(this)[DeviceRemoteModel::class.java] }
+    private val feedback by lazy { ViewModelProvider(this)[FeedbackModel::class.java] }
     private val setup by lazy { ViewModelProvider(this)[SetupModel::class.java] }
     private val volumeSettings by lazy { ViewModelProvider(this)[VolumeSettingsModel::class.java] }
     private val privacy by lazy { ViewModelProvider(this)[PrivacySettingsModel::class.java] }
@@ -106,14 +109,27 @@ class MainActivity : ComponentActivity() {
         interruptedSetup = savedInstanceState?.getBoolean("interruptedSetup") == true
         handleShortcut(intent)
         setContent {
-            MaterialTheme(colorScheme = remoteColors) {
+            // Keep the window black until the worker has read the saved appearance.
+            val appearance = shell.roster?.appearance ?: RemoteAppearance(trueBlack = true)
+            val colors = remember(appearance) { appearance.colors() }
+            LaunchedEffect(appearance.light) {
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                bars.isAppearanceLightStatusBars = appearance.light
+                bars.isAppearanceLightNavigationBars = appearance.light
+            }
+            MaterialTheme(colorScheme = colors) {
                 Column(
                     Modifier.fillMaxSize()
+                        .background(colors.surface)
+                        .then(if (route == "remote") Modifier.remoteLandscape(appearance) else Modifier)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .imePadding()
                 ) {
                     AppCastPanel()
-                    Box(Modifier.weight(1f)) { Screens() }
+                    CompositionLocalProvider(LocalFeedback provides ::openFeedback) {
+                        Box(Modifier.weight(1f)) { Screens() }
+                    }
+                    FeedbackDialog(feedback, ::composeFeedback, ::copyFeedback, remote::dismissFeedback)
                 }
             }
         }
@@ -121,6 +137,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        feedback.close()
         setIntent(intent)
         handleShortcut(intent)
         load()
@@ -244,6 +261,30 @@ class MainActivity : ComponentActivity() {
         return opened
     }
 
+    private fun openFeedback() {
+        val inSetup = route.substringBefore('/') in setupPages
+        val roster = if (inSetup) setup.roster else shell.roster
+        val row = roster?.current.takeUnless { inSetup && setup.step != SetupStep.CONNECTED }
+        val scope = when {
+            row?.kind == "tv" -> FeedbackScope.TV
+            row?.kind == "soundbar" -> FeedbackScope.SOUNDBAR
+            !inSetup && roster?.selected == "all" -> FeedbackScope.GROUP
+            else -> FeedbackScope.SETUP
+        }
+        val number = when {
+            scope == FeedbackScope.TV -> row?.model
+            inSetup && setup.step == SetupStep.PIN -> setup.tv?.model
+            else -> null
+        }
+        feedback.open(
+            FeedbackContext(
+                scope, lanAllowed, android.os.Build.VERSION.SDK_INT,
+                number?.let(::feedbackTvModel), row?.volume?.output,
+                if (inSetup) setup.diagnosticSnapshot() else remote.diagnosticSnapshot(row?.id),
+            )
+        )
+    }
+
     private fun navigate(to: String) {
         if (route.substringBefore('/') in setupPages && to !in setupPages) {
             ready = false
@@ -287,6 +328,7 @@ class MainActivity : ComponentActivity() {
                         Modifier.fillMaxWidth(),
                     )
                     AboutLink()
+                    FeedbackLink()
                 }
             }
             return
@@ -397,7 +439,7 @@ class MainActivity : ComponentActivity() {
         }
         val parent =
             when {
-                page == "privacy" || backupPage != null -> "settings"
+                page == "privacy" || page == "appearance" || backupPage != null -> "settings"
                 else -> "remote"
             }
         BackHandler(enabled = page != "remote" && page !in setupPages) {
@@ -605,6 +647,7 @@ class MainActivity : ComponentActivity() {
             }
             page == "groups" && roster.groupAvailable -> DeviceGroupsScreen(roster, shell) { navigate("remote") }
             page == "groups" -> LaunchedEffect(Unit) { navigate("remote") }
+            page == "appearance" -> AppearanceScreen(roster.appearance, shell) { navigate("settings") }
             page == "settings" || backupPage != null ->
                 SettingsDirectory(
                     roster,
