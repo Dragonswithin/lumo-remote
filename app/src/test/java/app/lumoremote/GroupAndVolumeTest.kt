@@ -111,6 +111,34 @@ class GroupAndVolumeTest {
     }
 
     @Test
+    fun theMeterReusesOnlyTheCurrentBarsRangeAndNeverAnOldLevelOrMute() {
+        val bar = PairedDevice("a", "soundbar", "", Endpoint("speaker", 9000, "pin"))
+        val tv = PairedDevice("tv", "tv", "", Endpoint("display", 7345, "pin", "token"))
+        val old = DeviceVolume("a", VolumeReading(12, 48, true))
+        val reads = mutableListOf<String>()
+        var level = json("CNAME" to "volume")
+        val transport = DeviceTransport { _, method, path, _ ->
+            assertEquals("GET", method)
+            reads += path
+            val item = if (path.contains("/static/")) json("CNAME" to "volume", "MAXIMUM" to 60) else level
+            DeviceReply(json("ITEMS" to JSONArray().put(item)), "pin")
+        }
+        assertEquals(VolumeReading(null, 48, false), bar.meter(transport, old).reading)
+        assertEquals(listOf(BAR_AUDIO + "audio"), reads)
+        level = json("CNAME" to "volume", "VALUE" to 17, "MAXIMUM" to 50)
+        assertEquals(VolumeReading(17, 50, false), bar.meter(transport, old).reading)
+        level.put("MINIMUM", -12)
+        assertEquals(VolumeReading(17, 35, false), bar.meter(transport, old).reading)
+        reads.clear()
+        level = json("CNAME" to "volume", "VALUE" to 11)
+        val other = bar.meter(transport, old.copy(id = "other"))
+        assertEquals(VolumeReading(11, 60, false), other.reading)
+        assertEquals(2, reads.size)
+        assertEquals(VolumeReading(11, 60, false), tv.meter(transport, old.copy(id = tv.id)).reading)
+        assertEquals(4, reads.size)
+    }
+
+    @Test
     fun tvOnlyRemoteSendsAllThreeVolumeKeysToTheTv() {
         val codes = mutableListOf<Int>()
         val tv =

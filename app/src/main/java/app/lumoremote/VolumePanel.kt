@@ -1,7 +1,7 @@
 /**
- * Orders phone volume writes separately from panel reads. Main-thread calls own pending counts.
- * Workers use a volatile session identity to drop obsolete I/O. A failed write is never replayed,
- * a failed read waits for the next refresh, and no state is persisted.
+ * Orders the phone's hardware volume presses on a worker. The main thread shares the matching
+ * handset's estimate and readback, or uses a panel-only meter when no matching screen is visible.
+ * Session checks drop obsolete work. No persistence. Failed keys are never replayed.
  */
 package app.lumoremote
 
@@ -11,53 +11,80 @@ internal class VolumePanel(
     private val writes: Executor,
     private val reads: Executor,
     private val main: Executor,
+    private val schedule: (Runnable, Long) -> Unit,
     private val volume: () -> PhoneVolume,
     private val publish: (Int) -> Unit,
 ) {
-    private class Session(val target: PhoneVolumeTarget) {
-        var pending = 0
-        var revision = 0L
-        var reading = false
+    private class Handset(val tv: String, val route: VolumeRoute, val levels: VolumeFeedback) {
+        fun matches(target: PhoneVolumeTarget) =
+            target.group == null && target.tv.id == tv && target.route == route
     }
 
-    @Volatile private var session: Session? = null
+    private inner class Session(val target: PhoneVolumeTarget) {
+        val local = VolumeFeedback(schedule, ::refresh)
 
-    fun show(target: PhoneVolumeTarget?) {
-        if (target != session?.target) session = target?.let(::Session)
-        session?.let(::refresh)
-    }
-
-    fun send(action: String?) {
-        val current = session ?: return
-        if (action == null) return
-        current.pending++
-        current.revision++
-        writes.execute {
-            try {
-                if (session === current) volume().press(current.target, action) { session === current }
-            } catch (_: Exception) {
-                // A lost reply could mean the key arrived. Read back once after the burst.
-            } finally {
+        private fun refresh(read: VolumeReadback.Read) {
+            reads.execute {
+                val result = runCatching { volume().level(target) { session === this && !read.obsolete } }
                 main.execute {
-                    current.pending--
-                    refresh(current)
+                    if (session === this) local.receive(read, result.getOrNull(), result.exceptionOrNull())
                 }
             }
         }
     }
 
-    private fun refresh(current: Session) {
-        if (session !== current || current.reading || current.pending != 0) return
-        current.reading = true
-        val revision = current.revision
-        reads.execute {
-            val level = runCatching { volume().level(current.target) { session === current } }.getOrNull()
+    @Volatile private var session: Session? = null
+    private var handset: Handset? = null
+    private var feedback: VolumeFeedback? = null
+
+    fun attach(tv: String, route: VolumeRoute, levels: VolumeFeedback): AutoCloseable {
+        val visible = Handset(tv, route, levels)
+        handset = visible
+        selectMeter()
+        return AutoCloseable {
+            if (handset === visible) {
+                handset = null
+                selectMeter()
+            }
+        }
+    }
+
+    private fun selectMeter() {
+        val current = session ?: return
+        val next = handset?.takeIf { it.matches(current.target) }?.levels ?: current.local
+        if (next === feedback) return
+        feedback?.onLevel = null
+        if (feedback === current.local) current.local.clear()
+        feedback = next
+        next.onLevel = { volumePanelLevel(it)?.let(publish) }
+        if (next === current.local) next.refresh()
+    }
+
+    fun show(target: PhoneVolumeTarget?) {
+        if (target == session?.target) {
+            session?.let { if (feedback === it.local) it.local.refresh() }
+            return
+        }
+        feedback?.onLevel = null
+        feedback = null
+        session?.local?.clear()
+        session = target?.let(::Session)
+        selectMeter()
+    }
+
+    fun send(action: String?) {
+        val current = session ?: return
+        val meter = feedback ?: return
+        if (action == null || action !in volumeActions) return
+        val finish = meter.press(action)
+        writes.execute {
+            val delivered = runCatching {
+                if (session !== current) return@runCatching false
+                volume().press(current.target, action) { session === current }.meterDelivered(current.target.route)
+            }.getOrDefault(false)
             main.execute {
-                current.reading = false
-                if (session === current) {
-                    if (current.revision != revision) refresh(current)
-                    else if (level != null) publish(level)
-                }
+                finish(delivered)
+                if (session === current && feedback !== meter) feedback?.refresh(fresh = true)
             }
         }
     }

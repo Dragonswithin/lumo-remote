@@ -83,16 +83,17 @@ internal class Menus(val device: Device, private val kind: String) {
             item.string("TYPE") == "T_DEVICE_V1" && item.optJSONObject("VALUE")?.opt("NAME") is String &&
             !item.isNull("HASHVAL")
 
+    private fun listing(view: String, path: String) =
+        device.get("/menu_native/$view/${folder(path)}")
+            .items()
+            .filter { it.has("CNAME") }
+            .associateBy { it.getString("CNAME") }
+
+    fun liveItems(path: String) = listing("dynamic", path)
+
     fun items(path: String): Map<String, AdvertisedSetting> {
-        val folder = folder(path)
-        fun listing(view: String) =
-            device
-                .get("/menu_native/$view/$folder")
-                .items()
-                .filter { it.has("CNAME") }
-                .associateBy { it.getString("CNAME") }
-        val static = listing("static")
-        val live = listing("dynamic")
+        val static = listing("static", path)
+        val live = liveItems(path)
         return (static.keys + live.keys).associateWith { key ->
             val current = live[key]
             AdvertisedSetting((static[key] ?: JSONObject()).merge(current ?: JSONObject()), current)

@@ -418,10 +418,10 @@ internal class RemoteBackend(context: Context) {
 
     val phoneVolume = PhoneVolume(store, net, volume)
 
-    fun tvRemoteVolume(target: String, tvLocked: Boolean): DeviceVolume? {
+    fun tvRemoteVolume(target: String, tvLocked: Boolean, previous: DeviceVolume?): DeviceVolume? {
         val s = selection(target)
         val source = s.volumeBar ?: if (tvLocked) return null else s.row("tv")
-        return DeviceVolume(source.id, source.readVolume(net))
+        return source.meter(net, previous)
     }
 
     fun volume(target: String, action: String, tvLocked: Boolean): VolumeResult {

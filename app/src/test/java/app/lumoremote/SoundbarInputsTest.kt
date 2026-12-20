@@ -29,6 +29,19 @@ class SoundbarInputsTest {
     }
 
     @Test
+    fun theStandaloneMeterUsesTheSameLiveAudioMenuAndIgnoresSignedToneRanges() {
+        fixture.values["audio/volume"] = 12
+        fixture.values["audio/mute"] = "On"
+        val status = soundbar.status()
+        assertEquals(VolumeReading(12, 35, true), status.volume)
+        assertEquals(1, fixture.reads.count { it == BAR_AUDIO + "audio" })
+        fixture.values["audio/volume"] = 2
+        assertEquals(VolumeReading(2, 35, true), soundbar.status(status.inputs).volume)
+        assertEquals(2, fixture.reads.count { it == BAR_AUDIO + "audio" })
+        assertTrue(fixture.writes.isEmpty())
+    }
+
+    @Test
     fun editingAndClearingNamesDoNotChangeTheSource() {
         val line = menu.browse("input").first { it.name == "line" }
         assertEquals(ControlKind.TEXT, line.kind)

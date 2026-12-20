@@ -67,8 +67,8 @@ internal class PhoneVolume(
         return controls.adjust(action, expected.tv.connect(net), expected.bar?.connect(net), false, expected.route)
     }
 
-    fun level(expected: PhoneVolumeTarget, active: () -> Boolean): Int? {
+    fun level(expected: PhoneVolumeTarget, active: () -> Boolean): VolumeReading? {
         val reading = (expected.bar ?: expected.tv).readVolume(checked(expected, active))
-        return if (active() && target() == expected) volumePanelLevel(reading) else null
+        return if (active() && target() == expected) reading else null
     }
 }

@@ -6,6 +6,8 @@
  * keys for that input. A separate read detects the HDMI signal without delaying
  * the input picker or changing any port settings. Failed signal reads clear only the caption.
  * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
+ * Volume steps update the handset immediately. Only a settled meter or soundbar read replaces
+ * that estimate. The active phone volume panel shares the matching handset's level.
  * Errors reach the originating screen. DeviceStore owns saved state.
  */
 package app.lumoremote
@@ -83,14 +85,16 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     var groupResult by mutableStateOf(GroupResult())
         private set
 
-    var audio by mutableStateOf<VolumeReading?>(null)
-        private set
+    private var meter: DeviceVolume? = null
+    private var route: VolumeRoute? = null
+    private var panel: AutoCloseable? = null
+    val volumeDisplay get() = levels.display
 
     var volumeOffline by mutableStateOf(false)
         private set
 
     private var pollRevision = 0
-    private var volumeRevision = 0
+    private val levels = VolumeFeedback(main::postDelayed, ::readLevels)
     val screenButton = ScreenButton(main)
 
     val keyboard =
@@ -110,13 +114,14 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     override val tvControlsLocked
         get() = kind == "tv" && power != DevicePower.ON
 
-    fun enter(id: String, device: String, powerOnly: Boolean) {
+    fun enter(id: String, device: String, volumeRoute: VolumeRoute?, powerOnly: Boolean) {
         val sameDevice = id == target && device == kind
-        if (sameDevice && this.powerOnly == powerOnly) return
+        if (sameDevice && this.powerOnly == powerOnly && route == volumeRoute) return
         val lastPower = if (sameDevice) power else DevicePower.UNKNOWN
         leave()
         target = id
         kind = device
+        route = volumeRoute
         power = lastPower
         checkingPower = power == DevicePower.UNKNOWN
         this.powerOnly = powerOnly
@@ -127,8 +132,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
         readPower()
         if (powerOnly) return
-        if (device == "tv") run(RemoteWorker.READ, { shortcuts() }) { buttons = it }
-        else if (device == "soundbar") loadOptions()
+        if (device == "tv") {
+            panel = RemoteMonitor.volumePanel(getApplication()).attach(id, checkNotNull(volumeRoute), levels)
+            run(RemoteWorker.READ, { shortcuts() }) { buttons = it }
+        } else if (device == "soundbar") loadOptions()
         refresh()
     }
 
@@ -153,7 +160,11 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         blank.clear()
         groupResult = GroupResult()
         members = emptyMap()
-        audio = null
+        panel?.close()
+        panel = null
+        route = null
+        levels.clear()
+        meter = null
         volumeOffline = false
         keyboard.clear()
     }
@@ -164,9 +175,9 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     fun addressChanged(selected: String, moved: String) {
         if (target != selected) return
         if (moved != selected) {
-            volumeRevision = pollRevision
+            meter = null
             volumeOffline = false
-            refresh()
+            if (!powerOnly) levels.refresh(fresh = true)
             return
         }
         if (changingPower) return
@@ -175,7 +186,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         readPower()
         if (kind == "soundbar") {
             loadOptions(fresh = true)
-            refresh()
+            levels.refresh(fresh = true)
         }
     }
 
@@ -222,94 +233,99 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     private fun refresh(checkInputs: Boolean) {
         if (powerOnly) return
         val id = target
-        val deviceKind = kind
+        if (id.isEmpty() || id == "all") return
+        if (kind == "soundbar") return levels.refresh(fresh = true)
         val revision = ++pollRevision
         main.removeCallbacks(poll)
         fun next() {
             if (revision == pollRevision) main.postDelayed(poll, 4000)
         }
-        if (id.isEmpty() || id == "all") return
-        if (kind == "tv") {
-            val locked = tvControlsLocked
-            if (locked) {
-                showTv(null)
-                next()
-            } else {
-                val cached = if (checkInputs) null else tv?.inputs
-                run(
-                    RemoteWorker.READ,
-                    {
-                        val before = screens.read(id)
-                        val state = tvState(id, cached)
-                        state to screens.observeInput(id, state.selected?.id, before)
-                    },
-                    {
-                        if (revision == pollRevision && !checkInputs) showTv(null)
-                        next()
-                    },
-                ) { (state, screen) ->
-                    if (revision == pollRevision && !changingInput && !tvControlsLocked) {
-                        screenButton.update(screen)
-                        if (tv == null || tv?.selected?.id != state.selected?.id) {
-                            loadOptions(fresh = true)
-                        } else {
-                            if (mode.retryOnPoll) readOption(mode, fresh = false)
-                            if (sleep.retryOnPoll) readOption(sleep, fresh = false)
-                        }
-                        showTv(state, checkInputs)
-                    }
-                    next()
-                }
-            }
-            if (checkInputs) return
-            // A soundbar timeout can take longer than a TV poll. Only a newer completed
-            // volume read supersedes it, otherwise an unreachable bar would never be found.
-            fun volumeResult(value: DeviceVolume?, failed: Boolean) {
-                if (revision <= volumeRevision) return
-                volumeRevision = revision
-                volumeOffline = failed
-                audio = value?.reading
-                if (failed) recent.invalidate(power = false)
-                if (value != null) recent.recordLevel(value.id, value.reading.level, value.reading.muted)
-            }
-            run(
-                RemoteWorker.READ,
-                { tvRemoteVolume(id, locked) },
-                { volumeResult(null, failed = true) },
-            ) { volumeResult(it, failed = false) }
+        val locked = tvControlsLocked
+        if (locked) {
+            showTv(null)
+            next()
         } else {
-            val cached = bar?.inputs?.takeIf { it.isNotEmpty() }
+            val cached = if (checkInputs) null else tv?.inputs
             run(
                 RemoteWorker.READ,
-                { Soundbar(device(id, "soundbar")).status(cached) },
                 {
-                    if (revision == pollRevision) {
-                        barOffline = true
-                        recent.recordPower(id, DevicePower.UNKNOWN)
-                    }
+                    val before = screens.read(id)
+                    val state = tvState(id, cached)
+                    state to screens.observeInput(id, state.selected?.id, before)
+                },
+                {
+                    if (revision == pollRevision && !checkInputs) showTv(null)
                     next()
                 },
-            ) {
-                if (revision == pollRevision) {
-                    // Keep names refreshed by the picker while this status was in flight.
-                    val latest = bar?.inputs
-                    bar =
-                        if (cached != null && latest != null && latest !== cached) it.copy(inputs = latest)
-                        else it
-                    if (barOffline && !sleep.reading) loadOptions()
-                    recent.recordLevel(
-                        id,
-                        it.controls["volume"]?.value?.toIntOrNull(),
-                        it.controls["mute"]?.value.equals("On", true),
-                    )
-                    barOffline = false
+            ) { (state, screen) ->
+                if (revision == pollRevision && !changingInput && !tvControlsLocked) {
+                    screenButton.update(screen)
+                    if (tv == null || tv?.selected?.id != state.selected?.id) {
+                        loadOptions(fresh = true)
+                    } else {
+                        if (mode.retryOnPoll) readOption(mode, fresh = false)
+                        if (sleep.retryOnPoll) readOption(sleep, fresh = false)
+                    }
+                    showTv(state, checkInputs)
                 }
                 next()
             }
         }
+        if (!checkInputs) levels.refresh()
     }
 
-    private val poll = Runnable { refresh() }
+    private val poll = Runnable {
+        if (kind == "soundbar") levels.refresh() else refresh()
+    }
+
+    private fun readLevels(read: VolumeReadback.Read) {
+        val id = target
+        if (kind == "soundbar") return readBar(id, read)
+        val locked = tvControlsLocked
+        val previous = meter
+        run(
+            RemoteWorker.READ,
+            { if (read.obsolete) null else tvRemoteVolume(id, locked, previous) },
+            {
+                if (levels.receive(read, null, it)) {
+                    volumeOffline = true
+                    meter = null
+                    recent.invalidate(power = false)
+                }
+            },
+        ) { value ->
+            if (!levels.receive(read, value?.reading)) return@run
+            volumeOffline = false
+            meter = value
+            if (value != null) recent.recordLevel(value.id, value.reading.level, value.reading.muted)
+            else if (locked && !tvControlsLocked) levels.refresh()
+        }
+    }
+
+    private fun readBar(id: String, read: VolumeReadback.Read) {
+        main.removeCallbacks(poll)
+        val cached = bar?.inputs?.takeIf { it.isNotEmpty() }
+        run(
+            RemoteWorker.READ,
+            { if (read.obsolete) null else Soundbar(device(id, "soundbar")).status(cached) },
+            {
+                if (levels.receive(read, null, it)) {
+                    barOffline = true
+                    recent.recordPower(id, DevicePower.UNKNOWN)
+                    main.postDelayed(poll, 4000)
+                }
+            },
+        ) {
+            if (!levels.receive(read, it?.volume) || it == null) return@run
+            // Keep names refreshed by the picker while this status was in flight.
+            val latest = bar?.inputs
+            bar = if (cached != null && latest != null && latest !== cached) it.copy(inputs = latest) else it
+            if (barOffline && !sleep.reading) loadOptions()
+            recent.recordLevel(id, it.volume.level, it.volume.muted)
+            barOffline = false
+            main.postDelayed(poll, 4000)
+        }
+    }
 
     private fun loadOptions(fresh: Boolean = false) {
         if (powerOnly || tvControlsLocked) return
@@ -432,15 +448,23 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         if (tvControlsLocked || kind == "soundbar" && barOffline || hold?.begin() == false) return
         val id = target
         val deviceKind = kind
-        if (name.startsWith("volume-")) recent.recordLevel(id, null, false)
+        val barKey = deviceKind == "soundbar"
+        val volumeKey = name == "volume-up" || name == "volume-down"
+        if (volumeKey) recent.recordLevel(id, null, false)
+        val feedback = if (barKey && volumeKey) levels.press(name) else null
+        val active = operationActive()
+        val failed = trackKey(name, hold)
         run(
             RemoteWorker.KEY,
-            { if (hold?.active != false) press(id, deviceKind, name) else null },
-            trackKey(name, hold),
+            { if (hold?.active != false && (!barKey || active())) press(id, deviceKind, name) else null },
+            {
+                feedback?.invoke(false)
+                failed(it)
+            },
         ) {
             hold?.complete()
             it?.let(screenButton::update)
-            if (deviceKind == "soundbar") refresh()
+            feedback?.invoke(true)
         }
     }
 
@@ -465,9 +489,23 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     fun volume(action: String) {
         val id = target
+        val output = route ?: return
+        if (kind != "tv" || powerOnly || action !in volumeActions) return
         val locked = tvControlsLocked
+        if (locked && output.output == VolumeOutput.TV) return
+        val active = operationActive()
         recent.invalidate(power = false)
-        run(RemoteWorker.VOLUME, { volume(id, action, locked) }) { result ->
+        val feedback = levels.press(action)
+        run(
+            RemoteWorker.VOLUME,
+            { if (active()) volume(id, action, locked) else null },
+            {
+                feedback(false)
+                message = display(it.userMessage())
+            },
+        ) { result ->
+            feedback(result?.meterDelivered(output) == true)
+            if (result == null) return@run
             message =
                 listOfNotNull(
                         result.soundbarError?.let {
@@ -478,7 +516,6 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                         },
                     )
                     .joinToString(" · ")
-            refresh()
         }
     }
 

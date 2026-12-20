@@ -145,18 +145,100 @@ class PhoneVolumeTest {
     }
 
     @Test
+    fun thePhonePanelAndMatchingHandsetShareStepsAndOneRecheck() {
+        val tv = add("tv", "first")
+        val bar = add("soundbar", "speaker")
+        store.update { selectDevice(it, tv) }
+        val target = checkNotNull(active())
+        assertEquals(bar, target.route.activeBarId)
+        val keys = Queue()
+        val reads = Queue()
+        val main = Queue()
+        val timers = Queue()
+        val published = mutableListOf<Int>()
+        val samples = ArrayDeque<VolumeReadback.Read>()
+        val schedule = { task: Runnable, _: Long -> timers.execute(task) }
+        val handset = VolumeFeedback(schedule, samples::addLast)
+        val panel = VolumePanel(keys, reads, main, schedule, { volume }, published::add)
+        handset.refresh()
+        assertTrue(handset.receive(samples.removeFirst(), VolumeReading(12, 35, false)))
+        val screen = panel.attach(tv, target.route, handset)
+        assertTrue(published.isEmpty())
+        panel.show(target)
+        assertEquals(listOf(34), published)
+        val first = handset.press("down")
+        panel.send("down")
+        assertEquals("10", handset.display.number)
+        assertEquals(listOf(34, 31, 29), published)
+        assertTrue(writes.isEmpty())
+        panel.show(target)
+        assertTrue(reads.pending.isEmpty())
+        first(true)
+        keys.next()
+        main.next()
+        assertEquals(listOf("speaker"), writes)
+        timers.next()
+        assertTrue(timers.pending.isEmpty())
+        assertTrue(handset.receive(samples.removeFirst(), VolumeReading(10, 35, false)))
+        assertTrue(reads.pending.isEmpty())
+        screen.close()
+        assertEquals(1, reads.pending.size)
+        reads.next()
+        main.next()
+        assertEquals(21, published.last())
+        handset.press("up")(true)
+        assertEquals(21, published.last())
+        panel.show(null)
+    }
+
+    @Test
+    fun anUnrelatedRouteNeverReceivesThePanelsPredictedVolume() {
+        val tv = add("tv", "first")
+        val target = checkNotNull(active())
+        val keys = Queue()
+        val reads = Queue()
+        val main = Queue()
+        val timers = Queue()
+        val published = mutableListOf<Int>()
+        val schedule = { task: Runnable, _: Long -> timers.execute(task) }
+        val panel = VolumePanel(keys, reads, main, schedule, { volume }, published::add)
+        val screen = VolumeFeedback(schedule) { error("Read on the wrong remote") }
+        val first = panel.attach("elsewhere", target.route, screen)
+        panel.show(target)
+        reads.next()
+        main.next()
+        assertEquals(listOf(21), published)
+        val changed = panel.attach(tv, VolumeRoute(VolumeOutput.SOUNDBAR, "other"), screen)
+        first.close()
+        panel.send("up")
+        assertEquals(listOf(21, 22), published)
+        assertNull(screen.display.number)
+        assertTrue(writes.isEmpty())
+        keys.next()
+        main.next()
+        assertEquals(listOf("first"), writes)
+        changed.close()
+        panel.show(null)
+        timers.next()
+        assertTrue(reads.pending.isEmpty())
+    }
+
+    @Test
     fun burstWritesDoNotWaitForTheMeterAndOldResultsCannotOverwriteANewRoute() {
         val tv = add("tv", "first")
         val keys = Queue()
         val reads = Queue()
         val main = Queue()
         val levels = mutableListOf<Int>()
-        val panel = VolumePanel(keys, reads, main, { volume }, levels::add)
+        val timers = Queue()
+        val panel = VolumePanel(keys, reads, main, { task, _ -> timers.execute(task) }, { volume }, levels::add)
         panel.show(active())
         repeat(3) { panel.send("up") }
         repeat(3) { keys.next() }
         assertEquals(listOf("first", "first", "first"), writes)
         repeat(3) { main.next() }
+        timers.next()
+        assertTrue(timers.pending.isEmpty())
         assertEquals(1, reads.pending.size)
         reads.next()
         main.next()
@@ -173,6 +255,8 @@ class PhoneVolumeTest {
         panel.show(active())
         reads.next()
         panel.send("down")
+        // The old route displays the requested step before any key can leave the queue.
+        assertEquals(listOf(24, 34, 33), levels)
         add("soundbar", "audio")
         store.update { selectDevice(it, tv) }
         panel.show(active())
@@ -182,13 +266,13 @@ class PhoneVolumeTest {
         level = 18
         reads.next()
         main.next()
-        assertEquals(listOf(24, 34, 18), levels)
+        assertEquals(listOf(24, 34, 33, 18), levels)
         assertEquals(3, writes.size)
         panel.show(active())
         panel.show(null)
         reads.next()
         main.next()
         assertTrue(reads.pending.isEmpty())
-        assertEquals(3, levels.size)
+        assertEquals(listOf(24, 34, 33, 18), levels)
     }
 }

@@ -60,14 +60,13 @@ internal fun SoundbarControls(
     else if (model.power == DevicePower.UNKNOWN && !model.checkingPower && !model.changingPower)
         SettingsNote(stringResource(R.string.bar_unknown_power))
     else if (!enabled) SettingsNote(stringResource(R.string.bar_checking))
-    if (reachable)
+    if (reachable) {
+        val volume = model.volumeDisplay
         Text(
-            stringResource(
-                if (muted) R.string.muted_volume
-                else R.string.level_reading,
-                bar.controls["volume"]?.value ?: "—",
-            )
+            if (muted && volume.change == 0) stringResource(R.string.muted_volume, volume.number ?: "—")
+            else volumeText(volume)
         )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((label, action, icon) in
             listOf(
@@ -97,7 +96,7 @@ internal fun SoundbarControls(
                 Modifier.weight(1f).height(48.dp).shortTapOnly(),
                 keyEnabled,
                 label,
-                fill = if (action == "mute" && muted) litFill else keyFill,
+                fill = if (action == "mute" && muted) offFill else keyFill,
             ) {
                 RemoteIcon(icon)
             }

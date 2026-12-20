@@ -133,6 +133,8 @@ Paired traffic uses the saved certificate pin. A TV session sends its pairing
 credential only to that TV. Never put pairing material, PINs or raw device reports in a bug report.
 
 After a failed power or linked volume read, the open remote can look for a new address.
+A brief interruption or a busy response during a volume check gets one read-only recheck first.
+A full socket timeout, a permission denial or a certificate error skips that recheck.
 DeviceDiscovery checks the saved certificate, settings root and serial number without sending
 pairing credentials. Some soundbars omit the serial from device info and expose it under Speaker
 Information instead. A single match must also answer a power read for a soundbar or a paired
@@ -347,6 +349,18 @@ network address leaves membership intact. Before sending volume up, volume down,
 wake, Lumo checks the selected group and its members against the saved roster. Each member
 receives its own key once. The TV's audio assignment does not add a soundbar to a group.
 If the selected group disappears, Lumo returns to an individual remote.
+
+With **Soundbar** selected, volume taps and meter checks go only to the linked bar. Each press
+sends one key. The number and bar move immediately by one step from the last displayed level,
+within the output’s range. Before the first reading, a signed number shows the requested change.
+When the phone’s volume buttons control the same TV and output, they share this display.
+
+A failed key drops out of the estimate. A quarter of a second after the last command finishes,
+Lumo checks the actual level and mute state. If the device still reports an earlier step in that
+burst, Lumo rechecks once after 750 ms before correcting the display. It never repeats a key
+because of a missed reply. The meter reuses the bar’s range while the remote stays open.
+The TV’s regular power, input and app checks run independently. With **Both** selected, volume
+sync checks that TV speakers are on before comparing levels.
 
 Soundbar mute uses `audio/mute` with a known destination state. TV volume and mute use keys. The TV's reported
 volume can be read-only. An available soundbar can still receive volume commands in TV standby.

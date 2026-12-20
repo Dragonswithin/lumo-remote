@@ -67,7 +67,7 @@ internal fun TvNavigationPad(
         fun open(name: String) { picker = name }
         val density = LocalDensity.current
         val pad = NavigationPadLayout(maxWidth, heightLimit, density, hasAux)
-        val reading = model.audio
+        val volume = model.volumeDisplay
         val largeText = density.fontScale > 1.35f
         val navigating = website?.ready ?: enabled
         val press: (String) -> Unit = if (website != null) website::key else model::key
@@ -114,7 +114,7 @@ internal fun TvNavigationPad(
                             ) {
                                 VolumeMeter(
                                     route,
-                                    reading,
+                                    volume,
                                     Modifier.align(Alignment.CenterStart).width(pad.inset),
                                     showNumber = !largeText,
                                 )
@@ -141,8 +141,8 @@ internal fun TvNavigationPad(
                         }
                 }
             }
-            if (pad.narrow) VolumeMeter(route, reading, Modifier, horizontal = true)
-            else if (largeText && reading?.level != null) Text(volumeText(reading))
+            if (pad.narrow) VolumeMeter(route, volume, Modifier, horizontal = true)
+            else if (largeText && volume.number != null) Text(volumeText(volume))
             val timer = model.sleep.entry?.value
             if (enabled && features.sleep && timer != null && !timer.equals("Off", true))
                 Text(stringResource(R.string.sleep_timer_status, sleepLabel(timer)))
@@ -232,29 +232,29 @@ private fun VolumeKeys(model: DeviceRemoteModel, enabled: Boolean) {
             Triple("mute", stringResource(R.string.label_mute), R.drawable.remote_mute),
             Triple("down", stringResource(R.string.label_volume_down), R.drawable.remote_quieter),
         )) {
-        val active = action == "mute" && model.audio?.muted == true
+        val active = action == "mute" && model.volumeDisplay.reading?.muted == true
         RoundKey(
             name,
             enabled,
             { model.volume(action) },
             sideKeySize,
             modifier = if (model.tvControlsLocked) Modifier.shortTapOnly() else Modifier,
-            fill = if (active) litFill else Color(0xFF34463C),
+            fill = if (active) offFill else Color(0xFF34463C),
             hold = if (model.tvControlsLocked) null else RemoteAction.AUDIO,
         ) {
-            RemoteIcon(icon, Color(0xFFE0F5E4))
-            if (active) KeyCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(10.dp), litInk)
+            RemoteIcon(icon, if (active) keyInk else Color(0xFFE0F5E4))
+            if (active) KeyCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(10.dp))
         }
     }
 }
 
 @Composable
-private fun KeyCheck(modifier: Modifier, ink: Color) {
+private fun KeyCheck(modifier: Modifier) {
     Canvas(modifier) {
         val stroke = 2.dp.toPx()
         val center = Offset(size.width * .32f, size.height * .8f)
-        drawLine(ink, Offset(0f, size.height * .5f), center, stroke)
-        drawLine(ink, center, Offset(size.width, 0f), stroke)
+        drawLine(keyInk, Offset(0f, size.height * .5f), center, stroke)
+        drawLine(keyInk, center, Offset(size.width, 0f), stroke)
     }
 }
 
@@ -279,7 +279,7 @@ private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer:
     val fill =
         when {
             screen.failed -> Color(0xFF965000)
-            screen.off -> Color(0xFFB32636)
+            screen.off -> offFill
             else -> keyFill
         }
     RoundKey(
@@ -297,7 +297,7 @@ private fun AuxiliaryKeys(model: DeviceRemoteModel, enabled: Boolean, openTimer:
         checked = !screen.off,
     ) {
         RemoteIcon(R.drawable.remote_screen, size = 20.dp)
-        if (screen.off) KeyCheck(Modifier.offset(y = (-1.5).dp).size(7.dp, 5.dp), keyInk)
+        if (screen.off) KeyCheck(Modifier.offset(y = (-1.5).dp).size(7.dp, 5.dp))
     }
 }
 

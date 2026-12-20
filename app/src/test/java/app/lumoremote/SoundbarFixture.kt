@@ -127,7 +127,8 @@ internal class SoundbarFixture : DeviceTransport {
         when (folder) {
             "" -> listOf("network", "cast", "picture").forEach { extra(it, "T_MENU_V1") }
             "audio" -> {
-                listOf("volume", "mute", "audio_pin", "unexpected").forEach { extra(it) }
+                listOf("volume", "mute", "audio_pin", "unexpected")
+                    .filter { "audio/$it" !in values }.forEach { extra(it) }
                 extra("bluetooth_pair", "T_ACTION_V1")
             }
             "system" -> {

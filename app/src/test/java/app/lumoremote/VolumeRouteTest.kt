@@ -119,6 +119,28 @@ class VolumeRouteTest {
     }
 
     @Test
+    fun syncSkipsBothLevelReadsWhenTheTvSpeakersAreOff() {
+        val requests = mutableListOf<String>()
+        val network = DeviceTransport { peer, method, path, _ ->
+            assertEquals("tv", peer.host)
+            assertEquals("GET", method)
+            requests += path
+            DeviceReply(json("ITEMS" to JSONArray().put(json("VALUE" to "Off"))), "pin")
+        }
+        val tv = Device(network, Endpoint("tv", 7345, "pin", "paired"))
+        val bar = Device(network, Endpoint("bar", 9000, "pin"))
+        val preview = syncPreview(tv, bar)
+        assertFalse(preview.speakersOn)
+        assertNull(preview.target(50))
+        val controls = VolumeControls()
+        val route = VolumeRoute(VolumeOutput.BOTH, "bar", sync = true)
+        repeat(3) { controls.monitor(tv, bar, route) { true } }
+        assertEquals(List(4) { TV_AUDIO + "tv_speakers" }, requests)
+        controls.monitor(tv, bar, route.copy(output = VolumeOutput.SOUNDBAR, sync = false)) { true }
+        assertEquals(4, requests.size)
+    }
+
+    @Test
     fun monitorDiscardsCanceledOrChangedReadingsAndWaitsForTwoFreshOnesBeforeRetry() {
         val cases = listOf("power_mode", "tv_speakers", "volume", "tv", "bar", "manual", "restart", "none")
         for (cancelAt in cases) {

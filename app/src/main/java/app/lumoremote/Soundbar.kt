@@ -1,6 +1,6 @@
 /**
- * Reads and modifies soundbar inputs and audio on workers. Firmware errors
- * propagate. Nothing is persisted here.
+ * Reads and modifies soundbar inputs and audio on workers. The handset level and controls
+ * come from the same audio reply. Firmware errors propagate. Nothing is persisted here.
  */
 package app.lumoremote
 
@@ -12,6 +12,7 @@ internal data class BarStatus(
     val input: String,
     val inputs: List<BarInput>,
     val controls: Map<String, MenuEntry>,
+    val volume: VolumeReading,
 ) {
     val selected = inputs.singleOrNull { it.source == input } ?: inputs.singleOrNull { it.name == input && input != "" }
     val inputLabel = selected?.label ?: input
@@ -36,10 +37,9 @@ internal class Soundbar(private val device: Device) {
 
     fun status(cachedInputs: List<BarInput>? = null): BarStatus {
         val menu = Menus(device, "soundbar")
+        val audio = menu.items("audio")
         val controls =
-            menu
-                .items("audio")
-                .mapNotNull { (name, item) ->
+            audio.mapNotNull { (name, item) ->
                     if (name !in barSettings || item.live == null) return@mapNotNull null
                     val desc =
                         menu.describe("audio", name, item)
@@ -53,7 +53,9 @@ internal class Soundbar(private val device: Device) {
                     name to desc
                 }
                 .toMap()
-        return BarStatus(device.value(BAR_INPUT).toString(), cachedInputs ?: inputs(), controls)
+        return BarStatus(
+            device.value(BAR_INPUT).toString(), cachedInputs ?: inputs(), controls, audio.volumeReading("soundbar"),
+        )
     }
 
     fun input(id: String): Boolean {

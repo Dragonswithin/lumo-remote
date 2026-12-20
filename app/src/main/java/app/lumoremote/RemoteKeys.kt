@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 
 internal val keyInk = Color(0xFFFAFBF3)
 internal val keyFill = Color(0xFF424A45)
+internal val offFill = Color(0xFFB32636)
 internal val litInk = Color(0xFFB1E7BE)
 internal val litFill = Color(0xFF284535)
 internal val keyShape = RoundedCornerShape(12.dp)

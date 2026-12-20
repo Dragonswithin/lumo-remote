@@ -41,7 +41,7 @@
     <string name="input_settings">Input settings</string>
     <string name="guide_intro">Hold Menu for TV settings, Current input for input settings, or a volume button for TV audio.</string>
     <string name="guide_picture">Tap PIC to choose a picture mode. Hold it for picture settings.</string>
-    <string name="guide_volume">Hold the volume meter to open Volume controls. The screen means TV, the bar with two speakers means soundbar, and the link means both.</string>
+    <string name="guide_volume">Hold the volume meter to open Volume controls. The screen means TV, the bar with two speakers means soundbar, and the link means both. A red Mute button means the sound is muted.</string>
     <string name="choose_home_by_holding">Hold Home to choose a Home input for this button.</string>
     <string name="guide_home">Hold Home to choose what it opens: a TV app, web shortcut or input.</string>
     <string name="guide_soundbar">Hold Current input to rename inputs. Tap Soundbar settings below Soundbar tuning for network, pairing and system controls.</string>
@@ -52,7 +52,7 @@
     <string name="guide_cast_shortcut">Find Chromecast sites in Apps. Keep Lumo open while casting a page. Use Tab or Shift+Tab to move between controls and OK to select.</string>
     <string name="guide_cast_app">Pin Cast an app in Apps → Chromecast. Pick an app in Android each time. Sound stays on your phone. Stop from Android’s sharing indicator or in Lumo.</string>
     <string name="guide_phone">Phone shortcuts open in your phone’s browser, even when the TV is off.</string>
-    <string name="guide_screen">Tap the screen icon to listen with the picture off. A red button with a check means the picture is off. Tap again or press Exit to bring it back. Amber means the TV didn’t confirm the change.</string>
+    <string name="guide_screen">Tap the screen icon to listen with the picture off. The screen button turns red and shows a check when the picture is off. Tap again or press Exit to bring it back. Amber means the TV didn’t confirm the change.</string>
     <string name="guide_sleep">Tap the moon to choose when the TV turns off.</string>
     <string name="input_unconfirmed">The device did not confirm the selected input.</string>
     <string name="keyboard_hint">Select a text box on the TV. Lumo sends text as you type. Use up to 200 English letters, numbers or keyboard symbols. Backspace also deletes on the TV.</string>
@@ -124,6 +124,7 @@
     <string name="label_waiting">Waiting</string>
     <string name="last_seen">Last seen · %1$s</string>
     <string name="level_reading">Volume %1$s</string>
+    <string name="volume_change">Volume change %1$s</string>
     <string name="minutes_short">%1$s min</string>
     <string name="modified_preset">%1$s (modified)</string>
     <string name="muted_level_description">Volume %1$s, muted</string>

@@ -1,5 +1,5 @@
 /**
- * Shows the selected volume output and level on the TV remote. A hold opens Volume controls
+ * Shows the handset's instant number and bar together. A hold opens Volume controls
  * on the UI thread without sending a device command. Missing readings keep the shortcut usable.
  * No blocking work or persistence. The settings screen handles device errors.
  */
@@ -37,16 +37,20 @@ internal val VolumeOutput.meterIcon: Int
         }
 
 @Composable
-internal fun volumeText(reading: VolumeReading) =
+internal fun volumeText(display: VolumeDisplay) =
     stringResource(
-        if (reading.muted) R.string.muted_level_description else R.string.level_reading,
-        reading.level ?: "—",
+        when {
+            display.change != 0 -> R.string.volume_change
+            display.reading?.muted == true -> R.string.muted_level_description
+            else -> R.string.level_reading
+        },
+        display.number ?: "—",
     )
 
 @Composable
 internal fun VolumeMeter(
     route: VolumeRoute,
-    reading: VolumeReading?,
+    display: VolumeDisplay,
     modifier: Modifier,
     horizontal: Boolean = false,
     showNumber: Boolean = true,
@@ -55,7 +59,8 @@ internal fun VolumeMeter(
     val destination =
         stringResource(R.string.volume_route, output) +
             if (route.sync) stringResource(R.string.sync_active) else ""
-    val level = reading?.let { volumeText(it) }
+    val reading = display.reading
+    val level = if (reading != null || display.change != 0) volumeText(display) else null
     val action = RemoteAction.VOLUME
     val label = stringResource(R.string.open_setting, stringResource(action.title))
     val navigate = LocalRemoteNavigation.current
@@ -120,7 +125,7 @@ internal fun VolumeMeter(
         }
         if (showNumber)
             Text(
-                reading?.level?.toString() ?: "—",
+                display.number ?: "—",
                 Modifier.wrapContentWidth(unbounded = true),
                 fontSize = 10.sp,
                 lineHeight = 12.sp,

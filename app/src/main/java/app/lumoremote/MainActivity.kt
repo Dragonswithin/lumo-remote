@@ -342,9 +342,9 @@ class MainActivity : ComponentActivity() {
         val observePower =
             fullRemote || row != null && (page == "settings" || backupPage?.kind == row.kind) ||
                 tv && (page == "apps" || page in tvSettingsPages)
-        LaunchedEffect(id, row?.kind, inForeground, fullRemote, observePower, lanAllowed) {
+        LaunchedEffect(id, row?.kind, row?.volume, inForeground, fullRemote, observePower, lanAllowed) {
             if (inForeground && observePower && lanAllowed)
-                remote.enter(id, row?.kind.orEmpty(), powerOnly = !fullRemote)
+                remote.enter(id, row?.kind.orEmpty(), row?.volume, powerOnly = !fullRemote)
             else remote.leave()
         }
         // Retain editor state during the power check on resume, until the route or device changes.

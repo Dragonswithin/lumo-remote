@@ -5,8 +5,8 @@
  * is shown. Android routes volume keys to an active remote-playback MediaSession, so the session
  * reports PLAYING whenever it is shown; SmartCast cannot report real app playback. The session needs
  * a registered callback, or Android drops its volume adjustments. Presses run on the volume worker
- * through PhoneVolume. Panel reads run independently and coalesce after bursts. Failures are dropped
- * without logging; the next press or check retries. Nothing is persisted.
+ * through PhoneVolume. The panel follows each requested step immediately and reconciles it after
+ * the burst. Failed keys are never replayed. Nothing is logged or persisted.
  */
 package app.lumoremote
 
@@ -50,12 +50,13 @@ internal class TvVolumeKeys(context: Context) {
     private var session: MediaSession? = null
     private var target: PhoneVolumeTarget? = null
     private var provider: VolumeProvider? = null
-    private val panel = VolumePanel(
+    val panel = VolumePanel(
         RemoteWorker.VOLUME.executor,
         RemoteWorker.READ.executor,
         app.mainExecutor,
+        main::postDelayed,
         { RemoteBackend.get(app).phoneVolume },
-    ) { level -> provider?.currentVolume = level }
+    ) { level -> provider?.takeIf { it.currentVolume != level }?.currentVolume = level }
 
     private fun newProvider() = object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 0) {
         private fun send(action: String?) {
@@ -69,16 +70,16 @@ internal class TvVolumeKeys(context: Context) {
 
     /** Main thread only. A missing or changed route retires its provider and every in-flight reply. */
     fun show(selected: PhoneVolumeTarget?) {
-        panel.show(selected)
-        if (selected == target) return
+        if (selected == target) return panel.show(selected)
         target = selected
         provider = null
         session?.release()
         session = null
-        if (selected == null) return
+        if (selected == null) return panel.show(null)
         val active = MediaSession(app, "tv-volume")
         active.setCallback(object : MediaSession.Callback() {}, main)
         active.setPlaybackToRemote(newProvider().also { provider = it })
+        panel.show(selected)
         active.setPlaybackState(
             PlaybackState.Builder()
                 .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)

@@ -3,7 +3,8 @@
  * Home input, volume sync or the phone's volume buttons. Main-thread owner changes never wait for
  * storage or a device. Workers read private preferences and report service start failures without
  * logging identifiers. The worker checks at most every five seconds whether the TV shows an app and
- * hands the answer to TvVolumeKeys on the main thread; stopping the worker releases those buttons.
+ * hands the answer to TvVolumeKeys on the main thread. The visible TV remote can attach its meter
+ * without activating a media session. Stopping the worker releases those buttons.
  */
 package app.lumoremote
 
@@ -166,6 +167,10 @@ internal object RemoteMonitor {
         }
     }
 
+    private fun keys(app: Context) = volumeKeys ?: TvVolumeKeys(app).also { volumeKeys = it }
+
+    fun volumePanel(app: Context) = keys(app).panel
+
     /** Monitor worker only. Device reads stay off the main thread; the session changes on it. */
     private fun checkVolumeKeys(app: Context, current: Int) {
         val target = volumeTarget ?: return
@@ -174,7 +179,7 @@ internal object RemoteMonitor {
         val eligible = runCatching { RemoteBackend.get(app).phoneVolume.showingApp(target) }.getOrDefault(false)
         main.post {
             if (current != task || target !== volumeTarget) return@post
-            (volumeKeys ?: TvVolumeKeys(app).also { volumeKeys = it }).show(target.takeIf { eligible })
+            keys(app).show(target.takeIf { eligible })
         }
     }
 }

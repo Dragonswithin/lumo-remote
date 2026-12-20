@@ -1,31 +1,55 @@
 /**
  * Applies the selected TV volume route and verifies optional synchronization on workers. Calls are
  * serialized against other volume writes. Device failures are reported per output. The monitor
- * retains its last reading only in memory and rechecks the active route before writing.
+ * retains its last reading only in memory and rechecks the active route before writing. The
+ * handset can reuse a bar's display range. Live levels, mute and sync samples are never cached.
  */
 package app.lumoremote
 
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.math.abs
 import kotlin.math.round
+import org.json.JSONObject
 
 private const val BAR_VOLUME_MAX = 35
+internal val volumeActions = setOf("up", "down", "mute")
 
 internal data class VolumeReading(val level: Int?, val maximum: Int, val muted: Boolean)
 
 internal fun PairedDevice.readVolume(transport: DeviceTransport) =
     connect(transport).readVolume(kind)
 
-internal fun Device.readVolume(kind: String): VolumeReading {
-    val items = Menus(this, kind).items("audio")
-    val volume = items["volume"]
+/** Only the visible meter can reuse the same bar's range. Sync and edits always use full metadata. */
+internal fun PairedDevice.meter(transport: DeviceTransport, previous: DeviceVolume?): DeviceVolume {
+    val reading = if (kind == "soundbar" && previous?.id == id) {
+        val live = Menus(connect(transport), kind).liveItems("audio")
+        volumeReading(kind, live["volume"], live["mute"], previousMaximum = previous.reading.maximum)
+    } else readVolume(transport)
+    return DeviceVolume(id, reading)
+}
+
+internal fun Device.readVolume(kind: String): VolumeReading = Menus(this, kind).items("audio").volumeReading(kind)
+
+internal fun Map<String, AdvertisedSetting>.volumeReading(kind: String): VolumeReading {
+    val volume = this["volume"]
+    return volumeReading(kind, volume?.live, this["mute"]?.live, volume?.wire)
+}
+
+private fun volumeReading(
+    kind: String,
+    volume: JSONObject? = null,
+    mute: JSONObject? = null,
+    metadata: JSONObject? = volume,
+    previousMaximum: Int? = null,
+): VolumeReading {
     // Some bars advertise a signed tone-control range for their unsigned volume level.
-    val range = volume?.wire?.takeUnless { kind == "soundbar" && it.optInt("MINIMUM") < 0 }
-    val maximum = range?.optInt("MAXIMUM")?.takeIf { it > 0 }
+    val signed = kind == "soundbar" && (metadata?.optInt("MINIMUM") ?: 0) < 0
+    val maximum = if (signed) BAR_VOLUME_MAX
+        else metadata?.optInt("MAXIMUM")?.takeIf { it > 0 } ?: previousMaximum
     return VolumeReading(
-        volume?.live?.string("VALUE")?.toIntOrNull(),
+        volume?.string("VALUE")?.toIntOrNull(),
         maximum ?: if (kind == "soundbar") BAR_VOLUME_MAX else 100,
-        items["mute"]?.live?.string("VALUE").equals("On", true),
+        mute?.string("VALUE").equals("On", true),
     )
 }
 
@@ -45,8 +69,10 @@ internal fun volumeTarget(
     return round(bar.coerceIn(0, barMax).toDouble() / barMax * balance * tvMax / 100).toInt()
 }
 
-internal fun syncPreview(tv: Device, bar: Device) =
-    SyncPreview(tv.readVolume("tv"), bar.readVolume("soundbar"), tv.speakers())
+internal fun syncPreview(tv: Device, bar: Device): SyncPreview {
+    if (!tv.speakers()) return SyncPreview(volumeReading("tv"), volumeReading("soundbar"), speakersOn = false)
+    return SyncPreview(tv.readVolume("tv"), bar.readVolume("soundbar"), speakersOn = true)
+}
 
 internal class VolumeControls {
     private val lock = ReentrantLock()
@@ -75,7 +101,7 @@ internal class VolumeControls {
 
     fun adjust(action: String, tv: Device, bar: Device?, tvLocked: Boolean, route: VolumeRoute) =
         exclusive {
-            requireInput(action in listOf("up", "down", "mute")) {
+            requireInput(action in volumeActions) {
                 Guidance(R.string.issue_volume_action)
             }
             val key = if (action == "mute") action else "volume-$action"
@@ -158,4 +184,8 @@ internal class VolumeControls {
         }
 }
 
-internal data class VolumeResult(val televisionError: Guidance?, val soundbarError: Guidance?)
+internal data class VolumeResult(val televisionError: Guidance?, val soundbarError: Guidance?) {
+    // When both outputs are selected, the bar is the meter source.
+    fun meterDelivered(route: VolumeRoute) =
+        if (route.output == VolumeOutput.TV) televisionError == null else soundbarError == null
+}
