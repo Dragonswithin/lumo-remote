@@ -135,7 +135,7 @@ export async function checkHandset({devices, ui, tap, until, shell, pkg, capture
   assert.equal(devices.screenOffRequests,before+1);
   assert.equal(await screen(false),bounds);
   await capture('screen-restored');
-  console.log('PASS: screen toggle survives Settings, phone Home and a cold start, then sends one Exit.');
+  console.log('PASS: screen toggle survives Settings, phone Home and a cold start, then sends one restore key.');
 }
 
 export async function checkKeys(context) {

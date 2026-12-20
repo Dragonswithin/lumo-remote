@@ -395,7 +395,7 @@ internal class RemoteBackend(context: Context) {
             return null
         }
         d.key(key, kind)
-        return if (kind == "tv") screens.restored(target) else null
+        return if (kind == "tv") screens.afterKey(target, key) else null
     }
 
     /** shown is the input the TV remote last displayed, saved before Lumo turns the TV off. */

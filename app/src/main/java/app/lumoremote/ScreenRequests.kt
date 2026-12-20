@@ -2,7 +2,8 @@
  * Tracks confirmed screen-off commands on device workers. Firmware has no screen status. DeviceStore
  * saves the request with the TV until a restore, power-off or known input change. Failed commands
  * keep the previous state. Pairing changes invalidate late replies and unsaved flags. Only local
- * state uses the store lock. It is always released before contacting the TV.
+ * state uses the store lock. It is always released before contacting the TV. The dedicated
+ * Screen On action retains its own restore command, separate from navigation keys.
  */
 package app.lumoremote
 
@@ -56,6 +57,9 @@ internal class ScreenRequests(private val store: DeviceStore) {
         if (pending.remove(id) != null || before.off) save(id, epoch, null) else retrySave(id)
     }
 
+    // Exit acknowledges navigation. Keep Screen On available until the picture is restored.
+    fun afterKey(id: String, key: String) = if (key == "exit") read(id) else restored(id)
+
     fun observeInput(id: String, input: String?, started: ScreenReading): ScreenReading = synchronized(store) {
         val latest = read(id)
         if (started.revision != revision || started.epoch != latest.epoch) return latest
@@ -87,6 +91,7 @@ internal class ScreenRequests(private val store: DeviceStore) {
 internal fun RemoteBackend.toggleScreen(id: String, input: String?, wake: Boolean) =
     screens.send(id, input, wake) {
         if (!wake) return@send settings.action(id, "tv", "timers", "blank_screen", "", "")
-        device(id, "tv").key("exit", "tv")
+        // Keep the legacy wake request confined to this TV's acknowledged Blank Screen state.
+        device(id, "tv").presses(listOf(9 to 0))
         true
     }

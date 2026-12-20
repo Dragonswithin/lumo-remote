@@ -74,8 +74,34 @@ class SmartCastProtocolTest {
         assertEquals(11 to 1, TvKey.POWER_ON.codeset to TvKey.POWER_ON.code)
         assertEquals(3 to 2, TvKey.OK.codeset to TvKey.OK.code)
         assertEquals(3 to 7, TvKey.codes("right"))
+        assertEquals(4 to 3, TvKey.codes("exit"))
         assertEquals(2 to 0, TvKey.codes("seek-forward"))
         assertEquals(2 to 1, TvKey.codes("seek-back"))
         assertThrows(IllegalStateException::class.java) { TvKey.codes("invalid") }
+    }
+
+    @Test
+    fun exitSendsOneNativeNavigationPressOnlyToATv() {
+        val endpoint = Endpoint("fixture", SmartCastProtocol.TV_PORT)
+        var requests = 0
+        val transport = DeviceTransport { peer, method, path, body ->
+            requests++
+            assertEquals(endpoint, peer)
+            assertEquals("PUT", method)
+            assertEquals("/key_command/", path)
+            val keys = checkNotNull(body).getJSONArray("KEYLIST")
+            assertEquals(1, keys.length())
+            val key = keys.getJSONObject(0)
+            assertEquals("KEYPRESS", key.getString("ACTION"))
+            assertEquals(4, key.getInt("CODESET"))
+            assertEquals(3, key.getInt("CODE"))
+            DeviceReply(json(), "fixture")
+        }
+        val device = Device(transport, endpoint)
+        assertFalse("exit" in groupKeys)
+        assertThrows(IllegalArgumentException::class.java) { device.key("exit", "soundbar") }
+        assertEquals(0, requests)
+        device.key("exit", "tv")
+        assertEquals(1, requests)
     }
 }

@@ -28,7 +28,7 @@ export function createTuner() {
       } else if (set === 3 && code === 2 && entry) {
         if (/^\d+(-\d+)?$/.test(entry)) tune(entry.includes('-') ? entry : entry+'-1');
         else entry = '';
-      } else if ((set === 4 || set === 9) && code === 0) entry = '';
+      } else if (set === 4 && (code === 0 || code === 3)) entry = '';
     },
   };
 }

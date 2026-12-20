@@ -17,7 +17,7 @@
     <string name="confirm_system_speaker_test_right">Play a test tone from the right speaker?</string>
     <string name="confirm_system_speaker_test_subwoofer">Play a test tone from the subwoofer?</string>
     <string name="confirm_system_subwoofer_pair">Start wireless subwoofer pairing?</string>
-    <string name="confirm_timers_blank_screen">Blank the screen? Audio keeps playing; any key brings the picture back.</string>
+    <string name="confirm_timers_blank_screen">Blank the screen? Audio keeps playing. Tap Screen On to bring the picture back.</string>
     <string name="help_11_point_balance">Fine-tunes the color of grey at 11 brightness levels. It is meant for calibration with a meter.</string>
     <string name="help_active_led_zones">Local dimming lowers the backlight behind dark areas for deeper blacks.</string>
     <string name="help_ad_replacement">When on, Vizio may swap ads on live TV for targeted ones (see Privacy).</string>

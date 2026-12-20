@@ -58,7 +58,9 @@ See [picture compatibility and the 4K RGB warning](picture-compatibility.md#know
 Check the mode name before confirming a reset or deletion. Lumo cancels if the input or mode changes.
 If a save is interrupted, check any preset and values named in the warning.
 
-Tap the **screen icon** to listen with the picture off. Tap again or press **Exit** to get the
+Use **Exit** to close the TV’s on-screen settings menu.
+
+Tap the **screen icon** to listen with the picture off. Tap **Screen On** to bring the
 picture back. A red check means the TV accepted the request. An amber flash means Lumo couldn’t
 confirm it. The TV doesn’t report its screen state, so the indicator can be out of date if you
 used another remote.

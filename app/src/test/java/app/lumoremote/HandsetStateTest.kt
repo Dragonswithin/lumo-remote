@@ -41,6 +41,16 @@ class HandsetStateTest {
     }
 
     @Test
+    fun exitAcknowledgmentKeepsScreenOnAvailableForAnOutstandingBlankRequest() {
+        assertFalse(screens.afterKey(first, "exit").off)
+        val blank = checkNotNull(screens.send(first, "hdmi1", wake = false) { true })
+        assertTrue(blank.off)
+        assertEquals(blank, screens.afterKey(first, "exit"))
+        assertTrue(ScreenRequests(reopen()).read(first).off)
+        assertFalse(screens.afterKey(first, "home").off)
+    }
+
+    @Test
     fun failedCommandsDoNotToggleTheScreenAndAChangedInputClearsIt() {
         assertThrows(IOException::class.java) {
             screens.send(first, "hdmi1", wake = false) { throw IOException() }

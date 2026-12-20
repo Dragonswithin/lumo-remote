@@ -52,7 +52,7 @@
     <string name="guide_cast_shortcut">Find Chromecast sites in Apps. Keep Lumo open while casting a page. Use Tab or Shift+Tab to move between controls and OK to select.</string>
     <string name="guide_cast_app">Pin Cast an app in Apps → Chromecast. Pick an app in Android each time. Sound stays on your phone. Stop from Android’s sharing indicator or in Lumo.</string>
     <string name="guide_phone">Phone shortcuts open in your phone’s browser, even when the TV is off.</string>
-    <string name="guide_screen">Tap the screen icon to listen with the picture off. The screen button turns red and shows a check when the picture is off. Tap again or press Exit to bring it back. Amber means the TV didn’t confirm the change.</string>
+    <string name="guide_screen">Tap the screen icon to listen with the picture off. A red check means the TV accepted the request. Tap the screen icon again to bring the picture back. Amber means the TV didn’t confirm the change.</string>
     <string name="guide_sleep">Tap the moon to choose when the TV turns off.</string>
     <string name="input_unconfirmed">The device did not confirm the selected input.</string>
     <string name="keyboard_hint">Select a text box on the TV. Lumo sends text as you type. Use up to 200 English letters, numbers or keyboard symbols. Backspace also deletes on the TV.</string>
@@ -138,7 +138,7 @@
     <string name="power_off_uncertain">Check whether the TV turned off. If it’s still on, use the power button on the TV.</string>
     <string name="power_on_manually">Use the power button on the TV to turn it on.</string>
     <string name="remote_title">%1$s Remote</string>
-    <string name="screen_unconfirmed">Screen change unconfirmed. Exit restores the picture.</string>
+    <string name="screen_unconfirmed">Screen change unconfirmed. Check the TV before trying again.</string>
     <string name="server_unreachable">Can’t reach %1$s. Check the server and your connection.</string>
     <string name="skip_back">Back 10 seconds</string>
     <string name="skip_forward">Forward 10 seconds</string>

@@ -321,11 +321,15 @@ up to 16 text events per request. Live text accepts up to 200 printable ASCII ch
 | Printable text | 0 | 32–126 |
 | Seek forward, seek back, pause, play | 2 | 0, 1, 2, 3 |
 | Up, down, left, right, OK | 3 | 8, 0, 1, 7, 2 |
-| Back, Home, Menu, Info | 4 | 0, 15, 8, 6 |
+| Back, Exit, Home, Menu, Info | 4 | 0, 3, 15, 8, 6 |
 | Volume up, volume down, mute | 5 | 1, 0, 4 |
 | Channel up, channel down, previous channel | 8 | 1, 0, 2 |
-| Exit | 9 | 0 |
 | Power off, power on | 11 | 0, 1 |
+
+Exit sends a single navigation key (`4/3`) to close native Settings. A successful key reply
+alone cannot confirm that the picture is back. [ScreenRequests.kt](../app/src/main/java/app/lumoremote/ScreenRequests.kt)
+retains the separate `9/0` restore request solely for **Screen On** after an acknowledged
+Blank Screen request. Exit never sends it as a fallback.
 
 ### Playback commands
 

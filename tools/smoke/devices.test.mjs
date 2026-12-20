@@ -198,7 +198,7 @@ test('antenna tunes direct channels, toggles previous and ignores keys on other 
   assert.equal(await send(previous),'7-2');
   assert.equal(await send([0,49],[0,51],[0,8],[0,50],ok),'12-1');
   assert.equal(await send([0,50],[4,0]),'12-1');
-  assert.equal(await send([0,57],[9,0]),'12-1');
+  assert.equal(await send([0,57],[4,3]),'12-1');
   assert.equal(await send([0,55],dash,ok),'12-1');
   assert.equal(await send([0,57]),'9');
   await select('HDMI-2');
