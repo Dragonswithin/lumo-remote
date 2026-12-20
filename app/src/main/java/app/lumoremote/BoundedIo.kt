@@ -7,6 +7,7 @@ package app.lumoremote
 import android.util.AtomicFile
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 
 internal fun InputStream.limited(
@@ -41,6 +42,12 @@ internal interface SavedFile {
     fun read(): ByteArray
 
     fun replace(bytes: ByteArray)
+}
+
+/** Verify critical state before publishing it or relying on a recovery copy for a device edit. */
+internal fun SavedFile.replaceVerified(bytes: ByteArray) {
+    replace(bytes)
+    if (!read().contentEquals(bytes)) throw IOException("Saved state could not be verified.")
 }
 
 internal class PrivateFile(path: File) : SavedFile {

@@ -63,6 +63,18 @@ class DeviceStoreTest {
     }
 
     @Test
+    fun aWriteThatReturnsWithoutSavingNeverPublishesNewPreferences() {
+        val previous = open().saveAutoDimLevel(7)
+        val ignored = object : SavedFile by file {
+            override fun replace(bytes: ByteArray) = Unit
+        }
+        val session = open(ignored)
+        assertThrows(IOException::class.java) { session.saveAutoDimLevel(22) }
+        assertEquals(previous, publicDevices(session.snapshot()))
+        assertEquals(previous, publicDevices(open().snapshot()))
+    }
+
+    @Test
     fun damagedRecordsStayPrivateAndAreNeverReplacedOnRetry() {
         for (record in
             listOf(

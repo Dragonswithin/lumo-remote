@@ -91,6 +91,10 @@ internal class JellyfinSettingsModel(app: Application) : ScreenWorkerModel(app) 
             pinned = buttons.pins.any { it.app == id }
             home = selectedHome == id
             pin = initialPin
+            if (enabled) problems = ServerErrors(
+                player = player.takeIf { it.isNotEmpty() }?.let(::webAddressError),
+                url = apiAddressError(url),
+            )
             advanced = addresses.isNotEmpty()
             ready = true
         }

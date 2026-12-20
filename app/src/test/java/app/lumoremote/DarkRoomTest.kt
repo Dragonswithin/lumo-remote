@@ -77,6 +77,36 @@ class DarkRoomTest {
     }
 
     @Test
+    fun cancelledOrFailedPreviewsReturnToTheSavedSliderAndWindowInAnyLight() {
+        val file = MemoryFile()
+        fun open() = DeviceStore(file, { "fixture" }, { null }, {})
+        val store = open()
+        val saved = store.saveAutoDimLevel(11).autoDimLevel
+        file.fail = true
+        for (dark in listOf(false, true)) {
+            var slider = saved
+            var window = -1f
+            val preview = DimPreview(saved) { level, active ->
+                slider = level
+                window = if (active || dark) DarkRoom.brightness(255, -1f, level) else -1f
+            }
+            preview.show(22)
+            assertEquals(22, slider)
+            assertEquals(0.22f, window, 0f)
+            val requested = checkNotNull(preview.finish())
+            assertThrows(IOException::class.java) { store.saveAutoDimLevel(requested) }
+            assertEquals(11, slider)
+            assertEquals(if (dark) 0.11f else -1f, window, 0f)
+            assertEquals(slider, publicDevices(open().snapshot()).autoDimLevel)
+            preview.show(7)
+            preview.finish() // Lifecycle pause or navigation discards this draft.
+            assertNull(preview.finish())
+            assertEquals(11, slider)
+            assertEquals(if (dark) 0.11f else -1f, window, 0f)
+        }
+    }
+
+    @Test
     fun defaultsOnAndRemembersOneChoiceAcrossDevicesAndRestart() {
         val file = MemoryFile()
         fun open() = DeviceStore(file, { "fixture" }, { null }, {})

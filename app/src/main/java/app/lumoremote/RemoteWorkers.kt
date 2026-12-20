@@ -34,9 +34,25 @@ internal enum class RemoteWorker(val executor: ExecutorService) {
     ARTWORK(Executors.newFixedThreadPool(3)),
 }
 
+/** Capture on the main thread, before queuing work. Leaving and reopening never revives an old request. */
+internal class RequestLifetime {
+    @Volatile private var generation = 0
+
+    fun capture(): () -> Boolean {
+        val request = generation
+        return { generation == request }
+    }
+
+    fun end() {
+        generation++
+    }
+}
+
 internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(app) {
     protected val main = Handler(Looper.getMainLooper())
-    private var generation = 0
+    private val lifetime = RequestLifetime()
+
+    protected fun operationActive() = lifetime.capture()
     var message by mutableStateOf("")
         protected set
 
@@ -67,7 +83,7 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
         failed: (Throwable) -> Unit = { message = display(it.userMessage()) },
         receive: (T) -> Unit = {},
     ) {
-        val ticket = generation
+        val active = operationActive()
         worker.executor.execute {
             val result =
                 try {
@@ -75,7 +91,7 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
                 } catch (error: Exception) {
                     Result.failure(error)
                 }
-            main.post { if (ticket == generation) result.fold(receive, failed) }
+            main.post { if (active()) result.fold(receive, failed) }
         }
     }
 
@@ -84,7 +100,7 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
     }
 
     open fun leave() {
-        generation++
+        lifetime.end()
         launching = null
         message = ""
         main.removeCallbacksAndMessages(null)

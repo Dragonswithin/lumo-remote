@@ -115,7 +115,7 @@ internal class DeviceStore(
             }
             saved.validateGroups(identities)
             if (saved.recoverGroupSelection()) changed = true
-            if (changed) file.replace(saved.toString().toByteArray())
+            if (changed) file.replaceVerified(saved.toString().toByteArray())
             clearLegacy()
             return saved
         } catch (_: Exception) {
@@ -201,6 +201,12 @@ internal class DeviceStore(
     @Synchronized fun snapshot() = state.copyJson()
 
     @Synchronized
+    fun pooledEndpoints() = state.rows("devices").associate { row ->
+        val device = PairedDevice.read(row)
+        device.endpoint.copy(auth = null) to (device.id + "/" + row.string(BACKUP_PAIR))
+    }
+
+    @Synchronized
     fun currentPairing(expected: PairedDevice, epoch: String, serial: String, volumeFor: String?): Boolean {
         if (!state.activeRemote(expected.id, expected.kind, volumeFor)) return false
         val row = state.rows("devices").singleOrNull { it.string("id") == expected.id } ?: return false
@@ -209,6 +215,14 @@ internal class DeviceStore(
 
     private fun JSONObject.tv(id: String) =
         rows("devices").firstOrNull { it.string("id") == id && it.string("kind") == "tv" }
+
+    @Synchronized
+    fun samePairing(tv: PairedDevice, epoch: String): Boolean {
+        val row = state.tv(tv.id) ?: return false
+        return row.string(BACKUP_PAIR) == epoch && PairedDevice.read(row).endpoint == tv.endpoint
+    }
+
+    @Synchronized fun tvEpoch(id: String) = state.tv(id)?.string(BACKUP_PAIR)
 
     // Absence means no outstanding request. An empty string means the input was unknown.
     @Synchronized fun screenOffInput(id: String) = state.tv(id)?.opt(SCREEN_OFF_INPUT) as? String
@@ -257,7 +271,7 @@ internal class DeviceStore(
     fun <T> update(change: (JSONObject) -> T): T {
         val next = state.copyJson()
         val result = change(next)
-        file.replace(next.toString().toByteArray())
+        file.replaceVerified(next.toString().toByteArray())
         state = next
         revision++
         updated()

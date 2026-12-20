@@ -13,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TV_ADMIN_ROUTE = "tv-menu/$TV_ADMIN"
 
@@ -44,7 +43,6 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
     val ipEditor = IpEditor()
     var notice by mutableStateOf("")
         private set
-    private var actionActive = AtomicBoolean()
 
     override fun clearDraft() {
         super.clearDraft()
@@ -52,7 +50,6 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         saveBeforeReset = true
         ipEditor.close()
         notice = ""
-        actionActive.set(false)
         broadcastCheck = null
         castSetup = null
         reviewed = null
@@ -159,9 +156,10 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         if (!canApply(entry.entry, value)) return
         val id = target
         val device = kind
+        val active = operationActive()
         writeSetting(
             entry,
-            { backend.change(id, device, entry.folder, entry.entry.name, value, null) },
+            { backend.settings.change(id, device, entry.folder, entry.entry.name, value, null, active) },
             ::refresh,
         )
     }
@@ -197,14 +195,28 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         val id = target
         val device = kind
         val save = reset && saveBeforeReset
-        val active = AtomicBoolean(true).also { actionActive = it }
+        val active = operationActive()
         progress =
             if (save) uiString(R.string.backup_saving_reset)
             else if (reset) uiString(R.string.label_sending_factory_reset)
             else uiString(R.string.sending_action, titleOf(entry.entry))
         checkingWrite = true
-        work({ backend.action(id, device, entry.folder, entry.entry.name, confirm, name, save, active::get) }) {
-            accepted ->
+        var dispatched = false
+        work(
+            {
+                backend.settings.action(
+                    id, device, entry.folder, entry.entry.name, confirm, name, save,
+                    dispatch = { dispatched = true }, active = active,
+                )
+            },
+            detached = { result ->
+                if (reset && dispatched) {
+                    val message = if (result.getOrNull() == true) R.string.factory_reset_sent
+                        else R.string.factory_reset_uncertain
+                    android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
+                }
+            },
+        ) { accepted ->
             if (reset) {
                 resetResult =
                     if (accepted) uiString(R.string.factory_reset_sent)
@@ -238,12 +250,12 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
         if (!acknowledged || !canConfirm(tv)) return
         val offer = reviewed ?: return
         reviewed = null
-        val active = AtomicBoolean(true).also { actionActive = it }
+        val active = operationActive()
         notice = ""
         castSetup = null
         progress = uiString(R.string.cast_choice_sending)
         checkingWrite = true
-        work({ backend.optInToGoogle(offer, active::get) }) {
+        work({ backend.optInToGoogle(offer, active) }) {
             checkingWrite = false
             castSetup = TvCastSetup(TvTerms.ACCEPTED, true)
             notice = uiString(R.string.cast_choice_confirmed)
@@ -253,10 +265,10 @@ internal class MenuSettingsModel(app: Application) : SettingsEditorModel(app) {
     fun checkCastReceiver() {
         if (busy || route != TV_CAST_MENU || kind != "tv" || castSetup == null) return
         val id = target
-        val active = AtomicBoolean(true).also { actionActive = it }
+        val active = operationActive()
         notice = ""
         progress = uiString(R.string.cast_checking_receiver)
-        work({ backend.checkCastReceiver(id, active::get) }) { mirroring ->
+        work({ backend.checkCastReceiver(id, active) }) { mirroring ->
             notice = uiString(if (mirroring) R.string.cast_receiver_busy else R.string.cast_receiver_ready)
         }
     }

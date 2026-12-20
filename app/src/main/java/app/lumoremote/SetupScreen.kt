@@ -180,7 +180,10 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean) 
     val tv = model.step == SetupStep.TV
     // Adding a discovered TV must never move a pairing button under a tap meant for setup.
     if (tv) SetupWifiLink(model, enabled)
-    LaunchedEffect(visible) { if (visible && model.found == null && !model.searching) model.find() }
+    DisposableEffect(visible, tv) {
+        if (visible && model.found == null && !model.searching) model.find()
+        onDispose(model::stopSearch)
+    }
     if (model.searching)
         StatusMessage(
             stringResource(if (tv) R.string.searching_tvs else R.string.searching_soundbars)
@@ -287,13 +290,17 @@ private fun PinForm(model: SetupModel, enabled: Boolean) {
     val pin = code.text.toString()
     val focus = remember { FocusRequester() }
     val expired = model.pinExpired
-    LaunchedEffect(pin, enabled) {
-        if (enabled && pin.length == 4) {
+    val accepted = model.accepted
+    LaunchedEffect(pin, enabled, expired, accepted) {
+        if (expired || accepted) code.clearText()
+        else if (enabled && pin.length == 4) {
             code.clearText()
             model.saveTv(pin)
         }
     }
-    LaunchedEffect(model.tv?.session, enabled) { if (enabled && !expired) focus.requestFocus() }
+    LaunchedEffect(model.tv?.session, enabled, accepted) {
+        if (enabled && !expired && !accepted) focus.requestFocus()
+    }
     Text(
         stringResource(
             R.string.label_with_detail,
@@ -301,6 +308,11 @@ private fun PinForm(model: SetupModel, enabled: Boolean) {
             model.tv?.host.orEmpty(),
         )
     )
+    if (accepted && !expired) {
+        SettingsNote(stringResource(R.string.pin_accepted_retry))
+        SetupButton(stringResource(R.string.retry_pairing_save), enabled) { model.saveTv("") }
+        return
+    }
     if (!model.busy) {
         if (!expired) Text(stringResource(R.string.pin_prompt))
         else if (model.status.isBlank()) StatusMessage(stringResource(R.string.pin_expired))

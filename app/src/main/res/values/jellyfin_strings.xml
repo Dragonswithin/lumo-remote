@@ -4,12 +4,12 @@
     <string name="api_connected">Phone connected to the server. Save, then open Jellyfin on the TV to sign in.</string>
     <string name="api_key_access">The key grants server access. Lumo uses it to find and control playback on this TV.</string>
     <string name="api_key_memory">Unsaved keys stay in memory. If Android closes Lumo, enter the key again.</string>
-    <string name="api_key_plaintext">HTTP sends the key unencrypted. Use it only on a trusted home network with a private IP or .local name. Internet addresses need HTTPS.</string>
+    <string name="api_https_required">Both addresses need HTTPS. Use a trusted server address. If you change the server address, enter a key for that address before testing or saving.</string>
     <string name="api_key_replacement">Leave blank to keep the saved key for this server address.</string>
     <string name="api_key_steps">1. In Jellyfin, open Dashboard → API Keys.\n2. Create a key named Lumo Remote.\n3. Paste it into the API key field below.</string>
     <string name="discard_server_detail">Your edits and any replacement key will be lost.</string>
     <string name="example_tv_address" translatable="false">https://media.example.org/web/</string>
-    <string name="example_api_address" translatable="false">http://jellyfin.local:8096</string>
+    <string name="example_api_address" translatable="false">https://media.example.org</string>
     <string name="example_tv_ip" translatable="false">192.0.2.10</string>
     <string name="extra_address_help">Lumo checks the paired address for %1$s first. Extra addresses apply only to this TV and server. Separate them with commas and leave out shared router or proxy addresses.</string>
     <string name="addresses_need_tv">Select a TV remote before adding addresses for that TV.</string>

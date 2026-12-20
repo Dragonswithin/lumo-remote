@@ -76,7 +76,8 @@ used another remote.
   Release to stop sending presses. If playback stays paused, tap **Play**. The TV app decides the
   speed. The Play/Pause icon follows your taps and **Stop** sends Back, which can leave the screen.
 - **Jellyfin** — With [playback controls connected](jellyfin.md), the icon follows the player.
-  Drag the timeline to seek without changing the pause state. **Stop** ends the video.
+  Drag the timeline to seek without changing the pause state. **Stop** ends the video. While Lumo
+  checks for the player, wait for the controls or explicitly choose **Use TV keys** to use Back.
 
 ### More TV settings
 
@@ -104,14 +105,16 @@ Use the **gear** for [TV privacy](setup.md#what-changes-on-the-tv), channel cont
 ### Return to the last input
 
 Some TVs always start on the same input, such as HDMI-1, instead of the one you were using. Turn on
-**Settings → Return to the last input** for that TV, and Lumo puts it back for you:
+**Settings → Return to the last input** for that TV to have Lumo restore your source.
 
-- When you turn the TV off with Lumo, Lumo saves the input the remote was showing. An input you pick
-  in Lumo is saved too.
+- On power-off, Lumo remembers the source for each TV that has this setting enabled, including
+  when you turn a group off. Selecting an input in Lumo also updates that TV’s saved source.
+  If the phone can’t save a preference, the power command can still go through. Check the warning.
 - When you turn the TV on with Lumo, or restart it from **System → Reset & admin**, Lumo waits for
   the TV to answer, switches it to the saved input once, and checks again about 10 seconds later.
-- Lumo only follows its own power buttons, so it never checks the TV in the background. If you use
-  another remote, the saved input catches up the next time Lumo turns the TV off.
+- Choosing a new input, app, cast or Home in Lumo cancels an outstanding return. The feature
+  follows Lumo’s own power commands. If you use another remote, the saved input catches up the
+  next time Lumo turns the TV off.
 - If the saved input is hidden or unavailable, Lumo leaves the TV where it started.
 
 The setting starts off and applies only to that TV. Turning it off forgets the saved input.
@@ -194,7 +197,8 @@ you can change how Lumo works on this phone.
 
 - **Auto dim** uses the light sensor to dim Lumo in a dark room. Drag **Dark-room brightness** to
   preview a level from 1% to 30%. It starts at 3%. Lumo keeps a dimmer system setting and leaves
-  brightness alone on phones without a light sensor.
+  brightness alone on phones without a light sensor. If you leave during a preview or the phone
+  can’t save a change, the slider and Lumo’s window return to the last saved level.
 - **Full screen** hides the status and navigation bars. Swipe in from the top or bottom to see them
   briefly. Auto dim and Full screen both start on.
 - **Background controls** can keep [Home and volume sync](apps.md#background-controls) active, and

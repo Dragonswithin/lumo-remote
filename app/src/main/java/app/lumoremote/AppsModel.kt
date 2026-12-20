@@ -247,6 +247,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         if (row?.jellyfin == true) return
         original = (row ?: CustomShortcut("", "", "", "")).editorDraft()
         draft = original
+        if (row != null) errors = row.errors()
         pinNew = true
         dismiss()
     }

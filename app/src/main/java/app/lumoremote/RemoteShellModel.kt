@@ -119,7 +119,8 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
                 if (active.get()) main.postDelayed(search, delay)
             }
             run(
-                RemoteWorker.SETUP,
+                // A slow or disconnected peer must not hold the interactive pairing queue.
+                RemoteWorker.READ,
                 { reconnectDevice(selected, row, active::get) },
                 { retry() },
             ) { host ->

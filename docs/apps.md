@@ -33,7 +33,7 @@ The badge in the corner of the button shows the destination.
 | Blue phone | **Phone browser** | The link opens on your phone, even when the TV is off. |
 
 Enter the domain and path or paste a full address. **Web address** starts with `https://`.
-TV web pages and phone links can also use `http://`. Cast pages require HTTPS.
+TV pages, phone links and Cast pages require HTTPS. Edit any older HTTP links before opening them.
 Leave passwords and API keys out of links. Choose whether to pin the button, then tap **Save shortcut**.
 
 Shortcuts are saved on this phone and can be used on several TVs. Unpinning removes the button
@@ -63,7 +63,8 @@ The switch leaves the TV’s own SmartCast preferences alone.
 
 With TV apps off or [SmartCast terms pending](setup.md#review-smartcast-terms-on-a-tv),
 holding **Home** opens **Home input** instead of **Home app**. Lumo starts with the current input if it qualifies.
-If you’re on SmartCast with no input saved, choose one first.
+If you’re on SmartCast with no input saved, choose one first. This fallback is separate from the
+usual Home choice. Changing or disabling it leaves your usual input or app saved.
 
 - Choose an input and tap **Apply**. **Home** goes there, and Lumo returns there whenever
   SmartCast opens while Lumo is active.
@@ -82,18 +83,23 @@ Select the individual TV. Home also works in a group containing exactly one TV. 
 on the group remote. Background controls pause when there’s nothing to do.
 
 Turn the switch off or tap **Stop** in the notification to end background controls.
-If notifications are off, use the switch.
+If notifications are off, use the switch. If Android can’t save a switch, your choice still applies
+for this session. Tap **Retry** in Background controls to keep the change after a restart.
 
 ### Phone volume buttons
 
 Turn on **Phone volume buttons control the TV** in **Settings → Background controls** to adjust the
 TV with your phone’s volume buttons, even when the phone is locked. The buttons follow the TV only
-while it is on and showing a SmartCast app or cast; on an HDMI input they control the phone. Lumo
+while it is on and showing a SmartCast app or cast. On an HDMI input they control the phone. Lumo
 checks the TV about every five seconds, so the buttons can take a few seconds to switch over. They
 use the TV’s [volume output](settings.md#volume-and-power), so a linked soundbar changes instead.
 SmartCast can’t report whether an app is actually playing, so the buttons stay with the TV while an
 app is open, even when it is paused. Also turn on **Keep controls active in the background** to keep
 this working after you leave Lumo.
+
+In a group, the phone buttons need exactly one TV. If that TV uses a soundbar, include the bar in
+the group too. Otherwise the buttons stay with the phone. With **Both** selected, a press steps
+both outputs while group volume sync is paused.
 
 You can also hold the Lumo Remote icon on your Android home screen to jump straight to
 **Paired devices** or **Apps**.

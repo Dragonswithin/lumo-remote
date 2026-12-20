@@ -28,28 +28,49 @@ internal class RemoteBackend(context: Context) {
     }
 
     private val net = DeviceNetwork(context)
-    private val store = DeviceStore(context) { RemoteMonitor.changed() }
+    private val store = DeviceStore(context, ::devicesChanged)
+
+    private fun devicesChanged() {
+        net.retainPairings(store.pooledEndpoints())
+        RemoteMonitor.changed()
+    }
+
     val screens = ScreenRequests(store)
-    val jellyfin = JellyfinPreferences(store)
     val tvApps = TvAppAccess(store, net)
     val tvHome = TvHome(store, tvApps)
     private val volume = VolumeControls()
     val catalog = Catalog(context.filesDir)
+    private fun refreshArtwork() = catalog.refreshArtwork { customApps(store.snapshot()) }
+    val jellyfin = JellyfinPreferences(store, ::refreshArtwork)
+
     private val standby = SoundbarStandby(SystemClock::elapsedRealtime)
     private val group = GroupRemote(net, Executors.newFixedThreadPool(16), standby)
     private val settingsLock = Any()
     private val filesDir = context.filesDir
-    private fun archive(type: WifiDevice) =
-        SettingsArchive(PrivateFile(File(filesDir, "${type.kind}-settings.json")), type)
-    val tvBackups = SettingsBackups(store, net, archive(WifiDevice.TV), settingsLock)
-    private val soundbarBackups = SettingsBackups(store, net, archive(WifiDevice.SOUNDBAR), settingsLock) { host ->
+    val library = BackupLibrary(
+        PrivateFile(File(filesDir, "tv-settings.json")),
+        PrivateFile(File(filesDir, "soundbar-settings.json")),
+        PrivateFile(File(filesDir, "settings-import.json")),
+    )
+    val tvBackups = SettingsBackups(store, net, library.tv, settingsLock)
+    private val soundbarBackups = SettingsBackups(store, net, library.bar, settingsLock) { host ->
         net.discover(WifiDevice.SOUNDBAR).singleOrNull { it.host == host }?.model.orEmpty()
     }
 
     fun backupsFor(type: WifiDevice) = if (type == WifiDevice.TV) tvBackups else soundbarBackups
     private val launchLock = Any()
     private var nextHome = 0L
-    private val lastInput = LastInput(store, tvApps, launchLock)
+    private val playerHints = PlayerHints()
+    private val lastInput = LastInput(store, tvApps)
+    private val power = PowerCommands(net, standby, lastInput, screens)
+
+    val settings = SettingsCommands(store, net, settingsLock, volume, lastInput, ::backupsFor)
+
+    init {
+        refreshArtwork()
+        net.retainPairings(store.pooledEndpoints())
+        net.watchNetworks()
+    }
 
     private inner class Selection(val state: JSONObject) {
         val selected = state.string("selected")
@@ -101,19 +122,9 @@ internal class RemoteBackend(context: Context) {
 
     fun device(target: String, kind: String) = selection(target).device(kind)
 
-    /** Recheck the individual pairing for each request, including the final write after a slow read. */
-    private fun settingsDevice(target: String, type: WifiDevice): Device {
-        val paired = selection(target).row(type.kind)
-        requireInput(paired.id == target) { Guidance(R.string.issue_remote_changed) }
-        return paired.connect { endpoint, method, path, body ->
-            requireInput(selection(target).row(type.kind) == paired) { Guidance(R.string.issue_remote_changed) }
-            net.exchange(endpoint, method, path, body)
-        }
-    }
-
     fun changeIp(target: String, type: WifiDevice, original: IpSettings, wanted: IpSettings) =
         synchronized(settingsLock) {
-            settingsDevice(target, type).changeIp(type, original, wanted) { host ->
+            settings.device(target, type).changeIp(type, original, wanted) { host ->
                 net.localAddress(host) || store.snapshot().rows("devices").any {
                     it.string("id") != target && it.string("host") == host
                 }
@@ -121,7 +132,7 @@ internal class RemoteBackend(context: Context) {
         }
 
     fun setupWifi(target: String, type: WifiDevice, change: Boolean? = null): SetupWifiStatus {
-        val device = settingsDevice(target, type)
+        val device = settings.device(target, type)
         val wifi = DeviceWifi(device, type)
         if (change == null) return wifi.wifiStatus()
         device.requirePower(type)
@@ -129,25 +140,25 @@ internal class RemoteBackend(context: Context) {
     }
 
     fun checkBroadcast(target: String, type: WifiDevice, previous: SetupWifiStatus) =
-        DeviceWifi(settingsDevice(target, type), type).checkBroadcast(previous)
+        DeviceWifi(settings.device(target, type), type).checkBroadcast(previous)
 
     fun castMenu(target: String): Pair<List<MenuEntry>, TvCastSetup> {
-        val tv = settingsDevice(target, WifiDevice.TV)
+        val tv = settings.device(target, WifiDevice.TV)
         val menu = Menus(tv, "tv")
         val items = menu.items("cast")
         val setup = tv.readCastSetup(target = target, advertised = items[GOOGLE_PRIVACY])
         return menu.browse("cast", items) to setup
     }
 
-    fun castSetup(target: String, terms: TvTerms) = settingsDevice(target, WifiDevice.TV).readCastSetup(terms)
+    fun castSetup(target: String, terms: TvTerms) = settings.device(target, WifiDevice.TV).readCastSetup(terms)
 
     fun optInToGoogle(offer: GoogleOptIn, active: () -> Boolean) =
         synchronized(settingsLock) {
-            settingsDevice(offer.tvId, WifiDevice.TV).optInToGoogle(offer, active)
+            settings.device(offer.tvId, WifiDevice.TV).optInToGoogle(offer, active)
         }
 
     fun checkCastReceiver(target: String, active: () -> Boolean): Boolean {
-        val tv = settingsDevice(target, WifiDevice.TV)
+        val tv = settings.device(target, WifiDevice.TV)
         tv.requirePower()
         val receiver = CastReceiver(tv.peer.host, tv.googleCastId())
         check(active())
@@ -156,13 +167,6 @@ internal class RemoteBackend(context: Context) {
         requireInput(tv.googleCastId() == receiver.id) { Guidance(R.string.issue_remote_changed) }
         return channel.checkReceiver(active)
     }
-
-    fun <T> picture(target: String, writing: Boolean = false, read: PictureModes.() -> T): T =
-        synchronized(settingsLock) {
-            val device = device(target, "tv")
-            if (writing) device.requirePower()
-            PictureModes(device).read().also { if (writing) tvBackups.changed() }
-        }
 
     fun browse(target: String, kind: String, folder: String): List<MenuEntry> {
         val selection = selection(target)
@@ -176,83 +180,7 @@ internal class RemoteBackend(context: Context) {
         else menu.browse(folder)
     }
 
-    fun change(
-        target: String,
-        kind: String,
-        folder: String,
-        name: String,
-        value: String,
-        context: String?,
-    ) =
-        synchronized(settingsLock) {
-            val type = WifiDevice.entries.single { it.kind == kind }
-            val device = settingsDevice(target, type)
-            device.requirePower(type)
-            val menu = Menus(device, kind)
-            fun applySetting(known: AdvertisedSetting? = null) = menu.change(folder, name, value, known) {
-                if (context != null)
-                    requireInput(PictureModes(device).current().context == context) {
-                        Guidance(R.string.issue_picture_context)
-                    }
-            }
-            if (
-                folder == "audio" &&
-                    (kind == "soundbar" && name in barSettings ||
-                        kind == "tv" && name == "tv_speakers")
-            ) {
-                val known =
-                    menu.items(folder)[name]
-                        ?: unavailable(Guidance(R.string.issue_missing_setting))
-                if (kind == "soundbar") volume.exclusive { applySetting(known) }
-                else applySetting(known)
-            } else applySetting()
-        }.also {
-            if (kind == "tv") tvBackups.changed()
-            else if (name !in setOf("mute", "volume", "sleep_timer")) soundbarBackups.changed()
-        }
-
-    fun action(
-        target: String,
-        kind: String,
-        folder: String,
-        name: String,
-        confirmation: String,
-        text: String,
-        saveBeforeReset: Boolean = false,
-        active: () -> Boolean = { true },
-    ) =
-        synchronized(settingsLock) {
-            val type = WifiDevice.entries.single { it.kind == kind }
-            val device = settingsDevice(target, type)
-            device.requirePower(type)
-            val barReset = kind == "soundbar" && "$folder/$name" == BAR_RESET
-            val reset = barReset || kind == "tv" && folder == TV_ADMIN && name == TV_FACTORY_RESET
-            if (saveBeforeReset && reset && confirmation == "RESET") {
-                backupsFor(type).save(target, active, reset = true)
-            }
-            val restart = kind == "tv" && "$folder/$name" == TV_RESTART
-            if (restart)
-                lastInput.poweringOff(target) {
-                    runCatching { device.inputs().singleOrNull { it.selected } }.getOrNull()
-                }
-            Menus(device, kind).action(folder, name, confirmation, text) {
-                requireInput(!saveBeforeReset || active()) {
-                    Guidance(R.string.issue_active_pairing_changed)
-                }
-            }.also {
-                if (restart) lastInput.restarted(target)
-                // A wired soundbar can restart with the same address and certificate, without
-                // asking to pair again. A lost reset reply may also mean it already restarted.
-                if (barReset) store.update { state ->
-                    val row = state.rows("devices").singleOrNull {
-                        it.string("id") == target && it.string("kind") == kind
-                    }
-                    if (row != null && PairedDevice.read(row).endpoint == device.peer) row.put(BACKUP_PAIR, uid())
-                }
-            }
-        }
-
-    fun privacyMenu(target: String) = Menus(settingsDevice(target, WifiDevice.TV), "tv")
+    fun privacyMenu(target: String) = Menus(settings.device(target, WifiDevice.TV), "tv")
 
     fun shortcuts() = shortcuts(store.snapshot())
 
@@ -262,7 +190,7 @@ internal class RemoteBackend(context: Context) {
         store.update { state ->
             selectedDeviceRecord(state, target)
             saveShortcuts(state, draft, catalog.apps().keys)
-        }
+        }.also { refreshArtwork() }
 
     private fun checkedLaunch(target: String): Selection {
         val before = selection(target)
@@ -278,15 +206,21 @@ internal class RemoteBackend(context: Context) {
         return latest
     }
 
-    fun launch(target: String, id: String): Boolean =
-        synchronized(launchLock) {
+    private fun <T> manualLaunch(target: String, action: (Selection, TvChoices.Choice) -> T): T {
+        val tv = selection(target).row("tv")
+        val choice = lastInput.begin(tv.id, tv)
+        return synchronized(launchLock) {
             val current = checkedLaunch(target)
-            launchOnTv(current.tv, id, current.apps())
+            requireInput(current.row("tv") == tv && choice.current()) { Guidance(R.string.issue_remote_changed) }
+            action(current, choice)
         }
+    }
+
+    fun launch(target: String, id: String): Boolean =
+        manualLaunch(target) { current, choice -> launchOnTv(choice.device(net), id, current.apps()) }
 
     fun openWallpaper(target: String, inputId: String): Boolean =
-        synchronized(launchLock) {
-            val before = checkedLaunch(target)
+        manualLaunch(target) { before, choice ->
             val tv = before.tv
             val receiver = CastReceiver(tv.peer.host, tv.googleCastId())
             net.castChannel(receiver).wallpaper {
@@ -294,7 +228,7 @@ internal class RemoteBackend(context: Context) {
                 requireInput(
                     current.members == before.members && current.tv.googleCastId() == receiver.id &&
                         tv.inputs().any { it.id == inputId && it.smartCast && it.availableOnRemote } &&
-                        selection(target).members == before.members
+                        selection(target).members == before.members && choice.current()
                 ) { Guidance(R.string.issue_remote_changed) }
             }
             tv.awaitApp(8) { it.isBackdrop() }
@@ -324,6 +258,7 @@ internal class RemoteBackend(context: Context) {
     ) {
         requireInput(target.isNotBlank() && target != "all") { Guidance(R.string.issue_remote_changed) }
         if (!active()) return
+        val choice = lastInput.begin(target)
         val before = checkedLaunch(target)
         val page = pageId?.let { TvPage.from(shortcuts(before.state), it) }
         if (!active()) return
@@ -338,7 +273,8 @@ internal class RemoteBackend(context: Context) {
                 val latest = pageId?.let { TvPage.from(shortcuts(current.state), it) }
                 requireInput(
                     current.members == before.members && latest?.address == page?.address &&
-                        current.tv.googleCastId() == receiver.id && selection(target).members == before.members
+                        current.tv.googleCastId() == receiver.id && selection(target).members == before.members &&
+                        choice.current()
                 ) { Guidance(R.string.issue_remote_changed) }
             },
             withSound = page != null,
@@ -383,6 +319,12 @@ internal class RemoteBackend(context: Context) {
     fun finishTv(setup: DeviceSetup, token: String, code: String) =
         synchronized(settingsLock) { setup.finishTv(token, code) }
 
+    fun retryDefaults(id: String, active: () -> Boolean): DeviceRoster = synchronized(settingsLock) {
+        val epoch = selectedDeviceRecord(store.snapshot(), id).string(BACKUP_PAIR)
+        applySetupDefaults(store, net, id, epoch, active)
+        roster()
+    }
+
     fun icon(id: String) =
         catalog.icon(
             id,
@@ -406,11 +348,13 @@ internal class RemoteBackend(context: Context) {
             publicDevices(it)
         }
 
-    fun returnLastInput(id: String, enabled: Boolean) =
-        store.update {
+    fun returnLastInput(id: String, enabled: Boolean): DeviceRoster {
+        lastInput.cancel(id)
+        return store.update {
             returnToLastInput(it, id, enabled)
             publicDevices(it)
         }
+    }
 
     fun previewVolume(id: String, barId: String) = selection(id).preview(barId)
 
@@ -433,17 +377,19 @@ internal class RemoteBackend(context: Context) {
     fun sendGroup(key: String, expected: DeviceGroup): List<Delivery> {
         val s = selection("all")
         requireInput(s.targetGroup == expected) { Guidance(R.string.issue_remote_changed) }
-        val results = group.send(s.members, key, expected)
-        if (key.startsWith("power-"))
-            for (delivery in results) if (delivery.error == null) {
-                screens.restored(delivery.id)
-                if (key == "power-on") lastInput.poweredOn(delivery.id)
+        return group.send(s.members, key, expected) { member, wanted ->
+            power.group(member, wanted) {
+                val live = selection("all")
+                live.targetGroup == expected && member in live.members
             }
-        return results
+        }
     }
 
     fun press(target: String, kind: String, key: String): ScreenReading? {
-        val d = device(target, kind)
+        val selected = selection(target)
+        val row = selected.row(kind)
+        val d = if (kind == "tv" && key == "home") lastInput.begin(row.id, row).device(net)
+            else row.connect(net)
         if (key in listOf("mute", "volume-up", "volume-down")) {
             volume.exclusive { d.key(key, kind) }
             return null
@@ -453,16 +399,13 @@ internal class RemoteBackend(context: Context) {
     }
 
     /** shown is the input the TV remote last displayed, saved before Lumo turns the TV off. */
-    fun requestPower(target: String, kind: String, wanted: DevicePower, shown: TvInput? = null): LinkedPower? {
+    fun requestPower(target: String, kind: String, wanted: DevicePower, shown: TvInput? = null): PowerResult {
         val s = selection(target)
         val row = s.row(kind)
-        if (kind == "tv" && wanted == DevicePower.OFF) lastInput.poweringOff(row.id) { shown }
-        val link = standby.request(row, s.volumeBar, wanted, net)
-        if (kind == "tv") {
-            screens.restored(target)
-            if (wanted == DevicePower.ON) lastInput.poweredOn(row.id)
+        return power.request(row, s.volumeBar, wanted, { shown }) {
+            val current = selection(target)
+            current.row(kind) == row && current.volumeBar == s.volumeBar
         }
-        return link
     }
 
     fun followPower(link: LinkedPower, active: () -> Boolean) =
@@ -471,28 +414,9 @@ internal class RemoteBackend(context: Context) {
             active() && s.selected == link.tv.id && s.row("tv") == link.tv && s.volumeBar == link.bar
         }
 
-    fun readPower(target: String, kind: String): PowerReading {
-        fun sample() = runCatching { device(target, kind).power() }.getOrDefault(DevicePower.UNKNOWN)
-        if (kind == "soundbar") return standby.read(target, ::sample)
-        val state = sample()
-        if (kind == "tv" && state == DevicePower.OFF) screens.restored(target)
-        return PowerReading(state)
-    }
+    fun readPower(target: String, kind: String) = power.read(selection(target).row(kind))
 
-    @Volatile private var volumeKeyInputs: List<TvInput>? = null
-
-    /**
-     * Returns the remote whose TV should follow the phone's volume buttons now, or null. Runs on the
-     * monitor worker. The TV must be on and showing a SmartCast app or cast; an HDMI source does not
-     * count.
-     */
-    fun volumeKeysTarget(): String? {
-        val s = Selection(store.snapshot())
-        val tv = runCatching { s.tv }.getOrNull() ?: return null
-        if (tv.power() != DevicePower.ON) return null
-        val inputs = tv.currentInputs(volumeKeyInputs).also { volumeKeyInputs = it }
-        return s.selected.takeIf { volumeKeysApply(DevicePower.ON, inputs) }
-    }
+    val phoneVolume = PhoneVolume(store, net, volume)
 
     fun tvRemoteVolume(target: String, tvLocked: Boolean): DeviceVolume? {
         val s = selection(target)
@@ -529,57 +453,48 @@ internal class RemoteBackend(context: Context) {
                 observed.isBackdrop() -> CHROMECAST
                 else -> apps[app]?.name ?: "App"
             }
+        val selected = inputs.singleOrNull { it.selected }
+        val player = if (selected?.smartCast == true) s.playbackSource { observed } else {
+            if (selected != null) playerHints.forget(tv.peer)
+            PlayerMatch()
+        }
         return TvState(
             inputs,
             app,
             name,
-            s.playbackSource { observed }?.string("id"),
+            player?.profile?.string("id"),
             if (home || namespace.isBlank() || appId.isBlank() || appId.startsWith("hdmi")) null
             else "$namespace/$appId",
+            playbackKnown = player != null,
+            ambiguousPlayer = player?.ambiguous == true,
         )
     }
 
-    fun input(target: String, id: String): Boolean {
-        val confirmed =
-            synchronized(settingsLock) {
-                val tv = device(target, "tv")
-                tv.requirePower()
-                tv.selectInput(id)
-            }
-        val tvId = publicDevices(store.snapshot()).activeTv?.id
-        if (confirmed && tvId != null) lastInput.chosen(tvId, id)
-        return confirmed
-    }
+    fun input(target: String, id: String) = lastInput.select(target, id, settingsLock)
 
     private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): Boolean {
+        playerHints.forget(tv.peer)
         val confirmed = tv.launch(id, apps)
-        if (
-            confirmed &&
-                apps[id]?.payload?.webPage == true &&
-                customApps(store.snapshot()).any { it.id == id && it.jellyfin }
-        ) {
-            store.update { state ->
-                state
-                    .rows("devices")
-                    .find { it.string("kind") == "tv" && PairedDevice.read(it).endpoint == tv.peer }
-                    ?.put("last_jellyfin", id)
-            }
+        if (confirmed && apps[id]?.payload?.webPage == true) {
+            playerHints.launched(tv.peer, store.snapshot(), id, apps.getValue(id).payload.message)
         }
         return confirmed
     }
 
     private fun Selection.playbackSource(
-        foreground: () -> JSONObject = { tv.visibleApp() }
-    ): JSONObject? {
-        val row = row("tv")
-        val paired = state.rows("devices").first { it.string("id") == row.id }
-        if (publicDevices(state).activeTv?.appsAllowed != true) return null
-        return playbackProfile(state, paired.string("last_jellyfin"), foreground)
+        foreground: () -> JSONObject = { tv.visibleApp() },
+    ): PlayerMatch? {
+        val peer = row("tv").endpoint
+        if (publicDevices(state).activeTv?.appsAllowed != true) {
+            playerHints.forget(peer)
+            return PlayerMatch()
+        }
+        return playerHints.resolve(peer, state, foreground)
     }
 
     fun player(target: String, profileId: String): PlayerRead? {
         val s = selection(target)
-        val profile = s.playbackSource()?.takeIf { it.string("id") == profileId } ?: return null
+        val profile = s.playbackSource()?.profile?.takeIf { it.string("id") == profileId } ?: return null
         val name = profile.string("name")
         return try {
             val session =
@@ -598,13 +513,13 @@ internal class RemoteBackend(context: Context) {
     ): PlayingSession? {
         val revision = store.revision
         val s = selection(target)
-        val profile = s.playbackSource()
+        val profile = s.playbackSource()?.profile
         requireInput(profile != null && profile.string("id") == expected.profileId) {
             Guidance(R.string.issue_server_changed)
         }
         return Jellyfin.control(profile, s.playbackTarget(expected.profileId), command, expected) {
                 store.revision == revision &&
-                    s.playbackSource()?.string("id") == expected.profileId &&
+                    s.playbackSource()?.profile?.string("id") == expected.profileId &&
                     store.revision == revision
             }
             ?.copy(profileId = expected.profileId, serverName = expected.serverName)
@@ -693,6 +608,8 @@ internal data class TvState(
     val appName: String,
     val playbackProfileId: String?,
     val foregroundApp: String?,
+    val playbackKnown: Boolean = true,
+    val ambiguousPlayer: Boolean = false,
 ) {
     val selected = inputs.singleOrNull { it.selected }?.takeIf { it.enabledOnRemote }
     val smartCast = selected?.smartCast == true

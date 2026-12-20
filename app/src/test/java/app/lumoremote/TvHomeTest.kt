@@ -337,11 +337,12 @@ class TvHomeTest {
         apps.setEnabled(id, false)
         assertEquals("hdmi2", active().returnInput)
         home.choose(id, "tuner")
-        apps.setEnabled(id, true)
         assertEquals("tuner", active().returnInput)
+        apps.setEnabled(id, true)
+        assertEquals("hdmi2", active().returnInput)
         store.update { it.releaseHomeInput(id) }
         assertNull(active().returnInput)
-        assertEquals("tuner", active().homeInput)
+        assertEquals("hdmi2", active().homeInput)
         home.choose(id, "hdmi1")
         apps.setEnabled(id, false)
         home.choose(id, "")
@@ -351,8 +352,8 @@ class TvHomeTest {
         apps.setEnabled(id, false)
         home.choose(id, "")
         apps.setEnabled(id, true)
-        assertNull(active().returnInput)
-        assertFalse(active().homePrefersInput)
+        assertEquals("hdmi1", active().returnInput)
+        assertTrue(active().homePrefersInput)
     }
 
     @Test

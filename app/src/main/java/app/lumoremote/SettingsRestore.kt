@@ -111,7 +111,7 @@ internal class SettingsRestore(
     private fun selectMode(plan: RestorePlan, requested: List<RestoreField>) {
         val name = checkNotNull(plan.source.pictureMode)
         val original = checkNotNull(plan.preset)
-        val modes = PictureModes(device)
+        val modes = PictureModes(device, PictureRecovery(device, archive, owner, presets, guard))
         if (plan.newMode != null) {
             val levels = requested.map { it.saved }
                 .filter { it.folder == "picture" && it.kind == ControlKind.RANGE }
@@ -131,11 +131,8 @@ internal class SettingsRestore(
         // The user requested this switch. Only now can we read the destination mode's own
         // settings. Do not switch away to collect any other modes.
         if (plan.newMode == null && requested.any { it.saved.modeDependent }) {
-            val target = device.scanSettings(owner.type, presets, pictureOnly = true)
-            requireInput(target.input == plan.input && target.preset.equals(name, true)) {
-                Guidance(R.string.issue_picture_context)
-            }
-            guard()
+            val paths = requested.map { it.saved }.filter { it.modeDependent }.map { it.path }.toSet()
+            val target = device.recoveryScan(plan.input, name, paths, presets, guard)
             archive.save(target.copyFor(owner, CopyKind.BEFORE_RESTORE))
         }
     }

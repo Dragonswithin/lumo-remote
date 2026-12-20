@@ -11,6 +11,13 @@ package app.lumoremote
 import org.json.JSONObject
 
 internal const val HOME_INPUT = "home_input"
+internal const val HOME_FALLBACK = "restricted_home_input"
+
+/** Old records share one input. Only an explicit fallback edit adds a separate restricted choice. */
+internal fun JSONObject.effectiveHomeInput(): String? {
+    val restricted = !optBoolean(TV_APPS_ENABLED, true) || optBoolean(TV_TERMS_PENDING)
+    return opt(if (restricted && has(HOME_FALLBACK)) HOME_FALLBACK else HOME_INPUT) as? String
+}
 
 /** Saved with the TV when its input was chosen as Home while TV apps were allowed. */
 internal const val HOME_PREFERS_INPUT = "home_prefers_input"
@@ -23,7 +30,7 @@ internal fun List<TvInput>.homeInputs(): List<TvInput> =
     filter { it.homeEligible }.distinctBy { it.id }.withDistinctLabels()
 
 internal fun JSONObject.startHomeInput(inputs: List<TvInput>) {
-    if (has(HOME_INPUT)) return
+    if (has(HOME_INPUT) || has(HOME_FALLBACK)) return
     val current = inputs.singleOrNull { it.selected } ?: return
     if (current.homeEligible) put(HOME_INPUT, current.id)
 }
@@ -63,7 +70,7 @@ internal class TvHome(private val store: DeviceStore, private val apps: TvAppAcc
         val inputs = tv.inputs()
         if (
             restricted &&
-                !row(saved, id).has(HOME_INPUT) &&
+                row(saved, id).effectiveHomeInput() == null &&
                 inputs.singleOrNull { it.selected }?.homeEligible == true
         ) {
             store.update { state ->
@@ -91,26 +98,25 @@ internal class TvHome(private val store: DeviceStore, private val apps: TvAppAcc
             }
         }
         store.update { state ->
-            selectedTv(state, id)
+            requireInput(selectedTv(state, id).appsAllowed != restricted) { Guidance(R.string.issue_remote_changed) }
             val latest = row(state, id)
             requireInput(PairedDevice.read(latest).endpoint == tv.peer) {
                 Guidance(R.string.issue_remote_changed)
             }
-            latest.put(HOME_INPUT, choice)
-            // A restricted TV's fallback applies only until its apps return.
-            if (!restricted) latest.put(HOME_PREFERS_INPUT, true)
-            else if (choice.isEmpty()) latest.remove(HOME_PREFERS_INPUT)
+            if (restricted) latest.put(HOME_FALLBACK, choice)
+            else latest.put(HOME_INPUT, choice).put(HOME_PREFERS_INPUT, true)
         }
     }
 
     fun go(tv: RemoteDevice, automatic: Boolean, active: () -> Boolean): Boolean {
-        val choice = tv.returnInput ?: return false
-        if (automatic && HomePause.appliesTo(tv.id) || !active()) return false
+        if (tv.returnInput == null || automatic && HomePause.appliesTo(tv.id) || !active()) return false
+        val request = if (automatic) null else apps.choices.begin(tv.id)
+        val choice = tv.returnInput
         val saved = store.snapshot()
         val latest = selectedTv(saved, tv.id)
         requireInput(latest.returnInput == choice) { Guidance(R.string.issue_remote_changed) }
         val paired = PairedDevice.read(row(saved, tv.id))
-        val device = apps.device(tv.id)
+        val device = if (request == null) apps.device(tv.id) else apps.device(request)
         device.requirePower()
         val sources = device.inputs()
         val source = sources.singleOrNull { it.selected }

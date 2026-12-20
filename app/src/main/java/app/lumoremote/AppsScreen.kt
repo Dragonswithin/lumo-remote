@@ -295,8 +295,10 @@ private fun ShortcutRow(
             if (site.isEmpty()) stringResource(R.string.label_edit_to_fix_this_address)
             else stringResource(R.string.label_with_detail, destination, site)
         )
-        if (shortcut.jellyfin && shortcut.serverHost.isNotEmpty())
-            SettingsNote(stringResource(R.string.server_host, shortcut.serverHost))
+        if (shortcut.jellyfin) {
+            if (shortcut.serverHost.isEmpty()) SettingsNote(stringResource(R.string.api_https_required))
+            else SettingsNote(stringResource(R.string.server_host, shortcut.serverHost))
+        }
         if (id == model.home) SettingsNote(stringResource(R.string.label_home_app))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SettingsButton(

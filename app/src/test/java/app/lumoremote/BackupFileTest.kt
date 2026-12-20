@@ -78,14 +78,17 @@ class BackupFileTest {
     @Test
     fun loadingMergesByIdNewestFirstAndRefusesToOverfill() {
         val file = MemoryFile()
-        val archive = SettingsArchive(file)
+        val library = BackupLibrary(file, MemoryFile(), MemoryFile())
+        val archive = library.tv
+        fun import(incoming: List<SettingsCopy>) =
+            library.merge(encodeBackupFile(mapOf(WifiDevice.TV to incoming))).added
         archive.save(tvCopy('1', created = 1000))
-        assertEquals(1, archive.import(listOf(tvCopy('1', created = 1000), tvCopy('2', created = 3000))))
-        assertEquals(0, archive.import(listOf(tvCopy('2', created = 3000))))
+        assertEquals(1, import(listOf(tvCopy('1', created = 1000), tvCopy('2', created = 3000))))
+        assertEquals(0, import(listOf(tvCopy('2', created = 3000))))
         assertEquals(listOf('2', '1').map { it.toString().repeat(32) }, SettingsArchive(file).all().map { it.id })
         val before = file.read()
         val many = (1..96).map { tvCopy('f', created = it.toLong()).copy(id = "%032x".format(it + 16)) }
-        val failure = assertThrows(IllegalArgumentException::class.java) { archive.import(many) }
+        val failure = assertThrows(IllegalArgumentException::class.java) { import(many) }
         assertEquals(Guidance(R.string.backup_full), (failure as GuidedFailure).reason)
         assertArrayEquals(before, file.read())
         assertTrue(SettingsArchive(file).all().size == 2)

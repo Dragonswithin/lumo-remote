@@ -8,10 +8,16 @@ package app.lumoremote
 import java.net.URI
 import java.net.URISyntaxException
 
+/** For a validated HTTPS URI, default port and host case do not change the origin. */
+internal fun URI.httpsOrigin(): String {
+    val suffix = if (port == -1 || port == 443) "" else ":$port"
+    return "https://${host.lowercase()}$suffix"
+}
+
 internal class TvPage private constructor(val name: String, val address: String) {
     private val origin = URI(address)
     val site: String = origin.rawAuthority
-    val webOrigin: String = "https://${site.lowercase()}"
+    val webOrigin: String = origin.httpsOrigin()
 
     fun allowsNavigation(url: String): Boolean {
         val next =
@@ -20,14 +26,9 @@ internal class TvPage private constructor(val name: String, val address: String)
             } catch (_: URISyntaxException) {
                 return false
             }
-        return next.scheme.equals("https", ignoreCase = true) &&
-            next.rawUserInfo == null &&
-            next.host.equals(origin.host, ignoreCase = true) &&
-            next.portOrDefault() == origin.portOrDefault() &&
-            !next.rawAuthority.endsWith(':')
+        return next.scheme.equals("https", ignoreCase = true) && next.rawUserInfo == null &&
+            next.host != null && !next.rawAuthority.endsWith(':') && next.httpsOrigin() == webOrigin
     }
-
-    private fun URI.portOrDefault() = if (port == -1) 443 else port
 
     companion object {
         fun from(shortcuts: ShortcutList, id: String): TvPage {

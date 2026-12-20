@@ -9,8 +9,6 @@
     <!-- Pair and control SmartCast equipment on Android 17 and later. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
-    <!-- Keep multicast DNS discovery available during a device search. -->
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Keep optional background controls and an approved app share running outside Lumo. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Declare background polling and control of a paired device. -->

@@ -7,7 +7,11 @@ package app.lumoremote
 
 import java.util.concurrent.ConcurrentHashMap
 
-internal data class PowerReading(val state: DevicePower, val enteringStandby: Boolean = false)
+internal data class PowerReading(
+    val state: DevicePower,
+    val enteringStandby: Boolean = false,
+    val memorySaved: Boolean = true,
+)
 
 /** Capture the actual pair at the time of the TV command. A later switch cannot redirect it. */
 internal class LinkedPower(val tv: PairedDevice, val bar: PairedDevice, val wanted: DevicePower)

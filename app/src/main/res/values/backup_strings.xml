@@ -114,4 +114,8 @@
     <string name="backup_group_total">%1$s · %2$d of %3$d</string>
     <string name="backup_expand">Show %1$s settings</string>
     <string name="backup_collapse">Hide %1$s settings</string>
+    <string name="backup_picture_interrupted">A picture edit on %1$s may have left %2$s changed on %3$s. Review the saved levels before restoring. Nothing changes until you confirm.</string>
+    <string name="backup_mode_incomplete">The TV switched picture modes, but Lumo couldn’t save every selected level for recovery. No further settings were sent. Check the preset and try again.</string>
+    <string name="backup_file_counts">TV copies · %1$d | Soundbar copies · %2$d</string>
+    <string name="backup_import_pending">Lumo couldn’t finish checking an interrupted import. Free up space and reopen saved settings to try again.</string>
 </resources>

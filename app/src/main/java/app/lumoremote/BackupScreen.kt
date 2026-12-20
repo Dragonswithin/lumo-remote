@@ -7,8 +7,6 @@
 package app.lumoremote
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,7 +43,9 @@ internal fun BackupOffer(model: BackupModel, target: String, navigate: (String) 
     val copy = suggestion.copy
     ConfirmAction(
         stringResource(if (model.soundbar) R.string.bar_backup_found else R.string.backup_found),
-        stringResource(R.string.backup_found_detail, target, settingCount(copy.settings.size), copy.description()),
+        if (suggestion.recovery)
+            stringResource(R.string.backup_picture_interrupted, target, copy.pictureMode.orEmpty(), copy.input)
+        else stringResource(R.string.backup_found_detail, target, settingCount(copy.settings.size), copy.description()),
         stringResource(R.string.backup_review),
         { model.answer(suggestion, false, navigate) },
         { model.answer(suggestion, true, navigate) },
@@ -54,7 +54,13 @@ internal fun BackupOffer(model: BackupModel, target: String, navigate: (String) 
 }
 
 @Composable
-internal fun BackupScreen(model: BackupModel, target: String, back: () -> Unit) {
+internal fun BackupScreen(
+    model: BackupModel,
+    target: String,
+    save: (String) -> Unit,
+    load: () -> Unit,
+    back: () -> Unit,
+) {
     val plan = model.plan
     val report = model.report
     val list = plan == null && report == null
@@ -74,40 +80,37 @@ internal fun BackupScreen(model: BackupModel, target: String, back: () -> Unit) 
         SettingsNote(stringResource(R.string.backup_target, target))
         if (model.busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            StatusMessage(model.progress)
+            StatusMessage(if (model.documents.busy) stringResource(R.string.backup_file_working) else model.progress)
         }
+        StatusMessage(model.documents.message)
         StatusMessage(model.message)
         when {
             plan != null -> RestoreChoices(model, plan, target)
             report != null -> RestoreSummary(report, model::list)
-            else -> BackupList(model)
+            else -> BackupList(model, save, load)
         }
     }
 }
 
 @Composable
-private fun BackupFilePanel(model: BackupModel) {
-    val save =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-            it?.let(model::exportTo)
-        }
-    val load =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importFrom) }
+private fun BackupFilePanel(model: BackupModel, save: (String) -> Unit, load: () -> Unit) {
+    val inventory = model.documents.inventory
     SettingsPanel {
         SettingsNote(stringResource(R.string.backup_file_hint))
+        SettingsNote(stringResource(R.string.backup_file_counts, inventory.tv.size, inventory.bar.size))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SettingsButton(
                 stringResource(R.string.backup_file_save),
                 {
                     val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
-                    save.launch("lumo-remote-settings-$day.json")
+                    save("lumo-remote-settings-$day.json")
                 },
                 Modifier.weight(1f),
-                enabled = !model.busy && model.copies.isNotEmpty(),
+                enabled = !model.busy && inventory.count > 0,
             )
             SettingsButton(
                 stringResource(R.string.backup_file_load),
-                { load.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                load,
                 Modifier.weight(1f),
                 enabled = !model.busy,
             )
@@ -116,7 +119,7 @@ private fun BackupFilePanel(model: BackupModel) {
 }
 
 @Composable
-private fun BackupList(model: BackupModel) {
+private fun BackupList(model: BackupModel, save: (String) -> Unit, load: () -> Unit) {
     var deleting by remember { mutableStateOf<SettingsCopy?>(null) }
     val destination = model.destination
     val bar = model.soundbar
@@ -155,7 +158,7 @@ private fun BackupList(model: BackupModel) {
                 SettingsNote(stringResource(if (bar) R.string.bar_backup_apply_hint else R.string.backup_apply_hint))
             }
         }
-        item { BackupFilePanel(model) }
+        item { BackupFilePanel(model, save, load) }
         if (model.copies.isEmpty() && !model.busy) item { SettingsNote(stringResource(R.string.backup_no_copies)) }
         for (section in listOf(original, sameModel, R.string.backup_other)) {
             val group = copies[section] ?: continue

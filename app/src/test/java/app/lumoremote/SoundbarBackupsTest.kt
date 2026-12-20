@@ -121,7 +121,7 @@ class SoundbarBackupsTest {
         assertNull(observe())
         assertEquals(reads, bar.reads.size)
         bar.values["audio/bass"] = 4
-        backups.changed()
+        backups.changed(target)
         assertNull(observe())
         assertEquals("4", archive.all().first().settings.single { it.path == "audio/bass" }.value)
         assertEquals(copy, archive.all().last())
@@ -135,17 +135,17 @@ class SoundbarBackupsTest {
         bar.values["audio/bass"] = 0
         bar.values["input/digital"] = ""
         repeat(3) {
-            backups.changed()
+            backups.changed(target)
             observe()
             assertEquals(2, archive.all().size)
             assertEquals(before, archive.all().last())
         }
         bar.missing = "system/local_time_settings"
-        backups.changed()
+        backups.changed(target)
         observe()
         assertTrue(before in archive.all())
         bar.missing = ""
-        backups.changed()
+        backups.changed(target)
         observe()
         assertEquals(listOf(0, 0), archive.all().map { it.missed })
         assertEquals(2, restore(preview(before)).updated)
@@ -157,7 +157,7 @@ class SoundbarBackupsTest {
         val moved = "other-address"
         store.update { moveDeviceAddress(it, selectedDeviceRecord(it, target, type), moved, bar.number) }
         bar.peer = bar.peer.copy(host = moved)
-        backups.changed()
+        backups.changed(target)
         assertNull(observe())
         val before = backups.save(target, { true }, reset = true)
         assertEquals(moved, backups.sourceAddresses()[before.owner.identity])

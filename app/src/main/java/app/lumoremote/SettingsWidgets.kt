@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.roundToInt
 
 internal val panelFill = Color(0xFF1B221E)
@@ -293,6 +295,16 @@ private fun DimLevelSlider(
                 DarkRoom.LEVELS.first.toFloat()..DarkRoom.LEVELS.last.toFloat(),
             )
         }
+    val current = rememberUpdatedState(show)
+    val preview = remember(slider) {
+        DimPreview(saved) { level, active ->
+            slider.value = level.toFloat()
+            current.value(level, active)
+        }
+    }
+    LifecycleResumeEffect(preview, enabled) {
+        onPauseOrDispose { preview.finish() }
+    }
     val title = stringResource(R.string.auto_dim_level)
     val value = stringResource(R.string.auto_dim_level_value, slider.value.roundToInt())
     Column(
@@ -312,21 +324,14 @@ private fun DimLevelSlider(
         }
         Slider(
             slider,
-            onValueChange = {
-                slider.value = it.roundToInt().toFloat()
-                show(it.roundToInt(), true)
-            },
+            onValueChange = { preview.show(it.roundToInt()) },
             modifier =
                 Modifier.fillMaxWidth().semantics {
                     contentDescription = title
                     stateDescription = value
                 },
             enabled = enabled,
-            onValueChangeFinished = {
-                val chosen = slider.value.roundToInt()
-                show(chosen, false)
-                save(chosen)
-            },
+            onValueChangeFinished = { preview.finish()?.let(save) },
         )
         SettingsNote(stringResource(R.string.auto_dim_level_detail))
     }

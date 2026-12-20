@@ -403,17 +403,18 @@ internal class Menus(val device: Device, private val kind: String) {
     }
 }
 
-internal fun Device.enableQuickStart(): Boolean {
+internal fun Device.enableQuickStart(): QuickStartState {
     val menu = Menus(this, "tv")
     return try {
-        val mode = menu.items("system")["power_mode"] ?: return false
+        val mode = menu.items("system")["power_mode"] ?: return QuickStartState.UNAVAILABLE
+        if (mode.live == null) return QuickStartState.UNVERIFIED
         val quick =
             menu.describe("system", "power_mode", mode)?.choices?.find {
                 it.replace(" ", "").equals("QuickStart", ignoreCase = true)
-            } ?: return false
-        menu.change("system", "power_mode", quick, mode) == quick
+            } ?: return QuickStartState.UNAVAILABLE
+        if (menu.change("system", "power_mode", quick, mode) == quick) QuickStartState.VERIFIED
+        else QuickStartState.UNVERIFIED
     } catch (_: Exception) {
-        // Some TVs expose system settings only after the setup Wi-Fi handoff.
-        false
+        QuickStartState.UNVERIFIED
     }
 }

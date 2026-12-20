@@ -43,7 +43,12 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
     fun resetAdvertisingId() {
         if (busy || snapshot?.resetAdvertisingId != true) return
         val target = deviceId
-        work({ RemoteBackend.get(getApplication()).action(target, "tv", TV_ADS, RESET_AD_ID, "", "") }) {
+        val active = operationActive()
+        work({
+            RemoteBackend.get(getApplication()).settings.action(
+                target, "tv", TV_ADS, RESET_AD_ID, "", "", active = active,
+            )
+        }) {
             status = uiString(if (it) R.string.ad_reset_sent else R.string.action_disconnected)
         }
     }
@@ -66,7 +71,7 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
                             }
                         }
                         .mapKeys { it.key.name }
-                if (changes.isNotEmpty()) backend.tvBackups.changed()
+                if (changes.isNotEmpty()) backend.tvBackups.changed(target)
                 val terms =
                     runCatching { backend.tvApps.check(target) }.getOrDefault(TvTerms.UNKNOWN)
                 menu.privacy(terms = terms) to messages

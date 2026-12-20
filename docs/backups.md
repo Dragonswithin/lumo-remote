@@ -29,19 +29,23 @@ Use **Automatic backups** on each device’s backup page to turn automatic copie
 - **Soundbar** — Settings apply across inputs. Lumo keeps the latest settings and the previous
   distinct set. It checks while you use the bar’s remote or a TV remote linked to the bar for volume.
 
-Lumo also checks for a daily copy while you use the remote. To make sure two modes are saved now,
+If a setting is temporarily unavailable, Lumo keeps a prior automatic copy covering the missing
+value when it rotates the copies. Lumo also checks for a daily copy while you use the remote. To make sure two modes are saved now,
 select the first mode and tap **Save a copy now**, then repeat for the second.
 
 ## Keep copies outside Lumo
 
 On either backup page, tap **Save copies to a file** and choose a location in Android’s file picker,
 such as a cloud folder. One file holds every saved TV and soundbar copy, including input names, but
-no pairing codes, passwords or keys. Save it again after making copies you want to keep.
+no pairing codes, passwords or keys. The counts include both types even if one has no copies.
+The file operation can finish while a remote reconnects. Check its result on either backup page.
+Save the file again after making copies you want to keep.
 
 After reinstalling Lumo or clearing its storage, pair your devices again, open either backup page
-and tap **Load copies from a file**. Lumo adds copies it doesn’t already have and leaves the rest
-alone. A file from another app, or a damaged file, is refused without changing anything. When you
-next open a device’s remote, Lumo recognizes it and offers to restore its settings.
+and tap **Load copies from a file**. Lumo checks both sections before adding new copies.
+A damaged file is refused. If an import was interrupted, Lumo checks both archives on reopening
+and completes or rolls back the import. Leave room for both types of copy. On a newly paired
+remote, Lumo offers matching imported settings even if it already made an automatic copy.
 
 ## Restore a copy
 
@@ -73,8 +77,11 @@ if you need it. Calibration can look different even on another TV of the same mo
   the restore stops. Check the input, signal and [available picture controls](picture-compatibility.md).
 
 Some TVs require an edit before they can save a new mode. Lumo may temporarily change one selected
-picture level and restore it on the starting preset. The TV may mark the preset with an asterisk.
-Restoring an earlier copy leaves any newly created mode on the TV.
+picture level and restore it on the starting preset. Before making a temporary change, Lumo
+saves that preset under **Before restore**, even if automatic copies are off. If the TV can’t
+confirm the rollback, check that copy on the same input. When restoring an existing mode,
+Lumo stops if it can’t save the selected levels for recovery. The TV may mark an edited preset
+with an asterisk. Restoring an earlier copy leaves any newly created mode on the TV.
 
 ### Copy to another device
 
@@ -89,7 +96,9 @@ before resetting. A single copy captures just the active mode.
 
 - **Before a reset in Lumo**, leave **Back up before resetting** on. For a TV, hold **Menu** and open
   **System → Reset & admin**. For a soundbar, open **Soundbar settings → System**.
-  Lumo cancels the reset if it can’t save a complete copy.
+  Lumo cancels the reset if it can’t save a complete copy. Leaving the page cancels a reset
+  that hasn’t been sent yet, even with the backup switch off. Once sent, a reset can’t be
+  recalled. If the reply is missing, check the device before trying again.
 - **Before a reset using the device’s own controls**, save and check a manual copy first.
 - **Afterward**, if the TV is stuck on the language screen,
   [start with its rear buttons](setup.md#set-up-a-tv-without-a-remote).

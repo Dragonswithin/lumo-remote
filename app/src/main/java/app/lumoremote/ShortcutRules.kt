@@ -9,31 +9,15 @@ import java.net.URISyntaxException
 
 internal const val SHORTCUT_URL_LIMIT = 500
 
-internal enum class ShortcutScheme(val prefix: String) {
-    HTTPS("https://"),
-    HTTP("http://"),
-}
+private const val HTTPS = "https://"
+private val pastedScheme = Regex("""^(?:https?://\s*)+""", RegexOption.IGNORE_CASE)
 
-internal val CustomShortcut.scheme: ShortcutScheme
-    get() = if (url.startsWith(ShortcutScheme.HTTP.prefix)) ShortcutScheme.HTTP else ShortcutScheme.HTTPS
-
-// The editor supplies its current scheme first. A pasted URL can replace it. Only consume
-// consecutive leading schemes, leaving links in the path, query and fragment untouched.
+/** A pasted full URL can replace the initial prefix. Keep HTTP visible for explicit repair. */
 internal fun CustomShortcut.editorDraft(): CustomShortcut {
     val raw = url.trim()
-    var start = 0
-    var protocol = ShortcutScheme.HTTPS
-    while (start < raw.length) {
-        val next = ShortcutScheme.entries.firstOrNull { raw.startsWith(it.prefix, start, ignoreCase = true) }
-            ?: break
-        protocol = next
-        start += next.prefix.length
-        while (start < raw.length && raw[start].isWhitespace()) start++
-    }
-    if (opens == "cast") protocol = ShortcutScheme.HTTPS
-    // A truncated paste must remain too long to save even after switching to the shorter prefix.
-    val body = raw.substring(start, start + minOf(raw.length - start, SHORTCUT_URL_LIMIT))
-    return copy(url = protocol.prefix + body)
+    val schemes = pastedScheme.find(raw)?.value.orEmpty()
+    val prefix = if (schemes.trimEnd().endsWith("http://", true)) "http://" else HTTPS
+    return copy(url = prefix + raw.drop(schemes.length).take(SHORTCUT_URL_LIMIT))
 }
 
 private val spaces = Regex("""\s+""")
@@ -66,7 +50,7 @@ internal fun webAddressError(url: String): Guidance? {
         } catch (_: URISyntaxException) {
             return invalid
         }
-    if (uri.scheme !in listOf("https", "http") || uri.host.isNullOrBlank()) return invalid
+    if (uri.scheme != "https" || uri.host.isNullOrBlank()) return invalid
     val authority = uri.rawAuthority ?: return invalid
     if (
         authority.contains('@') ||
@@ -89,7 +73,7 @@ internal fun safeWebsite(url: String): String {
 }
 
 internal fun shortcutIconPage(url: String): String? {
-    if (webAddressError(url) != null || !url.startsWith("https://")) return null
+    if (webAddressError(url) != null) return null
     return url.substringBefore('#').substringBefore('?')
 }
 
@@ -104,14 +88,12 @@ internal data class ShortcutErrors(
 
 internal fun CustomShortcut.addressError(): Guidance? {
     val address = url.trim()
-    if (address == scheme.prefix) return Guidance(R.string.issue_address_required)
+    if (address == HTTPS || address == "http://") return Guidance(R.string.issue_address_required)
     return webAddressError(address)
-        ?: if (opens == "cast" && !address.startsWith("https://")) Guidance(R.string.cast_https)
-        else null
 }
 
 internal val CustomShortcut.canCast: Boolean
-    get() = opens == "cast" && url.startsWith("https://") && webAddressError(url) == null
+    get() = opens == "cast" && webAddressError(url) == null
 
 internal fun CustomShortcut.errors() =
     ShortcutErrors(

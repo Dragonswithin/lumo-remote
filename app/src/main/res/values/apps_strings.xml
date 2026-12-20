@@ -84,7 +84,6 @@
     <string name="label_update_app_list">Update app list</string>
     <string name="label_updating_app_list">Updating app list…</string>
     <string name="label_web_address">Web address</string>
-    <string name="shortcut_protocol">Web protocol, %1$s</string>
     <string name="last_updated">Last updated %1$s</string>
     <string name="launch_on_phone">Open %1$s on phone</string>
     <string name="launch_on_tv">Open %1$s on TV</string>

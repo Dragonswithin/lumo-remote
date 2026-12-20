@@ -17,7 +17,6 @@
     <string name="cast_name">Cast %1$s in TV mode</string>
     <string name="cast_title">TV page</string>
     <string name="cast_hint">Lumo runs this HTTPS page on your phone and sends the picture and supported sound to the selected TV. Use a site with keyboard navigation. Viewers can see what you enter. Leave out passwords and keys.</string>
-    <string name="cast_https">TV mode via Cast requires an https:// address.</string>
     <string name="cast_invalid">Choose a shortcut saved with TV mode via Cast.</string>
     <string name="cast_no_id">This TV didn’t provide a Google Cast ID. Check that Cast is enabled on the TV.</string>
     <string name="cast_not_found">Couldn’t find this TV’s Google Cast receiver on the same network. Check that Cast is enabled and the phone and TV can reach each other.</string>

@@ -6,7 +6,6 @@
 package app.lumoremote
 
 import android.net.Uri
-import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,11 +37,10 @@ internal object Jellyfin {
         )
     }
 
-    /** Validate the form, including LAN DNS, before DeviceStore takes its write lock. */
+    /** Validate the HTTPS address before DeviceStore takes its write lock. */
     fun settingsUpdate(form: JellyfinForm): (JSONObject) -> Unit {
         val url = form.url.trim().trimEnd('/')
         apiAddressError(form.url)?.let(::invalidInput)
-        transport.destination(URI(url))
         return { state ->
             val c = state.optJSONObject("jellyfin") ?: JSONObject()
             val prior = if (c.string("key").isNotEmpty()) c.string("url") else ""

@@ -29,9 +29,9 @@ If the TV is stuck on the language screen after a reset,
    For a soundbar, tap **Save soundbar remote**.
 3. Tap **?** for the button guide. To add another device, open **Settings → Paired devices**.
 
-Lumo tries to enable **Quick Start** so you can wake the TV from your phone. On first pairing it also
+After saving a new TV and confirming it is on, Lumo tries **Quick Start** for network wake and
 asks the TV to [limit ad tracking and turn off viewing data collection](docs/setup.md#what-changes-on-the-tv).
-Check what the TV confirmed in **Settings → TV privacy**.
+Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy opt-in is separate.
 
 [Pairing, Wi-Fi setup and connection help](docs/setup.md)
 

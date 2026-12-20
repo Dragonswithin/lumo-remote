@@ -12,6 +12,8 @@ internal class SetupDisplay : SetupNetwork {
     var pin = "fixture-cert"
     var authenticate = true
     var writes = 0
+    var power: Int? = 1
+    var powerRead: () -> Unit = {}
     var powerMode = "Eco Mode"
     var modeWrites = 0
     var offerQuickStart = true
@@ -26,7 +28,7 @@ internal class SetupDisplay : SetupNetwork {
     var discovered = emptyList<DiscoveredDevice>()
     val info = json("SETTINGS_ROOT" to "tv_settings", "MODEL_NAME" to "Display", "SERIAL_NUMBER" to "fixture")
 
-    override fun discover(type: WifiDevice) = discovered
+    override fun discover(type: WifiDevice, budget: DiscoveryBudget) = discovered
 
     override fun lanAddress(input: String) = input
 
@@ -89,7 +91,10 @@ internal class SetupDisplay : SetupNetwork {
                     if (!authenticate) throw RemoteException("Unauthorized")
                     listing(json("VALUE" to JSONArray()))
                 }
-                "/state/device/power_mode" -> listing(json("CNAME" to "power_mode", "VALUE" to 1))
+                "/state/device/power_mode" -> {
+                    powerRead()
+                    listing(json("CNAME" to "power_mode", "VALUE" to power))
+                }
                 else -> {
                     if ("advertising" in path) listing()
                     else {

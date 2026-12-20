@@ -6,9 +6,13 @@
  */
 package app.lumoremote
 
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.ConcurrentHashMap
 
-internal data class BackupSuggestion(val owner: BackupProfile, val copy: SettingsCopy)
+internal data class BackupSuggestion(
+    val owner: BackupProfile,
+    val copy: SettingsCopy,
+    val recovery: Boolean = false,
+)
 
 internal class SettingsBackups(
     private val store: DeviceStore,
@@ -18,28 +22,29 @@ internal class SettingsBackups(
     private val soundbarModel: (String) -> String = { "" },
 ) {
     private val type = archive.type
-    private val revision = AtomicLong()
-    private var checked: Check? = null
+    private val revisions = ConcurrentHashMap<String, Long>()
+    private data class Scope(val pair: String, val input: String)
+    private val checked = linkedMapOf<Scope, Check>()
     private data class Check(
-        val pair: String,
-        val input: String,
         val revision: Long,
+        val archiveGeneration: Long,
         val next: Long,
         val mode: String?,
     )
 
-    fun changed() {
-        revision.incrementAndGet()
+    fun changed(target: String) {
+        revisions.merge(target, 1L, Long::plus)
     }
 
-    private fun identity(target: String) =
-        BackupProfile.savedIdentity(selectedDeviceRecord(store.snapshot(), target, type))
-
-    fun automatic(target: String) = archive.automatic(identity(target))
+    fun automatic(target: String): Boolean {
+        val row = selectedDeviceRecord(store.snapshot(), target, type)
+        return archive.automatic(BackupProfile.savedIdentity(row), BackupProfile.pairingKey(row))
+    }
 
     fun setAutomatic(target: String, enabled: Boolean) {
-        archive.setAutomatic(identity(target), enabled)
-        changed()
+        val row = selectedDeviceRecord(store.snapshot(), target, type)
+        archive.setAutomatic(BackupProfile.savedIdentity(row), enabled, BackupProfile.pairingKey(row))
+        changed(target)
     }
 
     /** Called on the serial backup queue on entry, input change and while the remote stays open. */
@@ -49,12 +54,15 @@ internal class SettingsBackups(
         volumeFor: String? = null,
         active: () -> Boolean,
     ): BackupSuggestion? {
-        val record = selectedDeviceRecord(store.snapshot(), target, type, volumeFor)
-        val key = record.string(BACKUP_PAIR).ifBlank { target }
-        val version = revision.get()
+        val state = store.snapshot()
+        val record = selectedDeviceRecord(state, target, type, volumeFor)
+        val pair = BackupProfile.pairingKey(record)
+        val scope = Scope(pair, input)
+        revisions.keys.retainAll(state.rows("devices").map { it.string("id") }.toSet())
+        val version = revisions[target] ?: 0L
         val now = System.currentTimeMillis()
-        checked?.let {
-            if (it.pair == key && it.input == input && it.revision == version && now < it.next) {
+        checked[scope]?.let {
+            if (it.revision == version && it.archiveGeneration == archive.generation && now < it.next) {
                 // A physical remote can change PIC without changing the input. One pinned read
                 // avoids a full settings scan when the viewer is still using the same preset.
                 if (it.mode == null || !active()) return null
@@ -64,14 +72,15 @@ internal class SettingsBackups(
         }
         val previous = archive.all()
         val identity = BackupProfile.savedIdentity(record)
-        val automatic = archive.automatic(identity)
+        val automatic = archive.automatic(identity, pair)
         if (!automatic && (previous.isEmpty() || volumeFor != null)) return null
         if (!automatic && stableDeviceSerial(record.string("serial")) != null &&
             previous.none { it.owner.identity == identity }
         ) return null
-        val session = Session(target, { active() && revision.get() == version }, volumeFor = volumeFor)
+        val session = Session(target, { active() && (revisions[target] ?: 0L) == version }, volumeFor = volumeFor)
         val owner = session.profile
         val selected = session.device.backupInput(type)
+        archive.pending(owner, selected)?.let { return BackupSuggestion(owner, it, recovery = true) }
         archive.returning(owner, selected)?.let { return BackupSuggestion(owner, it) }
         val mode = if (automatic && type == WifiDevice.TV) session.device.backupMode() else null
         val latest = previous.firstOrNull {
@@ -80,15 +89,30 @@ internal class SettingsBackups(
         }
         val interval = 24 * 60 * 60 * 1000L
         val fresh = latest != null && now - latest.created in 0 until interval
-        val switched = checked?.let { it.pair == key && it.input == input && !it.mode.equals(mode, true) } == true
-        if (automatic && (!fresh || switched || version != 0L && checked?.revision != version)) {
-            session.save(CopyKind.AUTOMATIC)
+        val actual = Scope(pair, selected)
+        val prior = checked[actual]
+        val switched = prior != null && !prior.mode.equals(mode, true)
+        val edited = version != 0L && prior?.revision != version
+        if (automatic && (!fresh || switched || edited)) {
+            val saved = session.save(CopyKind.AUTOMATIC)
+            if (saved.input != selected || !saved.pictureMode.equals(mode, true)) return null
         }
-        checked = Check(key, input, version, now + 60 * 60 * 1000, mode)
+        session.guard()
+        checked[actual] = Check(version, archive.generation, now + 60 * 60 * 1000, mode)
+        if (checked.size > MAX_COPIES) checked.remove(checked.keys.first())
         return null
     }
 
     fun profile(target: String, active: () -> Boolean) = Session(target, active).profile
+
+    /** Also protect temporary edits made by the standalone custom-mode editor. */
+    fun protection(target: String, tv: Device, active: () -> Boolean) = PictureProtection { input, base, values ->
+        val session = Session(target, active)
+        requireInput(type == WifiDevice.TV && session.device.peer == tv.peer) {
+            Guidance(R.string.issue_active_pairing_changed)
+        }
+        PictureRecovery(tv, archive, session.profile, session.presets, session::guard).protect(input, base, values)
+    }
 
     // Help distinguish identical models using addresses from current pairings only. The settings
     // archive itself never needs a network address.
@@ -125,7 +149,7 @@ internal class SettingsBackups(
         try {
             restore.apply(plan, paths, onRead, progress)
         } finally {
-            changed()
+            changed(target)
         }
     }
 

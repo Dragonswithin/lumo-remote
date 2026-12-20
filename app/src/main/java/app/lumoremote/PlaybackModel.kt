@@ -31,6 +31,20 @@ internal fun playbackProblem(
     return guidance(R.string.player_lost, previous.serverName)
 }
 
+/** An unresolved Jellyfin page may only fall back to TV transport after an explicit choice. */
+internal fun playbackReady(
+    tv: TvState?,
+    profile: String?,
+    session: PlayingSession?,
+    preferTv: Boolean,
+    checking: Boolean,
+    issue: String?,
+): Boolean {
+    if (tv?.smartCast != true || !tv.playbackKnown || checking || issue != null) return false
+    if (profile == null) return tv.playbackProfileId == null && (!tv.ambiguousPlayer || preferTv)
+    return profile == tv.playbackProfileId && (preferTv || session?.profileId == profile)
+}
+
 /** A Stop response can arrive before the browser reports that the item is gone. */
 internal class StoppingVideo(private val video: PlayingSession, private val started: Long) {
     fun waitingFor(next: PlayingSession?, now: Long) =
@@ -90,6 +104,7 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
     private var previous: PlayingSession? = null
     private var previousTarget = ""
     private var profileId: String? = null
+    private var sharedPage = false
     private var observing = false
     private var preferTv = false
     private var rechecking = false
@@ -113,21 +128,29 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         checkingPlayer = false
     }
 
+    val transportAvailable
+        get() = playbackReady(tv, profileId, playing, preferTv, checkingPlayer, playbackIssue)
+
     // TV state keeps updating even while an error or a manual override stops the player poll.
     protected fun updateTv(now: TvState?) {
         val before = tv
         tv = now
+        if (now?.playbackKnown == false || now == null && profileId != null && target == previousTarget) {
+            stopPlayback()
+            checkingPlayer = true
+            return
+        }
         if (
             before?.selected?.id != now?.selected?.id ||
                 before?.app != now?.app ||
                 before?.foregroundApp != now?.foregroundApp
         )
             resetTvPlayback()
-        watchProfile(if (showPlayback) now?.playbackProfileId else null)
+        watchProfile(if (showPlayback) now?.playbackProfileId else null, showPlayback && now?.ambiguousPlayer == true)
     }
 
-    private fun watchProfile(profile: String?) {
-        if (target != previousTarget || profile != profileId) {
+    private fun watchProfile(profile: String?, shared: Boolean) {
+        if (target != previousTarget || profile != profileId || shared != sharedPage) {
             stopPlayback()
             previous = null
             stopping = null
@@ -135,14 +158,22 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
             rechecking = false
             previousTarget = target
             profileId = profile
+            sharedPage = shared
         }
-        if (profile == null || observing) return
+        if (profile == null) {
+            if (shared) playbackNote = uiString(
+                if (preferTv) R.string.label_using_tv_playback_keys else R.string.shared_player_page
+            )
+            checkingPlayer = false
+            return
+        }
+        if (observing) return
         observing = true
         if (preferTv) {
             useTvKeys()
             return
         }
-        checkingPlayer = previous != null || rechecking || stopping != null
+        checkingPlayer = true
         pollPlayback()
     }
 
@@ -161,6 +192,11 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
     }
 
     fun retryPlayer() {
+        if (sharedPage) {
+            preferTv = false
+            playbackNote = uiString(R.string.shared_player_page)
+            return
+        }
         if (!observing || !showPlayback || busy || checkingPlayer) return
         preferTv = false
         checkingPlayer = true
@@ -182,7 +218,12 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         val revision = ++version
         fun complete(read: PlayerRead?) {
             if (revision != version) return
-            if (read == null) return watchProfile(null)
+            if (read == null) {
+                checkingPlayer = false
+                playing = null
+                playbackIssue = uiString(R.string.player_changed)
+                return
+            }
             if (stopping?.waitingFor(read.session, SystemClock.elapsedRealtime()) == true) {
                 main.postDelayed(poll, 500)
                 return
@@ -194,6 +235,7 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
             playing = read.session.takeIf { playbackIssue == null }
             if (playbackIssue != null) return
             previous = playing
+            playbackNote = if (playing == null) uiString(R.string.no_active_player) else ""
             if (playing != null) resetTvPlayback()
             observedAt = SystemClock.elapsedRealtime()
             main.postDelayed(poll, 2000)
@@ -201,7 +243,7 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         run(
             RemoteWorker.READ,
             { player(id, profile) },
-            { complete(PlayerRead(previous?.serverName.orEmpty(), null, previous != null)) },
+            { complete(PlayerRead(previous?.serverName ?: "Jellyfin", null, failed = true)) },
             ::complete,
         )
     }
@@ -235,12 +277,7 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
             send(PlayerCommand.Seek(seconds))
     }
 
-    private fun canControl() =
-        showPlayback &&
-            !busy &&
-            !checkingPlayer &&
-            playbackIssue == null &&
-            (playing != null || previous == null)
+    private fun canControl() = showPlayback && !busy && transportAvailable
 
     private fun send(command: PlayerCommand) {
         val session = playing ?: return

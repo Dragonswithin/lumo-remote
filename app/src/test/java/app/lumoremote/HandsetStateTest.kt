@@ -77,6 +77,25 @@ class HandsetStateTest {
     }
 
     @Test
+    fun lateScreenRepliesAndLocalRetriesCannotCrossPairings() {
+        fun replace() = store.update { state ->
+            state.rows("devices").single { it.string("id") == first }.put(BACKUP_PAIR, uid())
+        }
+        val before = screens.read(first)
+        val late = screens.send(first, "hdmi1", wake = false) { replace(); true }
+        assertFalse(checkNotNull(late).off)
+        file.fail = true
+        assertFalse(checkNotNull(screens.send(first, "hdmi1", wake = false) { true }).saved)
+        file.fail = false
+        replace()
+        assertFalse(screens.retrySave(first).off)
+        assertNull(store.screenOffInput(first))
+        store.saveScreenOff(first, "hdmi2")
+        assertTrue(screens.restored(first, before.epoch).off)
+        assertTrue(ScreenRequests(reopen()).read(first).off)
+    }
+
+    @Test
     fun reopeningKeepsButtonsUsableWhileCheckingForChanges() {
         val option = HandsetOption()
         val timer = MenuEntry("sleep_timer", "Sleep", true, ControlKind.CHOICE, value = "Off")

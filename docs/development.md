@@ -89,6 +89,20 @@ Set all four variables in the private build environment.
 The build rejects Android debug credentials. Keep keystores, signing passwords, APKs, build output
 and `local.properties` out of Git. A local build does not create a public release.
 
+Use only the APK listed in `app/build/outputs/apk/release/output-metadata.json`. Old files in
+`dist/historical/` can have the same version and a different app ID. Keep them out of distribution.
+
+With Node.js and Android SDK Build Tools 37.0.0 under `ANDROID_HOME`, run
+`node tools/release-record.mjs` for an unsigned build. For a signed build, pass the expected
+release certificate’s SHA-256 fingerprint as the sole argument (64 hex digits without separators).
+The command builds the release and checks its metadata, package, launcher, SDKs and signature.
+It checks the compiled manifest for the expected permissions, private services and disabled backup.
+It follows the packaged network configuration and rejects cleartext exceptions. It writes a local
+record under `app/build/reports/release/` named for the APK’s SHA-256 digest.
+Check for `app.lumoremote`, **Lumo Remote**, the intended version and revision, a clean working
+tree and a verified signer before distributing any APK. Test the verifier with
+`node --test tools/release-record.test.mjs`.
+
 ## Roadmap
 
 Nothing is scheduled. The backlog below waits for Lumo TV.

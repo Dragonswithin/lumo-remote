@@ -35,9 +35,10 @@ the phone itself.
 3. Tap **Test API connection**. This checks the phone’s access. You’ll still need to sign in on the TV.
 4. Choose **Pin to Remote** if desired, tap **Save**, then open the shortcut.
 
-**Use HTTPS whenever possible.** HTTP sends your key unencrypted. Use it only on a trusted home network.
-Lumo restricts HTTP to local addresses such as `http://jellyfin.local:8096`. Internet addresses
-require HTTPS. See the [privacy policy](../PRIVACY.md#network-destinations).
+**Both addresses require HTTPS.** Use an address with a certificate trusted by the phone or TV
+that opens it. If an older shortcut uses HTTP, edit it and verify the HTTPS addresses. Enter a key
+for the new server address, then test and save. Lumo keeps the old settings available for editing
+or disconnection and sends no credentials over HTTP. See the [privacy policy](../PRIVACY.md#network-destinations).
 
 ## Sign in on the TV
 
@@ -48,6 +49,10 @@ already signed in and enter that code. Otherwise, sign in on the TV.
 Start a video. Once Jellyfin reports playback on that TV, Lumo shows the title and timeline.
 Drag the slider to jump to a scene. If the player was paused, it stays paused. **Stop** ends the video.
 Switching inputs clears the playback panel.
+
+If several servers share the same TV page, open the intended server from **Apps**. Lumo waits for a
+confirmed player before sending playback commands. You can choose **Use TV keys** instead. With
+TV keys selected, **Stop** sends the TV’s Back command.
 
 ## If something is missing
 

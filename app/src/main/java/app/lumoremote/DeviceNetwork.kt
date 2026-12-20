@@ -14,16 +14,14 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.nsd.DiscoveryRequest
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
-import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.PatternMatcher
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 /** Never let shorthand, octal-looking values or hostnames fall through to the system resolver. */
@@ -54,7 +52,9 @@ internal interface SetupNetwork : DeviceTransport {
 
     fun setupHotspot(): SetupHotspot
 
-    fun discover(type: WifiDevice): List<DiscoveredDevice>
+    fun discover(type: WifiDevice, budget: DiscoveryBudget = DiscoveryBudget()): List<DiscoveredDevice>
+
+    fun timedProbes(budget: DiscoveryBudget): DeviceTransport? = null
 
     fun lanAddress(input: String): String
 }
@@ -73,14 +73,22 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val nsd = context.getSystemService(NsdManager::class.java)
 
-    private data class Peer(
-        val host: String,
-        val port: Int,
-        val pin: String?,
-        val network: Network,
-    )
+    private val clients = PinnedClients<Network, SmartCastClient>()
 
-    private val clients = ConcurrentHashMap<Peer, SmartCastClient>()
+    fun retainPairings(current: Map<Endpoint, String>) = clients.retainPairings(current)
+
+    /** One passive observer on the process-wide backend. Route selection also prunes on each use. */
+    fun watchNetworks() {
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+            .build()
+        runCatching {
+            connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+                override fun onLost(network: Network) = clients.lost(network)
+            })
+        }
+    }
 
     override fun deviceName() = "Lumo Remote"
 
@@ -93,7 +101,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
             val caps = connectivity.getNetworkCapabilities(network)
             caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
                 caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
-        }
+        }.also(clients::retainNetworks)
 
     fun localAddress(host: String) = lanNetworks().any { network ->
         connectivity.getLinkProperties(network)?.linkAddresses?.any { it.address.hostAddress == host } == true
@@ -191,17 +199,17 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         return AutoCloseable { runCatching { connectivity.unregisterNetworkCallback(callback) } }
     }
 
-    override fun exchange(
-        device: Endpoint,
-        method: String,
-        path: String,
-        body: JSONObject?,
-    ): DeviceReply {
+    private fun route(device: Endpoint): Network {
         checkPermission()
-        val network =
-            networkFor(InetAddress.getByName(device.host))
-                ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
-        return exchangeOn(network, device, method, path, body)
+        return networkFor(InetAddress.getByName(device.host))
+            ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
+    }
+
+    override fun exchange(device: Endpoint, method: String, path: String, body: JSONObject?) =
+        exchangeOn(route(device), device, method, path, body)
+
+    override fun timedProbes(budget: DiscoveryBudget) = DeviceTransport { device, method, path, body ->
+        exchangeOn(route(device), device, method, path, body, budget.timeout())
     }
 
     private fun exchangeOn(
@@ -213,13 +221,9 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         timeoutMs: Int = SmartCastClient.TIMEOUT_MS,
     ): DeviceReply {
         requireInput(device.auth == null || device.pin != null) { Guidance(R.string.issue_pair_tv) }
-        val peer = Peer(device.host, device.port, device.pin, network)
-        val client =
-            if (device.pin == null) SmartCastClient(device.host, device.port, null, network)
-            else
-                clients.computeIfAbsent(peer) {
-                    SmartCastClient(device.host, device.port, device.pin, network)
-                }
+        val client = clients.get(device, network) {
+            SmartCastClient(device.host, device.port, device.pin, network)
+        }
         // Pinned clients share a TLS socket factory. Connections and response bodies are per call.
         // A first-contact client is private to one request, including its observed certificate.
         val reply = client.call(method, path, device.auth, body, timeoutMs)
@@ -253,62 +257,44 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         return CastChannel(trust, route, address)
     }
 
-    /** Keep discovery scans and their service resolutions together on the setup worker. */
-    @Synchronized
-    override fun discover(type: WifiDevice): List<DiscoveredDevice> {
+    /** Android 17 NSD resolves all announcements together and handles foreground multicast reception. */
+    override fun discover(type: WifiDevice, budget: DiscoveryBudget): List<DiscoveredDevice> {
         try {
             checkPermission()
-            // Listen for both kinds of soundbar advertisement in the same discovery window.
-            // The native SmartCast service can remain available when Cast is offline.
-            val found = RemoteService.forDevice(type).associateWith { ConcurrentHashMap<String, NsdServiceInfo>() }
-            val stopped = CountDownLatch(found.size)
-            fun listener(results: ConcurrentHashMap<String, NsdServiceInfo>) =
-                object : NsdManager.DiscoveryListener {
-                    override fun onDiscoveryStarted(t: String) = Unit
+            val found = RemoteService.forDevice(type).associateWith {
+                ConcurrentHashMap<Pair<Network?, String>, NsdServiceInfo>()
+            }
+            val finished = budget.listen(type) { service, failed ->
+                val results = found.getValue(service)
+                val callback = object : NsdManager.ServiceInfoCallback {
+                    override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) = failed()
 
-                    override fun onDiscoveryStopped(t: String) = Unit
+                    override fun onServiceInfoCallbackUnregistered() = Unit
 
-                    override fun onStartDiscoveryFailed(t: String, code: Int) = stopped.countDown()
-
-                    override fun onStopDiscoveryFailed(t: String, code: Int) = Unit
-
-                    override fun onServiceFound(info: NsdServiceInfo) {
-                        results[info.serviceName] = info
-                    }
+                    override fun onServiceLost() = Unit
 
                     override fun onServiceLost(info: NsdServiceInfo) {
-                        results.remove(info.serviceName)
+                        results.remove(info.network to info.serviceName)
+                    }
+
+                    override fun onServiceUpdated(info: NsdServiceInfo) {
+                        results[info.network to info.serviceName] = info
                     }
                 }
-            val multicast =
-                context
-                    .getSystemService(WifiManager::class.java)
-                    ?.createMulticastLock("vizio:discovery")
-            val searches = mutableListOf<NsdManager.DiscoveryListener>()
-            multicast?.acquire()
-            try {
-                for ((service, results) in found) {
-                    val search = listener(results)
-                    nsd.discoverServices(service.type, NsdManager.PROTOCOL_DNS_SD, search)
-                    searches.add(search)
-                }
-                stopped.await(1800, TimeUnit.MILLISECONDS)
-            } finally {
-                searches.forEach { runCatching { nsd.stopServiceDiscovery(it) } }
-                multicast?.release()
+                val request = DiscoveryRequest.Builder(service.type).build()
+                nsd.registerServiceInfoCallback(request, Runnable::run, callback)
+                AutoCloseable { nsd.unregisterServiceInfoCallback(callback) }
             }
-
+            if (!finished) return emptyList()
             val devices = mutableMapOf<String, DiscoveredDevice>()
             for ((source, results) in found) {
-                for (service in results.values.sortedBy { it.serviceName }) {
-                    val info = resolve(service) ?: continue
+                for (info in results.values.sortedBy { it.serviceName }) {
+                    if (!budget.current()) return emptyList()
                     val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
                     val name = source.label(info.port, txt, info.serviceName) ?: continue
                     val model = source.advertisedModel(txt)
-                    // A device switching interfaces can advertise both addresses. Merge
-                    // duplicate IPs, preferring the Cast model name when both are present.
                     for (address in info.hostAddresses.filterIsInstance<Inet4Address>()) {
-                        val ip = address.hostAddress ?: continue
+                        val ip = address.hostAddress?.takeIf(::isLanIpv4) ?: continue
                         devices[ip] = DiscoveredDevice(ip, name, model.ifEmpty { devices[ip]?.model.orEmpty() })
                     }
                 }
@@ -317,23 +303,6 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         } catch (e: Exception) {
             throw ConnectionProblem(Guidance(R.string.issue_discovery_failed), e)
         }
-    }
-
-    private fun resolve(service: NsdServiceInfo): NsdServiceInfo? {
-        val done = CountDownLatch(1)
-        var resolved: NsdServiceInfo? = null
-        nsd.resolveService(
-            service,
-            object : NsdManager.ResolveListener {
-                override fun onResolveFailed(info: NsdServiceInfo, code: Int) = done.countDown()
-
-                override fun onServiceResolved(info: NsdServiceInfo) {
-                    resolved = info
-                    done.countDown()
-                }
-            },
-        )
-        return if (done.await(1500, TimeUnit.MILLISECONDS)) resolved else null
     }
 
     companion object {

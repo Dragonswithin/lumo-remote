@@ -64,18 +64,20 @@ internal fun SetupNetwork.reconnectDevice(
     val number = stableDeviceSerial(row.string("serial")) ?: return null
     if (peer.host != host || peer.pin.isNullOrBlank() || type == WifiDevice.TV && peer.auth.isNullOrBlank())
         return null
-    val deadline = System.nanoTime() + 20_000_000_000L
     // Discard late results even if the user changed a route or pairing and then changed it back.
-    fun current() = active() && System.nanoTime() < deadline && store.revision == version
+    val budget = DiscoveryBudget { active() && store.revision == version }
+    val probes = budget.probes(this)
+    fun current() = budget.current()
     if (!current()) return null
 
     val known = rows.filter { it.string("kind") == saved.kind }.map { it.string("host") }.toSet()
-    val candidates = discover(type).map { it.host }.distinct().filter { it !in known && isLanIpv4(it) }
+    val candidates = discover(type, budget).map { it.host }.distinct()
+        .filter { it !in known && isLanIpv4(it) }
     var match: String? = null
     for (address in candidates) {
         if (!current()) return null
         val verified = try {
-            val (device, info) = inspectDevice(peer.copy(host = address, auth = null), type)
+            val (device, info) = probes.inspectDevice(peer.copy(host = address, auth = null), type)
             device.peer.pin == peer.pin && serial(info) == number
         } catch (_: Exception) {
             false
@@ -88,12 +90,12 @@ internal fun SetupNetwork.reconnectDevice(
     if (!current()) return null
     // Check a read-only control before publishing the move. Only the verified TV gets its
     // token. Soundbars use pinned HTTPS without a token. Never replay a failed command.
-    val device = Device(this, peer.copy(host = address))
+    val device = Device(probes, peer.copy(host = address))
     if (type == WifiDevice.TV) device.inputs() else if (device.power() == DevicePower.UNKNOWN) return null
     if (!current()) return null
     return store.update { state ->
         val live = checkedWifiRecord(state, target, type, peer, number, selected)
-        if (!current() || live.string("serial") != number) unavailable(Guidance(R.string.issue_pairing_changed))
+        if (!current() || live.savedSerial() != number) unavailable(Guidance(R.string.issue_pairing_changed))
         moveDeviceAddress(state, live, address, number)
         address
     }
@@ -104,7 +106,7 @@ internal fun SetupNetwork.identify(store: DeviceStore, id: String): DeviceRoster
     val state = store.snapshot()
     val row = state.rows("devices").find { it.string("id") == id } ?: return publicDevices(state)
     val tv = row.string("kind") == "tv"
-    val needsNumber = row.string("serial").isEmpty()
+    val needsNumber = row.savedSerial() == null
     if (!needsNumber && row.string("model").isNotEmpty()) return publicDevices(state)
     val type = if (tv) WifiDevice.TV else WifiDevice.SOUNDBAR
     val saved = PairedDevice.read(row).connect(this)
@@ -117,7 +119,9 @@ internal fun SetupNetwork.identify(store: DeviceStore, id: String): DeviceRoster
         val saved = latest.rows("devices").find { it.string("id") == id }
         if (saved != null && saved.toString() == row.toString()) {
             if (name.isNotEmpty() && saved.string("model").isEmpty()) saved.put("model", name)
-            if (number != null) saved.put("serial", number)
+            if (number != null && latest.rows("devices").none {
+                    it.string("kind") == row.string("kind") && it.string("id") != id && it.savedSerial() == number
+                }) saved.put("serial", number)
         }
         publicDevices(latest)
     }
@@ -127,9 +131,12 @@ internal fun SetupNetwork.identify(store: DeviceStore, id: String): DeviceRoster
 internal fun SetupNetwork.nearby(kind: String, state: JSONObject): List<SetupCandidate> {
     val saved = state.rows("devices").filter { it.string("kind") == kind }
     val type = if (kind == "tv") WifiDevice.TV else WifiDevice.SOUNDBAR
-    return discover(type)
+    val budget = DiscoveryBudget()
+    val probes = budget.probes(this)
+    return discover(type, budget)
         .filter { isLanIpv4(it.host) }
         .map { found ->
+            if (!budget.current()) return emptyList()
             val row = saved.singleOrNull { it.string("host") == found.host }
             var tvModel = if (type == WifiDevice.TV) found.model else ""
             val verified =
@@ -137,7 +144,7 @@ internal fun SetupNetwork.nearby(kind: String, state: JSONObject): List<SetupCan
                     runCatching {
                             val endpoint = PairedDevice.read(row).endpoint.copy(auth = null)
                             require(!endpoint.pin.isNullOrBlank())
-                            val (peer, info) = inspectDevice(endpoint, type)
+                            val (peer, info) = probes.inspectDevice(endpoint, type)
                             val identity =
                                 json(
                                     "host" to found.host,

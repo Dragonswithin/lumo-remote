@@ -48,7 +48,13 @@ internal enum class PrivacyState(val saved: String) {
 }
 
 // Only confirmed values belong in the count. A missing menu and an unanswered read differ.
-internal data class PrivacyReport(val states: Map<PrivacyControl, PrivacyState>) {
+internal enum class QuickStartState { VERIFIED, UNAVAILABLE, UNVERIFIED }
+
+internal data class PrivacyReport(
+    val states: Map<PrivacyControl, PrivacyState>,
+    val deferred: Boolean = false,
+    val quickStart: QuickStartState? = null,
+) {
     val confirmed = states.values.count { it == PrivacyState.PRIVATE }
     val checked = confirmed + states.values.count { it == PrivacyState.SHARED }
     val hasUnknown = PrivacyState.UNVERIFIED in states.values
@@ -59,7 +65,9 @@ internal fun JSONObject.savedPrivacy(): PrivacyReport =
         privacyControls.associateWith { control ->
             val value = string(control.savedKey)
             PrivacyState.entries.find { it.saved == value } ?: PrivacyState.UNVERIFIED
-        }
+        },
+        deferred = optBoolean("deferred"),
+        quickStart = QuickStartState.entries.find { it.name == string("quickStart") },
     )
 
 internal data class PrivacyReading(
@@ -145,10 +153,12 @@ internal fun Menus.privacy(
 
 /** First pairing can apply private defaults. Repeat pairing only reads the current choices. */
 internal fun Device.setupPrivacy(applyDefaults: Boolean): JSONObject {
-    val standby = runCatching { power() == DevicePower.OFF }.getOrDefault(false)
+    val ready = runCatching { power() == DevicePower.ON }.getOrDefault(false)
     return JSONObject().apply {
-        if (standby) privacyControls.forEach { put(it.savedKey, PrivacyState.UNVERIFIED.saved) }
-        else
+        if (!ready) {
+            if (applyDefaults) put("deferred", true)
+            privacyControls.forEach { put(it.savedKey, PrivacyState.UNVERIFIED.saved) }
+        } else
             Menus(this@setupPrivacy, "tv").privacy(apply = applyDefaults).readings.forEach {
                 put(it.control.savedKey, it.state.saved)
             }

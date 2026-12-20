@@ -19,7 +19,9 @@ internal data class AppPayload(val namespace: Int, val appId: String, val messag
             val id = row.opt("APP_ID") as? String ?: return null
             if (!row.has("MESSAGE") || !row.isNull("MESSAGE") && row.opt("MESSAGE") !is String)
                 return null
-            return AppPayload(space, id, row.opt("MESSAGE") as? String)
+            return AppPayload(space, id, row.opt("MESSAGE") as? String).takeIf {
+                !it.webPage || webAddressError(it.message.orEmpty()) == null
+            }
         }
     }
 }

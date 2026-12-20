@@ -346,7 +346,8 @@ public final class PictureMap extends Instrumentation {
         tv = backend.device(target, "tv");
         tv.requirePower();
         menus = new Menus(tv, "tv");
-        picture = new PictureModes(tv);
+        // This audit only selects existing modes. It never prepares temporary edits.
+        picture = new PictureModes(tv, null);
         home = source();
         check(home.matches("hdmi[1-9][0-9]?") && available(home));
         String initial = activeMode();

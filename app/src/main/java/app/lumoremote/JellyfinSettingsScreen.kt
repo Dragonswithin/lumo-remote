@@ -87,7 +87,7 @@ internal fun JellyfinSettingsScreen(
                     Text(stringResource(R.string.api_address_help))
                 }
         }
-        Text(stringResource(R.string.api_key_plaintext))
+        Text(stringResource(R.string.api_https_required))
         var observingKey by remember { mutableStateOf(false) }
         LaunchedEffect(model.key.text) {
             if (observingKey) model.changed() else observingKey = true

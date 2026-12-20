@@ -149,11 +149,12 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
         val original = context?.context
         val id = device
         val name = page
+        val active = operationActive()
         val group = draftGroup
         val pick = selected
         val size = adjustment
         if (name == R.string.label_picture || name == R.string.label_new_custom_mode) {
-            work({ backend.picture(id) { overview() } }) {
+            work({ backend.settings.picture(id, active) { overview() } }) {
                 val prior = overview?.selection
                 overview = it
                 if (prior != null && prior != it.selection) editor.close()
@@ -171,7 +172,7 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
             return
         }
         work({
-            val current = backend.picture(id) { current() }
+            val current = backend.settings.picture(id, active) { current() }
             fun menu(path: String) = backend.browse(id, "tv", path)
             fun located(path: String, items: List<MenuEntry>) =
                 items
@@ -320,7 +321,8 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
         checkingWrite = true
         progress = uiString(R.string.label_applying_picture_mode)
         val id = device
-        work({ backend.picture(id, true) { select(name) } }) { load() }
+        val active = operationActive()
+        work({ backend.settings.picture(id, active, true) { select(name) } }) { load() }
     }
 
     fun modeAction(name: String) {
@@ -329,7 +331,8 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
         if (busy || overview?.tools?.none { it.name == name && it.enabled } != false) return
         checkingWrite = true
         progress = uiString(R.string.label_updating_picture_mode)
-        work({ backend.picture(id, true) { action(name, confirmed) } }) { load() }
+        val active = operationActive()
+        work({ backend.settings.picture(id, active, true) { action(name, confirmed) } }) { load() }
     }
 
     fun resetTuner(row: LocatedControl) {
@@ -340,7 +343,8 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
         val id = device
         progress = uiString(R.string.sending_action, titleOf(row.entry))
         checkingWrite = true
-        work({ backend.picture(id, true) { resetTuner(confirmed) } }) {
+        val active = operationActive()
+        work({ backend.settings.picture(id, active, true) { resetTuner(confirmed) } }) {
             savedNotice = uiString(R.string.tuner_reset_sent)
             load()
         }
@@ -400,9 +404,10 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
             if (!canApply(item.entry, value)) return
             val id = device
             val token = context?.context ?: return
+            val active = operationActive()
             writeSetting(
                 item,
-                { backend.change(id, "tv", item.folder, item.entry.name, value, token) },
+                { backend.settings.change(id, "tv", item.folder, item.entry.name, value, token, active) },
                 ::load,
             )
         }
@@ -414,8 +419,9 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
         if (busy || !valid(form) || context?.context != form.context) return
         progress = uiString(R.string.mode_saving)
         checkingWrite = true
+        val active = operationActive()
         work(
-            { backend.picture(id, true) { create(form) } },
+            { backend.settings.picture(id, active, true) { create(form) } },
             failed = { error ->
                 if (error is ModeSaved) {
                     discard()

@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.widget.Toast
 import androidx.compose.runtime.*
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -32,8 +33,8 @@ internal object RemoteMonitor {
     private var request = 0
     private var starting = false
     @Volatile private var task = 0
-    @Volatile private var volumeKeysWanted = false
-    private var nextVolumeCheck = 0L
+    @Volatile private var volumeTarget: PhoneVolumeTarget? = null
+    @Volatile private var nextVolumeCheck = 0L
     // TvVolumeKeys keeps only the application context, which outlives this process-wide monitor.
     @SuppressLint("StaticFieldLeak")
     private var volumeKeys: TvVolumeKeys? = null
@@ -48,6 +49,19 @@ internal object RemoteMonitor {
 
     var startFailed by mutableStateOf(false)
         private set
+
+    var saveFailed by mutableStateOf(false)
+        private set
+
+    fun preferenceSaved(app: Context, success: Boolean) {
+        main.post {
+            saveFailed = !success
+            if (!success) {
+                Toast.makeText(app, R.string.monitor_save_failed, Toast.LENGTH_LONG).show()
+            }
+            resolve()
+        }
+    }
 
     fun changed() {
         main.post { resolve() }
@@ -75,6 +89,7 @@ internal object RemoteMonitor {
         task++
         poll?.cancel(false)
         poll = null
+        volumeTarget = null
         volumeKeys?.show(null)
     }
 
@@ -87,20 +102,26 @@ internal object RemoteMonitor {
             return
         }
         MonitorPreferences.worker.execute {
-            val settings = MonitorPreferences(app)
+            val settings = MonitorPreferences.get(app)
             val desired = settings.backgroundEnabled()
             val keys = settings.volumeKeysEnabled()
             val work =
                 runCatching { RemoteBackend.get(app).monitorPlan(app.localAccess(), keys) }
                     .getOrDefault(MonitorPlan())
+            val target = if (work.volumeKeys)
+                runCatching { RemoteBackend.get(app).phoneVolume.target() }.getOrNull()
+            else null
             main.post {
                 if (ticket != request) return@post
                 preferred = desired
                 startFailed = false
                 val changed = work != plan
                 plan = work
-                volumeKeysWanted = work.volumeKeys
-                if (!work.volumeKeys) volumeKeys?.show(null)
+                if (volumeTarget != target) {
+                    volumeKeys?.show(null)
+                    volumeTarget = target
+                    nextVolumeCheck = 0L
+                }
                 val service = owners.filterIsInstance<MonitorService>().firstOrNull()
                 val visible = owners.any { it !is MonitorService }
                 if (!desired || !work.active) {
@@ -147,12 +168,13 @@ internal object RemoteMonitor {
 
     /** Monitor worker only. Device reads stay off the main thread; the session changes on it. */
     private fun checkVolumeKeys(app: Context, current: Int) {
-        if (!volumeKeysWanted || SystemClock.elapsedRealtime() < nextVolumeCheck) return
+        val target = volumeTarget ?: return
+        if (SystemClock.elapsedRealtime() < nextVolumeCheck) return
         nextVolumeCheck = SystemClock.elapsedRealtime() + 5000
-        val id = runCatching { RemoteBackend.get(app).volumeKeysTarget() }.getOrNull()
+        val eligible = runCatching { RemoteBackend.get(app).phoneVolume.showingApp(target) }.getOrDefault(false)
         main.post {
-            if (current != task || !volumeKeysWanted) return@post
-            (volumeKeys ?: TvVolumeKeys(app).also { volumeKeys = it }).show(id)
+            if (current != task || target !== volumeTarget) return@post
+            (volumeKeys ?: TvVolumeKeys(app).also { volumeKeys = it }).show(target.takeIf { eligible })
         }
     }
 }
@@ -162,8 +184,8 @@ class MonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
-            val preferences = MonitorPreferences(applicationContext)
-            MonitorPreferences.worker.execute { preferences.background(false) }
+            val app = applicationContext
+            MonitorPreferences.worker.execute { MonitorPreferences.get(app).background(false) }
             RemoteMonitor.detach(this)
             stopSelfResult(startId)
             return START_NOT_STICKY

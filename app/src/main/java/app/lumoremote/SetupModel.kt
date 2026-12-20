@@ -46,6 +46,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
             status = display(message)
         }
     private var homeChecks: Runnable? = null
+    private val verification = RequestLifetime()
 
     private fun domain() = session ?: backend.newSetup().also { session = it }
 
@@ -72,7 +73,14 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     var pinExpired by mutableStateOf(false)
         private set
 
-    private val expirePin = Runnable { pinExpired = true }
+    var accepted by mutableStateOf(false)
+        private set
+
+    private val expirePin = Runnable {
+        pinExpired = true
+        accepted = false
+        status = uiString(R.string.pin_expired)
+    }
     var homeNetwork by mutableStateOf<HomeNetwork?>(null)
         private set
 
@@ -185,7 +193,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
             }
     }
 
-    private fun stopSearch() {
+    fun stopSearch() {
         searchId++
         discovery?.cancel(true)
         discovery = null
@@ -246,6 +254,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
             },
         ) {
             tv = it
+            accepted = false
             move(SetupStep.PIN)
             pinExpired = false
             main.postDelayed(
@@ -256,14 +265,15 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     }
 
     fun retryPin() {
-        if (busy || step != SetupStep.PIN) return
+        if (busy || step != SetupStep.PIN || accepted && !pinExpired) return
         val token = tv?.session ?: return
         pinExpired = true
         requestPin { requestNewPin(token) }
     }
 
     fun saveTv(pin: String) {
-        if (busy || pinExpired || !SmartCastProtocol.isValidPin(pin)) return
+        if (busy || pinExpired || step != SetupStep.PIN) return
+        if (accepted && pin.isNotEmpty() || !accepted && !SmartCastProtocol.isValidPin(pin)) return
         val token = tv?.session ?: return
         if (tv?.hotspot == true) {
             work({ domain().pairTvForWifi(token, pin) }) {
@@ -272,10 +282,21 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
             }
             return
         }
+        var retry = false
         work(
             {
-                backend.finishTv(domain(), token, pin)
-                backend.roster()
+                val wizard = domain()
+                try {
+                    backend.finishTv(wizard, token, pin)
+                    backend.roster()
+                } catch (failure: Exception) {
+                    retry = wizard.canRetrySave(token)
+                    throw failure
+                }
+            },
+            failed = {
+                accepted = retry && !pinExpired
+                status = if (pinExpired) uiString(R.string.pin_expired) else display(it.userMessage())
             },
             receive = ::saved,
         )
@@ -380,9 +401,10 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
      */
     fun finishOnHomeWifi(address: String = "") {
         val token = wifiToken ?: return
+        val active = verification.capture()
         work(
             {
-                domain().verifyDevice(token, address, true)
+                domain().verifyDevice(token, address, true, DiscoveryBudget(active = active))
                 backend.roster()
             },
             receive = ::saved,
@@ -412,6 +434,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     }
 
     fun stopHomeWifiChecks() {
+        verification.end()
         homeChecks?.let(main::removeCallbacks)
         homeChecks = null
     }
@@ -419,6 +442,12 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     private fun saved(updated: DeviceRoster) {
         reset(SetupStep.CONNECTED)
         roster = updated
+    }
+
+    fun retryDefaults(id: String) {
+        if (busy || roster?.current?.id != id || roster?.current?.privacy?.deferred != true) return
+        val active = operationActive()
+        work({ backend.retryDefaults(id, active) }) { roster = it }
     }
 
     fun checkTerms(id: String) {
@@ -460,6 +489,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         connection.close()
         stopHomeWifiChecks()
         pinExpired = false
+        accepted = false
         selectNetwork(null)
         homeStopped = false
         destination = null

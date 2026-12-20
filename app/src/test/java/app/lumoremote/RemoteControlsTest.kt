@@ -333,8 +333,8 @@ class RemoteControlsTest {
             listing(json("CNAME" to "power_mode", "VALUE" to 0))
         }
         val summary = tv.setupPrivacy(applyDefaults = true)
-        assertTrue(summary.keys().asSequence().all { summary.string(it) == "unverified" })
-        assertEquals(3, summary.length())
+        assertTrue(summary.savedPrivacy().deferred)
+        assertTrue(privacyControls.all { summary.string(it.savedKey) == "unverified" })
     }
 
     @Test

@@ -14,8 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -233,7 +231,7 @@ private fun ShortcutAddressField(
     invalid: Boolean,
     change: (String) -> Unit,
 ) {
-    val prefix = entry.scheme.prefix
+    val prefix = "https://"
     val address = entry.url.removePrefix(prefix)
     OutlinedTextField(
         value = address,
@@ -247,34 +245,8 @@ private fun ShortcutAddressField(
         placeholder = { Text("example.org", maxLines = 1) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
         leadingIcon = {
-            if (entry.opens == "cast") {
+            if (entry.url.startsWith(prefix))
                 Text(prefix, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
-            } else {
-                var open by remember { mutableStateOf(false) }
-                val description = stringResource(R.string.shortcut_protocol, prefix)
-                Box {
-                    TextButton(
-                        onClick = { open = true },
-                        enabled = enabled,
-                        modifier = Modifier.semantics { contentDescription = description },
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                    ) {
-                        Text("$prefix ▾", style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                    }
-                    DropdownMenu(open && enabled, { open = false }) {
-                        for (choice in ShortcutScheme.entries) {
-                            DropdownMenuItem(
-                                text = { Text(choice.prefix) },
-                                trailingIcon = if (choice == entry.scheme) { { SelectionCheck() } } else null,
-                                onClick = {
-                                    open = false
-                                    change(choice.prefix + address)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
         },
     )
 }

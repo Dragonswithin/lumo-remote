@@ -73,8 +73,8 @@ internal fun Device.switchInput(input: TvInput, ready: () -> Boolean = { true })
     return selected?.id == input.id && selected.enabled
 }
 
-internal fun Device.selectInput(id: String): Boolean {
+internal fun Device.selectInput(id: String, ready: () -> Boolean = { true }): Boolean {
     val input = inputs().singleOrNull { it.id == id && it.availableOnRemote }
         ?: unavailable(Guidance(R.string.issue_select_input))
-    return switchInput(input)
+    return switchInput(input, ready)
 }

@@ -33,7 +33,7 @@ class TvReconnectTest {
     private var certificate = display.pin
     private var root = "tv_settings"
     private val net = object : SetupNetwork by display {
-        override fun discover(type: WifiDevice): List<DiscoveredDevice> {
+        override fun discover(type: WifiDevice, budget: DiscoveryBudget): List<DiscoveredDevice> {
             discoveries++
             assertEquals(WifiDevice.TV, type)
             return announced.map { DiscoveredDevice(it, "Display") }
@@ -148,6 +148,25 @@ class TvReconnectTest {
         assertNull(reconnect())
         assertTrue(authorized.isEmpty())
         assertEquals(wifi, store.snapshot().rows("devices").single().string("host"))
+    }
+
+    @Test
+    fun cancellingInsideDiscoveryDiscardsEvenAnAlreadyResolvedAddress() {
+        val earlier = store.snapshot().toString()
+        val searching = object : SetupNetwork by net {
+            override fun discover(type: WifiDevice, budget: DiscoveryBudget): List<DiscoveredDevice> {
+                assertTrue(budget.current())
+                active = false
+                assertFalse(budget.current())
+                return listOf(DiscoveredDevice(wired, "Display"))
+            }
+        }
+        assertNull(searching.reconnectDevice(store, id, wifi, id) { active })
+        assertTrue(authorized.isEmpty())
+        assertTrue(inspected.isEmpty())
+        assertEquals(earlier, load().snapshot().toString())
+        active = true
+        assertEquals(wired, reconnect())
     }
 
     @Test

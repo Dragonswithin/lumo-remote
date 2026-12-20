@@ -22,7 +22,8 @@ import androidx.compose.ui.unit.dp
 
 internal class MonitorSettingsModel(app: Application) :
     ScreenWorkerModel(app, MonitorPreferences.worker) {
-    private val settings = MonitorPreferences(app)
+    private val settings
+        get() = MonitorPreferences.get(getApplication())
     private val backend
         get() = RemoteBackend.get(getApplication())
 
@@ -145,6 +146,8 @@ internal class MonitorSettingsModel(app: Application) :
             volumeKeys = it
         }
     }
+
+    fun retrySave() = work({ settings.retry() }) {}
 
     override fun clearDraft() {
         editorTarget = null
@@ -278,6 +281,14 @@ internal fun MonitorSettingsScreen(
                 Switch(preferred, onCheckedChange = null, enabled = preferred || plan.active)
             }
             SettingsNote(stringResource(R.string.background_network))
+            if (RemoteMonitor.saveFailed) {
+                StatusMessage(stringResource(R.string.monitor_save_failed))
+                SettingsButton(
+                    stringResource(R.string.label_retry),
+                    model::retrySave,
+                    enabled = !model.busy,
+                )
+            }
             if (RemoteMonitor.startFailed) {
                 StatusMessage(stringResource(R.string.background_start_failed))
             } else if (preferred && !running && !plan.active) {
@@ -302,6 +313,7 @@ internal fun MonitorSettingsScreen(
 private fun HomeInputPanel(model: MonitorSettingsModel, data: HomeChoices, plan: MonitorPlan) {
     SettingsPanel {
         SettingsNote(stringResource(R.string.selected_tv, plan.target))
+        SettingsNote(stringResource(R.string.restricted_home_explained))
         val label = data.inputs.firstOrNull { it.id == data.choice?.id }?.label
         SettingsButton(
             label

@@ -28,7 +28,7 @@ class SavedTvWifiTest {
     private val writes = mutableListOf<String>()
     private val network =
         object : SetupNetwork by display {
-            override fun discover(type: WifiDevice): List<DiscoveredDevice> {
+            override fun discover(type: WifiDevice, budget: DiscoveryBudget): List<DiscoveredDevice> {
                 assertEquals(WifiDevice.TV, type)
                 return listOf(
                     DiscoveredDevice("192.0.2.4", "Off LAN"),

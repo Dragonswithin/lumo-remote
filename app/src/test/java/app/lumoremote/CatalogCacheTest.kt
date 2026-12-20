@@ -130,6 +130,52 @@ class CatalogCacheTest {
     }
 
     @Test
+    fun customArtworkSurvivesSharingAndCannotReturnAfterDeletionOrEditing() {
+        fun cache(beforeWrite: () -> Unit = {}) = Catalog(
+            directory.root,
+            { path ->
+                object : SavedFile {
+                    override fun read() = path.readBytes()
+                    override fun replace(bytes: ByteArray) = path.writeBytes(bytes)
+                }
+            },
+            { address, _, _, _ ->
+                val url = URL(address)
+                val data = if (address.endsWith("favicon.ico")) {
+                    beforeWrite()
+                    "RIFF-icon"
+                } else ""
+                Download(data.toByteArray(), url)
+            },
+        )
+        val folder = directory.root.resolve("app-icons")
+        val shortcut = CustomShortcut("site", "Cinema", "https://media.example/player", "phone")
+        val second = shortcut.copy(id = "shared", url = shortcut.url + "?view=2")
+        val original = listOf(shortcut, second)
+        val catalog = cache()
+        catalog.refreshArtwork { original }
+        assertNotNull(catalog.icon(shortcut.id, original))
+        val icon = folder.listFiles()!!.single()
+        assertFalse(icon.readText().contains("media.example"))
+        catalog.refreshArtwork { listOf(second) }
+        assertTrue(icon.exists())
+        assertNotNull(catalog.icon(second.id, listOf(second)))
+        val edited = second.copy(url = "https://new.example/player")
+        catalog.refreshArtwork { listOf(edited) }
+        assertFalse(icon.exists())
+        assertNull(catalog.icon(second.id, original))
+        assertNotNull(catalog.icon(edited.id, listOf(edited)))
+        val catalogArt = folder.resolve("123").apply { writeText("catalog") }
+        cache().refreshArtwork { emptyList() }
+        assertEquals(listOf(catalogArt), folder.listFiles()!!.toList())
+        lateinit var racing: Catalog
+        racing = cache { racing.refreshArtwork { emptyList() } }
+        racing.refreshArtwork { original }
+        assertNull(racing.icon(shortcut.id, original))
+        assertEquals(listOf(catalogArt), folder.listFiles()!!.toList())
+    }
+
+    @Test
     fun customArtworkStaysOnTheSavedHttpsOrigin() {
         val page = "https://server.example:8443/player"
         val downloaded = mutableListOf<String>()

@@ -101,7 +101,16 @@ class TvPageTest {
             assertThrows(IllegalArgumentException::class.java) { TvPage.from(sites, link.id) }
         }
         assertThrows(IllegalArgumentException::class.java) { TvPage.from(list(link), link.url) }
-        assertNull(link.copy(opens = "tv", url = "http://example.org").errors().address)
+        assertNotNull(link.copy(opens = "tv", url = "http://example.org").errors().address)
+    }
+
+    @Test
+    fun explicitDefaultPortIsTheSamePlayerOriginButOtherPortsAndHostsAreNot() {
+        fun origin(url: String) = TvPage.from(list(link.copy(url = url)), link.id).webOrigin
+        val ordinary = origin("https://spelunkr.tv/")
+        assertEquals(ordinary, origin("https://SPELUNKR.tv:443/player"))
+        assertNotEquals(ordinary, origin("https://spelunkr.tv:8443/"))
+        assertNotEquals(ordinary, origin("https://other.spelunkr.tv/"))
     }
 
     @Test

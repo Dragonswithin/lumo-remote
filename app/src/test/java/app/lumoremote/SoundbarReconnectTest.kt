@@ -37,7 +37,7 @@ class SoundbarReconnectTest {
     private val calls = mutableListOf<Pair<String, String>>()
     private val numbers = mutableMapOf<String, Any>(wifi to "fixture-b", wired to "fixture-b")
     private val net = object : SetupNetwork by SetupDisplay() {
-        override fun discover(type: WifiDevice): List<DiscoveredDevice> {
+        override fun discover(type: WifiDevice, budget: DiscoveryBudget): List<DiscoveredDevice> {
             assertEquals(WifiDevice.SOUNDBAR, type)
             scans++
             return announced.map { DiscoveredDevice(it, "Example") }

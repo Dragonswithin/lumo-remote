@@ -33,6 +33,6 @@ internal fun DeviceRoster.monitorPlan(
         allowed && homeAvailable && tv.appsAllowed && tv.returnInput == null,
         allowed && sync,
         input = allowed && tv.returnInput != null,
-        volumeKeys = allowed && volumeKeys,
+        volumeKeys = allowed && volumeKeys && phoneRoute() != null,
     )
 }

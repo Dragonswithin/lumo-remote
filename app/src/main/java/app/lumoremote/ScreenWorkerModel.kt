@@ -26,7 +26,10 @@ internal abstract class ScreenWorkerModel(app: Application, sharedWorker: Execut
     protected val attached
         get() = page != null
 
-    private var generation = 0
+    private val lifetime = RequestLifetime()
+
+    protected fun operationActive() = lifetime.capture()
+
     private val ownedWorker =
         if (sharedWorker == null) Executors.newSingleThreadExecutor() else null
     private val worker = sharedWorker ?: requireNotNull(ownedWorker)
@@ -41,7 +44,7 @@ internal abstract class ScreenWorkerModel(app: Application, sharedWorker: Execut
 
     fun leave() {
         if (page == null) return
-        generation++
+        lifetime.end()
         page = null
         busy = false
         status = ""
@@ -53,12 +56,13 @@ internal abstract class ScreenWorkerModel(app: Application, sharedWorker: Execut
     protected fun <T> work(
         action: () -> T,
         failed: (Throwable) -> Unit = { status = display(it.userMessage()) },
+        detached: (Result<T>) -> Unit = {},
         receive: (T) -> Unit,
     ) {
         if (busy) return
         busy = true
         status = ""
-        val request = generation
+        val active = operationActive()
         worker.execute {
             val result =
                 try {
@@ -67,10 +71,10 @@ internal abstract class ScreenWorkerModel(app: Application, sharedWorker: Execut
                     Result.failure(e)
                 }
             main.post {
-                if (request == generation) {
+                if (active()) {
                     busy = false
                     result.fold(receive, failed)
-                }
+                } else detached(result)
             }
         }
     }

@@ -7,16 +7,20 @@ package app.lumoremote
 
 import java.io.IOException
 import java.io.InputStream
+import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal class MovieInput(
     private val input: InputStream,
     private val start: Long,
     private val length: Long,
-    private val window: MovieWindow?,
+    window: MovieWindow?,
     private val live: () -> Boolean,
     private val disconnect: () -> Unit,
 ) : InputStream() {
+    // Only the selected movie and candidate own windows. A retired range can keep feeding the
+    // browser without keeping old buffers alive.
+    private val output = WeakReference(window)
     private val closed = AtomicBoolean()
     private val single = ByteArray(1)
     private var received = 0L
@@ -48,7 +52,7 @@ internal class MovieInput(
             throw e
         }
         if (n > 0) {
-            window?.append(start + received, bytes, offset, n)
+            output.get()?.append(start + received, bytes, offset, n)
             received += n
         }
         if (n == -1 || received >= length) close()

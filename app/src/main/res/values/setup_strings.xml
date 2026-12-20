@@ -119,10 +119,17 @@
     <string name="tv_network_chooser">Tap Connect to TV and choose the TV’s Wi-Fi, often named VIZIOCastDisplay followed by a code. Lumo asks the TV to show a PIN automatically.</string>
     <string name="tv_pin_retry">If a PIN appears, use it. If the TV blocks a new request, wait about a minute for the previous code to clear, then tap Request new PIN.</string>
     <string name="tv_setup_prompts">If the TV joins your home Wi-Fi during setup, go back one screen and tap the TV to request a PIN.</string>
-    <string name="tv_private_setup">Lumo applies private TV settings to new TVs where supported.</string>
-    <string name="tv_private_setup_detail">Lumo turns off Viewing Data and Ad Replacement and turns on Limit Ad Tracking. Check the results under TV privacy.</string>
+    <string name="tv_private_setup">After saving a new TV, Lumo checks that it’s on before trying Quick Start and private settings.</string>
+    <string name="tv_private_setup_detail">Quick Start lets you wake the TV from your phone. Lumo asks supported TVs to turn off Viewing Data and Ad Replacement and turn on Limit Ad Tracking. Check the results under TV privacy. Pairing a saved TV again leaves these choices alone.</string>
     <string name="waiting_device">Waiting for the %1$s to answer…</string>
     <string name="waiting_network">Waiting for the %1$s’s network…</string>
     <string name="wifi_reconnect">Reconnect to %1$s</string>
     <string name="wired_setup_help">You can also connect the %1$s to your router with Ethernet and go back to search.</string>
+    <string name="pin_accepted_retry">The TV accepted the PIN, but the phone couldn’t save the remote. Retry before the session expires.</string>
+    <string name="retry_pairing_save">Retry save</string>
+    <string name="setup_defaults_deferred">Setup changes are pending. Turn the TV on to check and apply Quick Start and private settings.</string>
+    <string name="setup_retry_defaults">Retry setup settings</string>
+    <string name="setup_quick_verified">Quick Start confirmed</string>
+    <string name="setup_quick_unavailable">Quick Start unavailable on this TV</string>
+    <string name="setup_quick_unverified">Quick Start unconfirmed. Check Power Mode in the TV’s System menu.</string>
 </resources>

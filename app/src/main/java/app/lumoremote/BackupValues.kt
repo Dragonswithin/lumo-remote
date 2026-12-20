@@ -97,10 +97,10 @@ internal data class BackupProfile(val type: WifiDevice, val identity: String, va
             advertised: (String, String) -> String = { _, _ -> "" },
         ): BackupProfile {
             val number = serial(info)
-            val saved = record.string("serial")
+            val saved = record.savedSerial()
             requireInput(
                 record.string("kind") == type.kind && info.string("SETTINGS_ROOT") == type.root &&
-                    (saved.isBlank() || saved == number)
+                    (saved == null || saved == number)
             ) { Guidance(R.string.issue_active_pairing_changed) }
             val pairing = pairingKey(record)
             val identity = deviceKey(type.kind, number) ?: pairing
@@ -116,7 +116,7 @@ internal data class BackupProfile(val type: WifiDevice, val identity: String, va
         fun savedIdentity(record: JSONObject) =
             deviceKey(record.getString("kind"), record.string("serial")) ?: pairingKey(record)
 
-        private fun pairingKey(record: JSONObject): String {
+        fun pairingKey(record: JSONObject): String {
             val epoch = record.string(BACKUP_PAIR).ifBlank { record.getString("id") }
             require(epoch.isNotBlank())
             val prefix = if (record.string("kind") == "tv") "pair" else "soundbar-pair"

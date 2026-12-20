@@ -14,6 +14,33 @@ class PlaybackControlsTest {
     private val app = TvState(listOf(cast), "example", "Example", null, "5/1")
 
     @Test
+    fun playbackIsBlockedUntilAConfirmedSessionOrExplicitTvChoice() {
+        val page = app.copy(playbackProfileId = "movies")
+        val session = current.copy(profileId = "movies")
+        fun allowed(
+            tv: TvState? = page,
+            video: PlayingSession? = null,
+            preferTv: Boolean = false,
+            checking: Boolean = false,
+            problem: String? = null,
+        ) = playbackReady(tv, "movies", video, preferTv, checking, problem)
+        assertFalse(allowed())
+        assertFalse(allowed(checking = true))
+        assertFalse(allowed(null, session))
+        assertFalse(allowed(page.copy(playbackKnown = false), session))
+        assertFalse(allowed(video = session, checking = true))
+        assertFalse(allowed(video = session, problem = "Waiting"))
+        assertFalse(allowed(video = session.copy(profileId = "other")))
+        assertTrue(allowed(video = session))
+        assertTrue(allowed(preferTv = true))
+        assertFalse(playbackReady(app.copy(playbackKnown = false), null, null, false, false, null))
+        assertTrue(playbackReady(app, null, null, false, false, null))
+        val shared = app.copy(ambiguousPlayer = true)
+        assertFalse(playbackReady(shared, null, null, false, false, null))
+        assertTrue(playbackReady(shared, null, null, true, false, null))
+    }
+
+    @Test
     fun onlyAnUnambiguousSmartCastInputCanShowPlaybackEvenWithAStaleApp() {
         val hdmi = TvInput("hdmi1", "HDMI-1", "SmartCast", enabled = true, selected = true)
         assertTrue(app.smartCast)

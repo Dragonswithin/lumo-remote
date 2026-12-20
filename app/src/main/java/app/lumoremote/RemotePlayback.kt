@@ -56,7 +56,7 @@ internal fun playbackTime(value: Double): String {
 @Composable
 internal fun PlaybackControls(model: DeviceRemoteModel) {
     val playing = model.playing
-    val available = !model.checkingPlayer && model.playbackIssue == null
+    val available = model.transportAvailable
     val transport = remember { BringIntoViewRequester() }
     var revealAfterRetry by remember { mutableStateOf(false) }
     val retry = {
@@ -81,9 +81,10 @@ internal fun PlaybackControls(model: DeviceRemoteModel) {
             SettingsButton(stringResource(R.string.label_use_tv_keys), model::useTvKeys)
         }
     }
-    if (available && model.playbackNote.isNotBlank()) {
+    if (!model.checkingPlayer && model.playbackIssue == null && model.playbackNote.isNotBlank()) {
         SettingsNote(model.playbackNote)
-        TextButton(onClick = retry) { Text(stringResource(R.string.label_check_jellyfin)) }
+        if (available) TextButton(onClick = retry) { Text(stringResource(R.string.label_check_jellyfin)) }
+        else SettingsButton(stringResource(R.string.label_use_tv_keys), model::useTvKeys)
     }
     // The controls keep their position when the first report arrives or Stop clears the timeline.
     // Transport glyphs describe physical playback directions in every locale.
@@ -112,7 +113,7 @@ internal fun PlaybackControls(model: DeviceRemoteModel) {
                 model::stopVideo,
                 button,
                 available,
-                stringResource(if (playing == null) R.string.stop_tv_back else R.string.label_stop),
+                stringResource(if (available && playing == null) R.string.stop_tv_back else R.string.label_stop),
             ) {
                 RemoteIcon(R.drawable.remote_stop)
             }

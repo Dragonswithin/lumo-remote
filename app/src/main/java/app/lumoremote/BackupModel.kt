@@ -2,14 +2,12 @@
  * Owns the foreground backup check, saved-copy list and restore selection for one remote. The
  * main thread validates the starting preset and keeps picture selections together. A worker handles
  * device and file I/O, including saving every TV and soundbar copy to a document the user picks and
- * loading such a document back (BackupFile). Leaving cancels callbacks and further commands.
+ * loading it back through BackupDocuments. Leaving cancels device work only.
  * Failures use fixed guidance.
  */
 package app.lumoremote
 
 import android.app.Application
-import android.net.Uri
-import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,14 +16,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal val WifiDevice.backupRoute get() = if (this == WifiDevice.TV) "tv-backups" else "bar-backups"
 
-internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScreenModel(app) {
+internal class BackupModel(
+    app: Application,
+    val type: WifiDevice,
+    val documents: BackupDocuments,
+) : RemoteScreenModel(app) {
     private val RemoteBackend.backups get() = backupsFor(type)
     val soundbar get() = type == WifiDevice.SOUNDBAR
 
     var offer by mutableStateOf<BackupSuggestion?>(null)
         private set
-    var copies by mutableStateOf(emptyList<SettingsCopy>())
-        private set
+    val copies get() = documents.inventory.copies(type)
     var addresses by mutableStateOf(emptyMap<String, String>())
         private set
     var destination by mutableStateOf<BackupProfile?>(null)
@@ -40,7 +41,7 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
         private set
     var progress by mutableStateOf("")
         private set
-    val busy get() = progress.isNotEmpty()
+    val busy get() = progress.isNotEmpty() || documents.busy
     var restoring by mutableStateOf(false)
         private set
     private var live = AtomicBoolean()
@@ -76,7 +77,10 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
         if (offer != suggestion) return
         val id = target ?: return
         offer = null
-        run(RemoteWorker.BACKUPS, { backups.archive.acknowledge(suggestion.owner) }, {
+        run(RemoteWorker.BACKUPS, {
+            if (suggestion.recovery) backups.archive.dismissRecovery(suggestion.copy.id)
+            else backups.archive.acknowledge(suggestion.owner)
+        }, {
             autoProblem = id to it.userMessage()
         }) {
             if (!review) watch(id, suggestion.copy.input)
@@ -89,9 +93,9 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
         target = remoteId
         live = AtomicBoolean(true)
         task(R.string.backup_loading, {
-            Triple(backups.archive.all(), backups.automatic(remoteId), backups.sourceAddresses())
+            Triple(library.inventory(), backups.automatic(remoteId), backups.sourceAddresses())
         }) { (list, enabled, hosts) ->
-            copies = list
+            documents.inventory = list
             addresses = hosts
             automatic = enabled
             if (online) {
@@ -131,65 +135,19 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
         if (destination == null) return
         task(R.string.backup_scanning, { active ->
             backups.save(remoteId, active, onRead = { scanned(active, it) })
-            backups.archive.all()
+            library.inventory()
         }) {
-            copies = it
+            documents.inventory = it
             message = uiString(R.string.backup_saved)
         }
     }
-
-    /** Writes all copies of both device types, so one file restores everything after a reinstall. */
-    fun exportTo(document: Uri) {
-        val resolver = getApplication<Application>().contentResolver
-        task(R.string.backup_file_working, {
-            val copies = WifiDevice.entries.associateWith { backupsFor(it).archive.all() }
-            val bytes = encodeBackupFile(copies)
-            try {
-                checkNotNull(resolver.openOutputStream(document, "wt")).use { it.write(bytes) }
-            } catch (_: Exception) {
-                unavailable(Guidance(R.string.backup_file_write_failed))
-            }
-            copies.values.sumOf { it.size }
-        }) {
-            message = copiesText(R.plurals.backup_file_saved, it)
-        }
-    }
-
-    fun importFrom(document: Uri) {
-        val resolver = getApplication<Application>().contentResolver
-        task(R.string.backup_file_working, {
-            val bytes =
-                try {
-                    checkNotNull(resolver.openInputStream(document)).use {
-                        it.limited(BACKUP_FILE_MAX_BYTES) { IllegalArgumentException() }
-                    }
-                } catch (_: Exception) {
-                    unavailable(Guidance(R.string.backup_file_invalid))
-                }
-            val loaded = decodeBackupFile(bytes)
-            val added =
-                loaded.entries.sumOf { (kind, rows) ->
-                    // A fresh check lets the remote offer a loaded copy without waiting for its hourly pass.
-                    backupsFor(kind).run { archive.import(rows).also { if (it > 0) changed() } }
-                }
-            Triple(added, loaded.values.sumOf { it.size }, backups.archive.all())
-        }) { (added, total, list) ->
-            copies = list
-            message =
-                if (added == 0 && total > 0) uiString(R.string.backup_file_nothing_new)
-                else copiesText(R.plurals.backup_file_loaded, added)
-        }
-    }
-
-    private fun copiesText(@PluralsRes id: Int, count: Int) =
-        getApplication<Application>().resources.getQuantityString(id, count, count)
 
     fun delete(id: String) {
         if (copies.none { it.id == id }) return
         task(R.string.backup_loading, {
             backups.archive.delete(id)
-            backups.archive.all()
-        }) { copies = it }
+            library.inventory()
+        }) { documents.inventory = it }
     }
 
     fun review(id: String) {
@@ -227,10 +185,10 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
             val result = backups.restore(remoteId, preview, paths, active, reading) { index, total ->
                 main.post { if (active()) progress = uiString(R.string.backup_progress, index, total) }
             }
-            result to backups.archive.all()
+            result to library.inventory()
         }) { (result, list) ->
             restoring = false
-            copies = list
+            documents.inventory = list
             report = result
             plan = null
         }
@@ -256,7 +214,7 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
         action: RemoteBackend.(() -> Boolean) -> T,
         receive: (T) -> Unit,
     ) {
-        if (busy) return
+        if (progress.isNotEmpty()) return
         val current = live
         progress = uiString(label)
         dismiss()
@@ -286,9 +244,10 @@ internal class BackupModel(app: Application, val type: WifiDevice) : RemoteScree
         target = null
         automatic = null
         offer = null
-        copies = emptyList()
         addresses = emptyMap()
         destination = null
-        list()
+        plan = null
+        report = null
+        checked = emptySet()
     }
 }

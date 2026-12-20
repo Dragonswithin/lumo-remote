@@ -20,7 +20,10 @@ internal data class JellyfinProfile(
     val tvLabel: String? = null,
 )
 
-internal class JellyfinPreferences(private val store: DeviceStore) {
+internal class JellyfinPreferences(
+    private val store: DeviceStore,
+    private val refreshArtwork: () -> Unit = {},
+) {
     private fun profile(state: JSONObject, id: String?): JSONObject {
         if (id == null) return json("jellyfin" to state.optJSONObject("pending_jellyfin"))
         return state.rows("custom_apps").find {
@@ -79,7 +82,7 @@ internal class JellyfinPreferences(private val store: DeviceStore) {
                 .put("jellyfin", connection.getJSONObject("jellyfin"))
             if (id == null) state.remove("pending_jellyfin")
             shortcut.id
-        }
+        }.also { refreshArtwork() }
     }
 
     fun test(id: String?, form: JellyfinForm) = Jellyfin.test(profile(store.snapshot(), id), form)
@@ -89,23 +92,35 @@ internal class JellyfinPreferences(private val store: DeviceStore) {
             if (id == null) state.remove("pending_jellyfin")
             else removeServerShortcut(state, id)
         }
+        refreshArtwork()
     }
 }
+
+/** Omit credentials from generated diagnostics. A null match means the TV reply was incomplete. */
+internal class PlayerMatch(val profile: JSONObject? = null, val ambiguous: Boolean = false)
 
 /** A confirmed launch disambiguates two server profiles sharing a browser landing page. */
 internal fun playbackProfile(
     state: JSONObject,
     lastLaunch: String,
     foreground: () -> JSONObject,
-): JSONObject? {
+): PlayerMatch? {
     val rows = state.rows("custom_apps").filter {
-        it.optJSONObject("jellyfin") != null && it.string("opens") == "tv" &&
-            webAddressError(it.string("url")) == null
+        it.string("opens") == "tv" && webAddressError(it.string("url")) == null
     }
-    if (rows.isEmpty()) return null
+    if (rows.none { it.optJSONObject("jellyfin") != null }) return PlayerMatch()
     val app = foreground()
-    if (app.string("APP_ID") != "17" || app.string("NAME_SPACE") != "4") return null
-    val candidates = matchPlayer(app.string("MESSAGE"), rows) { it.string("url") }
-    val row = candidates.singleOrNull() ?: candidates.find { it.string("id") == lastLaunch }
-    return row?.let { JellyfinAddresses(state).forTv(it) }
+    val id = app.string("APP_ID")
+    val namespace = app.string("NAME_SPACE")
+    if (id.isBlank() || namespace.isBlank()) return null
+    if (id != "17" || namespace != "4") return PlayerMatch()
+    if (app.string("MESSAGE").isBlank()) return null
+    val candidates = matchPlayer(
+        app.string("MESSAGE"), rows,
+        allowDirectory = { it.string("id") == lastLaunch && lastLaunch.isNotEmpty() },
+    ) { it.string("url") }
+    if (candidates.isEmpty() || candidates.any { it.optJSONObject("jellyfin") == null }) return PlayerMatch()
+    val row = candidates.singleOrNull() ?: candidates.singleOrNull { it.string("id") == lastLaunch }
+        ?: return PlayerMatch(ambiguous = true)
+    return PlayerMatch(JellyfinAddresses(state).forTv(row))
 }

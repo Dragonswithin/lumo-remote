@@ -26,7 +26,15 @@ private fun canonical(value: Any?) = value.toString().removeSuffix("*").lowercas
 
 internal class ModeSaved(override val reason: Guidance) : IllegalStateException(), GuidedFailure
 
-internal class PictureModes(private val device: Device) {
+internal fun interface PictureProtection {
+    /** Persist the actual base first. The returned callback marks a verified rollback. */
+    fun protect(input: String, base: String, original: Map<String, String>): () -> Unit
+}
+
+internal class PictureModes(
+    private val device: Device,
+    private val protection: PictureProtection? = null,
+) {
     private val menus = Menus(device, "tv")
 
     private fun modes() = device.leaf(PICTURE_MODE_PATH)
@@ -303,11 +311,20 @@ internal class PictureModes(private val device: Device) {
             if (saved) throw ModeSaved(guidance(R.string.saved_check_preset, name, affected))
             unavailable(guidance(R.string.issue_restore_picture, affected))
         }
+        var restored: (() -> Unit)? = null
         var saveSent = false
         var failure: Exception? = null
         try {
             select(base) { checkSelection(it, original) }
-            for (edit in edits(changes, restoring)) {
+            val prepared = edits(changes, restoring)
+            if (prepared.isNotEmpty()) {
+                onBase()
+                val undo = requireInputValue(protection) { Guidance(R.string.backup_recovery_incomplete) }
+                restored = undo.protect(source, base, prepared.associate {
+                    "${it.folder}/${it.name}" to it.old.toString().removeSuffix("*")
+                })
+            }
+            for (edit in prepared) {
                 onBase()
                 menus.change(edit.folder, edit.name, edit.target) { live ->
                     checkDevice(canonical(live) == canonical(edit.old)) {
@@ -335,6 +352,7 @@ internal class PictureModes(private val device: Device) {
         // A lost save reply can mean either outcome. Retry only the read, never the save.
         val saved = failure == null || (saveSent && (savedAfterFailure(name) ?: incomplete(false)))
         if (!runCatching { restore(saved) }.getOrDefault(false)) incomplete(saved)
+        restored?.invoke()
         if (!saved) throw checkNotNull(failure)
         if (restoring) {
             onInput()

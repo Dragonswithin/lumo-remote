@@ -46,9 +46,16 @@ class MainActivity : ComponentActivity() {
     private val jellyfin by lazy { ViewModelProvider(this)[JellyfinSettingsModel::class.java] }
     private val apps by lazy { ViewModelProvider(this)[AppsModel::class.java] }
     private val menu by lazy { ViewModelProvider(this)[MenuSettingsModel::class.java] }
+    private val documents by lazy { ViewModelProvider(this)[BackupDocuments::class.java] }
+    private val saveCopies = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let(documents::exportTo)
+    }
+    private val loadCopies = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
+        it?.let(documents::importFrom)
+    }
     private val backups by lazy {
         WifiDevice.entries.associateWith { type ->
-            val factory = viewModelFactory { initializer { BackupModel(application, type) } }
+            val factory = viewModelFactory { initializer { BackupModel(application, type, documents) } }
             ViewModelProvider(this, factory)[type.backupRoute, BackupModel::class.java]
         }
     }
@@ -224,7 +231,7 @@ class MainActivity : ComponentActivity() {
     private fun openPhone(address: String): Boolean {
         if (webAddressError(address) != null) return false
         val uri = address.toUri()
-        if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) return false
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) return false
         val opened = try {
             startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
             true
@@ -299,6 +306,7 @@ class MainActivity : ComponentActivity() {
                     session.stop()
                 }
             }
+        LaunchedEffect(dimmer, dimLevel) { dimmer?.show(dimLevel, false) }
         val row = roster.current
         val id = roster.selected.orEmpty()
         val tv = row?.kind == "tv"
@@ -517,7 +525,15 @@ class MainActivity : ComponentActivity() {
                     backup.enter(id, backupReady, route.substringAfter('/', "").ifBlank { null })
                     onStopOrDispose { backup.leave() }
                 }
-                key(id) { BackupScreen(backup, roster.label(row)) { navigate("settings") } }
+                key(id) {
+                    BackupScreen(
+                        backup, roster.label(row),
+                        save = { saveCopies.launch(it) },
+                        load = {
+                            loadCopies.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                        },
+                    ) { navigate("settings") }
+                }
             }
             page == "privacy" && tv -> {
                 DisposableEffect(id) {

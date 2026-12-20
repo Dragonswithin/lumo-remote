@@ -25,10 +25,10 @@ class JellyfinProfilesTest {
     }
 
     private fun activeAddresses(store: DeviceStore): String {
-        val profile = playbackProfile(store.snapshot(), "") {
+        val match = playbackProfile(store.snapshot(), "") {
             json("NAME_SPACE" to 4, "APP_ID" to "17", "MESSAGE" to player)
         }
-        return Jellyfin.settings(checkNotNull(profile)).addresses
+        return Jellyfin.settings(checkNotNull(match?.profile)).addresses
     }
 
     @Test
@@ -175,7 +175,7 @@ class JellyfinProfilesTest {
         assertTrue(customApps(state).isEmpty())
         assertTrue(shortcuts(state).pins.none { it.app == first || it.app == second })
         assertEquals("", state.string("home_app"))
-        assertNull(playbackProfile(state, second) { error("No TV lookup expected") })
+        assertNull(playbackProfile(state, second) { error("No TV lookup expected") }?.profile)
     }
 
     @Test
@@ -198,7 +198,7 @@ class JellyfinProfilesTest {
             firstKey,
             playbackProfile(result, "") {
                     json("NAME_SPACE" to 4, "APP_ID" to "17", "MESSAGE" to player)
-                }!!
+                }!!.profile!!
                 .getJSONObject("jellyfin")
                 .string("key"),
         )
@@ -235,7 +235,7 @@ class JellyfinProfilesTest {
             playbackProfile(store.snapshot(), last) {
                     json("NAME_SPACE" to 4, "APP_ID" to app, "MESSAGE" to url)
                 }
-                ?.string("id")
+                ?.profile?.string("id")
         assertEquals(first, active(player, second))
         assertEquals(second, active("https://screen.example/web/second/#/details", first))
         assertNull(active("https://screen.example.other/web/second/index.html", second))
@@ -244,6 +244,33 @@ class JellyfinProfilesTest {
         assertNull(active(player))
         assertEquals(second, active(player, second))
         assertNull(active("https://different.example/", second))
+    }
+
+    @Test
+    fun legacyHttpStaysEditableWithoutTestingOrReusingTheKeyAtAnotherAddress() {
+        val store = open()
+        val prefs = JellyfinPreferences(store)
+        val server = prefs.save(null, "Library", player, JellyfinForm(firstApi, firstKey, ""), true)
+        val old = "http://media.local:8096"
+        store.update { state ->
+            state.rows("custom_apps").single().getJSONObject("jellyfin").put("url", old)
+        }
+        assertEquals(old, prefs.settings(server).connection.url)
+        assertThrows(IllegalArgumentException::class.java) { prefs.test(server, JellyfinForm(old, "", "")) }
+        assertThrows(IllegalArgumentException::class.java) {
+            prefs.save(server, "Library", player, JellyfinForm(old, firstKey, ""), false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            prefs.save(server, "Library", player, JellyfinForm(firstApi, "", ""), false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            prefs.save(server, "Library", old, JellyfinForm(firstApi, secondKey, ""), false)
+        }
+        assertEquals(old, prefs.settings(server).connection.url)
+        prefs.save(server, "Library", player, JellyfinForm(firstApi, secondKey, ""), false)
+        assertEquals(firstApi, prefs.settings(server).connection.url)
+        prefs.disconnect(server)
+        assertTrue(customApps(store.snapshot()).isEmpty())
     }
 
     @Test

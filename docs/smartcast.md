@@ -232,8 +232,9 @@ An input can also be chosen as Home while TV apps are allowed. Lumo saves `home_
 with the TV beside the source ID, and the input then takes the place of the Home app on that TV.
 With apps enabled, the automatic return runs only when `/app/current` reports
 SmartCast's own Home screen, so launched apps stay open, and it waits for a launch in progress.
-Choosing an app or SmartCast Home clears the flag and keeps the source ID for a later
-restriction.
+Choosing an app or SmartCast Home clears the flag. Older pairings continue to use the saved
+source as their fallback until the user edits it with apps restricted. That edit saves a separate
+`restricted_home_input`, including an explicit empty value for no return.
 
 ### Soundbar inputs
 

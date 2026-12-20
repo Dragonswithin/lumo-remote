@@ -41,7 +41,7 @@ internal fun SavedRemotes(
             model.move(SetupStep.DEVICES)
         }
         if (multiple) SwitchingHelp()
-        SetupPrivacy(active)
+        SetupPrivacy(active, model, enabled && access)
         return
     }
     if (roster == null || devices.isEmpty()) {
@@ -65,6 +65,8 @@ internal fun SavedRemotes(
                     detail = stringResource(R.string.open_saved_remote, kind, row.host, current),
                     enabled = enabled,
                 )
+                if (active?.id == row.id && row.privacy?.deferred == true)
+                    SetupPrivacy(row, model, enabled && access)
                 TextButton(onClick = { removing = row }, enabled = enabled) {
                     Text(stringResource(R.string.label_remove_from_this_phone))
                 }
@@ -123,10 +125,22 @@ private fun SwitchingHelp() {
 }
 
 @Composable
-private fun SetupPrivacy(row: RemoteDevice) {
+private fun SetupPrivacy(row: RemoteDevice, model: SetupModel, enabled: Boolean) {
     if (row.kind != "tv") return
     row.privacy?.let { report ->
         val resources = androidx.compose.ui.platform.LocalResources.current
+        if (report.deferred) {
+            SettingsNote(stringResource(R.string.setup_defaults_deferred))
+            SetupButton(stringResource(R.string.setup_retry_defaults), enabled) { model.retryDefaults(row.id) }
+        }
+        report.quickStart?.let {
+            val label = when (it) {
+                QuickStartState.VERIFIED -> R.string.setup_quick_verified
+                QuickStartState.UNAVAILABLE -> R.string.setup_quick_unavailable
+                QuickStartState.UNVERIFIED -> R.string.setup_quick_unverified
+            }
+            SettingsNote(stringResource(label))
+        }
         if (report.checked > 0)
             SettingsNote(
                 stringResource(

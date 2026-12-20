@@ -44,9 +44,13 @@ internal fun JSONObject.recordTvTerms(terms: TvTerms) {
 }
 
 internal class TvAppAccess(private val store: DeviceStore, private val network: DeviceTransport) {
+    val choices = TvChoices(store)
+
     private fun paired(state: JSONObject, id: String): JSONObject =
         state.rows("devices").firstOrNull { it.string("id") == id && it.string("kind") == "tv" }
             ?: unavailable(Guidance(R.string.issue_remote_removed))
+
+    fun device(choice: TvChoices.Choice) = choice.device(network)
 
     fun device(id: String) = PairedDevice.read(paired(store.snapshot(), id)).connect(network)
 

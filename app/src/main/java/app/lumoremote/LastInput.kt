@@ -41,67 +41,115 @@ internal enum class ReturnWait(val firstMs: Long, val intervalMs: Long, val chec
 /** Sends the TV back to the saved input this long after the first switch, in case firmware moved it. */
 internal const val RETURN_CONFIRM_MS = 10_000L
 
-internal class LastInput(private val store: DeviceStore, private val apps: TvAppAccess, private val lock: Any) {
-    private val worker = Executors.newSingleThreadScheduledExecutor()
-    // Each TV's newest Lumo action; a follow-up stops once its ticket is no longer the newest.
-    private val generations = ConcurrentHashMap<String, Int>()
+internal class LastInput(
+    private val store: DeviceStore,
+    private val apps: TvAppAccess,
+    private val schedule: (Runnable, Long) -> Unit = { task, delay ->
+        worker.schedule(task, delay, TimeUnit.MILLISECONDS)
+    },
+) {
+    private companion object {
+        val worker = Executors.newSingleThreadScheduledExecutor()
+    }
 
-    private fun bump(tvId: String) = checkNotNull(generations.merge(tvId, 1, Int::plus))
+    private class Unsaved(val epoch: String, val input: String)
+    private val unsaved = ConcurrentHashMap<String, Unsaved>()
 
     private fun enabled(tvId: String) = publicDevices(store.snapshot()).devices.any {
         it.id == tvId && it.returnLastInput
     }
 
-    /** Lumo is about to turn the TV off. shown, the input it displays, is asked only when opted in. */
-    fun poweringOff(tvId: String, shown: () -> TvInput?) {
-        bump(tvId)
-        if (!enabled(tvId)) return
-        rememberedInput(shown())?.let { store.saveLastInput(tvId, it) }
+    /** Capture a manual choice before waiting for any other work. Only the original TV can remember it. */
+    fun select(target: String, input: String, settingsLock: Any): Boolean {
+        val state = publicDevices(store.snapshot())
+        val source = state.activeTv
+        requireInput(state.selected == target && source != null) { Guidance(R.string.issue_remote_changed) }
+        val request = apps.choices.begin(source.id)
+        val device = apps.device(request)
+        return synchronized(settingsLock) {
+            requireInput(request.current()) { Guidance(R.string.issue_remote_changed) }
+            device.requirePower()
+            val confirmed = device.selectInput(input) {
+                val latest = publicDevices(store.snapshot())
+                latest.selected == target && latest.groupTarget == state.groupTarget &&
+                    latest.activeTv?.id == source.id && request.current()
+            }
+            if (confirmed) remember(request, input)
+            confirmed
+        }
     }
 
-    /** The user chose an input in Lumo; it wins over any follow-up still waiting. */
-    fun chosen(tvId: String, input: String) {
-        bump(tvId)
-        if (enabled(tvId)) store.saveLastInput(tvId, input)
+    /** A failed optional read or save must never suppress a power command. */
+    fun poweringOff(request: TvChoices.Choice, shown: () -> TvInput?): Boolean {
+        if (!enabled(request.tv.id)) return true
+        val input = try {
+            rememberedInput(shown())
+        } catch (_: Exception) {
+            return false
+        }
+        return input == null || remember(request, input)
     }
 
-    fun poweredOn(tvId: String) = follow(tvId, ReturnWait.POWER_ON)
+    private fun remember(request: TvChoices.Choice, input: String): Boolean = synchronized(store) {
+        val id = request.tv.id
+        if (!request.current() || !enabled(id)) return true
+        unsaved.entries.removeIf { store.tvEpoch(it.key) != it.value.epoch }
+        unsaved[id] = Unsaved(request.epoch, input)
+        retrySave(id)
+    }
 
-    fun restarted(tvId: String) = follow(tvId, ReturnWait.RESTART)
+    /** Only retry local persistence. Power and input commands are never replayed here. */
+    fun retrySave(id: String): Boolean = synchronized(store) {
+        val saved = unsaved[id] ?: return true
+        try {
+            if (store.tvEpoch(id) == saved.epoch && enabled(id))
+                store.saveLastInput(id, saved.input)
+            unsaved.remove(id, saved)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
-    private fun follow(tvId: String, wait: ReturnWait) {
-        if (!enabled(tvId) || store.lastInput(tvId) == null) return
-        val ticket = bump(tvId)
-        val current = { generations[tvId] == ticket && enabled(tvId) }
+    fun begin(id: String, expected: PairedDevice? = null) = apps.choices.begin(id, expected)
+
+    fun cancel(id: String) {
+        apps.choices.begin(id)
+        unsaved.remove(id)
+    }
+
+    private fun remembered(request: TvChoices.Choice): String? {
+        val id = request.tv.id
+        return unsaved[id]?.takeIf { it.epoch == request.epoch }?.input ?: store.lastInput(id)
+    }
+
+    fun follow(request: TvChoices.Choice, wait: ReturnWait) {
+        val tvId = request.tv.id
+        if (!enabled(tvId) || !request.current()) return
+        val port = remembered(request) ?: return
+        fun current() = request.current() && enabled(tvId) && remembered(request) == port
         var down = !wait.needsDown
         var left = wait.checks
         lateinit var check: Runnable
         check = Runnable {
             if (!current()) return@Runnable
-            val on = runCatching { apps.device(tvId).power() == DevicePower.ON }.getOrDefault(false)
+            val on = runCatching { apps.device(request).power() == DevicePower.ON }.getOrDefault(false)
             if (!on) down = true
             if (!on || !down) {
-                if (--left > 0) worker.schedule(check, wait.intervalMs, TimeUnit.MILLISECONDS)
+                if (--left > 0 && current()) schedule(check, wait.intervalMs)
                 return@Runnable
             }
-            returnNow(tvId, current)
-            worker.schedule({ if (current()) returnNow(tvId, current) }, RETURN_CONFIRM_MS, TimeUnit.MILLISECONDS)
-        }
-        worker.schedule(check, wait.firstMs, TimeUnit.MILLISECONDS)
-    }
-
-    private fun returnNow(tvId: String, current: () -> Boolean) {
-        runCatching {
-            val device = apps.device(tvId)
-            val remembered = store.lastInput(tvId)
-            val input = returnTarget(device.inputs(), remembered) ?: return
-            if (HomePause.appliesTo(tvId)) return
-            // A launch or Home return in progress settles first; a choice made meanwhile wins.
-            synchronized(lock) {
-                device.switchInput(input) {
-                    current() && !HomePause.appliesTo(tvId) && store.lastInput(tvId) == remembered
+            fun returnNow() {
+                if (!current() || HomePause.appliesTo(tvId)) return
+                runCatching {
+                    val device = apps.device(request)
+                    val input = returnTarget(device.inputs(), port) ?: return@runCatching
+                    device.switchInput(input) { current() && !HomePause.appliesTo(tvId) }
                 }
             }
+            returnNow()
+            if (current()) schedule(Runnable(::returnNow), RETURN_CONFIRM_MS)
         }
+        schedule(check, wait.firstMs)
     }
 }

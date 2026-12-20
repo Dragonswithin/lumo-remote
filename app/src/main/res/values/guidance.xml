@@ -13,7 +13,7 @@
     <string name="issue_built_in_mode">Built-in picture modes cannot be deleted.</string>
     <string name="issue_volume_range">Check both volume ranges and the percentage.</string>
     <string name="issue_wifi_pending">Check the pending Wi-Fi connection first.</string>
-    <string name="issue_web_address">Check the web address. Include http:// or https:// and a valid host.</string>
+    <string name="issue_web_address">Check the web address. Include https:// and a valid host.</string>
     <string name="issue_wifi_credentials">Check the Wi-Fi network name and password.</string>
     <string name="issue_mode_base">Choose a built-in starting preset.</string>
     <string name="issue_group_action">Choose a group power or volume command.</string>
@@ -42,7 +42,7 @@
     <string name="issue_restore_picture">Couldn’t verify the save or restore the preset. Check %1$s on the TV before trying again.</string>
     <string name="issue_bar_mute_unknown">Could not read soundbar mute.</string>
     <string name="issue_unknown_pin_app">Each pinned button must name a known app.</string>
-    <string name="issue_full_web_address">Enter a full web address starting with http:// or https://.</string>
+    <string name="issue_full_web_address">Enter a full web address starting with https://.</string>
     <string name="issue_server_and_key">Enter a Jellyfin server and API key.</string>
     <string name="issue_mode_name_required">Enter a mode name.</string>
     <string name="issue_name_required">Enter a name.</string>
@@ -103,7 +103,7 @@
     <string name="issue_setting_disabled">The device marks this setting disabled or read-only.</string>
     <string name="issue_choice_rejected">The device rejected this value. Try another value.</string>
     <string name="issue_picture_context">The input or picture mode changed. Check the page and try again.</string>
-    <string name="issue_jellyfin_address">The Jellyfin address must start with http:// or https://.</string>
+    <string name="issue_jellyfin_address">The Jellyfin address must start with https://.</string>
     <string name="issue_network_missing">The network is no longer visible to the %1$s. Scan again.</string>
     <string name="issue_pairing_expired">The pairing session expired. Tap Request new PIN in Lumo.</string>
     <string name="issue_playback_changed">The playback session changed. Try again.</string>
@@ -157,7 +157,6 @@
     <string name="issue_name_length">Use at most 24 characters.</string>
     <string name="issue_pin_name_length">Use at most 30 characters.</string>
     <string name="issue_url_length">Use at most 500 characters for the web address.</string>
-    <string name="issue_private_http">Use HTTPS outside your LAN. HTTP requires a private IP address or a .local hostname.</string>
     <string name="issue_volume_action">Use up, down or mute.</string>
     <string name="issue_tv_address_limit">Use up to 16 additional TV addresses.</string>
     <string name="issue_visible_characters">Use visible characters.</string>

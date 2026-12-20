@@ -1,6 +1,6 @@
 /**
  * Checks editable server fields and playback identities without I/O. No DNS lookup runs in a field
- * validator. The transport checks resolved LAN addresses on its worker. Errors omit secrets.
+ * validator. The transport rechecks HTTPS before connecting. Errors omit secrets.
  */
 package app.lumoremote
 
@@ -49,7 +49,7 @@ internal fun isNumericIp(text: String): Boolean {
     if (text.length !in 2..45) return false
     if (':' !in text) return isIpv4(text)
     if (text.any { it !in "0123456789abcdefABCDEF:." }) return false
-    return runCatching { URI("http://[$text]/").host != null }.getOrDefault(false)
+    return runCatching { URI("https://[$text]/").host != null }.getOrDefault(false)
 }
 
 internal fun JellyfinForm.errors(savedUrl: String): ServerErrors {

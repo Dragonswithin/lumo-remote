@@ -203,7 +203,7 @@ class PortParityTest {
                         }
                     }
 
-                override fun discover(type: WifiDevice): List<DiscoveredDevice> {
+                override fun discover(type: WifiDevice, budget: DiscoveryBudget): List<DiscoveredDevice> {
                     assertEquals(WifiDevice.TV, type)
                     return listOf(DiscoveredDevice(home, "Display"))
                 }
@@ -253,7 +253,7 @@ class PortParityTest {
             setup.joinNetwork(start.session, "Home", "example-only")
         }
         setup.pairTvForWifi(start.session, "0123")
-        assertEquals("Quick Start", display.powerMode)
+        assertEquals("Eco Mode", display.powerMode)
         time += 95_000
         assertEquals(
             listOf(HomeNetwork("Home", WifiSecurity.SECURED)),
@@ -285,12 +285,13 @@ class PortParityTest {
         assertEquals(home, saved.string("host"))
         assertEquals(display.pin, saved.string("pin"))
         assertEquals("fixture-token", saved.string("auth"))
+        assertEquals("Quick Start", display.powerMode)
         assertEquals("Off", display.viewing)
         assertFalse(state.snapshot().toString().contains("example-only"))
     }
 
     @Test
-    fun pairingChecksQuickStartFirstAndRetriesUnconfirmedWrites() {
+    fun pairingChecksPowerAfterSavingAndReportsQuickStartWithoutRepeatingWrites() {
         for ((initial, offered, retry) in
             listOf(
                 Triple("Eco Mode", true, true),
@@ -303,17 +304,23 @@ class PortParityTest {
                     offerQuickStart = offered
                     ignoreFirstModeWrite = retry
                 }
-            val setup = DeviceSetup(tv, store()) { 1000 }
+            val state = DeviceStore(MemoryFile(), { "phone" }, { null }, {})
+            val setup = DeviceSetup(tv, state) { 1000 }
             val prompt = setup.startTv("192.0.2.8", "")
             setup.finishTv(prompt.session, "0123")
-            assertEquals(
-                "/menu_native/static/tv_settings/system",
-                tv.paths[tv.paths.indexOf("/pairing/pair") + 1],
-            )
-            assertEquals(if (offered) "Quick Start" else initial, tv.powerMode)
-            assertEquals(if (retry) 2 else 0, tv.modeWrites)
+            assertTrue(tv.paths.indexOf(INPUT + "s") < tv.paths.indexOf("/state/device/power_mode"))
+            assertTrue(tv.paths.indexOf("/state/device/power_mode") <
+                tv.paths.indexOf("/menu_native/static/tv_settings/system"))
+            val expected = when {
+                !offered -> QuickStartState.UNAVAILABLE
+                retry -> QuickStartState.UNVERIFIED
+                else -> QuickStartState.VERIFIED
+            }
+            assertEquals(expected, publicDevices(state.snapshot()).activeTv?.privacy?.quickStart)
+            assertEquals(initial, tv.powerMode)
+            assertEquals(if (retry) 1 else 0, tv.modeWrites)
             setup.finishTv(prompt.session, "0123")
-            assertEquals(if (retry) 2 else 0, tv.modeWrites)
+            assertEquals(if (retry) 1 else 0, tv.modeWrites)
         }
     }
 

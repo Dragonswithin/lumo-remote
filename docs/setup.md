@@ -30,7 +30,12 @@ check the address beside each one.
 
 ### What changes on the TV
 
-During pairing, Lumo tries to turn on **Quick Start** so the phone can wake the TV.
+If the TV accepted the PIN but the phone could not finish saving, tap **Retry save**.
+After the session expires, request a new PIN.
+
+Lumo saves the pairing and checks that the TV is on before trying **Quick Start** for a new TV.
+If power cannot be confirmed, turn on the TV and choose **Retry setup settings** on the setup
+summary or under **Paired devices** for the active TV. Repeat pairing preserves Eco Mode.
 To change it later, hold **Menu** and choose **System → Power Mode**.
 
 The first time you pair a TV, Lumo also asks it to turn **Viewing Data** and **Ad Replacement** off

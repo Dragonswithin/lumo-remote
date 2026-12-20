@@ -43,7 +43,7 @@ class PictureBackupsTest {
         assertEquals(true, tv.archive.all().first().customMode)
         tv.values[BACKUP_MODE] = "EVENING*"
         tv.values[brightness] = 45
-        tv.backups.changed()
+        tv.backups.changed(tv.target)
         observe()
         val saved = SettingsArchive(tv.file).all()
         assertEquals(2, saved.size)

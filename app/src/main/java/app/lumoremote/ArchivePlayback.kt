@@ -8,84 +8,59 @@ package app.lumoremote
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import java.net.URI
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
-import kotlin.math.abs
 
 internal class ArchivePlayback(
     private val page: TvPage,
     private val source: CastAudio.Source,
 ) {
-    private val current = AtomicReference<Movie?>()
     @Volatile private var closed = false
     private val live get() = !closed && source.active()
-
-    private inner class Movie(val url: URI) {
-        val poll = MovieClock.script(url)
-        val decoding = AtomicBoolean()
-        @Volatile var bytes: MovieWindow? = null
-        @Volatile var clock: MovieClock? = null
-        @Volatile var generation = 0
-        @Volatile var retryAt = 0L
-        var failures = 0
-        var pending = false
-
-        fun selected() = live && current.get() === this
-
-        // Only request workers share this lock. A late range cannot replace a newer program.
-        @Synchronized
-        fun window(size: Long): MovieWindow? {
-            if (!selected()) return null
-            val stored = bytes
-            if (stored != null) return stored.takeIf { it.size == size }
-            return MovieWindow(size, ::selected).also { bytes = it }
-        }
-
-        // UI only. A seek can complete between polls without ever reporting "seeking".
-        fun update(next: MovieClock?) {
-            val previous = clock
-            if (previous != null) {
-                val expected = next?.let { previous.currentUs(it.observedNs) }
-                if (expected == null || abs(expected - next.timeUs) > 250_000L) generation++
-            }
-            clock = next
-            val window = bytes ?: return
-            if (next == null || System.nanoTime() < retryAt || !decoding.compareAndSet(false, true)) return
-            val token = generation
-            RemoteWorker.CAST_SOUNDTRACK.executor.execute { decode(this, window, token) }
-        }
-    }
+    private val movies = ArchiveMovies { live }
+    private var checking: ArchiveMovies.Movie? = null
 
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
         if (!live || request.isForMainFrame || page.webOrigin != ArchiveLink.PLAYER) return null
         val link = ArchiveLink.parse(request.method, request.url.toString(), request.requestHeaders) ?: return null
-        val movie = current.updateAndGet { old ->
-            if (closed || old?.url == link.url) old else Movie(link.url)
-        } ?: return null
+        val movie = movies.request(link.url) ?: return null
         return ArchiveResponse.open(link, { !closed }, movie::window)
     }
 
     fun start(view: WebView) {
         fun update() {
             if (!live) return
-            val movie = current.get()
-            if (movie != null && !movie.pending && view.url?.let(page::allowsNavigation) == true) {
-                val observed = System.nanoTime()
-                movie.pending = true
-                view.evaluateJavascript(movie.poll) { value ->
-                    movie.pending = false
-                    if (movie.selected()) movie.update(MovieClock.read(value, observed))
-                }
+            val movie = movies.current
+            if (movie != null && checking == null && view.url?.let(page::allowsNavigation) == true) {
+                checkPlayer(view, movie)
             }
             view.postDelayed({ update() }, 100)
         }
         update()
     }
 
+    /** A preload gets a turn only when the main player no longer confirms the current movie. */
+    private fun checkPlayer(view: WebView, movie: ArchiveMovies.Movie) {
+        checking = movie
+        val observed = System.nanoTime()
+        view.evaluateJavascript(movie.poll) { value ->
+            if (checking !== movie) return@evaluateJavascript
+            checking = null
+            if (!live || view.url?.let(page::allowsNavigation) != true) return@evaluateJavascript
+            val now = System.nanoTime()
+            if (!movie.observe(MovieClock.read(value, observed), now)) {
+                if (movie.selected()) movies.pending?.let { checkPlayer(view, it) }
+                return@evaluateJavascript
+            }
+            val window = movie.bytes ?: return@evaluateJavascript
+            if (now < movie.retryAt || !movie.decoding.compareAndSet(false, true)) return@evaluateJavascript
+            val token = movie.generation
+            RemoteWorker.CAST_SOUNDTRACK.executor.execute { decode(movie, window, token) }
+        }
+    }
+
     fun reset() {
-        current.set(null)
+        checking = null
+        movies.reset()
     }
 
     fun close() {
@@ -93,7 +68,7 @@ internal class ArchivePlayback(
         reset()
     }
 
-    private fun decode(movie: Movie, window: MovieWindow, token: Int) {
+    private fun decode(movie: ArchiveMovies.Movie, window: MovieWindow, token: Int) {
         fun active() = movie.selected() && token == movie.generation &&
             movie.clock?.currentUs(System.nanoTime()) != null
 

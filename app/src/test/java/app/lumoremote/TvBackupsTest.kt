@@ -249,13 +249,13 @@ class TvBackupsTest {
         observe()
         val automatic = archive.all().first()
         tv.values[brightness] = 25
-        backups.changed()
+        backups.changed(tv.target)
         observe()
         assertFalse(automatic in archive.all())
         val complete = archive.all().first()
         assertEquals("25", complete.settings.single { it.path == brightness }.value)
         tv.missingFolder = "picture/more_picture"
-        backups.changed()
+        backups.changed(tv.target)
         observe()
         assertTrue(complete in archive.all())
         assertEquals(1, archive.all().first().missed)

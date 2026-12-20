@@ -5,7 +5,7 @@
  * is shown. Android routes volume keys to an active remote-playback MediaSession, so the session
  * reports PLAYING whenever it is shown; SmartCast cannot report real app playback. The session needs
  * a registered callback, or Android drops its volume adjustments. Presses run on the volume worker
- * through RemoteBackend.volume, which follows the TV's saved volume route. Failures are dropped
+ * through PhoneVolume. Panel reads run independently and coalesce after bursts. Failures are dropped
  * without logging; the next press or check retries. Nothing is persisted.
  */
 package app.lumoremote
@@ -48,63 +48,43 @@ internal class TvVolumeKeys(context: Context) {
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private var session: MediaSession? = null
-    // Written on the main thread; read by the volume worker to drop presses for a replaced TV.
-    @Volatile private var target: String? = null
+    private var target: PhoneVolumeTarget? = null
+    private var provider: VolumeProvider? = null
+    private val panel = VolumePanel(
+        RemoteWorker.VOLUME.executor,
+        RemoteWorker.READ.executor,
+        app.mainExecutor,
+        { RemoteBackend.get(app).phoneVolume },
+    ) { level -> provider?.currentVolume = level }
 
-    private val provider =
-        object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 0) {
-            override fun onAdjustVolume(direction: Int) = send(volumeKeyAction(direction))
-
-            // Dragging the slider in Android's volume panel sets a level; move one step toward it.
-            override fun onSetVolumeTo(volume: Int) = send(volumeStepAction(currentVolume, volume))
+    private fun newProvider() = object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 0) {
+        private fun send(action: String?) {
+            main.post { if (provider === this) panel.send(action) }
         }
 
-    private fun send(action: String?) {
-        val id = target ?: return
-        if (action == null) return
-        RemoteWorker.VOLUME.executor.execute { press(id, action) }
+        override fun onAdjustVolume(direction: Int) = send(volumeKeyAction(direction))
+
+        override fun onSetVolumeTo(volume: Int) = send(volumeStepAction(currentVolume, volume))
     }
 
-    /** Main thread only. A null [id] releases the session and returns the buttons to the phone. */
-    fun show(id: String?) {
-        if (id == null) {
-            target = null
-            session?.release()
-            session = null
-            return
-        }
-        if (id == target && session != null) return
-        target = id
-        val active =
-            session
-                ?: MediaSession(app, "tv-volume").also {
-                    // MediaSession drops volume adjustments unless a callback is registered.
-                    it.setCallback(object : MediaSession.Callback() {}, main)
-                    session = it
-                }
-        active.setPlaybackToRemote(provider)
+    /** Main thread only. A missing or changed route retires its provider and every in-flight reply. */
+    fun show(selected: PhoneVolumeTarget?) {
+        panel.show(selected)
+        if (selected == target) return
+        target = selected
+        provider = null
+        session?.release()
+        session = null
+        if (selected == null) return
+        val active = MediaSession(app, "tv-volume")
+        active.setCallback(object : MediaSession.Callback() {}, main)
+        active.setPlaybackToRemote(newProvider().also { provider = it })
         active.setPlaybackState(
             PlaybackState.Builder()
                 .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
                 .build()
         )
         active.isActive = true
-        RemoteWorker.VOLUME.executor.execute { refresh(id) }
-    }
-
-    private fun press(id: String, action: String) {
-        if (target != id) return
-        val backend = RemoteBackend.get(app)
-        // A refused or failed press is not retried: repeating a volume step could overshoot.
-        runCatching { backend.volume(id, action, tvLocked = false) }
-        refresh(id)
-    }
-
-    private fun refresh(id: String) {
-        val level =
-            runCatching { RemoteBackend.get(app).tvRemoteVolume(id, tvLocked = false) }
-                .getOrNull()
-                ?.let { volumePanelLevel(it.reading) } ?: return
-        main.post { if (target == id && session != null) provider.currentVolume = level }
+        session = active
     }
 }

@@ -1,7 +1,8 @@
 /**
  * Coordinates expiring setup sessions on workers. Hotspot provisioning stays on the selected Wi-Fi.
- * TV pairing enables Quick Start, checks terms and seeds the Home input when needed. DeviceStore
- * saves verified home LAN pairings. Model-specific setup guidance stays in the pairing session.
+ * TV pairing checks terms and seeds the Home input when needed. Only a saved, powered-on new TV
+ * can receive defaults. DeviceStore saves verified home LAN pairings. Model-specific setup
+ * guidance stays in the pairing session.
  * Moving a saved device preserves its ID and volume routes.
  * Expired sessions, certificate changes and firmware errors reach the setup screen.
  */
@@ -45,7 +46,6 @@ internal class DeviceSetup(
         val details: Television,
         val hotspot: SetupHotspot?,
         var auth: String? = null,
-        var quickStartVerified: Boolean = false,
         val previous: String?,
         val challengeType: Any,
         val challengeToken: Any,
@@ -180,19 +180,23 @@ internal class DeviceSetup(
     }
 
     @Synchronized
+    fun canRetrySave(token: String): Boolean =
+        tv?.let { it.token == token && it.auth != null && it.expires > now() } == true
+
+    @Synchronized
     fun requestNewPin(token: String): PairingPrompt {
         val session =
             requireInputValue(tv?.takeIf { it.token == token }) {
                 Guidance(R.string.issue_request_tv_pin)
             }
-        requireInput(session.auth == null) { Guidance(R.string.issue_pin_accepted) }
+        requireInput(!canRetrySave(token)) { Guidance(R.string.issue_pin_accepted) }
         requireInput(session.hotspot?.isConnected?.invoke() != false) {
             Guidance(R.string.issue_tv_wifi_lost)
         }
         cancelTv(token)
         // Keep the pinned endpoint available for another attempt if the firmware is still busy.
         // An old code must never be submitted after its request has been cancelled.
-        tv = session.copy(expires = 0)
+        tv = session.copy(auth = null, expires = 0)
         return requestChallenge(session.details, session.hotspot, session.previous)
     }
 
@@ -226,8 +230,6 @@ internal class DeviceSetup(
                 Guidance(R.string.issue_pairing_token)
             }
             session.auth = auth
-            val device = Device(session.hotspot?.transport ?: net, details.peer.copy(auth = auth))
-            session.quickStartVerified = device.enableQuickStart()
         }
         return session
     }
@@ -264,18 +266,24 @@ internal class DeviceSetup(
         return id
     }
 
-    private fun saveTv(session: TvSession, details: Television, previous: String?): String {
-        val device = Device(net, details.peer.copy(auth = session.auth))
+    private fun saveTv(
+        session: TvSession,
+        details: Television,
+        previous: String?,
+        budget: DiscoveryBudget? = null,
+    ): String {
+        val transport = budget?.probes(net) ?: net
+        val device = Device(transport, details.peer.copy(auth = session.auth))
         val row = details.record().put("auth", session.auth).put(BACKUP_PAIR, uid())
         val inputs = device.inputs()
-        if (!session.quickStartVerified) session.quickStartVerified = device.enableQuickStart()
         requireInput(matching(store.snapshot(), "tv", row)?.toString() == previous) {
             Guidance(R.string.issue_active_pairing_changed)
         }
-        row.put("privacy_setup", device.setupPrivacy(applyDefaults = previous == null))
+        // Commit the pairing before the first optional TV change. Repeat pairing is read-only.
+        row.put("privacy_setup", if (previous == null) json("deferred" to true) else device.setupPrivacy(false))
         val terms = device.readTvTerms()
-        return store.update { state ->
-            requireInput(matching(state, "tv", row)?.toString() == previous) {
+        val saved = store.update { state ->
+            requireInput(budget?.current() != false && matching(state, "tv", row)?.toString() == previous) {
                 Guidance(R.string.issue_active_pairing_changed)
             }
             remember(state, "tv", row).also { id ->
@@ -288,6 +296,13 @@ internal class DeviceSetup(
                     }
             }
         }
+        if (previous == null) {
+            // A failed status write leaves the saved pairing and explicit retry intact.
+            runCatching {
+                applySetupDefaults(store, transport, saved, row.string(BACKUP_PAIR)) { budget?.current() != false }
+            }
+        }
+        return saved
     }
 
     private fun expireWifi() {
@@ -305,7 +320,7 @@ internal class DeviceSetup(
         val identity = serial(info)
         requireInput(
             verified.peer.pin == saved.endpoint.pin &&
-                (row.string("serial").isEmpty() || row.string("serial") == identity)
+                (row.savedSerial() == null || row.savedSerial() == identity)
         ) { Guidance(R.string.issue_pairing_changed) }
         val token = uid()
         wireless =
@@ -410,7 +425,15 @@ internal class DeviceSetup(
     }
 
     @Synchronized
-    fun verifyDevice(token: String, manual: String, save: Boolean): VerifiedDevice {
+    fun verifyDevice(
+        token: String,
+        manual: String,
+        save: Boolean,
+        budget: DiscoveryBudget = DiscoveryBudget(),
+    ): VerifiedDevice {
+        val probes = budget.probes(net)
+        fun checkSearch() = requireInput(budget.current()) { Guidance(R.string.issue_discovery_failed) }
+        checkSearch()
         val session = activeWifi(token)
         val type = session.type
         requireInput((session.hotspot == null && type == WifiDevice.SOUNDBAR) || session.ssid != null) {
@@ -425,22 +448,23 @@ internal class DeviceSetup(
                 manual.isNotEmpty() -> listOf(net.lanAddress(manual))
                 session.hotspot == null && session.ssid == null -> listOf(original.host)
                 else ->
-                    net.discover(type)
+                    net.discover(type, budget)
                         .map { it.host }
                         .filter { session.savedId == null || isLanIpv4(it) } +
                         if (session.hotspot != null) emptyList() else listOf(original.host)
             }
         val matches =
             hosts.distinct().mapNotNull { host ->
+                checkSearch()
                 try {
                     val peer = original.copy(host = host, auth = null)
-                    val (verified, info) = net.inspectDevice(peer, type)
+                    val (verified, info) = probes.inspectDevice(peer, type)
                     if (verified.peer.pin != original.pin) return@mapNotNull null
                     if (session.serial.isNotEmpty() && serial(info) != session.serial)
                         return@mapNotNull null
                     val device =
                         if (original.auth == null) verified
-                        else Device(net, peer.copy(auth = original.auth))
+                        else Device(probes, peer.copy(auth = original.auth))
                     val status = DeviceWifi(device, type).connection()
                     if (
                         session.ssid != null &&
@@ -453,6 +477,7 @@ internal class DeviceSetup(
                     null
                 }
             }
+        checkSearch()
         requireInput(matches.size == 1) {
             if (matches.isEmpty()) guidance(R.string.not_on_home_network, type.label)
             else guidance(R.string.issue_ambiguous_device, type.label)
@@ -463,6 +488,7 @@ internal class DeviceSetup(
             val pairing = session.pairing
             if (session.savedId != null) {
                 store.update { state ->
+                    checkSearch()
                     val row = session.savedRow(state)
                     moveDeviceAddress(state, row, host, serial(info))
                     if (type == WifiDevice.SOUNDBAR) {
@@ -481,9 +507,10 @@ internal class DeviceSetup(
                 requireInput(pairing.previous == null || previous == pairing.previous) {
                     Guidance(R.string.issue_pairing_changed)
                 }
-                saveTv(pairing, details, previous)
+                saveTv(pairing, details, previous, budget)
             } else
                 store.update {
+                    checkSearch()
                     remember(
                         it,
                         "soundbar",

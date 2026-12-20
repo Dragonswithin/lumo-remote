@@ -143,23 +143,45 @@ internal fun launchable(
  * Prefer the exact launch URL, then the most specific directory after a player navigates within its
  * site.
  */
-internal fun <T> matchPlayer(pageUrl: String, rows: List<T>, url: (T) -> String): List<T> {
+internal fun <T> matchPlayer(
+    pageUrl: String,
+    rows: List<T>,
+    allowDirectory: (T) -> Boolean = { true },
+    url: (T) -> String,
+): List<T> {
     val exact = rows.filter { url(it) == pageUrl }
     if (exact.isNotEmpty()) return exact
     val page = runCatching { URI(pageUrl) }.getOrNull() ?: return emptyList()
-    if (page.host == null) return emptyList()
-    val matches =
-        rows.mapNotNull { row ->
-            val directory =
-                runCatching { URI(url(row)).resolve(".") }.getOrNull() ?: return@mapNotNull null
-            if (!directory.relativize(page).isAbsolute) row to directory.rawPath.length else null
-        }
-    val longest = matches.maxOfOrNull { it.second }
-    return matches.filter { it.second == longest }.map { it.first }
+    if (page.host == null || page.scheme != "https" || page.rawUserInfo != null) return emptyList()
+    val sites = rows.mapNotNull { row ->
+        val site = runCatching { URI(url(row)) }.getOrNull() ?: return@mapNotNull null
+        if (site.host == null || site.scheme != "https" || site.rawUserInfo != null ||
+            site.httpsOrigin() != page.httpsOrigin()
+        ) null else row to site
+    }
+    val samePath = sites.filter { it.second.rawPath == page.rawPath }
+    if (samePath.isNotEmpty()) return samePath.map { it.first }
+    // A root player never owns other pages on its host. Prefer the most specific subdirectory.
+    val matches = sites.mapNotNull { (row, site) ->
+        val path = site.resolve(".").rawPath
+        if (path.length > 1 && page.normalize().rawPath.startsWith(path)) row to path else null
+    }
+    val longest = matches.maxOfOrNull { it.second.length }
+    return matches.filter { (row, path) ->
+        path.length == longest && (page.rawPath == path || allowDirectory(row))
+    }.map { it.first }
+}
+
+/** Browser payloads carry a page identity. Only native apps can use interchangeable namespaces. */
+internal fun AppPayload.matches(observed: JSONObject): Boolean {
+    if (observed.string("APP_ID") != appId) return false
+    val actual = observed.string("NAME_SPACE")
+    if (webPage) return actual == "4" && observed.opt("MESSAGE") == (message ?: JSONObject.NULL)
+    if (actual == "4" && appId == "17") return false
+    return actual == namespace.toString() || namespace in setOf(2, 4) && actual in setOf("2", "4")
 }
 
 internal fun identifyApp(observed: JSONObject, apps: Map<String, CatalogApp>): String? {
-    fun space(value: String) = if (value == "4") "2" else value
     if (observed.string("NAME_SPACE") == "4" && observed.string("APP_ID") == "17") {
         val webApps = apps.entries.filter { it.value.payload.webPage }
         return matchPlayer(observed.string("MESSAGE"), webApps) {
@@ -168,14 +190,7 @@ internal fun identifyApp(observed: JSONObject, apps: Map<String, CatalogApp>): S
             .singleOrNull()
             ?.key
     }
-    return apps.entries
-        .find { (_, app) ->
-            val wanted = app.payload
-            !wanted.webPage &&
-                observed.string("APP_ID") == wanted.appId &&
-                space(observed.string("NAME_SPACE")) == space(wanted.namespace.toString())
-        }
-        ?.key
+    return apps.entries.find { (_, app) -> app.payload.matches(observed) }?.key
 }
 
 // Firmware can keep returning the last SmartCast app after switching to another input.
@@ -205,12 +220,9 @@ internal fun Device.launch(id: String, apps: Map<String, CatalogApp>): Boolean {
                 else Guidance(R.string.issue_unknown_app)
             )
     val wanted = app.payload
+    if (wanted.webPage) webAddressError(wanted.message.orEmpty())?.let(::invalidInput)
     put("/app/launch", json("VALUE" to wanted.toWire()))
-    return awaitApp(4) { seen ->
-        seen.string("APP_ID") == wanted.appId &&
-            seen.string("NAME_SPACE") == wanted.namespace.toString() &&
-            (!wanted.webPage || seen.opt("MESSAGE") == (wanted.message ?: JSONObject.NULL))
-    }
+    return awaitApp(4, wanted::matches)
 }
 
 internal fun Device.awaitApp(seconds: Int, matches: (JSONObject) -> Boolean): Boolean {

@@ -1,33 +1,63 @@
 /**
- * Stores the user's background and phone volume button preferences on a serial worker. RemoteMonitor
- * owns the actual service state. Preference failures reach the caller without exposing device data.
+ * Owns the two private monitor switches on one serial worker. A failed commit leaves the user's
+ * current choices in force for this process, including Stop, and reports a retryable save failure.
+ * The worker never copies a device identifier into preferences or logs.
  */
 package app.lumoremote
 
+import android.annotation.SuppressLint
 import android.content.Context
-import androidx.core.content.edit
 import java.util.concurrent.Executors
 
-internal class MonitorPreferences(private val context: Context) {
-    private val preferences
-        get() = context.getSharedPreferences("monitor", Context.MODE_PRIVATE)
+internal class MonitorPreferences(
+    private val read: (String) -> Boolean,
+    private val commit: (Map<String, Boolean>) -> Boolean,
+    private val saved: (Boolean) -> Unit,
+) {
+    private val pending = mutableMapOf<String, Boolean>()
 
-    fun backgroundEnabled() = preferences.getBoolean("background", false)
+    fun backgroundEnabled() = pending[BACKGROUND] ?: read(BACKGROUND)
 
     fun background(enabled: Boolean) {
-        preferences.edit { putBoolean("background", enabled) }
-        RemoteMonitor.changed()
+        pending[BACKGROUND] = enabled
+        retry()
     }
 
-    /** Off by default: the phone's own volume buttons stay with the phone until the user opts in. */
-    fun volumeKeysEnabled() = preferences.getBoolean("volume_keys", false)
+    fun volumeKeysEnabled() = pending[VOLUME_KEYS] ?: read(VOLUME_KEYS)
 
     fun volumeKeys(enabled: Boolean) {
-        preferences.edit { putBoolean("volume_keys", enabled) }
-        RemoteMonitor.changed()
+        pending[VOLUME_KEYS] = enabled
+        retry()
+    }
+
+    fun retry() {
+        if (pending.isEmpty()) return
+        val complete = runCatching { commit(pending.toMap()) }.getOrDefault(false)
+        if (complete) pending.clear()
+        saved(complete)
     }
 
     companion object {
+        private const val BACKGROUND = "background"
+        private const val VOLUME_KEYS = "volume_keys"
         val worker = Executors.newSingleThreadExecutor()
+        private var process: MonitorPreferences? = null
+
+        // Worker only. The KTX edit extension discards commit's success flag, which drives retry.
+        @SuppressLint("UseKtx", "ApplySharedPref")
+        fun get(context: Context): MonitorPreferences {
+            process?.let { return it }
+            val app = context.applicationContext
+            fun file() = app.getSharedPreferences("monitor", Context.MODE_PRIVATE)
+            return MonitorPreferences(
+                { key -> file().getBoolean(key, false) },
+                { changes ->
+                    val editor = file().edit()
+                    changes.forEach { (key, value) -> editor.putBoolean(key, value) }
+                    editor.commit()
+                },
+                { success -> RemoteMonitor.preferenceSaved(app, success) },
+            ).also { process = it }
+        }
     }
 }

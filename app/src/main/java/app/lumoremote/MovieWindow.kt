@@ -10,7 +10,11 @@ import java.util.BitSet
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-internal class MovieWindow(val size: Long, private val live: () -> Boolean) {
+internal class MovieWindow(
+    val size: Long,
+    private val pending: () -> Boolean = { false },
+    private val live: () -> Boolean,
+) {
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     // Evict in arrival order. Touching a block during playback must never push the *next*
@@ -20,7 +24,7 @@ internal class MovieWindow(val size: Long, private val live: () -> Boolean) {
     private var nextBox = 0L
     private var boxesLeft = 64
     private var indexBlocks = LongRange.EMPTY
-    private var capacity = BASE
+    private var indexSize = 0
 
     private class Block {
         val data = ByteArray(BLOCK)
@@ -40,6 +44,7 @@ internal class MovieWindow(val size: Long, private val live: () -> Boolean) {
                 block.loaded.set(start, start + count)
                 copied += count
                 if (boxesLeft > 0) locateIndex()
+                val capacity = minOf(LIMIT, (if (pending()) PRELOAD else BASE) + indexSize)
                 if (blocks.size > capacity) {
                     val old = blocks.keys.first { it >= EDGE && it < size / BLOCK - EDGE && it !in indexBlocks }
                     blocks.remove(old)
@@ -65,8 +70,7 @@ internal class MovieWindow(val size: Long, private val live: () -> Boolean) {
             if (header.getInt(4) == MOOV) {
                 if (length <= MAX_INDEX) {
                     indexBlocks = nextBox / BLOCK..(nextBox + length - 1) / BLOCK
-                    val count = (indexBlocks.last - indexBlocks.first + 1).toInt()
-                    capacity = minOf(LIMIT, BASE + count)
+                    indexSize = (indexBlocks.last - indexBlocks.first + 1).toInt()
                 }
                 break
             }
@@ -113,6 +117,7 @@ internal class MovieWindow(val size: Long, private val live: () -> Boolean) {
 
     private companion object {
         const val BLOCK = 32 * 1024
+        const val PRELOAD = 4 * 1024 * 1024 / BLOCK
         const val BASE = 24 * 1024 * 1024 / BLOCK
         const val LIMIT = 40 * 1024 * 1024 / BLOCK
         const val EDGE = 256 * 1024 / BLOCK

@@ -27,3 +27,21 @@ internal object DarkRoom {
         return cap
     }
 }
+
+/** A drag never commits a level. Only a new saved roster can replace the slider and session default. */
+internal class DimPreview(private val saved: Int, private val display: (Int, Boolean) -> Unit) {
+    private var draft: Int? = null
+
+    fun show(level: Int) {
+        if (level !in DarkRoom.LEVELS) return
+        draft = level
+        display(level, true)
+    }
+
+    fun finish(): Int? {
+        val chosen = draft ?: return null
+        draft = null
+        display(saved, false)
+        return chosen.takeUnless { it == saved }
+    }
+}

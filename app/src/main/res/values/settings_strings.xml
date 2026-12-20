@@ -166,7 +166,7 @@
     <string name="label_volume_sync">Volume sync</string>
     <string name="label_volume_keys">Phone volume buttons</string>
     <string name="volume_keys_switch">Phone volume buttons control the TV</string>
-    <string name="volume_keys_note">While the TV is on and showing a SmartCast app or cast, your phone’s volume buttons adjust it, even when the phone is locked. They follow the TV’s volume output, such as a soundbar. On an HDMI input they control the phone. To keep this working after you leave Lumo, also turn on the switch below.</string>
+    <string name="volume_keys_note">While the TV is on and showing a SmartCast app or cast, your phone’s volume buttons adjust it, even when the phone is locked. They follow the TV’s volume output, such as a soundbar. In a group, select just one TV and include its chosen soundbar. On an HDMI input the buttons control the phone. To keep this working after you leave Lumo, also turn on the switch below.</string>
     <string name="label_white_balance">White balance</string>
     <string name="missing_browser">Install a browser to open this link.</string>
     <string name="mode_based_on">%1$s · Based on %2$s</string>
@@ -243,4 +243,5 @@
     <string name="volume_route_question">What should the volume and mute buttons control?</string>
     <string name="tv_power_link">The TV’s Power button also wakes the selected soundbar and puts it in standby. The soundbar’s own Power button controls just the soundbar.</string>
     <string name="whole_number_step">Whole numbers in steps of %1$s</string>
+    <string name="monitor_save_failed">This change works for now, but couldn’t be saved. After a restart the previous setting may return. Retry in Background controls.</string>
 </resources>

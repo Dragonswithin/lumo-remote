@@ -185,9 +185,20 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val revision = ++powerRevision
         val id = target
         val deviceKind = kind
-        run(RemoteWorker.READ, { readPower(id, deviceKind) to screens.read(id) }) { (reading, screen) ->
+        run(
+            RemoteWorker.READ,
+            { readPower(id, deviceKind) to screens.read(id) },
+            failed = {
+                if (!changingPower && revision == powerRevision) {
+                    checkingPower = false
+                    power = DevicePower.UNKNOWN
+                    main.postDelayed(powerPoll, 4000)
+                }
+            },
+        ) { (reading, screen) ->
             if (changingPower || revision != powerRevision) return@run
             checkingPower = false
+            if (!reading.memorySaved) message = uiString(R.string.power_memory_warning)
             if (reading.enteringStandby) {
                 desiredPower = DevicePower.OFF
                 power = DevicePower.UNKNOWN
@@ -362,8 +373,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 else message = display(it.userMessage())
                 readPower()
             },
-        ) { link ->
+        ) { result ->
+            if (!result.memorySaved) message = uiString(R.string.power_memory_warning)
             verifyPower()
+            val link = result.link
             if (link != null) {
                 linkedPower = link
                 followPowerChange(link)
@@ -393,18 +406,26 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val wanted = desiredPower ?: return
         val id = target
         val deviceKind = kind
-        run(RemoteWorker.READ, { readPower(id, deviceKind) }) { reading ->
-            if (reading.enteringStandby || reading.state != wanted && attempt < 9) {
+        fun complete(reading: PowerReading) {
+            if (!reading.memorySaved) message = uiString(R.string.power_memory_warning)
+            if (reading.enteringStandby && attempt < 26 || reading.state != wanted && attempt < 9) {
                 main.postDelayed({ verifyPower(attempt + 1) }, if (reading.enteringStandby) 2000 else 1200)
-                return@run
+                return
             }
             desiredPower = null
             power = reading.state
             if (power != wanted)
                 message = uiString(if (deviceKind == "tv") R.string.check_tv_power else R.string.check_bar_power)
+            checkingPower = false
             readPower()
             refresh()
         }
+        run(
+            RemoteWorker.READ,
+            { readPower(id, deviceKind) },
+            failed = { complete(PowerReading(DevicePower.UNKNOWN)) },
+            receive = ::complete,
+        )
     }
 
     override fun key(name: String, hold: SeekHold?) {
@@ -437,6 +458,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 message = display(it.userMessage())
             },
         ) {
+            if (it.any { delivery -> !delivery.memorySaved }) message = uiString(R.string.power_memory_warning)
             groupResult = GroupResult(name, deliveries = it, target = devices)
         }
     }
@@ -548,7 +570,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     fun selectMode(name: String) {
         if (kind != "tv" || tvControlsLocked || !tvFeatures.picture || mode.entry?.inputError(name) != null) return
         val id = target
-        run(RemoteWorker.MUTATION, { picture(id, true) { select(name) } }) {
+        val active = operationActive()
+        run(RemoteWorker.MUTATION, { settings.picture(id, active, true) { select(name) } }) {
             if (!tvControlsLocked) readOption(mode, fresh = false)
         }
     }
@@ -566,7 +589,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val id = target
         val deviceKind = kind
         if (folder == "audio" && name == "mute") recent.recordLevel(id, null, false)
-        run(RemoteWorker.MUTATION, { change(id, deviceKind, folder, name, value, null) }) {
+        val active = operationActive()
+        run(RemoteWorker.MUTATION, { settings.change(id, deviceKind, folder, name, value, null, active) }) {
             refresh()
             if (name == "sleep_timer" && !tvControlsLocked) readOption(sleep, fresh = false)
         }

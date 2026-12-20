@@ -1,6 +1,7 @@
 /**
  * Owns catalog and artwork downloads and disk caches. Run on workers. Failed refreshes retain the
- * last usable copy.
+ * last usable copy. Refreshing shortcut references removes unused custom artwork and expires old
+ * files without waiting for any in-flight downloads. Custom cache metadata uses page digests.
  */
 package app.lumoremote
 
@@ -145,6 +146,27 @@ internal class Catalog(
 
     private val locks = Array(32) { Any() }
     private val failedIcons = ConcurrentHashMap<Pair<String, String>, Double>()
+    private val artworkLock = Any()
+    private var activeArtwork: Set<String>? = null
+
+    private fun siteKey(url: String) = "site-" + SmartCastProtocol.sha256Hex(url.toByteArray()).take(24)
+
+    /** Only managed, unreferenced or expired site files may be removed. Catalog IDs are numeric. */
+    fun refreshArtwork(shortcuts: () -> List<CustomShortcut>) {
+        synchronized(artworkLock) {
+            val keep = shortcuts().mapNotNull { shortcutIconPage(it.url)?.let(::siteKey) }.toSet()
+            activeArtwork = keep
+            failedIcons.entries.removeIf { (key, time) ->
+                !fresh(time, 1800) || key.first.startsWith("site-") && key.first !in keep
+            }
+            val managed = Regex("""site-[0-9a-f]{24}(?:\.(?:new|bak))?""")
+            for (item in iconDir.listFiles().orEmpty()) {
+                if (!managed.matches(item.name) || !item.isFile) continue
+                if (item.name.substringBefore('.') !in keep || !fresh(item.lastModified() / 1000.0, 30 * 86400))
+                    item.delete()
+            }
+        }
+    }
 
     fun icon(id: String, custom: List<CustomShortcut>): Pair<ByteArray, String>? {
         val catalog = id.matches(Regex("[0-9]+"))
@@ -158,8 +180,13 @@ internal class Catalog(
                 address.userInfo == null &&
                 address.port in setOf(-1, 443)
         if (catalog && !allowed(URL(url))) return null
-        val key =
-            if (catalog) id else "site-" + SmartCastProtocol.sha256Hex(url.toByteArray()).take(24)
+        val key = if (catalog) id else siteKey(url)
+        val reference = if (catalog) url else key
+        fun removed() = !catalog && activeArtwork?.contains(key) == false
+        synchronized(artworkLock) {
+            if (removed()) return null
+            failedIcons.entries.removeIf { !fresh(it.value, 1800) }
+        }
         synchronized(locks[Math.floorMod(key.hashCode(), locks.size)]) {
             val file = openFile(File(iconDir, key))
             var old: Pair<ByteArray, String>? = null
@@ -174,27 +201,31 @@ internal class Catalog(
                     old = imageMime(image)?.let { image to it }
                     if (
                         old != null &&
-                            meta.string("url") == url &&
+                            meta.string("url") in setOf(url, reference) &&
                             fresh(meta.getDouble("fetched"), 86400)
                     )
                         return old
                 }
             }
-            val cacheKey = key to url
+            val cacheKey = key to reference
             if (fresh(failedIcons[cacheKey] ?: 0.0, 1800)) return old
             try {
                 val data =
                     if (catalog) download(url, 262144, 8000, ::allowed).bytes else siteIcon(url)
                 val mime = imageMime(data) ?: error("Unsupported image.")
-                iconDir.mkdirs()
-                file.replace(
-                    (json("url" to url, "fetched" to epoch()).toString() + "\n").toByteArray() +
-                        data
-                )
-                failedIcons.remove(cacheKey)
+                synchronized(artworkLock) {
+                    if (removed()) return null
+                    iconDir.mkdirs()
+                    val meta = json("url" to reference, "fetched" to epoch()).toString() + "\n"
+                    file.replace(meta.toByteArray() + data)
+                    failedIcons.remove(cacheKey)
+                }
                 return data to mime
             } catch (_: Exception) {
-                failedIcons[cacheKey] = epoch()
+                synchronized(artworkLock) {
+                    if (removed()) return null
+                    failedIcons[cacheKey] = epoch()
+                }
                 return old
             }
         }

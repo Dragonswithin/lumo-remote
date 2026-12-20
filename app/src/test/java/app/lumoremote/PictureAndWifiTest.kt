@@ -25,7 +25,13 @@ class PictureAndWifiTest {
         var tunerWritable = true
         val actions = mutableListOf<String>()
         val device = Device(this, Endpoint("tv", 7345, "picture-test"))
-        val remote = PictureModes(device)
+        val remote = PictureModes(device) { port, mode, original ->
+            assertEquals(input, port)
+            assertEquals(current, mode)
+            val before = brightness.getValue(mode).toString()
+            assertEquals(before, original["picture/brightness"])
+            return@PictureModes { assertEquals(before, brightness.getValue(mode).toString()) }
+        }
 
         override fun exchange(
             device: Endpoint,

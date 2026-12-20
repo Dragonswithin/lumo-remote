@@ -33,7 +33,6 @@ class ShortcutRulesTest {
     fun newShortcutsStartWithHttpsAndTheAddressIsRequired() {
         val draft = site.copy(url = "").editorDraft()
         assertEquals("https://", draft.url)
-        assertEquals(ShortcutScheme.HTTPS, draft.scheme)
         assertEquals(R.string.issue_address_required, draft.errors().address?.id)
         assertEquals(R.string.issue_address_required, site.copy(url = "http://").editorDraft().errors().address?.id)
         val typed = draft.copy(url = draft.url + "example.org:8443/player").editorDraft()
@@ -42,32 +41,33 @@ class ShortcutRulesTest {
     }
 
     @Test
-    fun pastedLinksSetTheDropdownAndOnlyLeadingProtocolsAreRemoved() {
+    fun legacyOrPastedHttpRequiresAnExplicitEditForEveryDestination() {
         val body = "example.org/p/https://cdn.example.org?a=http://other.example.org#https://end"
-        for (mode in listOf("tv", "phone")) {
+        for (mode in listOf("tv", "phone", "cast")) {
             val first = site.copy(opens = mode, url = "https://  HtTp://http://$body ").editorDraft()
-            assertEquals(ShortcutScheme.HTTP, first.scheme)
             assertEquals("http://$body", first.url)
             assertEquals(first, first.editorDraft())
-            val saved = blank.editShortcut(first, true)
-            assertEquals(first.url, saved.custom.single().url)
-            val pasted = saved.custom.single().copy(url = "http://https://HTTPS://$body").editorDraft()
-            assertEquals(ShortcutScheme.HTTPS, pasted.scheme)
+            assertNotNull(first.errors().address)
+            assertThrows(IllegalArgumentException::class.java) { blank.editShortcut(first, true) }
+            val pasted = first.copy(url = "http://https://HTTPS://$body").editorDraft()
             assertEquals("https://$body", pasted.url)
-            assertEquals(pasted, saved.editShortcut(pasted, false).custom.single())
+            assertEquals(pasted.url, blank.editShortcut(pasted, false).custom.single().url)
         }
     }
 
     @Test
-    fun castLocksHttpsWhenSwitchingModesOrPastingHttp() {
-        val http = site.copy(url = "http://example.org:8443/player")
-        val cast = http.copy(opens = "cast")
-        assertEquals(R.string.cast_https, cast.errors().address?.id)
-        val secured = cast.editorDraft()
-        assertEquals("https://example.org:8443/player", secured.url)
-        assertTrue(secured.canCast)
-        assertEquals(secured, cast.copy(url = "https://" + http.url).editorDraft())
-        assertEquals(http, http.editorDraft())
+    fun legacyHomeRemainsEditableButCannotLaunchAsTvPhoneOrCast() {
+        for (mode in listOf("tv", "phone", "cast")) {
+            val old = site.copy(id = "old", url = "http://example.org/", opens = mode)
+            val state = json("custom_apps" to org.json.JSONArray().put(old.toJson()), "home_app" to old.id)
+            val draft = shortcuts(state).copy(pins = listOf(PinnedShortcut(old.id, "Old")))
+            assertEquals(old, saveShortcuts(state, draft, emptySet()).custom.single())
+            assertFalse(old.canCast)
+            assertNull(draft.phoneUrl(old.id))
+            assertTrue(draft.remotePins(true).isEmpty())
+            assertFalse(old.id in launchable(emptyMap(), state))
+            assertNotNull(old.editorDraft().errors().address)
+        }
     }
 
     @Test
@@ -167,7 +167,7 @@ class ShortcutRulesTest {
         val address = "https://example.org:8443/a?q=example#section"
         assertEquals("example.org:8443", safeWebsite(address))
         assertEquals("https://example.org:8443/a", shortcutIconPage(address))
-        assertNull(webAddressError("http://example.org/"))
+        assertNotNull(webAddressError("http://example.org/"))
         assertNull(shortcutIconPage("http://example.org/"))
         assertNull(webAddressError("https://[fd00::1]:443/path"))
     }

@@ -56,17 +56,18 @@ internal fun model(info: JSONObject, hint: String = "") =
     (modelFields(info, hint).firstOrNull { it.isNotBlank() } ?: info.string("NAME")).trim().take(100)
 
 internal fun serial(info: JSONObject) =
-    info
-        .string("SERIAL_NUMBER")
-        .ifBlank { info.optJSONObject("SYSTEM_INFO")?.string("SERIAL_NUMBER").orEmpty() }
-        .trim()
+    sequenceOf(info, info.optJSONObject("SYSTEM_INFO"))
+        .mapNotNull { source -> source?.string("SERIAL_NUMBER")?.let(::stableDeviceSerial) }
+        .firstOrNull().orEmpty()
+
+internal fun JSONObject.savedSerial() = stableDeviceSerial(string("serial"))
 
 internal fun safeDeviceText(text: String) =
     text.length in 1..100 && text.isNotBlank() &&
         text.none { it.isISOControl() || it.category == CharCategory.FORMAT }
 
 /** A missing or placeholder serial must never identify a device across LAN changes or resets. */
-internal fun stableDeviceSerial(number: String) = number.takeIf {
+internal fun stableDeviceSerial(number: String) = number.trim().takeIf {
     safeDeviceText(it) && it.any { c -> c != '0' } && it.lowercase() !in setOf("unknown", "none", "n/a", "null")
 }
 
@@ -159,14 +160,14 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                     if (kind == "tv") WifiDevice.TV.genericModel
                     else WifiDevice.SOUNDBAR.genericModel
                 },
-                model.isEmpty() || row.string("serial").isEmpty(),
+                model.isEmpty() || row.savedSerial() == null,
                 privacy?.savedPrivacy(),
                 if (kind == "tv") volumeRoute(state, row) else null,
                 showChannels = kind == "tv" && row.optBoolean("show_channels"),
                 returnLastInput = kind == "tv" && row.optBoolean(RETURN_LAST_INPUT),
                 termsPending = kind == "tv" && row.optBoolean(TV_TERMS_PENDING),
                 appsEnabled = row.optBoolean(TV_APPS_ENABLED, true),
-                homeInput = if (kind == "tv") row.opt(HOME_INPUT) as? String else null,
+                homeInput = if (kind == "tv") row.effectiveHomeInput() else null,
                 homePrefersInput = kind == "tv" && row.optBoolean(HOME_PREFERS_INPUT),
             )
         }
@@ -187,17 +188,16 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
 
 internal fun matching(state: JSONObject, kind: String, details: JSONObject): JSONObject? {
     val rows = state.rows("devices").filter { it.string("kind") == kind }
-    val serial = details.string("serial")
-    val address = rows.find { it.string("host") == details.string("host") }
+    val serial = details.savedSerial()
+    val addresses = rows.filter { it.string("host") == details.string("host") }
+    val matches = if (serial == null) emptyList() else rows.filter { it.savedSerial() == serial }
+    val address = addresses.singleOrNull()
     requireInput(
-        address == null ||
-            serial.isEmpty() ||
-            address.string("serial").isEmpty() ||
-            serial == address.string("serial")
-    ) {
-        Guidance(R.string.issue_address_conflict)
-    }
-    val old = address ?: rows.find { serial.isNotEmpty() && it.string("serial") == serial }
+        addresses.size <= 1 && matches.size <= 1 &&
+            (address == null || (serial == null || address.savedSerial() == null || serial == address.savedSerial()) &&
+                (matches.isEmpty() || matches.single() === address))
+    ) { Guidance(R.string.issue_address_conflict) }
+    val old = address ?: matches.singleOrNull()
     requireInput(old == null || old.string("pin") == details.string("pin")) {
         Guidance(R.string.issue_certificate_changed)
     }
@@ -236,21 +236,22 @@ internal fun checkedWifiRecord(
     requireInput(
         row != null && state.string("selected") == selectedAtOpen &&
             PairedDevice.read(row).endpoint == peer &&
-            (row.string("serial").isEmpty() || row.string("serial") == serial)
+            (row.savedSerial() == null || row.savedSerial() == stableDeviceSerial(serial))
     ) { Guidance(if (tv) R.string.issue_pairing_changed else R.string.issue_soundbar_changed) }
     return row
 }
 
 /** A verified move keeps the row and its links. Never merge it into a different saved remote. */
 internal fun moveDeviceAddress(state: JSONObject, row: JSONObject, host: String, serial: String) {
+    val verified = stableDeviceSerial(serial)
     requireInput(
         state.rows("devices").none {
             it !== row && it.string("kind") == row.string("kind") &&
-                (it.string("host") == host || serial.isNotBlank() && it.string("serial") == serial)
+                (it.string("host") == host || verified != null && it.savedSerial() == verified)
         }
     ) { Guidance(R.string.issue_address_conflict) }
     row.put("host", host)
-    if (row.string("kind") == "soundbar" && serial.isNotBlank()) row.put("serial", serial)
+    if (verified != null) row.put("serial", verified)
 }
 
 internal fun selectDevice(state: JSONObject, id: String) {
@@ -296,7 +297,9 @@ internal fun remember(state: JSONObject, kind: String, details: JSONObject): Str
                 state.getJSONArray("devices").put(it)
                 state.put("linked_volume", false)
             }
+    val serial = details.savedSerial() ?: row.savedSerial()
     row.merge(details)
+    if (serial != null) row.put("serial", serial) else row.remove("serial")
     return row.getString("id").also { selectDevice(state, it) }
 }
 
