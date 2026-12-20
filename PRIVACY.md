@@ -1,6 +1,6 @@
 # Privacy policy for Lumo Remote
 
-Last updated December 17, 2026 at 01:57 UTC
+Last updated December 19, 2026
 
 The developer collects no personal information through this app. The app contains no analytics, ads, crash reporting, or tracking SDK. You can use the remote without an account.
 
@@ -14,7 +14,7 @@ If a TV reports that its SmartCast terms are pending, Lumo remembers this with t
 
 Google’s privacy opt-in is separate from the SmartCast terms. Cast Settings reads it from the selected TV. Lumo sends your opt-in only to that TV and only after you review the policy and explicitly confirm. This may allow the TV to share data with Google. Lumo cannot undo the choice. Lumo keeps the review in memory and excludes both choices from settings backups and restores.
 
-TV and soundbar settings backups stay on this phone. They include the model, a hashed device identifier, the time, the active TV input when available and supported settings such as picture adjustments, soundbar tuning, custom input names and privacy choices. They exclude credentials, PINs and pairing tokens. Lumo saves copies automatically while you use the remote and can save a copy before reset or restore. Copies survive removal of a pairing. From the selected remote, open Settings and choose TV settings backups or Soundbar settings backups. You can turn automatic copies off for that device and delete saved copies. Only after you confirm a restore does Lumo send the selected settings to the paired TV or soundbar you choose. The destination can be another device of the same type and model.
+TV and soundbar settings backups stay on this phone unless you save them to a file. They include the model, a hashed device identifier, the time, the active TV input when available and supported settings such as picture adjustments, soundbar tuning, custom input names and privacy choices. They exclude credentials, PINs and pairing tokens. Lumo saves copies automatically while you use the remote and can save a copy before reset or restore. Copies survive removal of a pairing. From the selected remote, open Settings and choose TV settings backups or Soundbar settings backups. You can turn automatic copies off for that device and delete saved copies. Only after you confirm a restore does Lumo send the selected settings to the paired TV or soundbar you choose. The destination can be another device of the same type and model. If you choose **Save copies to a file**, Lumo writes every saved TV and soundbar copy to the location you pick in Android’s file picker, such as a folder on your phone or a cloud drive. That service then holds the file under its own privacy practices. Lumo never uploads it itself, and the file contains no credentials, PINs or pairing tokens. **Load copies from a file** reads only the file you pick and adds its copies to this phone.
 
 Auto dim uses the phone’s light sensor while you use Lumo. The app saves your on or off preference and the dark-room brightness you choose. It never stores or sends light readings or changes your phone’s system brightness setting. You can turn Auto dim off in Settings → App settings.
 

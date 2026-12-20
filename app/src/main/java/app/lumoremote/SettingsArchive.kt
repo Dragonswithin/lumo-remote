@@ -3,6 +3,8 @@
  * reads and atomic writes are serialized. A damaged archive, full shelf or failed write leaves
  * previous copies intact and never prevents the remote from opening. TV copies rotate by input
  * and picture mode. A missing custom-mode flag is valid for old copies and unknown preset lists.
+ * Copies loaded from an exported file (BackupFile) merge by id; an import that would overfill the
+ * archive changes nothing.
  */
 package app.lumoremote
 
@@ -116,6 +118,18 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
         return copy
     }
 
+    /** Adds copies this archive does not hold yet, newest first, and returns how many were added. */
+    @Synchronized fun import(incoming: List<SettingsCopy>): Int {
+        require(incoming.all { it.owner.type == type })
+        val history = read()
+        val known = history.copies.map { it.id }.toSet()
+        val added = incoming.filter { it.id !in known }.distinctBy { it.id }
+        if (added.isEmpty()) return 0
+        requireInput(history.copies.size + added.size <= MAX_COPIES) { Guidance(R.string.backup_full) }
+        write(history.copy(copies = (added + history.copies).sortedByDescending { it.created }))
+        return added.size
+    }
+
     @Synchronized fun delete(id: String) {
         val history = read()
         val copy = get(id)
@@ -136,7 +150,7 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
             val rows = json.getJSONArray("copies")
             val seen = json.getJSONArray("reviewed")
             require(rows.length() <= MAX_COPIES && seen.length() <= MAX_COPIES)
-            val copies = rows.values().map { decode(it as JSONObject) }
+            val copies = rows.values().map { decodeCopy(type, it as JSONObject) }
             require(copies.map { it.id }.toSet().size == copies.size)
             val reviewed = seen.values().map { it as String }.toSet()
             require(reviewed.all { Regex("[a-f0-9]{64}").matches(it) })
@@ -162,7 +176,7 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
             "automatic" to next.automatic,
             "deviceAutomatic" to JSONObject(next.preferences),
             "reviewed" to JSONArray(next.reviewed),
-            "copies" to JSONArray(next.copies.map(::encode)),
+            "copies" to JSONArray(next.copies.map(::encodeCopy)),
         ).toString().toByteArray()
         requireInput(bytes.size <= MAX_BYTES) { Guidance(R.string.backup_full) }
         try {
@@ -173,42 +187,43 @@ internal class SettingsArchive(private val file: SavedFile, val type: WifiDevice
         cache = next
     }
 
-    private fun encode(copy: SettingsCopy) = json(
-        "id" to copy.id,
-        "device" to copy.owner.identity,
-        "model" to copy.owner.model,
-        "pairing" to copy.owner.pairing,
-        "created" to copy.created,
-        "kind" to copy.kind.name,
-        "input" to copy.input,
-        "missed" to copy.missed,
-        "settings" to JSONArray(copy.settings.map {
-            json("path" to it.path, "label" to it.label, "kind" to it.kind.name, "value" to it.value)
-        }),
-    ).apply { copy.customMode?.let { put("customMode", it) } }
-
-    private fun decode(row: JSONObject) = SettingsCopy(
-        row.getString("id"),
-        BackupProfile(type, row.getString("device"), row.getString("model"), row.getString("pairing")),
-        row.getLong("created"),
-        CopyKind.valueOf(row.getString("kind")),
-        row.getString("input"),
-        row.getJSONArray("settings").values().map {
-            val item = it as JSONObject
-            SavedSetting(
-                type,
-                item.getString("path"),
-                item.getString("label"),
-                ControlKind.valueOf(item.getString("kind")),
-                item.getString("value"),
-            )
-        },
-        row.getInt("missed"),
-        if (row.has("customMode")) row.get("customMode") as Boolean else null,
-    )
-
     private companion object {
         const val MAX_COPIES = 96
         const val MAX_BYTES = 6 * 1024 * 1024
     }
 }
+
+internal fun encodeCopy(copy: SettingsCopy) = json(
+    "id" to copy.id,
+    "device" to copy.owner.identity,
+    "model" to copy.owner.model,
+    "pairing" to copy.owner.pairing,
+    "created" to copy.created,
+    "kind" to copy.kind.name,
+    "input" to copy.input,
+    "missed" to copy.missed,
+    "settings" to JSONArray(copy.settings.map {
+        json("path" to it.path, "label" to it.label, "kind" to it.kind.name, "value" to it.value)
+    }),
+).apply { copy.customMode?.let { put("customMode", it) } }
+
+/** Rebuilds a copy; SettingsCopy and SavedSetting reject unsafe paths and values. */
+internal fun decodeCopy(type: WifiDevice, row: JSONObject) = SettingsCopy(
+    row.getString("id"),
+    BackupProfile(type, row.getString("device"), row.getString("model"), row.getString("pairing")),
+    row.getLong("created"),
+    CopyKind.valueOf(row.getString("kind")),
+    row.getString("input"),
+    row.getJSONArray("settings").values().map {
+        val item = it as JSONObject
+        SavedSetting(
+            type,
+            item.getString("path"),
+            item.getString("label"),
+            ControlKind.valueOf(item.getString("kind")),
+            item.getString("value"),
+        )
+    },
+    row.getInt("missed"),
+    if (row.has("customMode")) row.get("customMode") as Boolean else null,
+)

@@ -1,11 +1,14 @@
 /**
  * Presents named TV copies, soundbar settings and restore choices, including mode creation. Compose runs
  * on main. BackupModel owns all persistence, validation and background work. Failed and
- * unavailable settings stay visible without issuing commands from the UI.
+ * unavailable settings stay visible without issuing commands from the UI. Android's document picker
+ * chooses where a settings file is saved or loaded; the screen only passes the picked document on.
  */
 package app.lumoremote
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +29,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 internal val WifiDevice.backupTitle
     get() = if (this == WifiDevice.TV) R.string.backup_title else R.string.bar_backup_title
@@ -81,6 +86,36 @@ internal fun BackupScreen(model: BackupModel, target: String, back: () -> Unit) 
 }
 
 @Composable
+private fun BackupFilePanel(model: BackupModel) {
+    val save =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+            it?.let(model::exportTo)
+        }
+    val load =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importFrom) }
+    SettingsPanel {
+        SettingsNote(stringResource(R.string.backup_file_hint))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsButton(
+                stringResource(R.string.backup_file_save),
+                {
+                    val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+                    save.launch("lumo-remote-settings-$day.json")
+                },
+                Modifier.weight(1f),
+                enabled = !model.busy && model.copies.isNotEmpty(),
+            )
+            SettingsButton(
+                stringResource(R.string.backup_file_load),
+                { load.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                Modifier.weight(1f),
+                enabled = !model.busy,
+            )
+        }
+    }
+}
+
+@Composable
 private fun BackupList(model: BackupModel) {
     var deleting by remember { mutableStateOf<SettingsCopy?>(null) }
     val destination = model.destination
@@ -120,6 +155,7 @@ private fun BackupList(model: BackupModel) {
                 SettingsNote(stringResource(if (bar) R.string.bar_backup_apply_hint else R.string.backup_apply_hint))
             }
         }
+        item { BackupFilePanel(model) }
         if (model.copies.isEmpty() && !model.busy) item { SettingsNote(stringResource(R.string.backup_no_copies)) }
         for (section in listOf(original, sameModel, R.string.backup_other)) {
             val group = copies[section] ?: continue

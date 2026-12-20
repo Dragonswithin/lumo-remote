@@ -5,8 +5,8 @@
 Lumo saves settings on this phone. You can recover a picture mode after a reset, undo a change or
 copy selected settings to another device of the same model.
 
-**Keep the app installed.** Removing a pairing keeps your saved copies. Clearing Lumo’s app storage
-or uninstalling it deletes them.
+Removing a pairing keeps your saved copies. Clearing Lumo’s app storage or uninstalling it deletes
+them, so [save them to a file](#keep-copies-outside-lumo) first.
 
 ## Save a copy
 
@@ -31,6 +31,17 @@ Use **Automatic backups** on each device’s backup page to turn automatic copie
 
 Lumo also checks for a daily copy while you use the remote. To make sure two modes are saved now,
 select the first mode and tap **Save a copy now**, then repeat for the second.
+
+## Keep copies outside Lumo
+
+On either backup page, tap **Save copies to a file** and choose a location in Android’s file picker,
+such as a cloud folder. One file holds every saved TV and soundbar copy, including input names, but
+no pairing codes, passwords or keys. Save it again after making copies you want to keep.
+
+After reinstalling Lumo or clearing its storage, pair your devices again, open either backup page
+and tap **Load copies from a file**. Lumo adds copies it doesn’t already have and leaves the rest
+alone. A file from another app, or a damaged file, is refused without changing anything. When you
+next open a device’s remote, Lumo recognizes it and offers to restore its settings.
 
 ## Restore a copy
 

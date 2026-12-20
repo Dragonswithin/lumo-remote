@@ -49,6 +49,21 @@
     <string name="backup_verifying">Verifying settings · Read %1$d</string>
     <string name="backup_reset_incomplete">Only part of the backup could be saved. Lumo cancelled the reset. Check the saved copy before trying again.</string>
     <string name="backup_no_copies">No copies saved on this phone yet.</string>
+    <string name="backup_file_hint">Save your copies to a file outside Lumo, such as a cloud folder, to load them after reinstalling or clearing app storage. The file holds TV and soundbar settings and input names, but no pairing codes, passwords or keys.</string>
+    <string name="backup_file_save">Save copies to a file</string>
+    <string name="backup_file_load">Load copies from a file</string>
+    <string name="backup_file_working">Working with the settings file…</string>
+    <string name="backup_file_invalid">This isn’t a Lumo Remote settings file, or it’s damaged. Nothing was changed.</string>
+    <string name="backup_file_write_failed">Couldn’t write the file. Choose another location and try again.</string>
+    <string name="backup_file_nothing_new">Every copy in this file is already saved on this phone.</string>
+    <plurals name="backup_file_saved">
+        <item quantity="one">Saved %1$d copy to the file.</item>
+        <item quantity="other">Saved %1$d copies to the file.</item>
+    </plurals>
+    <plurals name="backup_file_loaded">
+        <item quantity="one">Loaded %1$d copy from the file.</item>
+        <item quantity="other">Loaded %1$d copies from the file.</item>
+    </plurals>
     <string name="backup_saved">Saved a copy on this phone.</string>
     <plurals name="backup_count">
         <item quantity="one">%1$d setting</item>
