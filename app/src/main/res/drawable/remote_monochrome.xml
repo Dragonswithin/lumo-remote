@@ -1,23 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed launcher variant with an open horizon and a separate sun. -->
+<!-- Themed launchers supply the color. Keep the handset, sun and reflection legible in one ink. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path
-        android:pathData="M24,54a30,30 0 1,0 60,0a30,30 0 1,0 -60,0Z"
-        android:strokeColor="#FFFFFF" android:strokeWidth="3"
-        android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path
-        android:pathData="M49,34 L54,29 L59,34 M49,74 L54,79 L59,74 M34,49 L29,54 L34,59 M74,49 L79,54 L74,59"
-        android:strokeColor="#FFFFFF" android:strokeWidth="3.8"
-        android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path
-        android:pathData="M52.5,47.5a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0Z"
-        android:fillColor="#FFFFFF" />
-    <path
-        android:pathData="M38.8,56L47,47L56,56L58.5,56.7L66.8,51.5L70,57.5H38Z"
-        android:fillColor="#FFFFFF" />
-    <path
-        android:pathData="M42,60H66L55,67Z"
-        android:fillColor="#FFFFFF" />
+    android:viewportWidth="1500" android:viewportHeight="1500">
+    <group android:translateX="572" android:translateY="739" android:rotation="20">
+        <path
+            android:pathData="M-34,-311H34a101,101 0 0 1 101,101V224a101,101 0 0 1 -101,101H-34
+            a101,101 0 0 1 -101,-101V-210a101,101 0 0 1 101,-101ZM-42,-187a42,42 0 1 0 84,0
+            a42,42 0 1 0 -84,0ZM-89,-25a89,89 0 1 0 178,0a89,89 0 1 0 -178,0ZM-38,-25
+            a38,38 0 1 0 76,0a38,38 0 1 0 -76,0ZM-49,116H-48a29,29 0 0 1 29,29V209
+            a29,29 0 0 1 -29,29H-49a29,29 0 0 1 -29,-29V145a29,29 0 0 1 29,-29ZM48,116H49
+            a29,29 0 0 1 29,29V209a29,29 0 0 1 -29,29H48a29,29 0 0 1 -29,-29V145
+            a29,29 0 0 1 29,-29Z"
+            android:fillType="evenOdd" android:fillColor="#FFFFFF" />
+    </group>
+    <group android:translateX="250" android:translateY="250">
+        <path
+            android:pathData="M592,430a106,106 0 1 0 212,0a106,106 0 1 0 -212,0Z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M444 593L535 507L657 617L747 591L868 497L916 548L892 654H422Z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M472 722H811 M537 794H743 M604 859H682"
+            android:strokeWidth="36" android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round" />
+    </group>
 </vector>

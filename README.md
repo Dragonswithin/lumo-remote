@@ -1,4 +1,4 @@
-# Lumo Remote
+# <img src="https://lumotv.org/remote/compatibility/lumo-remote-logo.svg" alt="Lumo Remote" width="360">
 
 **Full control. No ads, no trackers, open source.**
 

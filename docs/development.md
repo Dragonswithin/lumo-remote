@@ -142,8 +142,13 @@ After editing the list, run `python3 tools/remote-models.py` in the sibling Lumo
 Use `--check` to compare the page with the list without writing changes.
 
 The [GitHub Pages mirror](https://dragonswithin.github.io/lumo-remote/) serves the same
-`index.html`, `guide.css`, `lumo-remote.svg` and `lumo-remote.png` from the root of the
-`gh-pages` branch. When publishing the guide, copy those files from the committed
+`index.html`, `guide.css`, `lumo-remote-logo.svg`, `lumo-remote.svg` and `lumo-remote.png`
+from the root of the `gh-pages` branch. When publishing the guide, copy those files from the committed
 `site/remote/compatibility/` directory in Lumo TV and keep the empty `.nojekyll` file.
-The website icon uses the artwork from the Android
-[launcher foreground](../app/src/main/res/drawable/remote_icon.xml) on the Lumo TV background.
+
+The First Light icon pairs a [handset](../app/src/main/res/drawable/remote_icon.xml)
+with the [default theme’s landscape](../app/src/main/res/drawable/remote_landscape.xml).
+The central 1000 units of each 1500-unit Android layer match the website icon. The extra
+space lets the launcher move and mask the artwork. Keep the foreground inside the central
+66 dp circle and check the [monochrome icon](../app/src/main/res/drawable/remote_monochrome.xml)
+on its own when changing the artwork.
