@@ -84,6 +84,7 @@ The built-in TV app list works offline. Lumo asks before each optional U.S. cata
 TV app and website icon downloads are separate [opt-in settings](docs/apps.md#app-downloads).
 Optional feedback opens a draft to **support@lumotv.org** in your email app. You review the
 report first and decide whether to send it. Diagnostics are off by default. Lumo never uploads logs.
+Links to the TV helper guide and the Lumo TV project open on GitHub only when you tap them.
 The [privacy policy](PRIVACY.md) explains what stays on your phone and which services Lumo contacts.
 
 ## Build and verify

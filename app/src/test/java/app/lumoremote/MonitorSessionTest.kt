@@ -61,6 +61,7 @@ class MonitorSessionTest {
         DeviceReply(json("ITEMS" to JSONArray().put(item)), "test")
     }
     private val phone = PhoneVolume(store, network, controls)
+    private val recovery = InputRecovery(store) { now }
 
     private fun session(plan: MonitorPlan, homeDelay: Long = 0) = MonitorSession(
         plan, store.revision, store, phone.target(), network, phone, controls,
@@ -72,6 +73,7 @@ class MonitorSessionTest {
             } else access.device(tv).visibleApp()
             homeDelay
         },
+        recovery,
         { now },
     )
 

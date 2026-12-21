@@ -118,4 +118,15 @@ class MonitorPlanTest {
             group.copy(devices = group.devices + tv.copy(id = "two")).monitorPlan(true, true, true).active
         )
     }
+
+    @Test
+    fun lastInputReturnFollowsTheTvsOptInAndNeedsPermission() {
+        val opted = tv.copy(returnLastInput = true)
+        val single = group.copy(devices = listOf(opted), selected = opted.id)
+        assertEquals(MonitorPlan("TV", lastInput = true), single.monitorPlan(false, true))
+        assertTrue(single.monitorPlan(false, true).active)
+        assertFalse(single.monitorPlan(false, false).active)
+        assertFalse(group.copy(devices = listOf(tv), selected = tv.id).monitorPlan(false, true).active)
+        assertTrue(group.copy(devices = listOf(opted, bar)).monitorPlan(false, true).lastInput)
+    }
 }

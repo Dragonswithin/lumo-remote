@@ -17,7 +17,7 @@
     <string name="issue_wifi_credentials">Check the Wi-Fi network name and password.</string>
     <string name="issue_mode_base">Choose a built-in starting preset.</string>
     <string name="issue_group_action">Choose a group power or volume command.</string>
-    <string name="issue_background_task">Choose a Home app, Home input, volume sync or phone volume buttons first. Nearby devices access is required.</string>
+    <string name="issue_background_task">Choose a Home app, Home input, volume sync, phone volume buttons or the return to the last input first. Nearby devices access is required.</string>
     <string name="issue_mode_name_suffix">Choose a name that doesn’t end in *. The TV uses it to mark changes.</string>
     <string name="issue_remove_device">Choose a saved device to remove.</string>
     <string name="issue_select_soundbar">Choose a saved soundbar.</string>

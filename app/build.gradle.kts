@@ -82,8 +82,8 @@ android {
         applicationId = "app.lumoremote"
         minSdk = 37
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.2.0"
+        versionCode = 12
+        versionName = "1.2.1"
 
         // The public model guide is the only source of confirmations. Ship just the model codes.
         val guide = providers.fileContents(rootProject.layout.projectDirectory.file("docs/tv-models.csv"))

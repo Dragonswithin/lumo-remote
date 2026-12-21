@@ -2,14 +2,17 @@
  * Returns a TV to the input it showed when Lumo last turned it off, for firmware that always starts
  * on a fixed port. Turning the TV off in Lumo saves the input the remote last showed. Choosing an
  * input saves that input. Turning the TV on or restarting it from Lumo starts one short follow-up.
- * Changes made with another remote are picked up the next time Lumo turns the TV off.
+ * InputRecovery learns changes made with other remotes and handles other restarts while the monitor
+ * runs. Otherwise such changes are picked up the next time Lumo turns the TV off.
  *
  * The opt-in and the saved input ID live with the paired TV in remote.json, which DeviceStore owns,
  * so both go away with the TV. Callers run on workers. The follow-up runs on this class's own
- * scheduled worker, waits for the TV to answer On, switches once and confirms once. Losing the last
- * foreground or opted-in service owner ends the follow-up. A later power action or input choice in
- * Lumo replaces it. A hidden or missing port is never replaced by another.
- * Read and switch failures end the attempt quietly, because the user can still pick an input.
+ * scheduled worker, waits for the TV to answer On, switches once and confirms once. The confirmation
+ * switches again only while the TV still shows the input it started on, so a choice made by another
+ * phone or remote stands. Losing the last foreground or opted-in service owner ends the follow-up.
+ * A later power action or input choice in Lumo replaces it. A hidden or missing port is never
+ * replaced by another. Read and switch failures end the attempt quietly, because the user can still
+ * pick an input.
  */
 package app.lumoremote
 
@@ -147,10 +150,15 @@ internal class LastInput(
                 if (--left > 0 && current()) schedule(check, wait.intervalMs)
                 return@Runnable
             }
+            var boot: String? = null
             fun returnNow() {
                 if (!current() || HomePause.appliesTo(tvId)) return
                 runCatching {
-                    val input = returnTarget(device.inputs(), port) ?: return@runCatching
+                    val inputs = device.inputs()
+                    val shown = inputs.singleOrNull { it.selected }?.id
+                    if (boot == null) boot = shown
+                    else if (shown != boot) return@runCatching
+                    val input = returnTarget(inputs, port) ?: return@runCatching
                     device.switchInput(input) { current() && !HomePause.appliesTo(tvId) }
                 }
             }

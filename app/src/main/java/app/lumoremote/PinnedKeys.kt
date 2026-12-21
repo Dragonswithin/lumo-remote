@@ -158,7 +158,6 @@ private fun PinKey(
             else if (pin.app != CAST_APP_ID)
                 AppIcon(
                     pin.app,
-                    pin.label,
                     custom?.url,
                     Modifier.pinIcon(pin.label, opening),
                 )

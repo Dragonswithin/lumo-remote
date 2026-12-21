@@ -1,6 +1,6 @@
 /**
  * Runs one scheduled worker only while a resumed activity or opted-in service owns a Home app, a
- * Home input, volume sync or the phone's volume buttons. Main-thread owner changes never wait for
+ * Home input, volume sync, the return to the last input or the phone's volume buttons. Main-thread owner changes never wait for
  * storage or a device. Workers read private preferences and report service start failures without
  * logging identifiers. MonitorSession schedules only the next required check. The visible TV remote
  * can attach its meter without activating a media session. Stopping the worker releases those
@@ -211,13 +211,15 @@ class MonitorService : Service() {
                 work.home && work.sync -> getString(R.string.notify_home_and_sync)
                 work.home -> getString(R.string.notify_home)
                 work.sync -> getString(R.string.notify_sync)
-                work.volumeKeys -> ""
+                work.volumeKeys || work.lastInput -> ""
                 else -> getString(R.string.notify_checking)
             }
         val text =
-            if (!work.volumeKeys) task
-            else listOf(task, getString(R.string.notify_volume_keys)).filter { it.isNotEmpty() }
-                .joinToString(" · ")
+            listOfNotNull(
+                task.ifEmpty { null },
+                getString(R.string.notify_last_input).takeIf { work.lastInput },
+                getString(R.string.notify_volume_keys).takeIf { work.volumeKeys },
+            ).joinToString(" · ")
         val notification =
             Notification.Builder(this, CHANNEL)
                 .setContentTitle(getString(R.string.app_name))

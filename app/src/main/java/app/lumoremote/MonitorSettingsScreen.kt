@@ -1,7 +1,8 @@
 /**
  * Presents Home app, input and background controls on the main thread. Holding Home on the TV remote
- * opens the Home choice; other entries open background controls, including the opt-in for the
- * phone's volume buttons. Workers check TV app access and save preferences. An allowed TV offers
+ * opens the Home choice; other entries open background controls, including the opt-ins for the
+ * phone's volume buttons and for the selected TV's return to its last input, which RemoteBackend
+ * saves with that TV. Workers check TV app access and save preferences. An allowed TV offers
  * its inputs beside the apps. A restricted TV offers inputs only. The picker keeps unsaved state in
  * memory on failure.
  */
@@ -147,6 +148,19 @@ internal class MonitorSettingsModel(app: Application) :
         }
     }
 
+    /** Only an individually selected TV can change its own opt-in. */
+    fun lastInput(enable: Boolean) {
+        val tv = choices?.roster?.current?.takeIf { it.kind == "tv" } ?: return
+        if (tv.returnLastInput == enable) return
+        val target = editorTarget
+        work({
+            backend.returnLastInput(tv.id, enable)
+            readChoices(target)
+        }) {
+            choices = it
+        }
+    }
+
     fun retrySave() = work({ settings.retry() }) {}
 
     override fun clearDraft() {
@@ -239,7 +253,8 @@ internal fun MonitorSettingsScreen(
                     else -> ""
                 }
             val volumeKeys = stringResource(R.string.label_volume_keys).takeIf { plan.volumeKeys }
-            val summary = listOfNotNull(tasks.ifEmpty { null }, volumeKeys, plan.target)
+            val lastInput = stringResource(R.string.label_last_input).takeIf { plan.lastInput }
+            val summary = listOfNotNull(tasks.ifEmpty { null }, lastInput, volumeKeys, plan.target)
             if (plan.active) Text(summary.joinToString(" · "))
             else if (!localAccess)
                 SettingsNote(stringResource(R.string.background_needs_permission))
@@ -265,6 +280,18 @@ internal fun MonitorSettingsScreen(
                 )
             }
             SettingsNote(stringResource(R.string.volume_keys_note))
+            val tv = data.roster.activeTv
+            if (tv != null) {
+                val individual = data.roster.current?.id == tv.id
+                PreferenceSwitch(
+                    stringResource(R.string.return_last_input),
+                    stringResource(R.string.return_last_input_detail),
+                    tv.returnLastInput,
+                    !model.busy && individual && (tv.returnLastInput || localAccess),
+                    model::lastInput,
+                )
+                if (!individual) SettingsNote(stringResource(R.string.issue_single_tv))
+            }
             Row(
                 Modifier.fillMaxWidth()
                     .heightIn(min = 48.dp)

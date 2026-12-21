@@ -4,7 +4,8 @@
  * persists state. Groups use the exact approved membership. Individual TV power follows the
  * selected volume route. Selecting a source leaves per-port settings alone. A monitor session checks
  * the saved route and runs Home through a cancellable transport. Power, restart and input changes here
- * tell LastInput, which may return the TV to its last input. Firmware and validation errors propagate.
+ * tell LastInput, which may return the TV to its last input. The monitor's InputRecovery keeps its
+ * tracking across sessions. Firmware and validation errors propagate.
  */
 package app.lumoremote
 
@@ -68,11 +69,16 @@ internal class RemoteBackend(context: Context) {
     private var nextHome = 0L
     private val playerHints = PlayerHints()
     private val lastInput = LastInput(store, tvApps, RemoteMonitor.lifetime)
+    private val recovery = InputRecovery(store, SystemClock::elapsedRealtime)
     private val power = PowerCommands(net, standby, lastInput, screens)
 
     val settings = SettingsCommands(store, net, settingsLock, volume, lastInput, ::backupsFor)
 
     init {
+        // Icon settings are offered only after the full app list is downloaded. Without a list,
+        // including after an upgrade from a build that offered them earlier, no download is allowed.
+        if (catalog.list().fetched == null && store.artworkOptions() != ArtworkOptions())
+            saveArtwork(ArtworkOptions())
         refreshArtwork()
         net.retainPairings(store.pooledEndpoints())
         net.watchNetworks()
@@ -548,7 +554,7 @@ internal class RemoteBackend(context: Context) {
         return MonitorSession(
             plan, revision, store,
             if (plan.sync || plan.volumeKeys) phoneVolume.target(current) else null,
-            net, phoneVolume, volume, ::monitorHome, SystemClock::elapsedRealtime,
+            net, phoneVolume, volume, ::monitorHome, recovery, SystemClock::elapsedRealtime,
         )
     }
 

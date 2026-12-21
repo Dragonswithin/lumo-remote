@@ -1,6 +1,6 @@
 /**
  * Renders the Wi-Fi wizard for new devices and network changes on paired devices, including
- * offline model help, joining setup Wi-Fi, choosing home Wi-Fi, and finishing on home Wi-Fi. Runs on the
+ * offline model help with its optional Lumo TV project link, joining setup Wi-Fi, choosing home Wi-Fi, and finishing on home Wi-Fi. Runs on the
  * main thread without I/O. [SetupModel] owns the held setup network, sessions and verification. The
  * wizard holds password drafts only in memory. While [SetupStep.RECONNECT] is visible the screen
  * keeps [SetupModel.checkHomeWifi] running, and stops it when hidden or closed.
@@ -38,12 +38,13 @@ internal fun SetupProgress(step: SetupStep, tvWifi: Boolean) {
 
 /** Supports Android's picker, Wi-Fi settings and a phone already on the TV's setup network. */
 @Composable
-internal fun SetupJoinDeviceWifi(model: SetupModel, enabled: Boolean) {
+internal fun SetupJoinDeviceWifi(model: SetupModel, enabled: Boolean, openLumoTv: () -> Unit) {
     val name = model.deviceName
     val tv = model.tvWifi
     var manual by rememberSaveable { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
     if (tv) {
+        Text(stringResource(R.string.tv_already_set_up))
         Text(stringResource(R.string.tv_language_help))
         SettingsNote(stringResource(R.string.tv_setup_prompts))
         SettingsNote(stringResource(R.string.tv_network_chooser))
@@ -67,7 +68,7 @@ internal fun SetupJoinDeviceWifi(model: SetupModel, enabled: Boolean) {
         )
     }
     if (model.connection.waiting) return
-    if (tv) TvModelHelp()
+    if (tv) TvModelHelp(openLumoTv)
     TextButton(onClick = { help = !help }) {
         Text(
             if (help) stringResource(R.string.label_hide_setup_help)
@@ -96,7 +97,7 @@ internal fun SetupJoinDeviceWifi(model: SetupModel, enabled: Boolean) {
 
 /** Before Wi-Fi there is no identified TV. Choosing a guide only changes the text on this screen. */
 @Composable
-private fun TvModelHelp() {
+private fun TvModelHelp(openLumoTv: () -> Unit) {
     var guide by rememberSaveable { mutableStateOf<TvSetupGuide?>(null) }
     val other = stringResource(R.string.tv_other_model)
     RemoteMenu<TvSetupGuide?>(
@@ -109,12 +110,19 @@ private fun TvModelHelp() {
             Text(stringResource(if (guide == null) R.string.tv_help_by_model else R.string.tv_change_guide))
         }
     }
-    guide?.let { TvSetupNote(it) }
+    guide?.let { TvSetupNote(it, openLumoTv) }
 }
 
+/**
+ * Shows a model's setup note. With [openLumoTv], a TV whose stock firmware turns off Bluetooth
+ * pairing also shows that option disabled and a link to the Lumo TV project, opened on request.
+ */
 @Composable
-internal fun TvSetupNote(guide: TvSetupGuide) {
+internal fun TvSetupNote(guide: TvSetupGuide, openLumoTv: (() -> Unit)? = null) {
+    if (openLumoTv != null) SetupButton(stringResource(R.string.label_bluetooth_pairing), false) {}
     SettingsNote(stringResource(guide.note, guide.number, guide.testedFirmware))
+    if (openLumoTv != null)
+        TextButton(onClick = openLumoTv) { Text(stringResource(R.string.label_lumo_tv_project)) }
 }
 
 @Composable

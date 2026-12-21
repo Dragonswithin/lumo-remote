@@ -91,7 +91,10 @@ If your TV has different buttons and the wizard blocks pairing, you may need a c
 ### Bluetooth proximity pairing on the VIZIO M60-D1
 
 Stock M60-D1 firmware disables the Bluetooth proximity service, and Lumo Remote does not pair
-with stock firmware over Bluetooth. Pair over Wi-Fi using the four-digit PIN on the TV.
+with stock firmware over Bluetooth. When Lumo recognizes this TV, it shows **Pair with Bluetooth**
+turned off, with a **Lumo TV on GitHub** link. [Lumo TV](https://github.com/Dragonswithin/lumo-tv)
+is open-source custom TV software in development that is working to bring Bluetooth pairing back.
+Until then, pair over Wi-Fi using the four-digit PIN on the TV.
 The [proximity pairing research](proximity-pairing.md) explains this decision.
 
 Lumo shows model-specific help when it recognizes your TV. If the TV is still offline, tap
@@ -102,6 +105,11 @@ standard steps.
 ## Use the device’s setup Wi-Fi
 
 A new TV or soundbar may broadcast its own temporary network. Use this connection to set up home Wi-Fi. If you can connect an Ethernet cable to the router, you can also [add it directly](#add-a-device).
+
+A device that has already finished setup, including one you're pairing again, stays on your
+network and doesn't show setup Wi-Fi. [Add it from your network](#add-a-device) instead: tap it in
+the search results, or choose **Enter IP address** and use its address from your router's list of
+connected devices.
 
 1. Choose **Add a TV** or **Add a soundbar**, then **Connect using the TV’s setup Wi-Fi** or
    **Connect using the soundbar’s setup Wi-Fi**. You can do this while Lumo is searching.

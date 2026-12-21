@@ -1,6 +1,8 @@
 /**
  * Shows phone-wide catalog consent, artwork choices and cache removal on the UI thread.
- * Drafts are transient. AppsModel handles worker I/O, persistence and errors.
+ * Drafts are transient. AppsModel handles worker I/O, persistence and errors. TV app icon
+ * addresses come only from the downloaded list, so download settings stay hidden until a list is
+ * saved. RemoteBackend turns both icon options off while no list is saved.
  */
 package app.lumoremote
 
@@ -26,9 +28,10 @@ internal fun CatalogActions(model: AppsModel, note: String, downloaded: Boolean)
             Text(stringResource(if (downloaded) R.string.label_update_app_list else R.string.download_full_list))
         }
     }
-    TextButton(onClick = { dialog = CatalogDialog.OPTIONS }) {
-        Text(stringResource(R.string.app_download_settings))
-    }
+    if (downloaded)
+        TextButton(onClick = { dialog = CatalogDialog.OPTIONS }) {
+            Text(stringResource(R.string.app_download_settings))
+        }
     val current = dialog ?: return
     val options = current == CatalogDialog.OPTIONS
     val clear = current == CatalogDialog.CLEAR

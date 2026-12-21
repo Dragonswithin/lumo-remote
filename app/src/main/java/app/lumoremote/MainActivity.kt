@@ -469,7 +469,9 @@ class MainActivity : ComponentActivity() {
                     { startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) },
                     ::navigate,
                     ::finish,
-                )
+                ) {
+                    openPhone("https://github.com/Dragonswithin/lumo-tv")
+                }
             }
             !lanAllowed && page in devicePages && roster.devices.isNotEmpty() -> {
                 val remotePage = page == "remote"

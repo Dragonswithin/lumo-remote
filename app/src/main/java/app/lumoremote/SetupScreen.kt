@@ -1,5 +1,6 @@
 /**
- * Presents discovery, per-TV setup notes, LAN access and PIN entry on the main thread.
+ * Presents discovery, per-TV setup notes, LAN access and PIN entry on the main thread. The host
+ * opens the Lumo TV project page only when the user taps the link in a model's setup note.
  * Setup Wi-Fi stays above the TV search results as they arrive. Only non-secret UI choices survive
  * recreation. The ViewModel verifies inputs, reports failures and owns pairing.
  */
@@ -34,6 +35,7 @@ internal fun SetupScreen(
     wifi: () -> Unit,
     navigate: (String) -> Unit,
     exit: () -> Unit,
+    openLumoTv: () -> Unit,
 ) {
     val step = model.step
     val roster = model.roster
@@ -128,10 +130,10 @@ internal fun SetupScreen(
             if (step != SetupStep.RECONNECT) StatusMessage(model.status)
             when (step) {
                 SetupStep.TV,
-                SetupStep.BAR -> ChooseDevice(model, enabled, visible)
+                SetupStep.BAR -> ChooseDevice(model, enabled, visible, openLumoTv)
                 SetupStep.PIN -> PinForm(model, enabled)
                 SetupStep.BAR_HOTSPOT,
-                SetupStep.TV_HOTSPOT -> SetupJoinDeviceWifi(model, enabled)
+                SetupStep.TV_HOTSPOT -> SetupJoinDeviceWifi(model, enabled, openLumoTv)
                 SetupStep.DEVICE_DETAILS -> {
                     val bar = model.bar
                     val link = bar?.connection
@@ -179,7 +181,7 @@ private fun SetupWifiLink(model: SetupModel, enabled: Boolean) {
 }
 
 @Composable
-private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean) {
+private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean, openLumoTv: () -> Unit) {
     val tv = model.step == SetupStep.TV
     // Adding a discovered TV must never move a pairing button under a tap meant for setup.
     if (tv) SetupWifiLink(model, enabled)
@@ -218,7 +220,7 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean) 
                     else found.host,
                 enabled = enabled,
             )
-            if (tv) found.guide?.let { TvSetupNote(it) }
+            if (tv) found.guide?.let { TvSetupNote(it, openLumoTv) }
         }
     }
     if (!tv) SetupWifiLink(model, enabled)
@@ -342,6 +344,7 @@ private fun PinForm(model: SetupModel, enabled: Boolean) {
     }
     model.tv?.guide?.let { TvSetupNote(it) }
     if (help) {
+        if (model.tvWifi) SettingsNote(stringResource(R.string.tv_already_set_up))
         SettingsNote(stringResource(R.string.tv_language_help))
         SettingsNote(stringResource(R.string.store_demo_help))
         SettingsNote(stringResource(R.string.tv_pin_retry))

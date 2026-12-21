@@ -100,28 +100,37 @@ what your TV currently allows.
 For the equalizer, hold a volume button and choose **Tuning**. Some TVs let you change individual
 bands, balance and processing even with the built-in speakers off.
 
-Use the **gear** for [TV privacy](setup.md#what-changes-on-the-tv), channel controls,
-[return to the last input](#return-to-the-last-input) and [TV settings backups](backups.md). Use the
-**grid** for [pin order and Home](apps.md).
+Use the **gear** for [TV privacy](setup.md#what-changes-on-the-tv), channel controls and
+[TV settings backups](backups.md). Use the **grid** for [pin order and Home](apps.md).
 
 ### Return to the last input
 
-Some TVs always start on the same input, such as HDMI-1, instead of the one you were using. Turn on
-**Settings → Return to the last input** for that TV to have Lumo restore your source.
+Some TVs always start on the same input, such as HDMI-1, instead of the one you were using. Select
+that TV, open **Settings → Background controls** and turn on **Return this TV to its last input**.
+Also turn on **Keep controls active in the background** so it keeps working after you leave Lumo.
 
-- On power-off, Lumo remembers the source for each TV that has this setting enabled, including
-  when you turn a group off. Selecting an input in Lumo also updates that TV’s saved source.
-  If the phone can’t save a preference, the power command can still go through. Check the warning.
-- When you turn the TV on with Lumo, or restart it from **System → Reset & admin**, Lumo waits for
-  the TV to answer, switches it to the saved input once, and checks again about 10 seconds later.
-  Keep Lumo open until the switch finishes. Leaving the app or locking the phone cancels the
-  remaining checks unless [background controls](apps.md#background-controls) are running.
-- Choosing a new input, app, cast or Home in Lumo cancels an outstanding return. The feature
-  follows Lumo’s own power commands. If you use another remote, the saved input catches up the
-  next time Lumo turns the TV off.
+- While Lumo watches the TV, it saves the input the TV shows, including inputs picked with the TV's
+  own remote or another phone. Turning the TV off with Lumo and choosing an input in Lumo also save it.
+- When Lumo sees the TV turn off, or drop off the network for under five minutes during a restart,
+  and then come back on, it switches the TV to the saved input. It retries for about 20 seconds
+  while the TV still shows the input it started on.
+- If someone picks a different input first, from any remote or phone, Lumo leaves it and saves that
+  choice instead. If the TV stays on its starting input, Lumo keeps the earlier saved input.
+- Lumo checks about every 5 seconds while the TV is off or starting and every 10 seconds while it is
+  on, so the switch can take a few seconds. If the TV stays unreachable, checks slow to every
+  30 seconds. If the phone was away, asleep or not watching when the TV came on, Lumo leaves the TV
+  on whatever it shows and learns that input instead.
+- When you turn the TV on or restart it from **System → Reset & admin** in Lumo, Lumo also follows
+  up on its own while Lumo stays open, even without background controls.
 - If the saved input is hidden or unavailable, Lumo leaves the TV where it started.
 
-The setting starts off and applies only to that TV. Turning it off forgets the saved input.
+The setting starts off and applies only to that TV. Turning it off forgets the saved input. Turn it
+off if you usually choose inputs with the TV's own remote.
+
+**Several phones on one TV.** Each phone that has this setting on learns the same input while it
+watches the TV, so they agree on where to return. The first switch after startup wins, and every
+other phone leaves the TV there. A phone that wasn't watching never moves the TV when it next sees
+it. If two people prefer different inputs, turn the setting on for only one phone.
 
 ## Soundbar
 
@@ -231,6 +240,7 @@ you can change how Lumo works on this phone.
   can’t save a change, the slider and Lumo’s window return to the last saved level.
 - **Full screen** hides the status and navigation bars. Swipe in from the top or bottom to see them
   briefly. Auto dim and Full screen both start on.
-- **Background controls** can keep [Home and volume sync](apps.md#background-controls) active, and
-  let the [phone’s volume buttons](apps.md#phone-volume-buttons) control the TV.
+- **Background controls** can keep [Home and volume sync](apps.md#background-controls) active,
+  [return a TV to its last input](#return-to-the-last-input), and let the
+  [phone’s volume buttons](apps.md#phone-volume-buttons) control the TV.
 - **About Lumo Remote** has connection help, the version and an offline copy of the privacy policy.

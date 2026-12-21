@@ -117,6 +117,24 @@ class InputOrderingTest {
         assertTrue(writes.isEmpty())
     }
 
+    @Test
+    fun theConfirmationCorrectsOnlyTheStartingInputAndLeavesAnotherPhonesChoice() {
+        val id = tv()
+        store.update { returnToLastInput(it, id, true) }
+        store.saveLastInput(id, "hdmi2")
+        for ((later, expected) in listOf("hdmi1" to listOf("hdmi2", "hdmi2"), "cast" to listOf("hdmi2"))) {
+            writes.clear()
+            selected = "hdmi1"
+            auto.prepareReturn(auto.begin(id), ReturnWait.POWER_ON).run()
+            next()
+            assertEquals(listOf("hdmi2"), writes)
+            selected = later
+            next()
+            assertEquals(expected, writes)
+            assertTrue(jobs.isEmpty())
+        }
+    }
+
     private fun verifyInputTarget(switchDuringReadback: Boolean) {
         val next = tv("b")
         store.update { returnToLastInput(it, next, true) }

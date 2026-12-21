@@ -32,10 +32,12 @@ SmartCast directory from Vizio. It does not check which apps are installed on yo
 is shared across TVs on this phone. Choose **Update app list** to request a new copy. Lumo asks
 each time, keeps the last working copy if an update fails and never schedules a retry.
 
-Under **Apps → App download settings**, you can separately allow TV app icons and website icons.
+After you download the full app list, **Apps → App download settings** appears below it. There you
+can separately allow TV app icons and website icons. Without a downloaded list, both stay off.
 Both start off, including after an upgrade. When enabled, displaying a pin or browsing a list
 can fetch missing or stale artwork. Website icons can also involve loading the saved page.
-Turning downloads off keeps existing icons.
+Turning downloads off keeps existing icons. TV app icons need the downloaded app list, because
+the built-in list has no artwork. Until an icon arrives, a pin shows just the app's name.
 
 **Clear downloads** removes the downloaded list and artwork and turns both icon options off.
 Your pins, shortcuts and Home choices stay saved. A pin or Home app that needs the full list
@@ -96,8 +98,9 @@ Automatic return pauses during a terms review or Cast session.
 
 ## Background controls
 
-To keep Home or [volume sync](settings.md#keep-tv-volume-in-sync-with-a-soundbar) active while you
-use other apps, open **Settings → Background controls** and turn on **Keep controls active in the background**.
+To keep Home, [volume sync](settings.md#keep-tv-volume-in-sync-with-a-soundbar) or the
+[return to the last input](settings.md#return-to-the-last-input) active while you use other apps,
+open **Settings → Background controls** and turn on **Keep controls active in the background**.
 
 Select the individual TV. Home also works in a group containing exactly one TV. Volume sync pauses
 on the group remote. Background controls pause when there’s nothing to do.

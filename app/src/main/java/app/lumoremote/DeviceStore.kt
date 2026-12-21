@@ -1,6 +1,6 @@
 /**
  * Owns remote.json, handset preferences, legacy migrations and the phone pairing ID. Access on
- * workers. Each paired TV row also keeps its screen-off request and the last input LastInput saw.
+ * workers. Each paired TV row also keeps its screen-off request and its saved last input.
  * Startup rejects unreadable data without exposing it or writing a partial migration. Edits are
  * serialized and published only after a successful atomic write.
  */
@@ -233,13 +233,15 @@ internal class DeviceStore(
         update { it.tv(id)?.put(SCREEN_OFF_INPUT, input) }
     }
 
-    /** The input LastInput returns the TV to after it turns on, or null before one is seen. */
+    /** The input LastInput and InputRecovery return the TV to, or null before one is seen. */
     @Synchronized fun lastInput(id: String) = state.tv(id)?.opt(LAST_INPUT) as? String
 
+    // Like appearance, the saved source never changes a pairing or route. Background input tracking
+    // saves it while the monitor runs, so it must not restart the monitor or pending commands.
     @Synchronized
     fun saveLastInput(id: String, input: String) {
         if (state.tv(id) == null || lastInput(id) == input) return
-        update { it.tv(id)?.put(LAST_INPUT, input) }
+        write { it.tv(id)?.put(LAST_INPUT, input) }
     }
 
     // A request started before a change must not regain permission just because the viewer
