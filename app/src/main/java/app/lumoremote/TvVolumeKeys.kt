@@ -17,6 +17,7 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 
 /** The phone's buttons follow the TV only while it is on and showing a SmartCast app or cast. */
 internal fun volumeKeysApply(power: DevicePower, inputs: List<TvInput>) =
@@ -56,7 +57,9 @@ internal class TvVolumeKeys(context: Context) {
         app.mainExecutor,
         main::postDelayed,
         { RemoteBackend.get(app).phoneVolume },
-    ) { level -> provider?.takeIf { it.currentVolume != level }?.currentVolume = level }
+        { level -> provider?.takeIf { it.currentVolume != level }?.currentVolume = level },
+        SystemClock::elapsedRealtime,
+    )
 
     private fun newProvider() = object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 0) {
         private fun send(action: String?) {

@@ -2,9 +2,9 @@
  * Runs one scheduled worker only while a resumed activity or opted-in service owns a Home app, a
  * Home input, volume sync or the phone's volume buttons. Main-thread owner changes never wait for
  * storage or a device. Workers read private preferences and report service start failures without
- * logging identifiers. The worker checks at most every five seconds whether the TV shows an app and
- * hands the answer to TvVolumeKeys on the main thread. The visible TV remote can attach its meter
- * without activating a media session. Stopping the worker releases those buttons.
+ * logging identifiers. MonitorSession schedules only the next required check. The visible TV remote
+ * can attach its meter without activating a media session. Stopping the worker releases those
+ * buttons and prevents queued work from continuing on a later visit.
  */
 package app.lumoremote
 
@@ -19,23 +19,21 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.runtime.*
-import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 internal object RemoteMonitor {
     private val main = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadScheduledExecutor()
+    private val executor = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
     private val owners = mutableSetOf<Context>()
+    val lifetime = PollingLifetime()
     private var poll: ScheduledFuture<*>? = null
     private var request = 0
     private var starting = false
-    @Volatile private var task = 0
-    @Volatile private var volumeTarget: PhoneVolumeTarget? = null
-    @Volatile private var nextVolumeCheck = 0L
+    @Volatile private var session: MonitorSession? = null
     // TvVolumeKeys keeps only the application context, which outlives this process-wide monitor.
     @SuppressLint("StaticFieldLeak")
     private var volumeKeys: TvVolumeKeys? = null
@@ -87,18 +85,20 @@ internal object RemoteMonitor {
     }
 
     private fun stopPolling() {
-        task++
+        session = null
         poll?.cancel(false)
         poll = null
-        volumeTarget = null
         volumeKeys?.show(null)
     }
 
     private fun resolve() {
         val ticket = ++request
         val app = owners.firstOrNull()?.applicationContext
+        val visible = owners.any { it !is MonitorService }
+        val background = running && preferred && plan.active
+        lifetime.update(visible, background)
+        if (!visible && !background) stopPolling()
         if (app == null) {
-            stopPolling()
             plan = MonitorPlan()
             return
         }
@@ -106,25 +106,18 @@ internal object RemoteMonitor {
             val settings = MonitorPreferences.get(app)
             val desired = settings.backgroundEnabled()
             val keys = settings.volumeKeysEnabled()
-            val work =
-                runCatching { RemoteBackend.get(app).monitorPlan(app.localAccess(), keys) }
-                    .getOrDefault(MonitorPlan())
-            val target = if (work.volumeKeys)
-                runCatching { RemoteBackend.get(app).phoneVolume.target() }.getOrNull()
-            else null
+            val candidate = runCatching {
+                RemoteBackend.get(app).monitorSession(app.localAccess(), keys)
+            }.getOrNull()
+            val work = candidate?.plan ?: MonitorPlan()
             main.post {
                 if (ticket != request) return@post
                 preferred = desired
                 startFailed = false
                 val changed = work != plan
                 plan = work
-                if (volumeTarget != target) {
-                    volumeKeys?.show(null)
-                    volumeTarget = target
-                    nextVolumeCheck = 0L
-                }
                 val service = owners.filterIsInstance<MonitorService>().firstOrNull()
-                val visible = owners.any { it !is MonitorService }
+                lifetime.update(visible, service != null && desired && work.active)
                 if (!desired || !work.active) {
                     if (service != null) service.stopSelf()
                 } else if (service != null) {
@@ -138,30 +131,12 @@ internal object RemoteMonitor {
                         startFailed = true
                     }
                 }
-                if (!work.active || !visible && !desired) {
+                if (candidate == null || !work.active || !visible && !desired) {
                     stopPolling()
-                } else if (poll == null) {
-                    val current = ++task
-                    poll =
-                        executor.scheduleWithFixedDelay(
-                            {
-                                if (current != task) return@scheduleWithFixedDelay
-                                if (!app.localAccess()) {
-                                    changed()
-                                    return@scheduleWithFixedDelay
-                                }
-                                checkVolumeKeys(app, current)
-                                // A missed read is retried on the next scheduled pass.
-                                runCatching {
-                                    RemoteBackend.get(app).monitor {
-                                        task == current && app.localAccess()
-                                    }
-                                }
-                            },
-                            0,
-                            1500,
-                            TimeUnit.MILLISECONDS,
-                        )
+                } else if (changed || session?.revision != candidate.revision) {
+                    stopPolling()
+                    session = candidate
+                    schedule(app, candidate, 0)
                 }
             }
         }
@@ -171,16 +146,22 @@ internal object RemoteMonitor {
 
     fun volumePanel(app: Context) = keys(app).panel
 
-    /** Monitor worker only. Device reads stay off the main thread; the session changes on it. */
-    private fun checkVolumeKeys(app: Context, current: Int) {
-        val target = volumeTarget ?: return
-        if (SystemClock.elapsedRealtime() < nextVolumeCheck) return
-        nextVolumeCheck = SystemClock.elapsedRealtime() + 5000
-        val eligible = runCatching { RemoteBackend.get(app).phoneVolume.showingApp(target) }.getOrDefault(false)
-        main.post {
-            if (current != task || target !== volumeTarget) return@post
-            keys(app).show(target.takeIf { eligible })
-        }
+    /** Only main can rearm a task. Detach wins even if the last exchange is still in flight. */
+    private fun schedule(app: Context, current: MonitorSession, delay: Long) {
+        poll = executor.schedule({
+            val next = runCatching {
+                current.poll({ session === current && app.localAccess() }) { target ->
+                    main.post { if (session === current) keys(app).show(target) }
+                }
+            }.getOrDefault(30_000L)
+            main.post {
+                if (session !== current) return@post
+                if (next == null) {
+                    stopPolling()
+                    resolve()
+                } else schedule(app, current, next)
+            }
+        }, delay, TimeUnit.MILLISECONDS)
     }
 }
 

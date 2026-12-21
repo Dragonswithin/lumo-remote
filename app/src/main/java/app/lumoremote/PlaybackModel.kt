@@ -240,9 +240,10 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
             observedAt = SystemClock.elapsedRealtime()
             main.postDelayed(poll, 2000)
         }
+        val active = operationActive()
         run(
             RemoteWorker.READ,
-            { player(id, profile) },
+            { player(id, profile, active) },
             { complete(PlayerRead(previous?.serverName ?: "Jellyfin", null, failed = true)) },
             ::complete,
         )

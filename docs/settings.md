@@ -114,6 +114,8 @@ Some TVs always start on the same input, such as HDMI-1, instead of the one you 
   If the phone can’t save a preference, the power command can still go through. Check the warning.
 - When you turn the TV on with Lumo, or restart it from **System → Reset & admin**, Lumo waits for
   the TV to answer, switches it to the saved input once, and checks again about 10 seconds later.
+  Keep Lumo open until the switch finishes. Leaving the app or locking the phone cancels the
+  remaining checks unless [background controls](apps.md#background-controls) are running.
 - Choosing a new input, app, cast or Home in Lumo cancels an outstanding return. The feature
   follows Lumo’s own power commands. If you use another remote, the saved input catches up the
   next time Lumo turns the TV off.

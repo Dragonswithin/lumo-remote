@@ -1,0 +1,90 @@
+/**
+ * Runs the automatic controls for one unchanged selection on a serial worker. The next pass waits
+ * for actual work. A failed connection backs off only the affected device and blocks further reads
+ * in that pass. Manual commands bypass this transport. Deadlines and failures stay in memory.
+ */
+package app.lumoremote
+
+import java.io.IOException
+import java.util.concurrent.CancellationException
+
+internal class MonitorSession(
+    val plan: MonitorPlan,
+    val revision: Long,
+    private val store: DeviceStore,
+    private val target: PhoneVolumeTarget?,
+    private val network: DeviceTransport,
+    private val phone: PhoneVolume,
+    private val volume: VolumeControls,
+    private val home: (DeviceTransport, () -> Boolean) -> Long,
+    private val clock: () -> Long,
+) {
+    private companion object {
+        const val FAST = 1_500L
+        // These were the effective intervals on the old 1.5 second timer.
+        const val HOME = 4_500L
+        const val KEYS = 6_000L
+    }
+
+    private class Peer(normal: Long) {
+        private val interval = PollInterval(normal)
+        val retryAt get() = interval.retryAt
+        var attempted = false
+        var failed = false
+
+        fun finish(now: Long) {
+            if (attempted) interval.record(now, !failed)
+            attempted = false
+            failed = false
+        }
+    }
+
+    private val tv = Peer(if (plan.input || plan.sync) FAST else if (plan.home) HOME else KEYS)
+    private val bar = Peer(FAST)
+    private var keysAt = if (plan.volumeKeys) 0L else Long.MAX_VALUE
+    private var syncAt = if (plan.sync) 0L else Long.MAX_VALUE
+    private var homeAt = if (plan.input || plan.home) 0L else Long.MAX_VALUE
+
+    /** A stopped session never rearms itself. Only the caller can start another session. */
+    fun poll(owned: () -> Boolean, show: (PhoneVolumeTarget?) -> Unit): Long? {
+        val active = { owned() && store.revision == revision }
+        if (!plan.active || !active()) return null
+        val start = clock()
+        val checkKeys = start >= keysAt
+        val sync = start >= maxOf(syncAt, bar.retryAt)
+        val checkHome = start >= homeAt
+        val guarded = DeviceTransport { peer, method, path, body ->
+            val device = if (peer == target?.bar?.endpoint) bar else tv
+            if (device.failed || start < device.retryAt || !active()) throw CancellationException()
+            device.attempted = true
+            try {
+                network.exchange(peer, method, path, body)
+            } catch (error: IOException) {
+                device.failed = true
+                throw error
+            }
+        }
+        if (checkKeys) {
+            val eligible = target?.takeIf { runCatching { phone.showingApp(it, guarded) }.getOrDefault(false) }
+            if (!tv.failed && active()) show(eligible)
+        }
+        if (sync && !tv.failed && active() && target != null) {
+            volume.monitor(target.tv.connect(guarded), target.bar?.connect(guarded), target.route, active)
+        }
+        val homeDelay = if (checkHome && !tv.failed && active()) {
+            runCatching { home(guarded, active) }.getOrDefault(0L)
+        } else 0L
+        if (!active()) return null
+        val now = clock()
+        if (plan.volumeKeys && tv.failed) {
+            show(null)
+            keysAt = now
+        } else if (checkKeys) keysAt = now + KEYS
+        if (sync) syncAt = now + FAST
+        if (checkHome) homeAt = now + maxOf(homeDelay, if (plan.input) FAST else HOME)
+        tv.finish(now)
+        bar.finish(now)
+        val due = minOf(keysAt, maxOf(syncAt, bar.retryAt), homeAt)
+        return maxOf(FAST, maxOf(due, tv.retryAt) - now)
+    }
+}

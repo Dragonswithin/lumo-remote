@@ -17,7 +17,7 @@ class SettingsCommandsTest {
     private val tv = TvBackupFixture()
 
     private fun commands(network: DeviceTransport, lock: Any = Any()): SettingsCommands {
-        val lastInput = LastInput(tv.store, TvAppAccess(tv.store, network))
+        val lastInput = LastInput(tv.store, TvAppAccess(tv.store, network), PollingLifetime())
         return SettingsCommands(tv.store, network, lock, VolumeControls(), lastInput) { type ->
             SettingsBackups(tv.store, network, SettingsArchive(tv.file, type), lock)
         }
@@ -155,7 +155,7 @@ class SettingsCommandsTest {
             }
             val apps = TvAppAccess(display.store, transport)
             val client = SettingsCommands(
-                display.store, transport, Any(), VolumeControls(), LastInput(display.store, apps),
+                display.store, transport, Any(), VolumeControls(), LastInput(display.store, apps, PollingLifetime()),
             ) { display.backups }
             assertThrows(IllegalArgumentException::class.java) {
                 client.picture(selected, { true }, true) { select("Standard") }

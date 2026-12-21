@@ -4,6 +4,7 @@
  */
 package app.lumoremote
 
+import java.util.concurrent.CancellationException
 import org.json.JSONObject
 
 data class Endpoint(
@@ -19,6 +20,12 @@ internal fun interface DeviceTransport {
     fun exchange(device: Endpoint, method: String, path: String, body: JSONObject?): DeviceReply
 }
 
+/** A read already on the wire may finish. The next exchange must still belong to this screen or job. */
+internal fun DeviceTransport.whileActive(active: () -> Boolean) = DeviceTransport { peer, method, path, body ->
+    if (!active()) throw CancellationException()
+    exchange(peer, method, path, body)
+}
+
 internal enum class DevicePower {
     ON,
     OFF,
@@ -26,6 +33,8 @@ internal enum class DevicePower {
 }
 
 internal class Device(private val network: DeviceTransport, val peer: Endpoint) {
+    fun whileActive(active: () -> Boolean) = Device(network.whileActive(active), peer)
+
     fun get(path: String) = network.exchange(peer, "GET", path, null).data
 
     fun put(path: String, body: JSONObject) = network.exchange(peer, "PUT", path, body).data

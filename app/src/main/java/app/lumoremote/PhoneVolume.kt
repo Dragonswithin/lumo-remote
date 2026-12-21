@@ -33,8 +33,7 @@ internal class PhoneVolume(
     private val network: DeviceTransport,
     private val controls: VolumeControls,
 ) {
-    fun target(): PhoneVolumeTarget? {
-        val state = store.snapshot()
+    fun target(state: JSONObject = store.snapshot()): PhoneVolumeTarget? {
         val roster = publicDevices(state)
         val id = roster.activeTv?.id ?: return null
         val route = roster.phoneRoute() ?: return null
@@ -47,10 +46,10 @@ internal class PhoneVolume(
         )
     }
 
-    fun showingApp(expected: PhoneVolumeTarget): Boolean {
+    fun showingApp(expected: PhoneVolumeTarget, transport: DeviceTransport = network): Boolean {
         val revision = store.revision
         if (target() != expected) return false
-        val tv = expected.tv.connect(network)
+        val tv = expected.tv.connect(transport)
         val power = tv.power()
         return power == DevicePower.ON && revision == store.revision &&
             volumeKeysApply(power, tv.inputs()) && revision == store.revision

@@ -132,6 +132,11 @@ both and combines results at the same address. The HTTPS ports Lumo checks are 7
 Paired traffic uses the saved certificate pin. A TV session sends its pairing
 credential only to that TV. Never put pairing material, PINs or raw device reports in a bug report.
 
+Lumo reuses a pinned HTTPS client while the saved pairing and network remain current. Losing either
+retires that client, even if Android assigns the same network ID again. Idle connections receive
+no keep-alive requests. Key and typing batches use fixed-length streaming so a missing reply
+cannot cause a buffered retry. If a press fails, check what the device did before pressing again.
+
 After a failed power or linked volume read, the open remote can look for a new address.
 A brief interruption or a busy response during a volume check gets one read-only recheck first.
 A full socket timeout, a permission denial or a certificate error skips that recheck.

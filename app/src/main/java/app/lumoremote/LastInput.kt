@@ -1,14 +1,14 @@
 /**
  * Returns a TV to the input it showed when Lumo last turned it off, for firmware that always starts
- * on a fixed port. Only Lumo's own actions count, so nothing polls the TV in the background: turning
- * the TV off in Lumo saves the input the remote last showed, choosing an input in Lumo saves that
- * input, and turning the TV on or restarting it from Lumo starts one short follow-up. Changes made
- * with another remote are picked up the next time Lumo turns the TV off.
+ * on a fixed port. Turning the TV off in Lumo saves the input the remote last showed. Choosing an
+ * input saves that input. Turning the TV on or restarting it from Lumo starts one short follow-up.
+ * Changes made with another remote are picked up the next time Lumo turns the TV off.
  *
  * The opt-in and the saved input ID live with the paired TV in remote.json, which DeviceStore owns,
  * so both go away with the TV. Callers run on workers. The follow-up runs on this class's own
- * scheduled worker, waits for the TV to answer On, switches once and confirms once. A later power
- * action or input choice in Lumo replaces it. A hidden or missing port is never replaced by another.
+ * scheduled worker, waits for the TV to answer On, switches once and confirms once. Losing the last
+ * foreground or opted-in service owner ends the follow-up. A later power action or input choice in
+ * Lumo replaces it. A hidden or missing port is never replaced by another.
  * Read and switch failures end the attempt quietly, because the user can still pick an input.
  */
 package app.lumoremote
@@ -44,6 +44,7 @@ internal const val RETURN_CONFIRM_MS = 10_000L
 internal class LastInput(
     private val store: DeviceStore,
     private val apps: TvAppAccess,
+    private val lifetime: PollingLifetime,
     private val schedule: (Runnable, Long) -> Unit = { task, delay ->
         worker.schedule(task, delay, TimeUnit.MILLISECONDS)
     },
@@ -123,17 +124,24 @@ internal class LastInput(
         return unsaved[id]?.takeIf { it.epoch == request.epoch }?.input ?: store.lastInput(id)
     }
 
-    fun follow(request: TvChoices.Choice, wait: ReturnWait) {
+    /** Capture ownership before sending power. Only a successful command starts the follow-up. */
+    fun prepareReturn(request: TvChoices.Choice, wait: ReturnWait): Runnable {
+        val active = lifetime.capture()
+        return Runnable { follow(request, wait, active) }
+    }
+
+    private fun follow(request: TvChoices.Choice, wait: ReturnWait, active: () -> Boolean) {
         val tvId = request.tv.id
-        if (!enabled(tvId) || !request.current()) return
+        if (!active() || !enabled(tvId) || !request.current()) return
         val port = remembered(request) ?: return
-        fun current() = request.current() && enabled(tvId) && remembered(request) == port
+        fun current() = active() && request.current() && enabled(tvId) && remembered(request) == port
+        val device = apps.device(request, ::current)
         var down = !wait.needsDown
         var left = wait.checks
         lateinit var check: Runnable
         check = Runnable {
             if (!current()) return@Runnable
-            val on = runCatching { apps.device(request).power() == DevicePower.ON }.getOrDefault(false)
+            val on = runCatching { device.power() == DevicePower.ON }.getOrDefault(false)
             if (!on) down = true
             if (!on || !down) {
                 if (--left > 0 && current()) schedule(check, wait.intervalMs)
@@ -142,7 +150,6 @@ internal class LastInput(
             fun returnNow() {
                 if (!current() || HomePause.appliesTo(tvId)) return
                 runCatching {
-                    val device = apps.device(request)
                     val input = returnTarget(device.inputs(), port) ?: return@runCatching
                     device.switchInput(input) { current() && !HomePause.appliesTo(tvId) }
                 }

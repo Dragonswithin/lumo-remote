@@ -11,6 +11,7 @@ wrapper with JDK 21 and Android SDK Platform 37.1. The minimum phone version is 
 | --- | --- |
 | Screens and navigation | [MainActivity](../app/src/main/java/app/lumoremote/MainActivity.kt) hosts Jetpack Compose Material 3 screens. ViewModels validate input and schedule work. |
 | Responsiveness | [RemoteWorkers](../app/src/main/java/app/lumoremote/RemoteWorkers.kt) keeps button presses and typing in order while setup, app launches, backups and downloads run separately. |
+| Automatic checks | [RemoteMonitor](../app/src/main/java/app/lumoremote/RemoteMonitor.kt) tracks the active screen and optional background service. [MonitorSession](../app/src/main/java/app/lumoremote/MonitorSession.kt) schedules the next check and backs off unreachable devices. |
 | Pairing and discovery | [DeviceSetup](../app/src/main/java/app/lumoremote/DeviceSetup.kt) handles pairing. [DeviceNetwork](../app/src/main/java/app/lumoremote/DeviceNetwork.kt) selects the local network. [SmartCastClient](../app/src/main/java/app/lumoremote/SmartCastClient.kt) checks the paired certificate during the TLS handshake. |
 | Settings | [DeviceMenus](../app/src/main/java/app/lumoremote/DeviceMenus.kt) reads menu data. [SettingsPlacement](../app/src/main/java/app/lumoremote/SettingsPlacement.kt) maps it to screens while preserving the device paths used for reads and writes. |
 | Saved data | [DeviceStore](../app/src/main/java/app/lumoremote/DeviceStore.kt) owns `remote.json` and pairing migration. [SettingsArchive](../app/src/main/java/app/lumoremote/SettingsArchive.kt) manages TV and soundbar copies. |
@@ -38,6 +39,10 @@ Start with the [host checks](../README.md#build-and-verify). They run the
 [JVM tests](../app/src/test/java/app/lumoremote), Android lint and the release build.
 They require no paired hardware.
 
+- [Monitor tests](../app/src/test/java/app/lumoremote/MonitorSessionTest.kt) use a simulated clock
+  to count passes and requests, stop between reads, and check recovery after a connection failure.
+  [Input tests](../app/src/test/java/app/lumoremote/InputOrderingTest.kt) cover closing and reopening
+  the app during a pending return. These checks measure scheduling and traffic.
 - [Menu placement tests](../app/src/test/java/app/lumoremote/SettingsPlacementTest.kt) read the
   [TV](reference/tv.tsv) and [soundbar](reference/soundbar.tsv) inventories. The release APK excludes
   these files.

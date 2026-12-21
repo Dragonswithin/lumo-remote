@@ -8,11 +8,13 @@ import org.json.JSONArray
 
 internal val groupKeys = setOf("volume-up", "volume-down", "power-on", "power-off")
 
+internal const val KEY_COMMAND = "/key_command/"
+
 internal const val MAX_TYPED_CHARS = 200
 
 internal fun Device.presses(keys: List<Pair<Int, Int>>) {
     put(
-        "/key_command/",
+        KEY_COMMAND,
         json(
             "KEYLIST" to
                 JSONArray(

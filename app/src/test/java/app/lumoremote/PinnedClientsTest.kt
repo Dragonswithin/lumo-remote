@@ -57,6 +57,23 @@ class PinnedClientsTest {
     }
 
     @Test
+    fun reappearingNetworkIdCannotReviveAnAllocationFromBeforeLoss() {
+        pool.retainPairings(mapOf(peer to "first"))
+        for (callback in listOf(true, false)) {
+            pool.retainNetworks(listOf(1, 2))
+            val stable = get(2)
+            val retired = pool.get(peer, 1) {
+                if (callback) pool.lost(1) else pool.retainNetworks(listOf(2))
+                pool.retainNetworks(listOf(1, 2))
+                Any()
+            }
+            assertNotSame(retired, get(1))
+            assertSame(stable, get(2))
+            pool.lost(1)
+        }
+    }
+
+    @Test
     fun credentialsAreAbsentFromPoolMembershipAndFirstContactIsNeverPooled() {
         val store = DeviceStore(MemoryFile(), { "phone" }, { null }, {})
         store.update {

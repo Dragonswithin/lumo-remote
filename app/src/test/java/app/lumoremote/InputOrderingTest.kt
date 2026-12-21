@@ -22,8 +22,10 @@ class InputOrderingTest {
     private var launches = 0
     private var confirm = true
     private var onConfirmation: () -> Unit = {}
+    private var onExchange: (String) -> Unit = {}
     private val native = json("NAME_SPACE" to 4, "APP_ID" to "sample")
     private val net = DeviceTransport { _, method, path, body ->
+        onExchange(path)
         if (path == "/app/current")
             return@DeviceTransport DeviceReply(json("ITEM" to json("VALUE" to native)), "fake")
         val item = when (path) {
@@ -53,11 +55,67 @@ class InputOrderingTest {
     }
     private val access = TvAppAccess(store, net)
     private val home = TvHome(store, access)
-    private val auto = LastInput(store, access) { task, delay -> jobs.addLast(task to delay) }
+    private val lifetime = PollingLifetime().apply { update(visible = true, background = false) }
+    private val auto = LastInput(store, access, lifetime) { task, delay -> jobs.addLast(task to delay) }
     private fun tv(host: String = "a", number: String = ""): String = store.update {
         remember(it, "tv", json("host" to host, "pin" to host, "serial" to number, "auth" to "test"))
     }
     private fun current() = checkNotNull(publicDevices(store.snapshot()).activeTv)
+
+    @Test
+    fun pausingWithoutAServiceEndsBothFollowUpsEvenAfterResume() {
+        val id = tv()
+        store.update { returnToLastInput(it, id, true) }
+        store.saveLastInput(id, "hdmi2")
+        onExchange = { fail("Inactive follow-up contacted the TV") }
+        for (wait in ReturnWait.entries) {
+            val pending = auto.prepareReturn(auto.begin(id), wait)
+            lifetime.update(visible = false, background = false)
+            lifetime.update(visible = true, background = false)
+            pending.run()
+            assertTrue(jobs.isEmpty())
+            auto.prepareReturn(auto.begin(id), wait).run()
+            lifetime.update(visible = false, background = false)
+            lifetime.update(visible = true, background = false)
+            next()
+            lifetime.update(visible = false, background = false)
+            auto.prepareReturn(auto.begin(id), wait).run()
+            assertTrue(jobs.isEmpty())
+            lifetime.update(visible = true, background = false)
+        }
+    }
+
+    @Test
+    fun serviceCanFinishTheSwitchButStoppingItCancelsConfirmation() {
+        val id = tv()
+        store.update { returnToLastInput(it, id, true) }
+        store.saveLastInput(id, "hdmi2")
+        auto.prepareReturn(auto.begin(id), ReturnWait.POWER_ON).run()
+        lifetime.update(visible = false, background = true)
+        next()
+        assertEquals(listOf("hdmi2"), writes)
+        lifetime.update(visible = false, background = false)
+        onExchange = { fail("Confirmation outlived the service") }
+        next()
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun stoppingDuringInputLookupSkipsTheHashReadSwitchAndConfirmation() {
+        val id = tv()
+        store.update { returnToLastInput(it, id, true) }
+        store.saveLastInput(id, "hdmi2")
+        val paths = mutableListOf<String>()
+        onExchange = {
+            paths.add(it)
+            if (it == INPUT + "s") lifetime.update(visible = false, background = false)
+        }
+        auto.prepareReturn(auto.begin(id), ReturnWait.POWER_ON).run()
+        next()
+        assertEquals(listOf("/state/device/power_mode", INPUT + "s"), paths)
+        assertTrue(jobs.isEmpty())
+        assertTrue(writes.isEmpty())
+    }
 
     private fun verifyInputTarget(switchDuringReadback: Boolean) {
         val next = tv("b")
@@ -86,7 +144,7 @@ class InputOrderingTest {
         store.update { returnToLastInput(it, id, true) }
         store.saveLastInput(id, "hdmi2")
         home.choose(id, "hdmi1")
-        auto.follow(auto.begin(id), ReturnWait.POWER_ON)
+        auto.prepareReturn(auto.begin(id), ReturnWait.POWER_ON).run()
         assertTrue(home.go(current(), automatic = false) { true })
         next()
         assertEquals(listOf("hdmi1"), writes)
@@ -98,7 +156,7 @@ class InputOrderingTest {
         val id = tv()
         store.update { returnToLastInput(it, id, true) }
         store.saveLastInput(id, "hdmi2")
-        auto.follow(auto.begin(id), ReturnWait.POWER_ON)
+        auto.prepareReturn(auto.begin(id), ReturnWait.POWER_ON).run()
         confirm = false
         assertFalse(auto.select(id, "hdmi1", Any()))
         next()
@@ -113,12 +171,12 @@ class InputOrderingTest {
         store.saveLastInput(id, "hdmi2")
         val apps = mapOf("sample" to CatalogApp("Example", AppPayload(2, "sample", null)))
         val older = auto.begin(id)
-        auto.follow(older, ReturnWait.POWER_ON)
+        auto.prepareReturn(older, ReturnWait.POWER_ON).run()
         assertTrue(auto.begin(id).device(net).launch("sample", apps))
         assertThrows(IllegalArgumentException::class.java) { older.device(net).launch("sample", apps) }
         next()
         assertTrue(writes.isEmpty())
-        auto.follow(auto.begin(id), ReturnWait.POWER_ON)
+        auto.prepareReturn(auto.begin(id), ReturnWait.POWER_ON).run()
         next()
         assertEquals(RETURN_CONFIRM_MS, jobs.first().second)
         assertEquals(listOf("hdmi2"), writes)

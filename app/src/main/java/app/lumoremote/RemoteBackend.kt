@@ -2,8 +2,8 @@
  * Supplies device domains to native ViewModels and the monitor on workers. Rechecks the selected TV
  * and reports the active input and app for launches, Home, seeking and player commands. DeviceStore
  * persists state. Groups use the exact approved membership. Individual TV power follows the
- * selected volume route. Selecting a source leaves per-port settings alone. The monitor asks whether
- * the TV shows an app for the phone's volume buttons. Power, restart and input changes made here
+ * selected volume route. Selecting a source leaves per-port settings alone. A monitor session checks
+ * the saved route and runs Home through a cancellable transport. Power, restart and input changes here
  * tell LastInput, which may return the TV to its last input. Firmware and validation errors propagate.
  */
 package app.lumoremote
@@ -61,7 +61,7 @@ internal class RemoteBackend(context: Context) {
     private val launchLock = Any()
     private var nextHome = 0L
     private val playerHints = PlayerHints()
-    private val lastInput = LastInput(store, tvApps)
+    private val lastInput = LastInput(store, tvApps, RemoteMonitor.lifetime)
     private val power = PowerCommands(net, standby, lastInput, screens)
 
     val settings = SettingsCommands(store, net, settingsLock, volume, lastInput, ::backupsFor)
@@ -110,8 +110,6 @@ internal class RemoteBackend(context: Context) {
             get() = device("tv")
 
         fun apps() = launchable(catalog.apps(), state)
-
-        fun linked() = route?.sync == true && volumeBar != null
     }
 
     private fun selection(target: String): Selection {
@@ -168,9 +166,9 @@ internal class RemoteBackend(context: Context) {
         return channel.checkReceiver(active)
     }
 
-    fun browse(target: String, kind: String, folder: String): List<MenuEntry> {
+    fun browse(target: String, kind: String, folder: String, active: () -> Boolean = { true }): List<MenuEntry> {
         val selection = selection(target)
-        val menu = Menus(selection.device(kind), kind)
+        val menu = Menus(selection.device(kind).whileActive(active), kind)
         if (kind == "tv" && folder == MOBILE_DEVICES) {
             val pairing = selection.state.rows("devices").first { it.string("id") == target }
             return menu.mobileDevices(pairing.string("device_id").ifEmpty { store.deviceId() })
@@ -420,14 +418,17 @@ internal class RemoteBackend(context: Context) {
             active() && s.selected == link.tv.id && s.row("tv") == link.tv && s.volumeBar == link.bar
         }
 
-    fun readPower(target: String, kind: String) = power.read(selection(target).row(kind))
+    fun readPower(target: String, kind: String, active: () -> Boolean) =
+        power.read(selection(target).row(kind), active)
 
     val phoneVolume = PhoneVolume(store, net, volume)
 
-    fun tvRemoteVolume(target: String, tvLocked: Boolean, previous: DeviceVolume?): DeviceVolume? {
+    fun tvRemoteVolume(
+        target: String, tvLocked: Boolean, previous: DeviceVolume?, active: () -> Boolean,
+    ): DeviceVolume? {
         val s = selection(target)
         val source = s.volumeBar ?: if (tvLocked) return null else s.row("tv")
-        return source.meter(net, previous)
+        return source.meter(net.whileActive(active), previous)
     }
 
     fun volume(target: String, action: String, tvLocked: Boolean): VolumeResult {
@@ -442,9 +443,9 @@ internal class RemoteBackend(context: Context) {
         )
     }
 
-    fun tvState(target: String, cachedInputs: List<TvInput>? = null): TvState {
+    fun tvState(target: String, cachedInputs: List<TvInput>? = null, active: () -> Boolean = { true }): TvState {
         val s = selection(target)
-        val tv = s.tv
+        val tv = s.tv.whileActive(active)
         val inputs = tv.currentInputs(cachedInputs)
         val observed = tv.visibleApp(inputs)
         val apps = if (observed.length() == 0 || observed.isBackdrop()) emptyMap() else s.apps()
@@ -498,9 +499,10 @@ internal class RemoteBackend(context: Context) {
         return playerHints.resolve(peer, state, foreground)
     }
 
-    fun player(target: String, profileId: String): PlayerRead? {
+    fun player(target: String, profileId: String, active: () -> Boolean): PlayerRead? {
         val s = selection(target)
-        val profile = s.playbackSource()?.profile?.takeIf { it.string("id") == profileId } ?: return null
+        val match = s.playbackSource { s.tv.whileActive(active).visibleApp() }
+        val profile = match?.profile?.takeIf { it.string("id") == profileId && active() } ?: return null
         val name = profile.string("name")
         return try {
             val session =
@@ -531,11 +533,17 @@ internal class RemoteBackend(context: Context) {
             ?.copy(profileId = expected.profileId, serverName = expected.serverName)
     }
 
-    fun monitorPlan(allowed: Boolean, volumeKeys: Boolean): MonitorPlan {
+    fun monitorSession(allowed: Boolean, volumeKeys: Boolean): MonitorSession {
+        val revision = store.revision
         val current = store.snapshot()
         val id = current.homeApp()
         val available = id.isNotEmpty() && id in launchable(catalog.apps(), current)
-        return publicDevices(current).monitorPlan(available, allowed, volumeKeys)
+        val plan = publicDevices(current).monitorPlan(available, allowed, volumeKeys)
+        return MonitorSession(
+            plan, revision, store,
+            if (plan.sync || plan.volumeKeys) phoneVolume.target(current) else null,
+            net, phoneVolume, volume, ::monitorHome, SystemClock::elapsedRealtime,
+        )
     }
 
     fun homeChoices(): HomeChoices {
@@ -571,39 +579,34 @@ internal class RemoteBackend(context: Context) {
             state.setHomeApp(tv.id, id)
         }
 
-    fun monitor(active: () -> Boolean) {
-        val revision = store.revision
+    private fun monitorHome(transport: DeviceTransport, active: () -> Boolean): Long {
         val s = Selection(store.snapshot())
-        if (s.linked())
-            volume.monitor(s.tv, checkNotNull(s.volumeBar).connect(net), s.route) {
-                store.revision == revision && active()
-            }
-        else volume.monitor(null, null, null) { false }
-        if (store.revision != revision || !active()) return
-        val target = publicDevices(s.state).activeTv ?: return
-        if (HomePause.appliesTo(target.id)) return
+        val target = publicDevices(s.state).activeTv ?: return 0
+        if (!active() || HomePause.appliesTo(target.id)) return 0
+        val access = TvAppAccess(store, transport)
         if (target.returnInput != null) {
             // A launch in progress must settle before SmartCast Home can send the TV to an input.
             synchronized(launchLock) {
-                tvHome.go(target, automatic = true) { active() && store.revision == revision }
+                TvHome(store, access).go(target, automatic = true, active)
             }
-            return
+            return 0
         }
-        if (!target.appsAllowed) return
+        if (!target.appsAllowed) return 0
         val shortcut = s.state.homeApp()
-        if (shortcut.isEmpty() || SystemClock.elapsedRealtime() < nextHome) return
-        nextHome = SystemClock.elapsedRealtime() + 4000
-        val tv = runCatching { s.tv }.getOrNull() ?: return
+        val remaining = nextHome - SystemClock.elapsedRealtime()
+        if (shortcut.isEmpty() || remaining > 0) return remaining.coerceAtLeast(0)
+        val tv = s.row("tv").connect(transport)
         val apps = s.apps()
-        if (shortcut !in apps) return
+        if (shortcut !in apps) return 0
         synchronized(launchLock) {
-            if (!tv.visibleApp().isStockHome()) return
-            if (tvApps.launchBlock(target.id) != null) return
+            if (!tv.visibleApp().isStockHome()) return 0
+            if (access.launchBlock(target.id) != null) return 0
             // Looking up the catalog and reading terms can outlast the stock Home screen.
-            if (!tv.visibleApp().isStockHome()) return
-            if (!active() || HomePause.appliesTo(target.id) || store.revision != revision) return
-            val confirmed = launchOnTv(tv, shortcut, apps)
-            nextHome = SystemClock.elapsedRealtime() + if (confirmed) 4000 else 30000
+            if (!tv.visibleApp().isStockHome()) return 0
+            if (!active() || HomePause.appliesTo(target.id)) return 0
+            val delay = if (launchOnTv(tv, shortcut, apps)) 4_500L else 30_000L
+            nextHome = SystemClock.elapsedRealtime() + delay
+            return delay
         }
     }
 }

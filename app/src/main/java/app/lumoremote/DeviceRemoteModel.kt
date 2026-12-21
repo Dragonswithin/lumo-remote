@@ -1,7 +1,8 @@
 /**
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
- * foreground power polling. TV keys, power and source changes update playback. Screen requests
+ * foreground power polling. Unavailable devices are checked less often until a read succeeds.
+ * TV keys, power and source changes update playback. Screen requests
  * follow the saved TV across restarts. The TV's live picture and timer menus determine optional
  * keys for that input. A separate read detects the HDMI signal without delaying
  * the input picker or changing any port settings. Failed signal reads clear only the caption.
@@ -126,6 +127,9 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         private set
 
     private var pollRevision = 0
+    private val powerInterval = PollInterval(4_000)
+    private val statusInterval = PollInterval(4_000)
+    private val meterInterval = PollInterval(4_000)
     private val levels = VolumeFeedback(main::postDelayed, ::readLevels)
     val screenButton = ScreenButton(main)
 
@@ -199,6 +203,9 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         panel?.close()
         panel = null
         route = null
+        powerInterval.reset()
+        statusInterval.reset()
+        meterInterval.reset()
         levels.clear()
         meter = null
         volumeOffline = false
@@ -210,6 +217,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     fun addressChanged(selected: String, moved: String) {
         if (target != selected) return
+        meterInterval.reset()
         if (moved != selected) {
             meter = null
             volumeOffline = false
@@ -217,6 +225,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             return
         }
         if (changingPower) return
+        powerInterval.reset()
+        statusInterval.reset()
         failedPower = null
         checkingPower = true
         readPower()
@@ -232,15 +242,17 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val revision = ++powerRevision
         val id = target
         val deviceKind = kind
+        val active = operationActive()
         run(
             RemoteWorker.READ,
-            { readPower(id, deviceKind) to screens.read(id) },
+            { readPower(id, deviceKind, active) to screens.read(id) },
             failed = {
                 if (!changingPower && revision == powerRevision) {
                     diagnostics.failed(RemoteCheck.POWER_READ, it)
                     checkingPower = false
                     power = DevicePower.UNKNOWN
-                    main.postDelayed(powerPoll, 4000)
+                    if (tvControlsLocked) showTv(null)
+                    main.postDelayed(powerPoll, powerInterval.next(false))
                 }
             },
         ) { (reading, screen) ->
@@ -262,7 +274,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             recent.recordPower(id, value)
             if (tvControlsLocked) showTv(null)
             if (wasLocked && !tvControlsLocked && !powerOnly) refresh()
-            main.postDelayed(powerPoll, 4000)
+            main.postDelayed(powerPoll, powerInterval.next(value != DevicePower.UNKNOWN))
         }
     }
 
@@ -275,26 +287,28 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         if (kind == "soundbar") return levels.refresh(fresh = true)
         val revision = ++pollRevision
         main.removeCallbacks(poll)
-        fun next() {
-            if (revision == pollRevision) main.postDelayed(poll, 4000)
+        fun next(reachable: Boolean) {
+            if (revision == pollRevision) main.postDelayed(poll, statusInterval.next(reachable))
         }
         val locked = tvControlsLocked
         if (locked) {
             showTv(null)
-            next()
+            // A successful power check restarts TV reads. An independent bar still needs its meter.
+            if (route?.activeBarId != null) next(true)
         } else {
             val cached = if (checkInputs) null else tv?.inputs
+            val active = operationActive()
             run(
                 RemoteWorker.READ,
                 {
                     val before = screens.read(id)
-                    val state = tvState(id, cached)
+                    val state = tvState(id, cached, active)
                     state to screens.observeInput(id, state.selected?.id, before)
                 },
                 {
                     if (revision == pollRevision) diagnostics.failed(RemoteCheck.INPUTS, it)
                     if (revision == pollRevision && !checkInputs) showTv(null)
-                    next()
+                    next(false)
                 },
             ) { (state, screen) ->
                 if (revision == pollRevision && !changingInput && !tvControlsLocked) {
@@ -308,10 +322,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                     }
                     showTv(state, checkInputs)
                 }
-                next()
+                next(true)
             }
         }
-        if (!checkInputs) levels.refresh()
+        if (!checkInputs && SystemClock.elapsedRealtime() >= meterInterval.retryAt) levels.refresh()
     }
 
     private val poll = Runnable {
@@ -323,19 +337,22 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         if (kind == "soundbar") return readBar(id, read)
         val locked = tvControlsLocked
         val previous = meter
+        val active = operationActive()
         run(
             RemoteWorker.READ,
-            { if (read.obsolete) null else tvRemoteVolume(id, locked, previous) },
+            { if (read.obsolete) null else tvRemoteVolume(id, locked, previous) { active() && !read.obsolete } },
             {
                 if (levels.receive(read, null, it)) {
                     diagnostics.failed(RemoteCheck.AUDIO_READ, it)
                     volumeOffline = true
+                    meterInterval.record(SystemClock.elapsedRealtime(), false)
                     meter = null
                     recent.invalidate(power = false)
                 }
             },
         ) { value ->
             if (!levels.receive(read, value?.reading)) return@run
+            meterInterval.reset()
             if (value != null) diagnostics.record(RemoteCheck.AUDIO_READ)
             volumeOffline = false
             meter = value
@@ -347,15 +364,19 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     private fun readBar(id: String, read: VolumeReadback.Read) {
         main.removeCallbacks(poll)
         val cached = bar?.inputs?.takeIf { it.isNotEmpty() }
+        val active = operationActive()
         run(
             RemoteWorker.READ,
-            { if (read.obsolete) null else Soundbar(device(id, "soundbar")).status(cached) },
+            {
+                if (read.obsolete) null
+                else Soundbar(device(id, "soundbar").whileActive { active() && !read.obsolete }).status(cached)
+            },
             {
                 if (levels.receive(read, null, it)) {
                     diagnostics.failed(RemoteCheck.AUDIO_READ, it)
                     barOffline = true
                     recent.recordPower(id, DevicePower.UNKNOWN)
-                    main.postDelayed(poll, 4000)
+                    main.postDelayed(poll, statusInterval.next(false))
                 }
             },
         ) {
@@ -367,7 +388,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             if (barOffline && !sleep.reading) loadOptions()
             recent.recordLevel(id, it.volume.level, it.volume.muted)
             barOffline = false
-            main.postDelayed(poll, 4000)
+            main.postDelayed(poll, statusInterval.next(true))
         }
     }
 
@@ -391,9 +412,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val name = if (option === mode) "picture_mode" else "sleep_timer"
         val receive = option.request(fresh)
         val screen = if (deviceKind == "tv" && option === sleep) blank.request(fresh) else null
+        val active = operationActive()
         run(
             RemoteWorker.READ,
-            { browse(id, deviceKind, folder) },
+            { browse(id, deviceKind, folder, active) },
             {
                 receive.failed(it)
                 screen?.failed(it)
@@ -483,9 +505,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             readPower()
             refresh()
         }
+        val active = operationActive()
         run(
             RemoteWorker.READ,
-            { readPower(id, deviceKind) },
+            { readPower(id, deviceKind, active) },
             failed = { complete(PowerReading(DevicePower.UNKNOWN)) },
             receive = ::complete,
         )
@@ -592,9 +615,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         updateTv(state)
         val read = signal.observe(state?.selected, refreshSignal) ?: return
         val id = target
+        val active = operationActive()
         run(
             RemoteWorker.READ,
-            { device(id, "tv").hdmiSignal() },
+            { device(id, "tv").whileActive(active).hdmiSignal() },
             { signal.finish(read, null) },
         ) { signal.finish(read, it) }
     }

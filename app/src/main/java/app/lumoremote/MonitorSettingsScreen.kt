@@ -124,11 +124,11 @@ internal class MonitorSettingsModel(app: Application) :
             if (enable)
                 requireInput(
                     backend
-                        .monitorPlan(
+                        .monitorSession(
                             getApplication<Application>().localAccess(),
                             settings.volumeKeysEnabled(),
                         )
-                        .active
+                        .plan.active
                 ) {
                     Guidance(R.string.issue_background_task)
                 }

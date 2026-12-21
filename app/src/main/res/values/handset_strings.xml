@@ -2,7 +2,7 @@
     <string name="show_channel_controls">Show channel controls</string>
     <string name="channel_controls_detail">Add a number pad and channel buttons for a TV with a tuner.</string>
     <string name="return_last_input">Return to the last input</string>
-    <string name="return_last_input_detail">For a TV that always starts on the same input. When you turn the TV on or restart it from Lumo, Lumo switches it back to the input it showed when Lumo last turned it off, or to the last input you picked in Lumo.</string>
+    <string name="return_last_input_detail">When you turn the TV on or restart it from Lumo, Lumo restores the input it showed when you turned it off or the last one you picked in Lumo. Keep Lumo open until it finishes unless background controls are running.</string>
     <string name="channel_pad">Number pad</string>
     <string name="channel_down">Channel down</string>
     <string name="channel_up">Channel up</string>

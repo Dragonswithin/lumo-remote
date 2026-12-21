@@ -4,6 +4,7 @@
  */
 package app.lumoremote
 
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -136,6 +137,22 @@ class RemoteQueueTest {
             release.countDown()
         }
         group.get(1, TimeUnit.SECONDS)
+    }
+
+    @Test
+    fun stoppingDuringLaunchConfirmationPreventsTheSecondReadAndAnyFurtherWait() {
+        val lifetime = RequestLifetime()
+        val paths = mutableListOf<String>()
+        val tv = Device(
+            DeviceTransport { _, _, path, _ ->
+                paths.add(path)
+                if (path == INPUT + "s") lifetime.end()
+                DeviceReply(inputs(), "pin")
+            },
+            Endpoint("fixture", 7345),
+        ).whileActive(lifetime.capture())
+        assertThrows(CancellationException::class.java) { tv.launch("1", apps) }
+        assertEquals(listOf("/app/launch", INPUT + "s"), paths)
     }
 
     @Test

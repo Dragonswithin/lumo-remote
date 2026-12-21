@@ -1,9 +1,14 @@
 /**
- * Checks SmartCast wire codes, pairing PINs, bounded HTTP responses and certificate fingerprints.
+ * Checks SmartCast wire codes, streamed key batches, pairing PINs, bounded responses and fingerprints.
  * These JVM assertions use in-memory streams with no network or persisted state.
  */
 package app.lumoremote
 
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -11,6 +16,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SmartCastProtocolTest {
+    private class Request(private val failWrite: Boolean = false) : HttpsURLConnection(URL("https://fixture/")) {
+        val bytes = ByteArrayOutputStream()
+        val lengths = mutableListOf<Int>()
+        override fun getOutputStream(): ByteArrayOutputStream {
+            lengths.add(fixedContentLength)
+            if (failWrite) throw IOException()
+            return bytes
+        }
+
+        override fun connect() = Unit
+        override fun disconnect() = Unit
+        override fun usingProxy() = false
+        override fun getCipherSuite() = ""
+        override fun getLocalCertificates() = null
+        override fun getServerCertificates() = null
+    }
+
+    @Test
+    fun keyBatchesStreamOnceWithTheByteLengthSetBeforeOpeningTheBody() {
+        val batch = json("KEYLIST" to "synthetic é")
+        val expected = batch.toString().toByteArray()
+        val request = Request()
+        SmartCastClient.writePayload(request, "/key_command/", batch)
+        assertTrue(request.doOutput)
+        assertEquals("application/json", request.getRequestProperty("Content-Type"))
+        assertEquals(listOf(expected.size), request.lengths)
+        assertArrayEquals(expected, request.bytes.toByteArray())
+        val lost = Request(failWrite = true)
+        assertThrows(IOException::class.java) { SmartCastClient.writePayload(lost, "/key_command/", batch) }
+        assertEquals(listOf(expected.size), lost.lengths)
+        val pairing = Request()
+        SmartCastClient.writePayload(pairing, "/pairing/start", json())
+        assertEquals(listOf(-1), pairing.lengths)
+    }
+
     @Test
     fun pinMustBeFourAsciiDigits() {
         assertTrue(SmartCastProtocol.isValidPin("0429"))

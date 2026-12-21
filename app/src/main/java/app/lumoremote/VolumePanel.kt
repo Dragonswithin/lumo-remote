@@ -1,7 +1,8 @@
 /**
  * Orders the phone's hardware volume presses on a worker. The main thread shares the matching
  * handset's estimate and readback, or uses a panel-only meter when no matching screen is visible.
- * Session checks drop obsolete work. No persistence. Failed keys are never replayed.
+ * Session checks drop obsolete work. Failed panel reads back off without delaying a press or
+ * its readback. No persistence. Failed keys are never replayed.
  */
 package app.lumoremote
 
@@ -14,6 +15,7 @@ internal class VolumePanel(
     private val schedule: (Runnable, Long) -> Unit,
     private val volume: () -> PhoneVolume,
     private val publish: (Int) -> Unit,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private class Handset(val tv: String, val route: VolumeRoute, val levels: VolumeFeedback) {
         fun matches(target: PhoneVolumeTarget) =
@@ -22,12 +24,19 @@ internal class VolumePanel(
 
     private inner class Session(val target: PhoneVolumeTarget) {
         val local = VolumeFeedback(schedule, ::refresh)
+        private val interval = PollInterval(6_000)
+
+        fun poll() {
+            if (feedback === local && clock() >= interval.retryAt) local.refresh()
+        }
 
         private fun refresh(read: VolumeReadback.Read) {
             reads.execute {
                 val result = runCatching { volume().level(target) { session === this && !read.obsolete } }
                 main.execute {
-                    if (session === this) local.receive(read, result.getOrNull(), result.exceptionOrNull())
+                    if (session === this && local.receive(read, result.getOrNull(), result.exceptionOrNull())) {
+                        interval.record(clock(), result.getOrNull() != null)
+                    }
                 }
             }
         }
@@ -62,7 +71,7 @@ internal class VolumePanel(
 
     fun show(target: PhoneVolumeTarget?) {
         if (target == session?.target) {
-            session?.let { if (feedback === it.local) it.local.refresh() }
+            session?.poll()
             return
         }
         feedback?.onLevel = null

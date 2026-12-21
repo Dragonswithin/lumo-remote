@@ -52,7 +52,8 @@ class PowerMemoryTest {
         DeviceReply(json("ITEMS" to JSONArray().put(item)), "test")
     }
     private val standby = SoundbarStandby { 0L }
-    private val auto = LastInput(store, TvAppAccess(store, transport)) { task, _ -> jobs.add(task) }
+    private val lifetime = PollingLifetime().apply { update(visible = true, background = false) }
+    private val auto = LastInput(store, TvAppAccess(store, transport), lifetime) { task, _ -> jobs.add(task) }
     private val screens = ScreenRequests(store)
     private val power = PowerCommands(transport, standby, auto, screens)
 

@@ -86,6 +86,10 @@ use other apps, open **Settings → Background controls** and turn on **Keep con
 Select the individual TV. Home also works in a group containing exactly one TV. Volume sync pauses
 on the group remote. Background controls pause when there’s nothing to do.
 
+If a device stops answering, Lumo gradually spaces out automatic checks, up to 30 seconds
+between attempts. You can still press a button immediately. Checks return to their usual
+pace when the device responds.
+
 Turn the switch off or tap **Stop** in the notification to end background controls.
 If notifications are off, use the switch. If Android can’t save a switch, your choice still applies
 for this session. Tap **Retry** in Background controls to keep the change after a restart.
@@ -95,7 +99,7 @@ for this session. Tap **Retry** in Background controls to keep the change after 
 Turn on **Phone volume buttons control the TV** in **Settings → Background controls** to adjust the
 TV with your phone’s volume buttons, even when the phone is locked. The buttons follow the TV only
 while it is on and showing a SmartCast app or cast. On an HDMI input they control the phone. Lumo
-checks the TV about every five seconds, so the buttons can take a few seconds to switch over. They
+checks the TV about every six seconds, so the buttons can take a few seconds to switch over. They
 use the TV’s [volume output](settings.md#volume-and-power), so a linked soundbar changes instead.
 SmartCast can’t report whether an app is actually playing, so the buttons stay with the TV while an
 app is open, even when it is paused. Also turn on **Keep controls active in the background** to keep

@@ -237,6 +237,8 @@ internal fun Device.awaitApp(seconds: Int, matches: (JSONObject) -> Boolean): Bo
         try {
             val confirmed = matches(visibleApp())
             if (confirmed || System.nanoTime() >= deadline) return confirmed
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Some TVs briefly stop reporting the foreground app as it changes.
             if (System.nanoTime() >= deadline) throw e

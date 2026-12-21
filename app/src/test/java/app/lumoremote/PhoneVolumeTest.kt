@@ -16,6 +16,7 @@ class PhoneVolumeTest {
     private var level = 21
     private var afterWrite: () -> Unit = {}
     private var duringInputs: () -> Unit = {}
+    private var audioOffline = false
 
     private fun add(kind: String, name: String): String = store.update {
         remember(it, kind, json("host" to name, "model" to "Panel", "pin" to "test", "auth" to "fixture"))
@@ -44,7 +45,10 @@ class PhoneVolumeTest {
                 json()
             }
             else -> when (path.substringAfterLast('/')) {
-                "audio" -> json("CNAME" to "volume", "VALUE" to level, "MAXIMUM" to 100)
+                "audio" -> {
+                    if (audioOffline) throw java.net.SocketTimeoutException()
+                    json("CNAME" to "volume", "VALUE" to level, "MAXIMUM" to 100)
+                }
                 "tv_speakers" -> json("CNAME" to "tv_speakers", "VALUE" to "On")
                 else -> error("Unexpected call to $path")
             }
@@ -142,6 +146,49 @@ class PhoneVolumeTest {
         val pending = ArrayDeque<Runnable>()
         override fun execute(command: Runnable) = pending.addLast(command)
         fun next() = pending.removeFirst().run()
+    }
+
+    @Test
+    fun offlinePanelMeterDoesNotDelayAKeyOrItsReadback() {
+        val tv = add("tv", "first")
+        add("soundbar", "audio")
+        store.update { selectDevice(it, tv) }
+        val target = checkNotNull(active())
+        val keys = Queue()
+        val reads = Queue()
+        val main = Queue()
+        val timers = Queue()
+        var now = 0L
+        val panel = VolumePanel(keys, reads, main, { task, _ -> timers.execute(task) }, { volume }, {}, { now })
+        audioOffline = true
+        panel.show(target)
+        reads.next()
+        main.next()
+        now = 6_000
+        panel.show(target)
+        assertTrue(reads.pending.isEmpty())
+        now = 12_000
+        panel.show(target)
+        reads.next()
+        main.next()
+        now = 24_000
+        panel.show(target)
+        assertTrue(reads.pending.isEmpty())
+        audioOffline = false
+        panel.send("up")
+        keys.next()
+        main.next()
+        assertEquals(listOf("audio"), writes)
+        timers.next()
+        reads.next()
+        main.next()
+        now = 30_000
+        panel.show(target)
+        assertEquals(1, reads.pending.size)
+        panel.show(null)
+        reads.next()
+        main.next()
+        assertTrue(reads.pending.isEmpty())
     }
 
     @Test

@@ -102,12 +102,13 @@ internal class SettingsCommands(
             }
             val restart = kind == "tv" && "$folder/$name" == TV_RESTART
             val request = if (restart) lastInput.begin(target) else null
+            val follow = request?.let { lastInput.prepareReturn(it, ReturnWait.RESTART) }
             if (request != null)
                 lastInput.poweringOff(request) {
                     runCatching { device.inputs().singleOrNull { it.selected } }.getOrNull()
                 }
             Menus(device, kind).action(folder, name, confirmation, text).also {
-                if (request != null) lastInput.follow(request, ReturnWait.RESTART)
+                follow?.run()
                 // A wired soundbar can restart with the same address and certificate, without
                 // asking to pair again. A lost reset reply may also mean it already restarted.
                 if (barReset) store.update { state ->

@@ -2,7 +2,8 @@
  * Sends bounded SmartCast HTTPS requests on the LAN network selected by DeviceNetwork.
  * SmartCastProtocol checks firmware results and computes the leaf certificate fingerprint. The pin
  * is checked in the TLS handshake before credentials are sent. DeviceStore owns the saved pin.
- * Requests block on workers and propagate network, certificate and device errors.
+ * Key batches stream once so a lost reply cannot trigger a buffered replay. Requests block on
+ * workers and propagate network, certificate and device errors. No credentials are persisted.
  */
 package app.lumoremote
 
@@ -43,9 +44,7 @@ class SmartCastClient(
         payload: JSONObject?,
         timeoutMs: Int,
     ): JSONObject {
-        // No disconnect(): on Android it closes the socket instead of returning
-        // it to the pool. Fully reading and closing the body keeps it reusable;
-        // any failure (including a pin mismatch) leaves nothing reusable open.
+        // Leave healthy sockets in the network's pool by consuming and closing each response.
         val url = URL("https", host, port, path)
         val connection = network.openConnection(url, Proxy.NO_PROXY) as HttpsURLConnection
         connection.instanceFollowRedirects = false
@@ -56,13 +55,9 @@ class SmartCastClient(
         connection.requestMethod = method
         connection.setRequestProperty("Accept", "application/json")
         auth?.let { connection.setRequestProperty("AUTH", it) }
-        if (payload != null) {
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.outputStream.use { it.write(payload.toString().toByteArray()) }
-        }
+        if (payload != null) writePayload(connection, path, payload)
         val status = connection.responseCode
-        val stream = if (status == 200) connection.inputStream else connection.errorStream
+        val stream = if (status < 400) connection.inputStream else connection.errorStream
         return readReply(status, stream)
     }
 
@@ -102,6 +97,16 @@ class SmartCastClient(
     }
 
     companion object {
+        internal fun writePayload(connection: HttpsURLConnection, path: String, payload: JSONObject) {
+            val bytes = payload.toString().toByteArray()
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            // A second PUT would press the same keys again. Disable the HTTP stack's retry buffer
+            // before opening the stream. A failure is final even if the device may have acted.
+            if (path == KEY_COMMAND) connection.setFixedLengthStreamingMode(bytes.size)
+            connection.outputStream.use { it.write(bytes) }
+        }
+
         internal fun readReply(status: Int, stream: InputStream?): JSONObject {
             val body =
                 stream?.use {

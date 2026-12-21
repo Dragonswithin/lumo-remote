@@ -21,21 +21,23 @@ internal class PowerCommands(
         current: () -> Boolean = { true },
     ): PowerResult {
         val tv = if (primary.kind == "tv") inputs.begin(primary.id, primary) else null
+        val follow =
+            if (tv != null && wanted == DevicePower.ON) inputs.prepareReturn(tv, ReturnWait.POWER_ON) else null
         val remembered = tv == null || wanted != DevicePower.OFF || inputs.poweringOff(tv, shown)
         requireInput(current() && tv?.current() != false) { Guidance(R.string.issue_remote_changed) }
         val link = standby.request(primary, bar, wanted, net)
         if (tv == null) return PowerResult(link, true)
         val screen = screens.restored(primary.id, tv.epoch)
-        if (wanted == DevicePower.ON) inputs.follow(tv, ReturnWait.POWER_ON)
+        follow?.run()
         return PowerResult(link, remembered && screen.saved)
     }
 
     fun group(tv: PairedDevice, wanted: DevicePower, current: () -> Boolean): PowerResult =
         request(tv, null, wanted, { tv.connect(net).inputs().singleOrNull { it.selected } }, current)
 
-    fun read(primary: PairedDevice): PowerReading {
+    fun read(primary: PairedDevice, active: () -> Boolean = { true }): PowerReading {
         fun sample() = try {
-            primary.connect(net).power()
+            primary.connect(net.whileActive(active)).power()
         } catch (_: Exception) {
             DevicePower.UNKNOWN
         }
