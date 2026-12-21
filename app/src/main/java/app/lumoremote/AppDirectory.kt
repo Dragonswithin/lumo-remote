@@ -74,7 +74,7 @@ internal fun LazyListScope.catalogRows(
     } else if (shortcuts == 0) {
         item("none") {
             SettingsNote(
-                if (model.listing?.apps.isNullOrEmpty()) stringResource(R.string.no_catalog)
+                if (model.listing?.fetched == null) stringResource(R.string.no_catalog)
                 else stringResource(R.string.no_matching_apps)
             )
         }

@@ -247,15 +247,7 @@ private fun AppsSearch(model: AppsModel, tvNotice: String?) {
                     updated != null -> stringResource(R.string.last_updated, updated)
                     else -> stringResource(R.string.label_empty_catalog)
                 }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingsNote(note, Modifier.weight(1f))
-                TextButton(onClick = { model.refresh(true) }) {
-                    Text(
-                        if (failed) stringResource(R.string.label_retry)
-                        else stringResource(R.string.label_update_app_list)
-                    )
-                }
-            }
+            CatalogActions(model, note, updated != null)
         }
     }
 }

@@ -45,7 +45,7 @@
     <string name="label_move_down">Move down</string>
     <string name="label_move_up">Move up</string>
     <string name="label_name_on_remote">Name on Remote</string>
-    <string name="label_empty_catalog">No TV app list downloaded.</string>
+    <string name="label_empty_catalog">Using the built-in app list.</string>
     <string name="label_on_phone">On phone</string>
     <string name="label_on_the_remote">On the Remote</string>
     <string name="label_on_tv">On TV</string>
@@ -82,7 +82,7 @@
     <string name="label_unpin_from_remote">Unpin from Remote</string>
     <string name="label_up_to_30_characters">Up to 30 characters</string>
     <string name="label_update_app_list">Update app list</string>
-    <string name="label_updating_app_list">Updating app list…</string>
+    <string name="label_updating_app_list">Updating apps…</string>
     <string name="label_web_address">Web address</string>
     <string name="last_updated">Last updated %1$s</string>
     <string name="launch_on_phone">Open %1$s on phone</string>
@@ -114,4 +114,16 @@
     <string name="shortcut_summary">Add a link to open on the TV, cast from your phone or open in your phone’s browser. In Apps, search for Chromecast to find suggested sites or Jellyfin to set up a server.</string>
     <string name="unpin">Unpin</string>
     <string name="unpin_name">Unpin %1$s</string>
+    <string name="download_full_list">Download full app list</string>
+    <string name="download_prompt">Download the U.S. app list from Vizio?</string>
+    <string name="download_notice">Your phone will contact scfs.vizio.com for app names and launch instructions. Vizio can see your public IP address. Lumo sends no pairing credentials or viewing history. The list stays on this phone until you update or clear it. Icon downloads are controlled separately.</string>
+    <string name="download_once">Download once</string>
+    <string name="app_download_settings">App download settings</string>
+    <string name="artwork_privacy">These choices apply to all remotes on this phone. Servers can see your public IP address and requested images. Saved icons remain available when downloads are off.</string>
+    <string name="download_app_icons">Download TV app icons</string>
+    <string name="download_app_icons_detail">Fetch icons from image-api-prod.smartcasttv.com as you view apps and pins from the downloaded list.</string>
+    <string name="download_site_icons">Download website icons</string>
+    <string name="download_site_icons_detail">Fetch pages and icons from saved websites as you view shortcuts, even without opening them.</string>
+    <string name="clear_app_downloads">Clear downloads</string>
+    <string name="clear_download_warning">Remove the downloaded app list and all saved icons from this phone and turn off icon downloads? Pins, Home settings and shortcuts stay saved. Apps outside the built-in list may stop launching until you download the list again.</string>
 </resources>

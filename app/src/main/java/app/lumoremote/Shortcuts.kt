@@ -9,13 +9,9 @@ import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Use catalog IDs. The downloaded catalog supplies the launch payload and artwork.
-private val defaultPins = listOf(
-    PinnedShortcut("44", "YouTube"),
-    PinnedShortcut("33", "Prime Video"),
-    PinnedShortcut("34", "Netflix"),
-    PinnedShortcut("90", "Tubi"),
-)
+private val defaultPins = listOf("44", "33", "34", "90").map { id ->
+    PinnedShortcut(id, builtInApps.getValue(id).name)
+}
 
 /** Older installations have phone-wide defaults. The first edit shadows them on just one TV. */
 private fun JSONObject.tvForApps(): JSONObject? {

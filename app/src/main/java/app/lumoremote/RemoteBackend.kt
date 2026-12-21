@@ -39,7 +39,13 @@ internal class RemoteBackend(context: Context) {
     val tvApps = TvAppAccess(store, net)
     val tvHome = TvHome(store, tvApps)
     private val volume = VolumeControls()
-    val catalog = Catalog(context.filesDir)
+    val catalog = Catalog(context.filesDir, options = store.artworkOptions())
+
+    fun saveArtwork(options: ArtworkOptions) {
+        store.saveArtwork(options)
+        catalog.setArtwork(options)
+    }
+
     private fun refreshArtwork() = catalog.refreshArtwork { customApps(store.snapshot()) }
     val jellyfin = JellyfinPreferences(store, ::refreshArtwork)
 

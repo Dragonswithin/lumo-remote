@@ -74,7 +74,6 @@ internal fun TvRemoteControls(
                 model,
                 state,
                 enabled && appsAvailable,
-                shell.artworkVersion,
                 web,
                 website,
             )

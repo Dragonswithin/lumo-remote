@@ -16,6 +16,21 @@ class DeviceStoreTest {
         DeviceStore(source, { "fixture" }, { null }, { cleared = true })
 
     @Test
+    fun artworkRequiresExplicitChoicesAndKeepsOtherPreferences() {
+        assertEquals(ArtworkOptions(), open().artworkOptions())
+        file.replace("""{"devices":[],"home_app":"42","download_app_icons":"true"}""".toByteArray())
+        val store = open()
+        assertEquals(ArtworkOptions(), store.artworkOptions())
+        store.saveArtwork(ArtworkOptions(sites = true))
+        assertEquals(ArtworkOptions(sites = true), open().artworkOptions())
+        store.saveArtwork(ArtworkOptions(apps = true))
+        assertEquals(ArtworkOptions(apps = true), open().artworkOptions())
+        store.saveArtwork(ArtworkOptions())
+        assertEquals(ArtworkOptions(), open().artworkOptions())
+        assertEquals("42", open().snapshot().string("home_app"))
+    }
+
+    @Test
     fun fullScreenDefaultsOnForNewAndExistingInstallsWithoutASavedChoice() {
         assertTrue(DeviceRoster(emptyList(), null, false, null).fullScreen)
         assertTrue(publicDevices(open().snapshot()).fullScreen)

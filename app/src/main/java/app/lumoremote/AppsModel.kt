@@ -109,7 +109,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     }
 
     fun reload() {
-        run(RemoteWorker.MUTATION, { Triple(shortcuts(), catalog.list(), homeId()) }) {
+        run(RemoteWorker.CATALOG, { Triple(shortcuts(), catalog.list(), homeId()) }) {
             (saved, cached, selected) ->
             buttons = saved
             loaded = true
@@ -124,7 +124,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
                 scrollTo = position + 1
             }
             if (saved.pins.size < 2) reorder = false
-            refresh(false)
         }
         foreground()
     }
@@ -134,18 +133,40 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         run(RemoteWorker.READ, { tvState(id).app }, { active = null }) { active = it }
     }
 
-    fun refresh(force: Boolean) {
+    fun downloadList() = changeCatalog {
+        catalog.downloadList().also { if (!it.updateFailed) RemoteMonitor.changed() }
+    }
+
+    fun saveIcons(options: ArtworkOptions) = changeCatalog {
+        saveArtwork(options)
+        catalog.list()
+    }
+
+    fun clearDownloads() = changeCatalog {
+        saveArtwork(ArtworkOptions())
+        catalog.clearDownloads()
+        RemoteMonitor.changed()
+        catalog.list()
+    }
+
+    private fun changeCatalog(action: RemoteBackend.() -> CatalogListing) {
         if (refreshing) return
         refreshing = true
         run(
             RemoteWorker.CATALOG,
-            { catalog.refresh(force) },
+            {
+                try {
+                    action()
+                } finally {
+                    main.post { ArtworkModel.invalidate() }
+                }
+            },
             {
                 refreshing = false
                 message = display(it.userMessage())
+                reload()
             },
         ) {
-            if (listing?.fetched != it.fetched) RemoteMonitor.changed()
             listing = it
             refreshing = false
         }

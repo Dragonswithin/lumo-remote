@@ -73,7 +73,7 @@ internal fun AppLaunch(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 if (current) SelectionCheck()
-                if (id != jellyfinListing.id && id != CAST_APP_ID) AppIcon(id, custom?.url ?: model.listing?.fetched)
+                if (id != jellyfinListing.id && id != CAST_APP_ID) AppIcon(id, name, custom?.url)
                 if (pending)
                     StatusMessage(stringResource(R.string.opening_app, name), Modifier.weight(1f))
                 else

@@ -248,6 +248,19 @@ internal class DeviceStore(
     var revision = 0L
         private set
 
+    @Synchronized
+    fun artworkOptions() = ArtworkOptions(
+        state.opt("download_app_icons") == true,
+        state.opt("download_site_icons") == true,
+    )
+
+    @Synchronized
+    fun saveArtwork(options: ArtworkOptions) = write {
+        it.put("download_app_icons", options.apps)
+        it.put("download_site_icons", options.sites)
+        Unit
+    }
+
     fun saveAutoDim(enabled: Boolean) = saveDisplaySwitch("auto_dim", enabled)
 
     fun saveFullScreen(enabled: Boolean) = saveDisplaySwitch("full_screen", enabled)

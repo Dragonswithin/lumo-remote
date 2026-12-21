@@ -1,6 +1,6 @@
 /**
  * Resolves remote changes from the current selection on the main thread. Workers load and save
- * DeviceStore pairing and handset preferences and refresh the catalog while visible. TV shortcuts
+ * DeviceStore pairing and handset preferences. TV shortcuts
  * respect the local switch and wait for a terms check. Missing firmware support retains the last
  * known state. An unreachable remote or linked volume soundbar gets a foreground address
  * check. The shell reports storage errors.
@@ -13,9 +13,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     var roster by mutableStateOf<DeviceRoster?>(null)
-        private set
-
-    var artworkVersion by mutableStateOf<Double?>(null)
         private set
 
     var switching by mutableStateOf(false)
@@ -67,11 +64,8 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     }
 
     private val identified = mutableSetOf<String>()
-    private var visible = false
-    private var catalogPending = false
 
     fun resume(ready: () -> Unit) {
-        visible = true
         dismiss()
         run(
             RemoteWorker.MUTATION,
@@ -100,7 +94,6 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
                 })
             }
         }
-        if (saved.devices.any { it.kind == "tv" } && !catalogPending) sync()
     }
 
     fun findMovedDevice(selected: String, row: RemoteDevice, connected: () -> Unit): AutoCloseable {
@@ -140,24 +133,6 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         return AutoCloseable {
             active.set(false)
             main.removeCallbacks(search)
-        }
-    }
-
-    private fun sync() {
-        if (!visible || roster?.devices?.any { it.kind == "tv" } != true) {
-            catalogPending = false
-            return
-        }
-        catalogPending = true
-        run(RemoteWorker.CATALOG, { catalog.refresh(false) }) {
-            if (artworkVersion != it.fetched) RemoteMonitor.changed()
-            artworkVersion = it.fetched
-            val delay =
-                if (it.updateFailed) 900000L
-                else
-                    (((it.fetched ?: 0.0) * 1000).toLong() + 86400000L - System.currentTimeMillis())
-                        .coerceIn(1000L, 86400000L)
-            main.postDelayed({ sync() }, delay)
         }
     }
 
@@ -242,9 +217,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     override fun leave() {
         super.leave()
         identified.clear()
-        visible = false
         checkedTv = null
-        catalogPending = false
         switching = false
     }
 }

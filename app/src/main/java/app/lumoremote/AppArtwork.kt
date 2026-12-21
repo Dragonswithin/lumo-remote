@@ -13,14 +13,27 @@ import android.os.Looper
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 internal class ArtworkModel(app: Application) : AndroidViewModel(app) {
+    companion object {
+        var revision by mutableIntStateOf(0)
+            private set
+
+        fun invalidate() {
+            revision++
+        }
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val images =
         object : LruCache<Pair<String, Any?>, Bitmap>(2 * 1024 * 1024) {
@@ -70,11 +83,22 @@ internal class ArtworkModel(app: Application) : AndroidViewModel(app) {
 @Composable
 internal fun AppIcon(
     id: String,
-    version: Any?,
+    label: String,
+    url: String?,
     modifier: Modifier = Modifier,
     model: ArtworkModel = viewModel(),
 ) {
+    val version = ArtworkModel.revision to url
     var bitmap by remember(id, version) { mutableStateOf<Bitmap?>(null) }
     DisposableEffect(id, version) { onDispose(model.load(id, version) { bitmap = it }) }
-    bitmap?.let { Image(it.asImageBitmap(), null, modifier.size(24.dp)) }
+    val size = modifier.size(24.dp)
+    val image = bitmap
+    if (image != null) Image(image.asImageBitmap(), null, size)
+    else Text(
+        label.take(1).uppercase(),
+        modifier = size.clearAndSetSemantics {},
+        style = MaterialTheme.typography.labelLarge,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+    )
 }

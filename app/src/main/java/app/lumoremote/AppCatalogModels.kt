@@ -141,8 +141,10 @@ internal fun tvAppDirectory(apps: List<ListedApp>) =
     }
 
 internal data class CatalogListing(
-    val source: String,
+    val artwork: ArtworkOptions,
     val fetched: Double?,
     val updateFailed: Boolean,
     val apps: List<ListedApp>,
 )
+
+internal data class ArtworkOptions(val apps: Boolean = false, val sites: Boolean = false)

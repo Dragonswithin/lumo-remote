@@ -58,6 +58,17 @@ class TvPreferencesTest {
     }
 
     @Test
+    fun changingArtworkOptionsLeavesHomeAndPinsIntact() {
+        edit(first, "44", "Favorite")
+        for (options in listOf(ArtworkOptions(apps = true, sites = true), ArtworkOptions())) {
+            store.saveArtwork(options)
+            val restored = open().snapshot()
+            assertEquals("44", restored.homeApp())
+            assertEquals(listOf(PinnedShortcut("44", "Favorite")), shortcuts(restored).pins)
+        }
+    }
+
+    @Test
     fun homeAndPinnedAppsAreIndependentAfterReopeningAndChangingAddresses() {
         edit(first, "44", "First")
         val next = add("second")

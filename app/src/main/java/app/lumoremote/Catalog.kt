@@ -1,5 +1,5 @@
 /**
- * Owns catalog and artwork downloads and disk caches. Run on workers. Failed refreshes retain the
+ * Owns manual catalog and opt-in artwork downloads and disk caches. Run on workers. Failed refreshes retain the
  * last usable copy. Refreshing shortcut references removes unused custom artwork and expires old
  * files without waiting for any in-flight downloads. Custom cache metadata uses page digests.
  */
@@ -53,12 +53,14 @@ internal class Catalog(
     private val openFile: (File) -> SavedFile = ::PrivateFile,
     private val download: (String, Int, Int, (URL) -> Boolean) -> Download = ::downloadHttp,
     private val epoch: () -> Double = { System.currentTimeMillis() / 1000.0 },
+    options: ArtworkOptions = ArtworkOptions(),
 ) {
     private fun fresh(time: Double, age: Int) = (epoch() - time).let { it >= 0 && it < age }
 
-    private val file = openFile(File(directory, "app-catalog.json"))
+    private val path = File(directory, "app-catalog.json")
+    private val file = openFile(path)
     private val iconDir = File(directory, "app-icons")
-    private var lastFailure = 0.0
+    @Volatile private var artwork = options
 
     private data class Snapshot(val apps: Map<String, CatalogApp>, val fetched: Double?)
 
@@ -67,7 +69,7 @@ internal class Catalog(
         runCatching {
                 val saved = JSONObject(file.read().toString(Charsets.UTF_8))
                 Snapshot(
-                    saved.getJSONObject("apps").let { rows ->
+                    builtInApps + saved.getJSONObject("apps").let { rows ->
                         rows
                             .keys()
                             .asSequence()
@@ -80,15 +82,15 @@ internal class Catalog(
                     saved.getDouble("fetched"),
                 )
             }
-            .getOrElse { Snapshot(emptyMap(), null) }
+            .getOrElse { Snapshot(builtInApps, null) }
 
     // Published snapshots are immutable. Reading controls during a download never acquires the
     // refresh lock.
     fun apps() = snapshot.apps
 
-    private fun listing(data: Snapshot, source: String, failed: Boolean = false) =
+    private fun listing(data: Snapshot, failed: Boolean = false) =
         CatalogListing(
-            source,
+            artwork,
             data.fetched,
             failed,
             data.apps
@@ -98,18 +100,11 @@ internal class Catalog(
                 .sortedBy { it.name.lowercase() },
         )
 
-    fun list(): CatalogListing {
-        val data = snapshot
-        return listing(data, if (data.fetched == null) "empty" else "cache")
-    }
+    fun list() = listing(snapshot)
 
     @Synchronized
-    fun refresh(force: Boolean): CatalogListing {
+    fun downloadList(): CatalogListing {
         val data = snapshot
-        val source = if (data.fetched == null) "empty" else "cache"
-        if (!force && data.fetched != null && fresh(data.fetched, 86400))
-            return listing(data, source)
-        if (!force && fresh(lastFailure, 900)) return listing(data, source, true)
         fun fetch(file: String) =
             JSONArray(
                 download("https://scfs.vizio.com/appservice/$file", 4 * 1024 * 1024, 10000) {
@@ -126,7 +121,7 @@ internal class Catalog(
             val availability = fetch("app_availability_prod.json")
             val entries = parseCatalog(names, availability)
             require(entries.isNotEmpty()) { "Catalog had no usable apps." }
-            val updated = Snapshot(entries, epoch())
+            val updated = Snapshot(builtInApps + entries, epoch())
             file.replace(
                 json(
                         "apps" to JSONObject(entries.mapValues { it.value.toCache() }),
@@ -136,11 +131,9 @@ internal class Catalog(
                     .toByteArray()
             )
             snapshot = updated
-            lastFailure = 0.0
-            listing(updated, "vizio")
+            listing(updated)
         } catch (_: Exception) {
-            lastFailure = epoch()
-            listing(data, source, true)
+            listing(data, true)
         }
     }
 
@@ -148,6 +141,32 @@ internal class Catalog(
     private val failedIcons = ConcurrentHashMap<Pair<String, String>, Double>()
     private val artworkLock = Any()
     private var activeArtwork: Set<String>? = null
+
+    fun setArtwork(options: ArtworkOptions) {
+        synchronized(artworkLock) {
+            artwork = options
+            failedIcons.clear()
+        }
+    }
+
+    /** Serialize with manual updates. Old icon requests cannot repopulate a cleared cache. */
+    @Synchronized
+    fun clearDownloads() {
+        synchronized(artworkLock) {
+            check(!artwork.apps && !artwork.sites)
+            val managed = Regex("""(?:[0-9]+|site-[0-9a-f]{24})(?:\.(?:new|bak))?""")
+            val icons = if (iconDir.exists()) checkNotNull(iconDir.listFiles()).toList() else emptyList()
+            for (item in icons) {
+                if (item.isFile && managed.matches(item.name)) check(item.delete() || !item.exists())
+            }
+            for (suffix in listOf(".new", ".bak", "")) {
+                val item = File(path.path + suffix)
+                check(!item.exists() || item.delete())
+            }
+            snapshot = Snapshot(builtInApps, null)
+            failedIcons.clear()
+        }
+    }
 
     private fun siteKey(url: String) = "site-" + SmartCastProtocol.sha256Hex(url.toByteArray()).take(24)
 
@@ -169,7 +188,9 @@ internal class Catalog(
     }
 
     fun icon(id: String, custom: List<CustomShortcut>): Pair<ByteArray, String>? {
+        val consent = artwork
         val catalog = id.matches(Regex("[0-9]+"))
+        fun permitted() = consent === artwork && (if (catalog) consent.apps else consent.sites)
         val url =
             if (catalog) apps()[id]?.icon
             else custom.find { it.id == id }?.url?.let(::shortcutIconPage)
@@ -207,14 +228,16 @@ internal class Catalog(
                         return old
                 }
             }
+            if (!permitted()) return old
             val cacheKey = key to reference
             if (fresh(failedIcons[cacheKey] ?: 0.0, 1800)) return old
             try {
                 val data =
-                    if (catalog) download(url, 262144, 8000, ::allowed).bytes else siteIcon(url)
+                    if (catalog) download(url, 262144, 8000) { permitted() && allowed(it) }.bytes
+                    else siteIcon(url, ::permitted)
                 val mime = imageMime(data) ?: error("Unsupported image.")
                 synchronized(artworkLock) {
-                    if (removed()) return null
+                    if (removed() || !permitted()) return null
                     iconDir.mkdirs()
                     val meta = json("url" to reference, "fetched" to epoch()).toString() + "\n"
                     file.replace(meta.toByteArray() + data)
@@ -223,7 +246,7 @@ internal class Catalog(
                 return data to mime
             } catch (_: Exception) {
                 synchronized(artworkLock) {
-                    if (removed()) return null
+                    if (removed() || !permitted()) return null
                     failedIcons[cacheKey] = epoch()
                 }
                 return old
@@ -231,20 +254,21 @@ internal class Catalog(
         }
     }
 
-    private fun siteIcon(page: String): ByteArray {
+    private fun siteIcon(page: String, permitted: () -> Boolean): ByteArray {
         val origin = URL(page)
         require(origin.protocol == "https" && origin.userInfo == null) {
             "Use an HTTPS address for shortcut artwork."
         }
         val root = URL(origin, "/").toString()
         fun sameSite(url: URL) =
-            origin.protocol == url.protocol &&
+            permitted() && origin.protocol == url.protocol &&
                 origin.host.equals(url.host, true) &&
                 (origin.port.takeIf { it >= 0 } ?: origin.defaultPort) ==
                     (url.port.takeIf { it >= 0 } ?: url.defaultPort) &&
                 url.userInfo == null
         val links = mutableListOf<String>()
         for (source in listOf(page, root).distinct()) {
+            check(permitted())
             val response =
                 runCatching { download(source, 1024 * 1024, 8000, ::sameSite) }.getOrNull()
                     ?: continue
@@ -283,6 +307,7 @@ internal class Catalog(
             if (links.isNotEmpty()) break
         }
         for (url in links + (root + "favicon.ico")) {
+            check(permitted())
             val image =
                 runCatching { download(url, 262144, 8000, ::sameSite).bytes }.getOrNull()
                     ?: continue

@@ -66,7 +66,6 @@ internal fun PinnedKeys(
     model: DeviceRemoteModel,
     state: TvState?,
     tvReady: Boolean,
-    artworkVersion: Double?,
     web: WebsiteActions,
     website: TvPageControls?,
 ) {
@@ -92,7 +91,6 @@ internal fun PinnedKeys(
                             pin,
                             model,
                             casting || website == null && state?.app == pin.app,
-                            artworkVersion,
                             Modifier.weight(1f).fillMaxHeight(),
                         ) {
                             if (casting) website.options() else model.openApp(pin.app, web)
@@ -141,7 +139,6 @@ private fun PinKey(
     pin: PinnedShortcut,
     model: DeviceRemoteModel,
     active: Boolean,
-    artworkVersion: Double?,
     modifier: Modifier,
     click: () -> Unit,
 ) {
@@ -161,7 +158,8 @@ private fun PinKey(
             else if (pin.app != CAST_APP_ID)
                 AppIcon(
                     pin.app,
-                    custom?.url ?: artworkVersion,
+                    pin.label,
+                    custom?.url,
                     Modifier.pinIcon(pin.label, opening),
                 )
             if (opening)

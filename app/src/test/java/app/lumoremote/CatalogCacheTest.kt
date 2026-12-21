@@ -16,6 +16,11 @@ import org.junit.rules.TemporaryFolder
 
 class CatalogCacheTest {
     @get:Rule val directory = TemporaryFolder()
+    private fun diskFile(path: java.io.File) = object : SavedFile {
+        override fun read() = path.readBytes()
+        override fun replace(bytes: ByteArray) = path.writeBytes(bytes)
+    }
+
     private val files = mutableMapOf<String, MemoryFile>()
     private var time = 1_000_000.0
     private var name = "App"
@@ -23,7 +28,7 @@ class CatalogCacheTest {
     private var offline = false
     private var fetches = 0
 
-    private fun catalog(before: () -> Unit = {}) =
+    private fun catalog(options: ArtworkOptions = ArtworkOptions(), before: () -> Unit = {}) =
         Catalog(
             directory.root,
             { files.getOrPut(it.name) { MemoryFile() } },
@@ -72,14 +77,107 @@ class CatalogCacheTest {
                 Download(data.toByteArray(), url)
             },
             { time },
+            options,
         )
 
     @Test
-    fun catalogAndIconCachesRefreshExpireAndSurviveOfflineRestart() {
+    fun everyBuiltInCommandIsLocalUniqueSearchableAndRecognizable() {
         val catalog = catalog()
-        assertTrue(catalog.list().apps.isEmpty())
-        assertEquals("vizio", catalog.refresh(false).source)
-        assertEquals("cache", catalog.refresh(false).source)
+        val apps = catalog.apps()
+        assertEquals(167, apps.size)
+        val search = AppSearch(catalog.list().apps, ShortcutList(emptyList(), emptyList()))
+        for ((id, app) in apps) {
+            assertTrue(id.all(Char::isDigit))
+            assertTrue(app.payload.appId.all(Char::isDigit))
+            assertNull(app.payload.message)
+            assertNull(app.icon)
+            assertNotNull(categoryById[id])
+            assertEquals(id, identifyApp(app.payload.toWire(), apps))
+            assertTrue(search.results(app.name).tv.any { it.id == id })
+        }
+        assertEquals(0, fetches)
+    }
+
+    @Test
+    fun clearingDownloadsRestoresBuiltInsAndOnlyDeletesManagedFiles() {
+        val root = directory.root
+        val data = root.resolve("app-catalog.json")
+        val replacement = CatalogApp("Replacement", AppPayload(2, "998", null))
+        val entries = json("44" to replacement.toCache(), "9999" to replacement.toCache())
+        data.writeText(json("apps" to entries, "fetched" to time).toString())
+        val icons = root.resolve("app-icons").apply { mkdirs() }
+        val retained = icons.resolve("unrelated").apply { writeText("keep") }
+        for (name in listOf("44", "9999.new", "site-" + "a".repeat(24) + ".bak")) {
+            icons.resolve(name).writeText("cached")
+        }
+        fun read() = Catalog(root, ::diskFile)
+        val catalog = read()
+        assertEquals(replacement, catalog.apps()["44"])
+        assertEquals(replacement, catalog.apps()["9999"])
+        catalog.clearDownloads()
+        assertEquals(builtInApps, catalog.apps())
+        assertEquals(builtInApps, read().apps())
+        assertFalse(data.exists())
+        assertEquals(listOf(retained), icons.listFiles()!!.toList())
+    }
+
+    @Test
+    fun revokingSiteAccessDuringPageFetchPreventsFollowUpRequests() {
+        lateinit var catalog: Catalog
+        var calls = 0
+        catalog = Catalog(
+            directory.root,
+            { MemoryFile() },
+            { address, _, _, allowed ->
+                calls++
+                val url = URL(address)
+                assertTrue(allowed(url))
+                catalog.setArtwork(ArtworkOptions())
+                assertFalse(allowed(url))
+                Download(ByteArray(0), url)
+            },
+            options = ArtworkOptions(sites = true),
+        )
+        val site = CustomShortcut("site", "Site", "https://example.org/page", "phone")
+        assertNull(catalog.icon(site.id, listOf(site)))
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun offlineDirectoryAndStaleDownloadsNeverContactServersWithoutConsent() {
+        val fresh = catalog()
+        val site = CustomShortcut("custom", "Site", "https://example.org/page", "phone")
+        for (pin in shortcuts(org.json.JSONObject()).pins) {
+            val app = fresh.apps().getValue(pin.app)
+            assertEquals(pin.label, app.name)
+            assertEquals(pin.app, identifyApp(app.payload.toWire(), fresh.apps()))
+            assertNull(fresh.icon(pin.app, emptyList()))
+        }
+        assertNull(fresh.icon(site.id, listOf(site)))
+        assertEquals(0, fetches)
+        fresh.downloadList()
+        assertNull(fresh.icon("42", emptyList()))
+        assertEquals(2, fetches)
+        fresh.setArtwork(ArtworkOptions(apps = true))
+        assertNull(fresh.icon(site.id, listOf(site)))
+        assertNotNull(fresh.icon("42", emptyList()))
+        time += 86401
+        val restored = catalog()
+        assertNotNull(restored.list().fetched)
+        assertNotNull(restored.icon("42", emptyList()))
+        assertNull(restored.icon(site.id, listOf(site)))
+        assertEquals(3, fetches)
+        restored.setArtwork(ArtworkOptions(sites = true))
+        assertNotNull(restored.icon("42", emptyList()))
+        assertEquals(3, fetches)
+    }
+
+    @Test
+    fun catalogAndIconCachesRefreshExpireAndSurviveOfflineRestart() {
+        val catalog = catalog(ArtworkOptions(apps = true))
+        assertNull(catalog.list().fetched)
+        assertEquals(time, catalog.downloadList().fetched)
+        assertEquals(time, catalog.list().fetched)
         assertEquals(2, fetches)
         fun image() = catalog.icon("42", emptyList())!!.first.decodeToString()
         assertEquals("RIFF/first", image())
@@ -87,17 +185,17 @@ class CatalogCacheTest {
         assertEquals(3, fetches)
         name = "Updated"
         icon = icon.replace("first", "second")
-        catalog.refresh(true)
+        catalog.downloadList()
         assertEquals("RIFF/second", image())
         time += 86401
         offline = true
-        assertTrue(catalog.refresh(false).updateFailed)
+        assertTrue(catalog.downloadList().updateFailed)
         assertEquals("RIFF/second", image())
         val attempts = fetches
         assertEquals("RIFF/second", image())
         assertEquals(attempts, fetches)
         val restored = catalog()
-        assertEquals("Updated", restored.list().apps.single().name)
+        assertEquals("Updated", restored.list().apps.single { it.id == "42" }.name)
         assertEquals("RIFF/second", restored.icon("42", emptyList())!!.first.decodeToString())
         time += 1801
         offline = false
@@ -115,11 +213,11 @@ class CatalogCacheTest {
         }
         val pool = Executors.newFixedThreadPool(2)
         try {
-            val task = pool.submit { catalog.refresh(true) }
+            val task = pool.submit { catalog.downloadList() }
             assertTrue(entered.await(1, TimeUnit.SECONDS))
             assertEquals(
-                "empty",
-                pool.submit<String> { catalog.list().source }.get(1, TimeUnit.SECONDS),
+                builtInApps.size,
+                pool.submit<Int> { catalog.list().apps.size }.get(1, TimeUnit.SECONDS),
             )
             finish.countDown()
             task.get(2, TimeUnit.SECONDS)
@@ -133,12 +231,7 @@ class CatalogCacheTest {
     fun customArtworkSurvivesSharingAndCannotReturnAfterDeletionOrEditing() {
         fun cache(beforeWrite: () -> Unit = {}) = Catalog(
             directory.root,
-            { path ->
-                object : SavedFile {
-                    override fun read() = path.readBytes()
-                    override fun replace(bytes: ByteArray) = path.writeBytes(bytes)
-                }
-            },
+            ::diskFile,
             { address, _, _, _ ->
                 val url = URL(address)
                 val data = if (address.endsWith("favicon.ico")) {
@@ -147,6 +240,7 @@ class CatalogCacheTest {
                 } else ""
                 Download(data.toByteArray(), url)
             },
+            options = ArtworkOptions(sites = true),
         )
         val folder = directory.root.resolve("app-icons")
         val shortcut = CustomShortcut("site", "Cinema", "https://media.example/player", "phone")
@@ -201,6 +295,7 @@ class CatalogCacheTest {
                         else "RIFF-icon"
                     Download(content.toByteArray(), url)
                 },
+                options = ArtworkOptions(sites = true),
             )
         fun icon(address: String) =
             catalog.icon("custom", listOf(CustomShortcut("custom", "Custom", address, "phone")))

@@ -80,7 +80,8 @@ See the [button and settings guide](docs/settings.md) for channel keys, typing a
 ## Privacy
 
 Pairing and remote buttons work over your home network without internet access or a Lumo account.
-Lumo uses the internet to download the TV app catalog and artwork.
+The built-in TV app list works offline. Lumo asks before each optional U.S. catalog download.
+TV app and website icon downloads are separate [opt-in settings](docs/apps.md#app-downloads).
 Optional feedback opens a draft to **support@lumotv.org** in your email app. You review the
 report first and decide whether to send it. Diagnostics are off by default. Lumo never uploads logs.
 The [privacy policy](PRIVACY.md) explains what stays on your phone and which services Lumo contacts.

@@ -21,9 +21,25 @@ Open **Apps → On the Remote** to change a button’s name or unpin it. Choose 
 drag the handles or use **Move up** and **Move down**, then tap **Done**. Extra pins add rows.
 Swipe up if the lower controls move off the screen.
 
-The first TV pairing starts a download of the U.S. app catalog. Lumo checks for updates daily
-while in use and saves icons as you browse. Tap **Update app list** to check now. Without internet,
-you can browse the last downloaded list. A soundbar-only setup skips the catalog.
+## App downloads
+
+Set up apps entirely on your phone. Search 167 built-in TV apps and pin them without
+downloading anything. The default YouTube, Prime Video, Netflix and Tubi buttons use built-in launch commands.
+Support varies by TV and firmware. The TV may need internet access to stream.
+
+For more apps, choose **Apps → Download full app list → Download once**. This downloads the U.S.
+SmartCast directory from Vizio. It does not check which apps are installed on your TV. The list
+is shared across TVs on this phone. Choose **Update app list** to request a new copy. Lumo asks
+each time, keeps the last working copy if an update fails and never schedules a retry.
+
+Under **Apps → App download settings**, you can separately allow TV app icons and website icons.
+Both start off, including after an upgrade. When enabled, displaying a pin or browsing a list
+can fetch missing or stale artwork. Website icons can also involve loading the saved page.
+Turning downloads off keeps existing icons.
+
+**Clear downloads** removes the downloaded list and artwork and turns both icon options off.
+Your pins, shortcuts and Home choices stay saved. A pin or Home app that needs the full list
+may stop working until you download that list again.
 
 ## Add a website
 

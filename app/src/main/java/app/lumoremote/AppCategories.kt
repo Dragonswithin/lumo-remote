@@ -1,10 +1,10 @@
 /**
- * Maps downloaded catalog IDs to display categories in memory. Pure lookups do no I/O and have no
+ * Maps built-in and downloaded app IDs to display categories in memory. Pure lookups do no I/O and have no
  * failure side effects.
  */
 package app.lumoremote
 
-// Editorial categories for IDs supplied by the downloaded catalog.
+// Editorial categories for SmartCast catalog IDs.
 internal val categoryIds =
     linkedMapOf(
         R.string.category_streaming_services to
