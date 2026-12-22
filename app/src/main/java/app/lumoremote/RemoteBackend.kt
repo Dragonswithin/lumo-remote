@@ -226,8 +226,10 @@ internal class RemoteBackend(context: Context) {
         }
     }
 
-    fun launch(target: String, id: String): Boolean =
-        manualLaunch(target) { current, choice -> launchOnTv(choice.device(net), id, current.apps()) }
+    fun launch(target: String, id: String, active: () -> Boolean = { true }): Boolean =
+        manualLaunch(target) { current, choice ->
+            launchOnTv(choice.device(net.whileActive(active)), id, current.apps())
+        }
 
     fun openWallpaper(target: String, inputId: String): Boolean =
         manualLaunch(target) { before, choice ->
@@ -443,13 +445,15 @@ internal class RemoteBackend(context: Context) {
         return source.meter(net.whileActive(active), previous)
     }
 
-    fun volume(target: String, action: String, tvLocked: Boolean): VolumeResult {
+    fun volume(
+        target: String, action: String, tvLocked: Boolean, active: () -> Boolean = { true },
+    ): VolumeResult {
         val s = selection(target)
-        val tv = s.row("tv")
+        val live = net.whileActive(active)
         return volume.adjust(
             action,
-            tv.connect(net),
-            s.volumeBar?.connect(net),
+            s.row("tv").connect(live),
+            s.volumeBar?.connect(live),
             tvLocked,
             checkNotNull(s.route),
         )
@@ -489,7 +493,8 @@ internal class RemoteBackend(context: Context) {
         )
     }
 
-    fun input(target: String, id: String) = lastInput.select(target, id, settingsLock)
+    fun input(target: String, id: String, active: () -> Boolean = { true }) =
+        lastInput.select(target, id, settingsLock, active)
 
     private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): Boolean {
         playerHints.forget(tv.peer)

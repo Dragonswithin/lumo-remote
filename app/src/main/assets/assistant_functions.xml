@@ -164,7 +164,7 @@
                 <isNullable>false</isNullable>
                 <type>8</type>
             </valueType>
-            <description>JSON with power and sent.</description>
+            <description>JSON with power, sent and soundbar. soundbar is null without a linked soundbar, ok when it follows, busy when it is still turning off and needs another request in about a minute, or failed.</description>
         </response>
         <functionId>setTvPower</functionId>
     </appfunction>

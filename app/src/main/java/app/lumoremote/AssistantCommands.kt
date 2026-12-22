@@ -1,8 +1,11 @@
 /**
  * Defines what a phone assistant may do and runs it against the selected TV. AssistantService
- * calls assist on each function's worker, the same one the matching on-screen control uses, so an
- * app launch never delays a key press. assets/assistant_functions.xml describes these functions to
- * Android and must list the same names, arguments and keys.
+ * calls assist on each function's worker, so an app launch or a slow soundbar never delays a key
+ * press. assets/assistant_functions.xml describes these functions to Android and must list the same
+ * names, arguments and keys.
+ *
+ * A call finishes all its work before it answers, because Android may freeze Lumo right afterwards.
+ * Each device request first checks that the call is still active.
  *
  * Results are short JSON text for the assistant and contain no addresses, serials or credentials.
  * Nothing here persists data. Pairing, settings, resets and the TV's Menu key are left out because
@@ -11,6 +14,7 @@
  */
 package app.lumoremote
 
+import java.util.concurrent.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,7 +25,7 @@ internal enum class AssistantFunction(val id: String, val worker: RemoteWorker, 
     APP("openTvApp", RemoteWorker.LAUNCH, "app"),
     PRESS("pressTvKey", RemoteWorker.KEY, "key"),
     TYPE("typeOnTv", RemoteWorker.KEY, "text"),
-    POWER("setTvPower", RemoteWorker.KEY, "power"),
+    POWER("setTvPower", RemoteWorker.LINKED_POWER, "power"),
     VOLUME("changeVolume", RemoteWorker.VOLUME, "direction"),
 }
 
@@ -78,6 +82,10 @@ internal fun volumeConfirmed(direction: String, steps: Int, before: VolumeReadin
     return after.level == (level + change).coerceIn(0, before.maximum)
 }
 
+/** ok when the linked soundbar follows. busy when it is still turning off, so it can't wake yet. */
+internal fun soundbarAnswer(follow: () -> Boolean): String =
+    runCatching(follow).fold({ if (it) "ok" else "busy" }, { "failed" })
+
 /** Only the TV chosen in the app. An assistant never switches remotes or controls a group. */
 internal fun assistantTv(roster: DeviceRoster): RemoteDevice =
     requireInputValue(roster.current?.takeIf { it.kind == "tv" }) { Guidance(R.string.assistant_choose_tv) }
@@ -96,7 +104,7 @@ internal fun RemoteBackend.assist(
         }
         AssistantFunction.INPUT -> {
             val input = pickInput(device(tv, "tv").whileActive(active).inputs(), argument)
-            val confirmed = input(tv, input.id)
+            val confirmed = input(tv, input.id, active)
             if (confirmed) screens.restored(tv)
             json("input" to input.label, "confirmed" to confirmed)
         }
@@ -104,7 +112,7 @@ internal fun RemoteBackend.assist(
             val app = pickByName(homeChoices().apps, argument, Guidance(R.string.issue_select_app)) {
                 listOf(it.label, it.id)
             }
-            json("app" to app.label, "confirmed" to launch(tv, app.id))
+            json("app" to app.label, "confirmed" to launch(tv, app.id, active))
         }
         AssistantFunction.PRESS -> {
             requireInput(argument in assistantKeys) { Guidance(R.string.assistant_key) }
@@ -112,16 +120,21 @@ internal fun RemoteBackend.assist(
             json("key" to argument, "sent" to true)
         }
         AssistantFunction.TYPE -> {
-            device(tv, "tv").type(argument)
+            device(tv, "tv").whileActive(active).type(argument)
             json("characters" to argument.length, "sent" to true)
         }
         AssistantFunction.POWER -> {
             val wanted = requireInputValue(assistantPower[argument]) { Guidance(R.string.assistant_power) }
-            val shown = if (wanted == DevicePower.OFF) runCatching { tvState(tv).selected }.getOrNull() else null
+            val shown = if (wanted == DevicePower.ON) null
+                else runCatching { tvState(tv, active = active).selected }.getOrNull()
+            // That read is optional, so its failure is ignored. Never let it hide a call that has ended.
+            if (!active()) throw CancellationException()
             val link = requestPower(tv, "tv", wanted, shown).link
-            // One attempt is enough here. The open remote keeps following the soundbar itself.
-            if (link != null) RemoteWorker.LINKED_POWER.executor.execute { runCatching { followPower(link) { true } } }
-            json("power" to argument, "sent" to true)
+            json(
+                "power" to argument,
+                "sent" to true,
+                "soundbar" to link?.let { soundbarAnswer { followPower(it, active) } },
+            )
         }
         AssistantFunction.VOLUME -> changeVolume(tv, argument, volumeSteps(argument, steps), active)
     }
@@ -132,7 +145,7 @@ private fun RemoteBackend.changeVolume(tv: String, action: String, steps: Int, a
     val before = tvRemoteVolume(tv, tvLocked = false, previous = null, active)
     repeat(steps) {
         if (!active()) return@repeat
-        val result = volume(tv, action, tvLocked = false)
+        val result = volume(tv, action, tvLocked = false, active)
         (result.soundbarError ?: result.televisionError)?.let(::unavailable)
     }
     val after = tvRemoteVolume(tv, tvLocked = false, previous = before, active)?.reading

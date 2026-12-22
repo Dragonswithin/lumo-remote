@@ -144,8 +144,31 @@ class AssistantCommandsTest {
     }
 
     @Test
+    fun aCallEndsWhenItIsCancelledOrWakesTooLate() {
+        var now = 7_000L
+        var wanted = true
+        val active = callWindow({ now }) { wanted }
+        now += 19_999
+        assertTrue(active())
+        wanted = false
+        assertFalse(active())
+        wanted = true
+        now += 1
+        assertFalse(active())
+    }
+
+    @Test
+    fun powerSaysWhetherTheLinkedSoundbarFollowed() {
+        assertEquals("ok", soundbarAnswer { true })
+        assertEquals("busy", soundbarAnswer { false })
+        assertEquals("failed", soundbarAnswer { throw IOException() })
+    }
+
+    @Test
     fun failuresKeepTheirAndroidCategory() {
-        val invalid = assertThrows(IllegalArgumentException::class.java) { invalidInput(Guidance(R.string.issue_tv_off)) }
+        val invalid = assertThrows(IllegalArgumentException::class.java) {
+            invalidInput(Guidance(R.string.issue_tv_off))
+        }
         assertEquals(AppFunctionException.ERROR_INVALID_ARGUMENT, invalid.assistantCode())
         assertEquals(AppFunctionException.ERROR_CANCELLED, CancellationException().assistantCode())
         assertEquals(AppFunctionException.ERROR_APP_UNKNOWN_ERROR, IOException().assistantCode())

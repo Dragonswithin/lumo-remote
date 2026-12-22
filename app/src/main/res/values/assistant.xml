@@ -1,6 +1,6 @@
 <resources>
     <string name="assistant_access">Allow phone assistants</string>
-    <string name="assistant_access_detail">Let an assistant that Android trusts, such as Gemini where supported, see what’s on your selected TV and control it. Off by default.</string>
+    <string name="assistant_access_detail">Let an assistant that Android trusts see what’s on your selected TV and control it. Few assistants support this yet. Off by default.</string>
     <string name="assistant_access_failed">Android didn’t save this change. Check the switch and try again.</string>
     <string name="assistant_choose_tv">Open Lumo and choose one TV first.</string>
     <string name="assistant_ambiguous">More than one choice matches: %1$s. Use the full name.</string>

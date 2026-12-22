@@ -64,12 +64,12 @@ internal class LastInput(
     }
 
     /** Capture a manual choice before waiting for any other work. Only the original TV can remember it. */
-    fun select(target: String, input: String, settingsLock: Any): Boolean {
+    fun select(target: String, input: String, settingsLock: Any, active: () -> Boolean = { true }): Boolean {
         val state = publicDevices(store.snapshot())
         val source = state.activeTv
         requireInput(state.selected == target && source != null) { Guidance(R.string.issue_remote_changed) }
         val request = apps.choices.begin(source.id)
-        val device = apps.device(request)
+        val device = apps.device(request, active)
         return synchronized(settingsLock) {
             requireInput(request.current()) { Guidance(R.string.issue_remote_changed) }
             device.requirePower()

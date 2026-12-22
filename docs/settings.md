@@ -170,7 +170,8 @@ bar returns the volume buttons to the TV. A saved **TV** choice stays in place.
 
 For linked power, Lumo waits for the TV to acknowledge the command, then checks the bar. If HDMI-CEC
 has already woken the bar or put it in standby, Lumo skips the extra command. The link also works
-over the home network when you use an optical audio cable.
+over the home network when you use an optical audio cable. A phone assistant checks the bar once. If
+the bar was still turning off when you asked for power on, ask again in about a minute.
 
 ### Keep TV volume in sync with a soundbar
 
@@ -246,7 +247,8 @@ you can change how Lumo works on this phone.
 - **Allow phone assistants** lets an assistant that Android trusts control the TV you selected in Lumo.
   It starts off. The assistant can read the current input and app, switch inputs, open apps, press
   keys, type, and change power or volume. It can’t open the TV’s Menu, change settings or reset
-  anything. Assistants need Android’s AppFunctions support, which is still limited. If the switch is
-  dimmed, this phone doesn’t offer it. Some phones pause background apps while the screen is off, so
-  a request can time out even though the TV acted on it. See the [privacy policy](../PRIVACY.md#phone-assistants).
+  anything. Assistants need Android’s AppFunctions support, which is still limited. Gemini can’t use
+  Lumo yet. If the switch is dimmed, this phone doesn’t offer it. Some phones pause background apps
+  while the screen is off, so a request can time out even though the TV acted on it. See the
+  [privacy policy](../PRIVACY.md#phone-assistants).
 - **About Lumo Remote** has connection help, the version and an offline copy of the privacy policy.

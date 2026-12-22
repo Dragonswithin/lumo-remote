@@ -2,8 +2,8 @@
  * Receives calls from a phone assistant through Android's AppFunctions. Only the system can bind
  * this service, and it refuses calls until AssistantModel enables the functions. Android delivers
  * each call on the main thread. The work moves to the function's RemoteWorker and always answers
- * the callback once. A cancelled call stops before its next device request. Nothing is saved or
- * logged, and failures carry only the app's own guidance text.
+ * the callback once. A call stops before its next device request once it is cancelled or passes
+ * CALL_LIMIT_MS. Nothing is saved or logged, and failures carry only the app's own guidance text.
  */
 package app.lumoremote
 
@@ -15,7 +15,16 @@ import android.app.appsearch.GenericDocument
 import android.content.pm.SigningInfo
 import android.os.CancellationSignal
 import android.os.OutcomeReceiver
+import android.os.SystemClock
 import java.util.concurrent.CancellationException
+
+/** Some phones freeze Lumo in the middle of a call. What is left must not run when it wakes much later. */
+private const val CALL_LIMIT_MS = 20_000L
+
+internal fun callWindow(clock: () -> Long, wanted: () -> Boolean): () -> Boolean {
+    val end = clock() + CALL_LIMIT_MS
+    return { wanted() && clock() < end }
+}
 
 class AssistantService : AppFunctionService() {
     override fun onExecuteFunction(
@@ -33,8 +42,8 @@ class AssistantService : AppFunctionService() {
         val app = applicationContext
         val argument = function.argument?.let(request.parameters::getPropertyString).orEmpty()
         val steps = request.parameters.getPropertyLong(ASSISTANT_STEPS)
+        val active = callWindow(SystemClock::elapsedRealtime) { !cancellationSignal.isCanceled }
         function.worker.executor.execute {
-            val active = { !cancellationSignal.isCanceled }
             val result = runCatching {
                 if (!active()) throw CancellationException()
                 if (!app.localAccess()) unavailable(Guidance(R.string.check_nearby_access))
