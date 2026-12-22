@@ -5,6 +5,8 @@
 Lumo Remote is a free Android app for Vizio SmartCast TVs and compatible soundbars.
 Switch to a game console, open Jellyfin or turn down the soundbar from one screen.
 
+**[Join the Google Play test](https://lumotv.org/remote/test/)** · Needs Android 17 or newer and a Google Play account in the United States
+
 **[Download Lumo Remote for Android 17 or newer](https://github.com/Dragonswithin/lumo-remote/releases/latest/download/Lumo-Remote.apk)** · [Release notes and checksum](https://github.com/Dragonswithin/lumo-remote/releases/latest)
 
 **[Check your Vizio TV model](https://dragonswithin.github.io/lumo-remote/)** · [Model guide on lumotv.org](https://lumotv.org/remote/compatibility/) · [Model list and sources](docs/tv-models.csv)
@@ -15,7 +17,7 @@ The other 220 models in the guide are untested. Features can vary by model and f
 **Does Lumo work with your TV?** Open **Settings → Feedback** or **? → Give feedback** to
 [report your model and what worked](docs/settings.md#feedback). You can also report a failed pairing.
 
-[Install](#install) · [Google Play test](#google-play-test) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
+[Google Play test](#google-play-test) · [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 
 ## TV remote
 
@@ -28,6 +30,13 @@ Aurora, Moonrise, Daylight or Evergreen and use a true black background with any
   </a>
 </p>
 
+## Google Play test
+
+**[Follow the tester steps](https://lumotv.org/remote/test/)** to install Lumo Remote from Google Play.
+Google asks for at least 12 testers who stay for 14 days in a row before the app can open to
+everyone there. You need a phone with Android 17 or newer and a Google Play account in the United
+States.
+
 ## Install
 
 Download `Lumo-Remote.apk` from [GitHub Releases](https://github.com/Dragonswithin/lumo-remote/releases/latest)
@@ -39,24 +48,6 @@ shortcuts and saved settings. You can also [build from source](#build-and-verify
 Before removing a build signed with a different key, [save your settings copies to a file](docs/backups.md#keep-copies-outside-lumo).
 Removing the app deletes its private data. After installing the release, re-pair your devices,
 load your saved copies and reconnect any shortcuts or Jellyfin servers you used.
-
-## Google Play test
-
-You can help bring Lumo Remote to Google Play. Google asks for at least 12 testers who stay in the
-test for 14 days in a row. You need a phone with Android 17 or newer and a Google Play account in
-the United States.
-
-1. Open the [testers group](https://groups.google.com/g/lumo-remote-testers) with the Google
-   account you use in Google Play and choose **Join group**.
-2. Open the [test page](https://play.google.com/apps/testing/app.lumoremote) with the same
-   account and choose **Become a tester**.
-3. Install Lumo Remote from the Google Play link on that page.
-
-Already using Lumo Remote from GitHub? Keep it. Google Play uses the same signing key, so it can
-update the app and keep your pairings.
-
-Send feedback to **support@lumotv.org**, because the group doesn’t accept messages. The group’s
-managers can see your email address. Other testers can’t.
 
 ## First use
 
