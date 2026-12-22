@@ -15,10 +15,10 @@ exactly one owner:
 | Layer | Owner | Responsibility |
 |---|---|---|
 | Transport | `SmartCastClient`, `DeviceNetwork` | Pinned HTTPS, LAN network selection, discovery |
-| Device domain | `DeviceSetup`, `Menus`, `PictureModes`, `Soundbar`, `VolumeControls`, `Shortcuts`, `Jellyfin`, `Catalog`, `AssistantCommands` | SmartCast behaviour, one concern per class |
+| Device domain | `DeviceSetup`, `Menus`, `PictureModes`, `Soundbar`, `VolumeControls`, `Shortcuts`, `Jellyfin`, `Catalog` | SmartCast behaviour, one concern per class |
 | State | `DeviceStore` | The only reader and writer of `remote.json` |
 | Presentation state | Kotlin ViewModels | Validates UI input, calls the domain and picks the worker queue |
-| Shell | `MainActivity`, `MonitorService`, `AssistantService` | Hosting, permissions, lifecycle |
+| Shell | `MainActivity`, `MonitorService` | Hosting, permissions, lifecycle |
 | UI | Jetpack Compose Material 3 screens | Presentation only; no device logic |
 
 - Domain classes never touch `Activity`, Compose or UI threads.
@@ -113,10 +113,7 @@ No behaviour changes during the refactor unless Ken approves them.
   re-checks device-advertised limits.
 - **Downloads:** catalog and icon fetches are size-capped, redirect-capped,
   and limited to allowlisted hosts where the source is known.
-- **Components:** only the launcher activity and `AssistantService` are exported.
-  The service requires `BIND_APP_FUNCTION_SERVICE`, so only Android can bind it. Its
-  functions stay off until the user turns on **Allow phone assistants**, and never
-  cover pairing, settings, resets or the TV's Menu key. Every `PendingIntent`
+- **Components:** only the launcher activity is exported. Every `PendingIntent`
   is `FLAG_IMMUTABLE`. No dynamic code loading, no reflection-based plugins.
 - **Permissions:** request only what a shipped feature uses, and justify each
   in a manifest comment. Remove any permission whose feature is removed.

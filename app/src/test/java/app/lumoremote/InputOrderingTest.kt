@@ -5,7 +5,6 @@
  */
 package app.lumoremote
 
-import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import org.json.JSONArray
 import org.junit.Assert.*
@@ -62,19 +61,6 @@ class InputOrderingTest {
         remember(it, "tv", json("host" to host, "pin" to host, "serial" to number, "auth" to "test"))
     }
     private fun current() = checkNotNull(publicDevices(store.snapshot()).activeTv)
-
-    @Test
-    fun aCallThatEndsBeforeTheSwitchLeavesTheInputAlone() {
-        val id = tv()
-        store.update { returnToLastInput(it, id, true) }
-        var ended = false
-        onExchange = { if (it == INPUT + "s") ended = true }
-        assertThrows(CancellationException::class.java) { auto.select(id, "hdmi2", Any()) { !ended } }
-        assertTrue(writes.isEmpty())
-        assertNull(store.lastInput(id))
-        assertTrue(auto.select(id, "hdmi2", Any()))
-        assertEquals("hdmi2", store.lastInput(id))
-    }
 
     @Test
     fun pausingWithoutAServiceEndsBothFollowUpsEvenAfterResume() {

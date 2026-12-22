@@ -70,9 +70,6 @@ const manifest = [
   '  E: service (line=4)', '    A: android:exported(0x10)=false',
   '  E: activity (line=5)', '    A: android:name(0x01)="app.lumoremote.MainActivity"',
   '    A: android:exported(0x10)=true',
-  '  E: service (line=6)', '    A: android:name(0x01)="app.lumoremote.AssistantService"',
-  '    A: android:permission(0x06)="android.permission.BIND_APP_FUNCTION_SERVICE"',
-  '    A: android:exported(0x10)=true',
 ].join('\n');
 const resources = 'resource 0xabc xml/network_security_config\n  () (file) res/renamed.xml type=XML';
 const network = [
@@ -85,15 +82,13 @@ test('release permissions include only the expected platform features and signat
     return network;
   });
   assert.equal(policy.permissions.length, 9);
-  assert.deepEqual(policy.exported, ['app.lumoremote.MainActivity', 'app.lumoremote.AssistantService']);
+  assert.deepEqual(policy.exported, ['app.lumoremote.MainActivity']);
   for (const changed of [
     manifest + '\n' + permission('android.permission.CHANGE_WIFI_MULTICAST_STATE'),
     manifest.replace('ACCESS_LOCAL_NETWORK', 'RECORD_AUDIO'),
     manifest.replace('0x00000002', '0x00000000'),
     manifest.replace('exported(0x10)=false', 'exported(0x10)=true'),
     manifest.replace('allowBackup(0x02)=false', 'allowBackup(0x02)=true'),
-    manifest.replace('BIND_APP_FUNCTION_SERVICE', 'INTERNET'),
-    manifest.replace('AssistantService', 'OtherService'),
   ]) assert.throws(() => packagedPolicy(changed, resources, () => network));
 });
 

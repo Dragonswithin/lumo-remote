@@ -30,16 +30,6 @@
         <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" tools:ignore="MissingClass" tools:node="remove" />
         <service android:name=".MonitorService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
         <service android:name=".AppCastService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
-        <!-- Lets Android pass requests from a trusted assistant. Only the system holds this permission, so no
-             other app can bind. Every function is off until the user allows assistants in Settings. -->
-        <service android:name=".AssistantService" android:exported="true"
-            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE">
-            <property android:name="android.app.appfunctions.schema" android:value="app_functions_schema.xsd"/>
-            <property android:name="android.app.appfunctions.v2" android:value="assistant_functions.xml"/>
-            <intent-filter>
-                <action android:name="android.app.appfunctions.AppFunctionService"/>
-            </intent-filter>
-        </service>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

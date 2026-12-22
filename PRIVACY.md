@@ -1,6 +1,6 @@
 # Privacy policy for Lumo Remote
 
-Last updated December 21, 2026 at 5:18 p.m. Pacific
+Last updated December 21, 2026 at 9:46 p.m. Pacific
 
 Lumo Remote collects no personal information automatically. The app contains no analytics, ads, crash reporting, or tracking SDK. You can use the remote without an account.
 
@@ -45,10 +45,6 @@ The app contacts the following destinations for the features you use.
 - **Cast an app** — Android asks you to select and approve one app each time. Lumo uses a foreground service to send the app’s picture over an encrypted connection to the selected TV’s verified Cast receiver. Anyone watching that TV can see what you do in the shared app. Lumo requests neither full-screen sharing nor audio. Sound stays on your phone. Lumo buffers frames in memory without saving them. It keeps no list of installed or shared apps. To stop, use Android’s sharing indicator or Stop casting in Lumo. Switching TVs or closing Lumo from Recents also ends sharing.
 
 Those destinations receive ordinary network information, including the connecting IP address. Their operators have their own privacy practices. Pairing tokens are sent only to the pinned TV that issued them. Each Jellyfin API key is sent only to its configured API server.
-
-## Phone assistants
-
-**Allow phone assistants** in Settings → App settings is off by default. If you turn it on, an assistant that Android trusts can ask Lumo for the selected TV’s power state, current input, app and input names. It can also switch inputs, open apps, press remote keys, type text, and change power or volume on that TV and its linked soundbar. Android passes each request to Lumo on your phone and the result back to the assistant, which handles it under its own privacy policy. Lumo shares no addresses, serial numbers, pairing tokens, keys or viewing history, and keeps no record of requests. Assistants can’t pair devices, change settings or reset anything through Lumo. Android stores your choice. Turn the switch off to stop access.
 
 ## TV privacy settings
 

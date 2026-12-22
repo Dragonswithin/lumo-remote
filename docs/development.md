@@ -15,8 +15,7 @@ wrapper with JDK 21 and Android SDK Platform 37.1. The minimum phone version is 
 | Pairing and discovery | [DeviceSetup](../app/src/main/java/app/lumoremote/DeviceSetup.kt) handles pairing. [DeviceNetwork](../app/src/main/java/app/lumoremote/DeviceNetwork.kt) selects the local network. [SmartCastClient](../app/src/main/java/app/lumoremote/SmartCastClient.kt) checks the paired certificate during the TLS handshake. |
 | Settings | [DeviceMenus](../app/src/main/java/app/lumoremote/DeviceMenus.kt) reads menu data. [SettingsPlacement](../app/src/main/java/app/lumoremote/SettingsPlacement.kt) maps it to screens while preserving the device paths used for reads and writes. |
 | Saved data | [DeviceStore](../app/src/main/java/app/lumoremote/DeviceStore.kt) owns `remote.json` and pairing migration. [SettingsArchive](../app/src/main/java/app/lumoremote/SettingsArchive.kt) manages TV and soundbar copies. |
-| Phone assistants | [AssistantCommands](../app/src/main/java/app/lumoremote/AssistantCommands.kt) defines what an assistant may do. [AssistantService](../app/src/main/java/app/lumoremote/AssistantService.kt) receives Android AppFunctions calls. [assistant_functions.xml](../app/src/main/assets/assistant_functions.xml) describes them to Android. |
-| Playback | [Jellyfin(../app/src/main/java/app/lumoremote/Jellyfin.kt) connects to the user’s server. [CastReceiver](../app/src/main/java/app/lumoremote/CastReceiver.kt) matches a Cast receiver to the paired TV. |
+| Playback | [Jellyfin](../app/src/main/java/app/lumoremote/Jellyfin.kt) connects to the user’s server. [CastReceiver](../app/src/main/java/app/lumoremote/CastReceiver.kt) matches a Cast receiver to the paired TV. |
 
 The [privacy policy](../PRIVACY.md) lists network destinations and local data. The build packages
 that policy and the [license](../LICENSE) for offline reading. Keep credentials, addresses, raw
@@ -109,8 +108,7 @@ With Node.js and Android SDK Build Tools 37.0.0 under `ANDROID_HOME`, run
 `node tools/release-record.mjs` for an unsigned build. For a signed build, pass the expected
 release certificate’s SHA-256 fingerprint as the sole argument (64 hex digits without separators).
 The command builds the release and checks its metadata, package, launcher, SDKs and signature.
-It checks the compiled manifest for the expected permissions, private services, the system-bound
-assistant service and disabled backup.
+It checks the compiled manifest for the expected permissions, private services and disabled backup.
 It follows the packaged network configuration and rejects cleartext exceptions. It writes a local
 record under `app/build/reports/release/` named for the APK’s SHA-256 digest.
 Check for `app.lumoremote`, **Lumo Remote**, the intended version and revision, a clean working

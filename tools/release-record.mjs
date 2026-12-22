@@ -75,13 +75,9 @@ export function packagedPolicy(manifest, resources, xml) {
   }
   const components = nodes.filter(node => /^(activity|activity-alias|provider|receiver|service) /.test(node));
   const exported = components.filter(node => !/android:exported\([^)]*\)=false\b/.test(node));
-  // Android binds the assistant service. Its system permission keeps every other app out.
-  const [launcher, assistant] = [expected + '.MainActivity', expected + '.AssistantService']
-    .map(wanted => exported.find(node => name(node) === wanted));
-  if (exported.length !== 2 || !launcher || !assistant ||
-      !exported.every(node => /android:exported\([^)]*\)=true\b/.test(node)) ||
-      !/android:permission\([^)]*\)="android\.permission\.BIND_APP_FUNCTION_SERVICE"/.test(assistant)) {
-    throw new Error('Only the launcher and the system-bound assistant service may be exported.');
+  if (exported.length !== 1 || name(exported[0]) !== expected + '.MainActivity' ||
+      !/android:exported\([^)]*\)=true\b/.test(exported[0])) {
+    throw new Error('Only the launcher may be exported.');
   }
   const app = nodes.find(node => node.startsWith('application ')) ?? '';
   if (!/android:allowBackup\([^)]*\)=false\b/.test(app) || !/android:fullBackupContent\([^)]*\)=false\b/.test(app)) {

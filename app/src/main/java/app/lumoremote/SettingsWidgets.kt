@@ -427,7 +427,6 @@ internal fun SettingsDirectory(
                 { navigate("monitor/settings") },
                 detail = stringResource(R.string.background_summary),
             )
-            AssistantSwitch()
             AboutLink()
         }
     }
