@@ -15,7 +15,7 @@ The other 220 models in the guide are untested. Features can vary by model and f
 **Does Lumo work with your TV?** Open **Settings → Feedback** or **? → Give feedback** to
 [report your model and what worked](docs/settings.md#feedback). You can also report a failed pairing.
 
-[Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
+[Install](#install) · [Google Play test](#google-play-test) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 
 ## TV remote
 
@@ -39,6 +39,22 @@ shortcuts and saved settings. You can also [build from source](#build-and-verify
 Before removing a build signed with a different key, [save your settings copies to a file](docs/backups.md#keep-copies-outside-lumo).
 Removing the app deletes its private data. After installing the release, re-pair your devices,
 load your saved copies and reconnect any shortcuts or Jellyfin servers you used.
+
+## Google Play test
+
+You can help bring Lumo Remote to Google Play. Google asks for at least 12 testers who stay in the
+test for 14 days in a row. You need a phone with Android 17 or newer and a Google Play account in
+the United States.
+
+1. [Join the testers group](https://groups.google.com/g/lumo-remote-testers) with the
+   Google account you use in Google Play.
+2. Open the [test page](https://play.google.com/apps/testing/app.lumoremote) with the same
+   account and choose **Become a tester**.
+3. Install Lumo Remote from the Google Play link on that page.
+
+Already using Lumo Remote from GitHub? Keep it. Google Play uses the same signing key, so it can
+update the app and keep your pairings. The group’s managers can see your email address. Other
+testers can’t.
 
 ## First use
 
