@@ -243,4 +243,10 @@ you can change how Lumo works on this phone.
 - **Background controls** can keep [Home and volume sync](apps.md#background-controls) active,
   [return a TV to its last input](#return-to-the-last-input), and let the
   [phone’s volume buttons](apps.md#phone-volume-buttons) control the TV.
+- **Allow phone assistants** lets an assistant that Android trusts control the TV you selected in Lumo.
+  It starts off. The assistant can read the current input and app, switch inputs, open apps, press
+  keys, type, and change power or volume. It can’t open the TV’s Menu, change settings or reset
+  anything. Assistants need Android’s AppFunctions support, which is still limited. If the switch is
+  dimmed, this phone doesn’t offer it. Some phones pause background apps while the screen is off, so
+  a request can time out even though the TV acted on it. See the [privacy policy](../PRIVACY.md#phone-assistants).
 - **About Lumo Remote** has connection help, the version and an offline copy of the privacy policy.
