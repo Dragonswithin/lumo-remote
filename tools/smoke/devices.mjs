@@ -18,7 +18,9 @@ export const homePassword = 'fixture-only';
 const toggle = value => value === 'On' ? 'Off' : 'On';
 const next = (options, current) => options[(options.indexOf(current) + 1) % options.length];
 
-export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
+// The TV and soundbar share a certificate that Lumo pins. Jellyfin has its own, because Lumo accepts only
+// one that Android trusts.
+export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tls) {
   const boundPorts = {};
   let token = randomBytes(16).toString('hex');
   const keys = [];
@@ -503,7 +505,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}) {
       servers.push(server);
       boundPorts[bar ? 'bar' : 'tv'] = server.address().port;
     }
-    players = await startPlayers(servers);
+    players = await startPlayers(servers, webTls);
   } catch (e) { for (const server of servers) server.close(); throw e; }
   return { ports:boundPorts, keys, pairing, settings, picture, hdmiColor, sizes, launched, tvAudio, barAudio, barNames,
     audioWrites, controls, timers, selectSource, get screenOffRequests() { return screenOffRequests; }, ...players,

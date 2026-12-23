@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { checkBrowser } from './browser.mjs';
 import { checkTerms, checkTvAppSwitch } from './termsChecks.mjs';
 import { hasPlayback } from './navigation.mjs';
+import { trustJellyfin } from './trustStore.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const phoneUrl = 'https://requests.invalid/watchlist';
@@ -76,8 +77,10 @@ export async function checkApps(context) {
   await tap('Phone browser');
   await type('Name','Requests');
   await type('Web address',phoneUrl);
+  await capture('typed-address',phoneUrl);
   await rotate(shell);
-  await capture('restored-draft',phoneUrl);
+  // The form shows https:// in front of the field, so the restored address does not repeat it.
+  await capture('restored-draft',phoneUrl.replace('https://',''));
   await tap('Save shortcut');
   await capture('saved-link','On phone · requests.invalid');
   await tap('Remove Requests');
@@ -115,7 +118,7 @@ export async function checkApps(context) {
 
 export async function checkPlayers(context) {
   const {catalog, shell, ui, devices, tap, type, until, reveal, capture, touch} = context;
-  const api = 'http://10.0.2.2:' + devices.jellyfinPort;
+  const api = 'https://10.0.2.2:' + devices.jellyfinPort;
   const firstPage = 'https://player.example.test/web/lumo-remote.html';
   const secondPage = 'https://another.example.test/web/';
   async function enterAddress(label, example, value) {
@@ -137,7 +140,7 @@ export async function checkPlayers(context) {
     if (name === 'One') await rotate(shell);
     await reveal(page,true);
     await reveal('Create an API key',true);
-    await enterAddress('Server address the phone uses','http://jellyfin.local:8096',server);
+    await enterAddress('Server address the phone uses','https://media.example.org',server);
     await reveal('API key',true);
     await type('API key',key);
     await reveal('Test API connection',true);
@@ -151,6 +154,7 @@ export async function checkPlayers(context) {
     await capture('server-'+name,'Open on TV');
     assert(!(await ui()).some(n => n.text === 'Add Jellyfin server'), 'Add server belongs in the editor.');
   }
+  await trustJellyfin(context);
   await catalog();
   await reveal('Streaming services',true);
   await tap('Streaming services');
@@ -175,13 +179,15 @@ export async function checkPlayers(context) {
   const requests = () => devices.secondSessionRequests.filter(Boolean).length;
   const opened = requests();
   await until('polling while browsing',() => requests() > opened);
+  // On a Jellyfin page without a video, the keys stay off until a player reports or the user picks TV keys.
   const idlePlayer = async (name, hdmi = false) => {
     if (!hdmi) await reveal('Play',true);
     await until(name,async () => {
       const nodes = await ui();
       const ready = hdmi ? !hasPlayback(nodes) && nodes.some(n => n.text === 'HDMI-1') :
-        ['Play','Stop (sends Back on TV)'].every(key =>
-          nodes.some(n => n['content-desc'] === key && n.enabled === 'true'));
+        nodes.some(n => n.text.startsWith('Waiting for playback on this TV.')) &&
+        nodes.some(n => n.text === 'Use TV keys') && ['Play','Stop'].every(key =>
+          nodes.some(n => n['content-desc'] === key && n.enabled === 'false'));
       const warning = /Check player|Check Jellyfin|Using TV playback|matching player|active session|movie/;
       return ready && !nodes.some(n => warning.test(n.text) || n['content-desc'] === 'Playback position');
     });
@@ -231,7 +237,7 @@ export async function checkPlayers(context) {
     await capture(name,'Check player');
     await reveal('Play',true);
     const nodes = await ui();
-    for (const key of ['Play','Stop (sends Back on TV)']) {
+    for (const key of ['Play','Stop']) {
       const button = nodes.find(n => n['content-desc'] === key);
       assert.equal(button.enabled,'false');
       await touch(button);
@@ -247,7 +253,7 @@ export async function checkPlayers(context) {
   devices.setPlaying(false);
   await checkBlocked('lost-session');
   await tap('Use TV keys');
-  await reveal('Play',true);
+  await reveal('Stop (sends Back on TV)',true);
   await tap('Play');
   await until('explicit TV playback',() => devices.keys.length > before);
   devices.press('tv','input');

@@ -1,9 +1,9 @@
-// Two loopback Jellyfin profiles with separate keys and browsers behind a shared proxy. Only the
+// Two loopback Jellyfin profiles with separate keys and browsers behind a shared HTTPS proxy. Only the
 // TV player accepts transport commands. Seeking changes its position without changing pause state.
-import http from 'node:http';
+import https from 'node:https';
 import { randomBytes } from 'node:crypto';
 
-export async function startPlayers(servers) {
+export async function startPlayers(servers, tls) {
   const sessionRequests = [];
   const jellyfinKey = randomBytes(16).toString('hex');
   const secondKey = randomBytes(16).toString('hex');
@@ -17,7 +17,7 @@ export async function startPlayers(servers) {
   });
   const other = {...browser('computer','Desktop'), NowPlayingItem:{Name:'Unrelated movie'}};
   const tv = browser('fixture','CrKey/1 VIZIO SmartCast(Conjure/1 FW/1 Model/Test Display)');
-  const jellyfin = http.createServer((req,res) => {
+  const jellyfin = https.createServer(tls, (req,res) => {
     if (!apiOnline) {
       res.writeHead(503);
       res.end();

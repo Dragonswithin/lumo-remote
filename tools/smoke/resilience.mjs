@@ -158,7 +158,7 @@ export async function checkKeys(context) {
   const arrow = coords(nodes,'Right');
   const keyboard = coords(nodes,'Keyboard');
   // Reproduce the network contention with the real Android HTTPS transport and an active socket.
-  await duringReply(context,'tv','/menu_native/dynamic/tv_settings/devices/current_inputs',() => {}, async gate => {
+  await duringReply(context,'tv','/menu_native/dynamic/tv_settings/devices/current_input',() => {}, async gate => {
     await timedKeys(context,'current input read',[arrow,arrow,arrow].join('; '),[right,right,right],gate);
     await shell(keyboard);
     await delay(400);

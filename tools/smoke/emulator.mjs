@@ -3,8 +3,8 @@
 // emulator's API level from the shared context.
 // LUMO_SMOKE_SCREENSHOTS names a folder for screenshots and, after a failure, the screen's layout
 // and the crash log. LUMO_SMOKE_ONLY lists the closing sections to run, such as "keys,moved".
-// LUMO_SMOKE_QUICK=1 with LUMO_SMOKE_ONLY=samsung skips the SmartCast setup flow and starts from an
-// app that has finished setup with no devices. Use it while working on that section only.
+// LUMO_SMOKE_QUICK=1 skips the setup flow and starts with a paired TV and soundbar. Use it while
+// working on the closing sections. Only a run without it checks setup, pairing and groups.
 // LUMO_SMOKE_HOLD keeps a failed emulator and its fixtures for that many seconds, or until a file
 // named "release" appears in the screenshots folder.
 import assert from 'node:assert/strict';
@@ -29,13 +29,17 @@ import {
 import { startAccessPoints } from './accessPoints.mjs';
 import { checkMovedDevices } from './discovery.mjs';
 import { homePassword, networkNames, startDevices } from './devices.mjs';
+import { startPaired } from './pairedStart.mjs';
 import { startSamsung } from './samsung.mjs';
 import { checkSamsung } from './samsungChecks.mjs';
+import { jellyfinCertificate } from './trustStore.mjs';
 
 const [avd, apk, mode] = process.argv.slice(2);
 const interactive = mode === '--interactive';
+const quick = process.env.LUMO_SMOKE_QUICK === '1';
 assert(!mode || interactive, 'Unknown emulator option');
 assert(!interactive || apk, 'Supply a debug APK for the interactive wizard.');
+assert(!quick || apk && !interactive, 'The quick start needs a debug APK and no wizard.');
 assert(avd, 'Usage: node tools/smoke/emulator.mjs AVD_NAME [APK_TO_INSTALL]');
 const sdk = process.env.ANDROID_HOME || join(homedir(),'Android/Sdk');
 const exec = promisify(execFile);
@@ -248,14 +252,20 @@ let devices, emulator, samsung;
 try {
   const existing = (await exec(join(sdk,'platform-tools/adb'),['devices'])).stdout;
   assert(!existing.includes(serial), 'Smoke-test emulator port already in use.');
-  await exec('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=Test fixture',
-    '-keyout',join(temp,'key'),'-out',join(temp,'cert')]);
-  const tls = {key:await readFile(join(temp,'key')), cert:await readFile(join(temp,'cert'))};
-  devices = await startDevices(tls, interactive ? {tv:0,bar:0} : undefined);
+  const certificate = async (file, ...options) => {
+    const key = join(temp,file+'-key'), cert = join(temp,file);
+    await exec('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',...options,
+      '-keyout',key,'-out',cert]);
+    return {key:await readFile(key), cert:await readFile(cert)};
+  };
+  const tls = await certificate('cert','-subj','/CN=Test fixture');
+  const webTls = await certificate(jellyfinCertificate,'-subj','/CN=Test Jellyfin',
+    '-addext','subjectAltName=IP:10.0.2.2');
+  devices = await startDevices(tls, interactive ? {tv:0,bar:0} : undefined, webTls);
   if (!interactive) samsung = await startSamsung(tls);
   if (!interactive) {
     devices.setLink('bar', 'ethernet', true);
-    if (apk) devices.requireTerms();
+    if (apk && !quick) devices.requireTerms();
     else devices.saveTestWifi('tv');
   }
   // Use the same RAM for the wizard and the automated cold boot. A small AVD can lose the
@@ -364,17 +374,13 @@ async function exerciseApp(context) {
   // Setup treats a Wi-Fi network that appears later as the device's own. Start on home Wi-Fi.
   await until('emulator Wi-Fi connected',async () => (await shell('ip','-4','addr','show','wlan0')).includes('inet '),
     120000);
-  if (process.env.LUMO_SMOKE_QUICK === '1') {
-    assert.equal(process.env.LUMO_SMOKE_ONLY,'samsung','Only the samsung section can start without paired devices.');
-    if (api >= 37) await shell('pm','grant',pkg,'android.permission.ACCESS_LOCAL_NETWORK');
-    const state = join(temp,'remote.json');
-    await writeFile(state,JSON.stringify({devices:[],setup_complete:true}));
-    await adb('push',state,'/data/local/tmp/lumo-test-remote.json');
-    await shell('su',context.identity,'cp','/data/local/tmp/lumo-test-remote.json',
-      '/data/data/'+pkg+'/files/remote.json');
-    console.log('Section samsung (quick start)');
-    return checkSamsung(context);
-  }
+  if (quick) await startPaired(context);
+  else await setUpDevices(context);
+  if (apk) await checkSections(context);
+}
+
+// Sets up and pairs both devices through the app's own screens, as a new user would.
+async function setUpDevices(context) {
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
   // The first start after an install can take a while on a busy host.
   await until('setup choices',async () => (await ui()).some(n => n.text === 'Add a soundbar'),90000);
@@ -560,7 +566,9 @@ async function exerciseApp(context) {
   await tap('Save volume controls');
   console.log('PASS: TV, soundbar, both and opt-in sync with a confirmed preview.');
   console.log('PASS: TV PIN, privacy settings/readback, soundbar adoption, individual keys, group power and volume.');
-  if (!apk) return;
+}
+
+async function checkSections(context) {
   const inputs = async () => {
     await tap('CURRENT INPUT:');
     // The picker has one button for each input. UHD color belongs to the input's own settings.

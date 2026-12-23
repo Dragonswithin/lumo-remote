@@ -140,11 +140,18 @@ test('a held SmartCast reply leaves other connections and devices responsive', a
 
 test('the fixture shares an address between a desktop and a TV browsing, playing and losing the API', async t => {
   const {devices} = await fixture(t);
-  const sessions = 'http://127.0.0.1:' + devices.jellyfinPort + '/second/Sessions';
   const headers = {Authorization:'MediaBrowser Client="lumo-remote", Token="' + devices.secondKey + '"'};
-  const read = () => fetch(sessions+'?Active=true',{headers});
-  const send = (id,action) => fetch(sessions+'/'+id+'/Playing/'+action,{headers,method:'POST'});
-  const [desktop,tv] = await (await read()).json();
+  const call = (method, path) => new Promise((resolve, reject) => {
+    https.request({hostname:'127.0.0.1', port:devices.jellyfinPort, path:'/second/Sessions'+path, ca:tls.cert,
+      agent:false, headers, method}, res => {
+      let data = '';
+      res.setEncoding('utf8').on('data', chunk => data += chunk)
+        .on('end', () => resolve({status:res.statusCode, sessions:data && JSON.parse(data)}));
+    }).on('error', reject).end();
+  });
+  const read = () => call('GET','?Active=true');
+  const send = (id,action) => call('POST','/'+id+'/Playing/'+action);
+  const [desktop,tv] = (await read()).sessions;
   assert.equal(tv.RemoteEndPoint,desktop.RemoteEndPoint);
   assert.equal(tv.NowPlayingItem,null);
   assert(desktop.NowPlayingItem && tv.DeviceId !== desktop.DeviceId);
@@ -158,7 +165,7 @@ test('the fixture shares an address between a desktop and a TV browsing, playing
     devices.setCanSeek(canSeek);
     const response = await read();
     assert.equal(response.status,200);
-    const player = (await response.json()).find(s => s.Id === tv.Id);
+    const player = response.sessions.find(s => s.Id === tv.Id);
     assert(player.NowPlayingItem);
     assert.equal(player.PlayState.CanSeek,canSeek);
     assert.equal((await send(tv.Id,'Seek?seekPositionTicks=600000000')).status,canSeek ? 200 : 401);
@@ -167,8 +174,8 @@ test('the fixture shares an address between a desktop and a TV browsing, playing
   }
   assert.equal((await send(tv.Id,'Stop')).status,200);
   assert(!devices.isPlaying());
-  assert((await (await read()).json())[1].NowPlayingItem);
-  assert.equal((await (await read()).json())[1].NowPlayingItem,null);
+  assert((await read()).sessions[1].NowPlayingItem);
+  assert.equal((await read()).sessions[1].NowPlayingItem,null);
 });
 
 test('antenna tunes direct channels, toggles previous and ignores keys on other inputs', async t => {
