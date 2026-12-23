@@ -27,6 +27,8 @@ import {
 import { startAccessPoints } from './accessPoints.mjs';
 import { checkMovedDevices } from './discovery.mjs';
 import { homePassword, networkNames, startDevices } from './devices.mjs';
+import { startSamsung } from './samsung.mjs';
+import { checkSamsung } from './samsungChecks.mjs';
 
 const [avd, apk, mode] = process.argv.slice(2);
 const interactive = mode === '--interactive';
@@ -239,7 +241,7 @@ async function type(field, text, append = false, dismiss = true) {
   catch { throw Error('Could not type in '+field); }
   if (dismiss) await dismissKeyboard(shell);
 }
-let devices, emulator;
+let devices, emulator, samsung;
 try {
   const existing = (await exec(join(sdk,'platform-tools/adb'),['devices'])).stdout;
   assert(!existing.includes(serial), 'Smoke-test emulator port already in use.');
@@ -247,6 +249,7 @@ try {
     '-keyout',join(temp,'key'),'-out',join(temp,'cert')]);
   const tls = {key:await readFile(join(temp,'key')), cert:await readFile(join(temp,'cert'))};
   devices = await startDevices(tls, interactive ? {tv:0,bar:0} : undefined);
+  if (!interactive) samsung = await startSamsung(tls);
   if (!interactive) {
     devices.setLink('bar', 'ethernet', true);
     if (apk) devices.requireTerms();
@@ -313,7 +316,7 @@ try {
       await shell('su','0',tool,'-w','3','-I','INPUT','-p','udp','--dport','5353','-j','DROP');
     }
     // One rule for each port. The Android 10 emulator's kernel has no multiport match.
-    for (const open of [...Object.values(devices.ports),devices.jellyfinPort])
+    for (const open of [...Object.values(devices.ports),devices.jellyfinPort,samsung.port])
       await shell('su','0','iptables','-w','3','-I','OUTPUT','-m','owner','--uid-owner',identity,'-d','10.0.2.2',
         '-p','tcp','--dport',String(open),'-j','ACCEPT');
   }
@@ -324,7 +327,7 @@ try {
     await desktopWizard({adb, shell, pkg, emulator, devices, identity, sync, api});
   } else {
     const context = {shell, adb, ui, devices, pkg, identity, temp, tap, type, touch, center, catalog, capture,
-      hold, goRemote, reveal, scrollList, labelMatches, checkTvStandby, until, api};
+      hold, goRemote, reveal, scrollList, labelMatches, checkTvStandby, until, api, samsung};
     try {
       await exerciseApp(context);
     } catch (error) {
@@ -342,6 +345,7 @@ try {
     await stopped;
   }
   devices?.close();
+  await samsung?.close();
   await rm(temp,{recursive:true,force:true});
 }
 
@@ -584,7 +588,7 @@ async function exerciseApp(context) {
     navigation: checkNavigation, soundbar: checkSoundbar, linkedPower: checkLinkedPower,
     fullScreen: checkFullScreen, apps: checkApps, settings: checkSettings, controls: checkControls,
     players: checkPlayers, home: checkHome, layout: checkLayout, damagedFile: checkDamagedFile,
-    moved: checkMovedDevices,
+    moved: checkMovedDevices, samsung: checkSamsung,
   };
   const only = process.env.LUMO_SMOKE_ONLY?.split(',');
   for (const name of only ?? []) assert(name in sections,'Unknown section '+name);

@@ -39,19 +39,42 @@ internal class SamsungChannel(
     }
 }
 
-internal class SamsungClient(private val host: String, pin: String?, private val network: Network) {
+/** What setup needs from one Samsung TV. [SamsungClient] is the real one. */
+internal interface SamsungTv {
+    /** The certificate a first-contact connection saw, for the caller to pin from then on. */
+    val seenFingerprint: String?
+
+    fun info(timeoutMs: Int): SamsungInfo
+
+    /** Waits for Allow on the TV and returns the token it hands out. */
+    fun pair(name: String, timeoutMs: Int): String
+
+    /** Ends a wait in [pair] from another thread. It only closes a socket, so any thread may call it. */
+    fun cancel()
+}
+
+internal class SamsungClient(private val host: String, pin: String?, private val network: Network) : SamsungTv {
     private val tls = PinnedTls(pin)
+
+    @Volatile private var waiting: Socket? = null
 
     init {
         require(isLanIpv4(host))
     }
 
     /** The single-use pairing client records the certificate from its own handshake. */
-    val seenFingerprint: String?
+    override val seenFingerprint: String?
         get() = tls.seenFingerprint
 
+    override fun pair(name: String, timeoutMs: Int): String =
+        open(name, null, timeoutMs).use { it.token ?: throw RemoteException("Device gave no token.") }
+
+    override fun cancel() {
+        runCatching { waiting?.close() }
+    }
+
     /** The TV's description, which needs no token. Setup uses it to recognise a Samsung TV. */
-    fun info(timeoutMs: Int): SamsungInfo {
+    override fun info(timeoutMs: Int): SamsungInfo {
         val url = URL("https", host, SamsungProtocol.PORT, "/api/v2/")
         val connection = network.openConnection(url, Proxy.NO_PROXY) as HttpsURLConnection
         connection.instanceFollowRedirects = false
@@ -69,6 +92,7 @@ internal class SamsungClient(private val host: String, pin: String?, private val
     /** [name] is what the TV shows in its Allow prompt. A null [token] asks the TV for one. */
     fun open(name: String, token: String?, timeoutMs: Int): SamsungChannel {
         val plain = network.socketFactory.createSocket()
+        waiting = plain
         try {
             plain.connect(InetSocketAddress(host, SamsungProtocol.PORT), CONNECT_TIMEOUT_MS)
             val secure = tls.socketFactory.createSocket(plain, host, SamsungProtocol.PORT, true) as SSLSocket
@@ -92,6 +116,8 @@ internal class SamsungClient(private val host: String, pin: String?, private val
         } catch (error: Exception) {
             runCatching { plain.close() }
             throw error
+        } finally {
+            waiting = null
         }
     }
 

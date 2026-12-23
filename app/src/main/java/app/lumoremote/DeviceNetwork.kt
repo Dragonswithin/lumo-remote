@@ -60,6 +60,9 @@ internal interface SetupNetwork : DeviceTransport {
 
     fun timedProbes(budget: DiscoveryBudget): DeviceTransport? = null
 
+    /** A Samsung TV at a LAN address, pinned once [pin] is known. Null where none can be reached. */
+    fun samsung(host: String, pin: String?): SamsungTv? = null
+
     fun lanAddress(input: String): String
 }
 
@@ -247,6 +250,13 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
             Guidance(R.string.issue_same_network)
         }
         return input
+    }
+
+    override fun samsung(host: String, pin: String?): SamsungTv {
+        checkPermission()
+        val route =
+            networkFor(InetAddress.getByName(host)) ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
+        return SamsungClient(host, pin, route)
     }
 
     fun castChannel(receiver: CastReceiver): CastChannel {

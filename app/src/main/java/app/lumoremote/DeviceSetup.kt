@@ -4,6 +4,7 @@
  * can receive defaults. DeviceStore saves verified home LAN pairings. Model-specific setup
  * guidance stays in the pairing session.
  * Moving a saved device preserves its ID and volume routes.
+ * A TV on the home network that does not answer as SmartCast is handed to [SamsungSetup].
  * Expired sessions, certificate changes and firmware errors reach the setup screen.
  */
 package app.lumoremote
@@ -72,8 +73,10 @@ internal class DeviceSetup(
     private var tv: TvSession? = null
     private var completed: Completed? = null
     private var wireless: WifiSession? = null
+    private val samsung = SamsungSetup(net, store, now)
 
-    private fun inspectTv(host: String, modelHint: String, fallbackName: String, wifi: SetupHotspot?): Television {
+    /** Null when no SmartCast TV answers at [host]. */
+    private fun inspectTv(host: String, modelHint: String, fallbackName: String, wifi: SetupHotspot?): Television? {
         for (port in listOf(SmartCastProtocol.TV_PORT, 9000)) {
             val (device, info) =
                 try {
@@ -91,10 +94,7 @@ internal class DeviceSetup(
                 store.deviceId(),
             )
         }
-        unavailable(
-            if (wifi == null) Guidance(R.string.issue_tv_not_found)
-            else Guidance(R.string.issue_tv_setup_unresponsive)
-        )
+        return null
     }
 
     fun startTv(host: String, modelHint: String, fallbackName: String = "") =
@@ -108,6 +108,11 @@ internal class DeviceSetup(
         requireInput(wireless == null) { Guidance(R.string.issue_setup_in_progress) }
         requireInput((tv?.expires ?: 0) <= now()) { Guidance(R.string.pairing_in_progress) }
         val details = inspectTv(host, modelHint, fallbackName, wifi)
+        if (details == null) {
+            // A TV on its own setup Wi-Fi is always SmartCast. On the home network it may be a Samsung.
+            if (wifi != null) unavailable(Guidance(R.string.issue_tv_setup_unresponsive))
+            return samsung.inspect(host) ?: unavailable(Guidance(R.string.issue_tv_not_found))
+        }
         val identity = details.record()
         if (wifi != null) identity.remove("host")
         val previous = matching(store.snapshot(), "tv", identity)?.toString()
@@ -162,8 +167,20 @@ internal class DeviceSetup(
         )
     }
 
+    /**
+     * Waits for Allow on a Samsung TV. Not synchronized, so [cancelSamsung] can end the wait and
+     * the other setup calls stay available.
+     */
+    fun awaitSamsung(token: String) = samsung.await(token)
+
+    fun saveSamsung(paired: SamsungSetup.Paired) = samsung.save(paired)
+
+    /** Ends a wait for Allow at once. It only closes a socket, so the main thread may call it. */
+    fun cancelSamsung() = samsung.cancel()
+
     @Synchronized
     fun cancelTv(token: String) {
+        if (samsung.owns(token)) return samsung.cancel()
         val session = tv?.takeIf { it.token == token } ?: return
         tv = null
         if (
@@ -530,6 +547,7 @@ internal class DeviceSetup(
 
     @Synchronized
     fun close() {
+        samsung.cancel()
         tv?.let { cancelTv(it.token) }
         wireless = null
     }

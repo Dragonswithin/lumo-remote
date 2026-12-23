@@ -337,6 +337,12 @@ internal class RemoteBackend(context: Context) {
     fun finishTv(setup: DeviceSetup, token: String, code: String) =
         synchronized(settingsLock) { setup.finishTv(token, code) }
 
+    /** The wait for Allow on the TV holds no lock. Only saving the pairing does. */
+    fun finishSamsung(setup: DeviceSetup, token: String): String {
+        val paired = setup.awaitSamsung(token)
+        return synchronized(settingsLock) { setup.saveSamsung(paired) }
+    }
+
     fun retryDefaults(id: String, active: () -> Boolean): DeviceRoster = synchronized(settingsLock) {
         val epoch = selectedDeviceRecord(store.snapshot(), id).string(BACKUP_PAIR)
         applySetupDefaults(store, net, id, epoch, active)

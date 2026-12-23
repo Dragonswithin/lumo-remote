@@ -199,9 +199,19 @@ Stages, each ending with the [canonical check](../README.md#build-and-verify):
 7. **Real TV.** No release before at least one Samsung TV has passed setup, keys, typing, apps
    and power on.
 
-Done so far: the transport of stage 1 except the wake-up sender, and the simulated TV of stage 5
-as [samsung.mjs](../tools/smoke/samsung.mjs), which the emulator script does not use yet. Lumo's
-client code and Node's own WebSocket client both pass against it. The app has no Samsung screens.
+Done so far:
+
+- Stage 1, the transport.
+- Stage 2 in part: a saved TV carries its maker, and a SmartCast request to a Samsung TV is
+  refused in two places.
+- Stage 3 by address: **Add a TV** recognises a Samsung TV at an address that gives no SmartCast
+  answer, shows the Allow step and saves the pairing. A Samsung TV is not found by search yet.
+- Stage 5 in part: [samsung.mjs](../tools/smoke/samsung.mjs) plays the TV, and the emulator
+  script's `samsung` section adds it through the app.
+
+A paired Samsung TV has no working remote yet. Its controls show that they need a SmartCast
+device, and nothing is sent to the TV. The button that submits a TV's address still says
+**Show PIN on TV**, which is wrong for a Samsung TV.
 
 Open questions for the first real TV: how phones find the TV on the network, whether its
 certificate changes after an update, whether the token survives one, and whether it reports its

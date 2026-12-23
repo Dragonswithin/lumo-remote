@@ -22,6 +22,8 @@ internal data class PairingPrompt(
     val hotspot: Boolean,
     val expiresAt: Long,
     val guide: TvSetupGuide?,
+    /** A Samsung TV asks its owner to choose Allow on the TV. There is no PIN to enter. */
+    val confirmOnTv: Boolean = false,
 )
 
 internal data class SoundbarPrompt(

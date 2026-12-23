@@ -110,6 +110,7 @@ export async function startSamsung(tls, port = 8002) {
     // 'allow', 'deny' or 'wait'. While waiting, answer() plays the owner's choice on the TV.
     prompt(mode) { decision = mode; },
     answer(allowed) { waiting.splice(0).forEach(decide => decide(allowed)); },
+    pending: () => waiting.length,
     forget() { tokens.clear(); },
     close: () => new Promise(resolve => { sockets.forEach(socket => socket.destroy()); server.close(resolve); }),
   };

@@ -129,7 +129,8 @@ private fun SwitchingHelp() {
 
 @Composable
 private fun SetupPrivacy(row: RemoteDevice, model: SetupModel, enabled: Boolean) {
-    if (row.kind != "tv") return
+    // Only a SmartCast TV has the privacy settings this block reports on.
+    if (row.kind != "tv" || !row.smartCast) return
     row.privacy?.let { report ->
         val resources = androidx.compose.ui.platform.LocalResources.current
         if (report.deferred) {

@@ -72,6 +72,8 @@ internal fun stableDeviceSerial(number: String) = number.trim().takeIf {
     safeDeviceText(it) && it.any { c -> c != '0' } && it.lowercase() !in setOf("unknown", "none", "n/a", "null")
 }
 
+internal const val SAMSUNG_GENERIC_MODEL = "Samsung TV"
+
 internal data class RemoteDevice(
     val id: String,
     val kind: String,
@@ -86,7 +88,12 @@ internal data class RemoteDevice(
     val appsEnabled: Boolean = true,
     val homeInput: String? = null,
     val homePrefersInput: Boolean = false,
+    val maker: DeviceMaker = DeviceMaker.VIZIO,
 ) {
+    /** False for a TV of another maker, which answers none of the SmartCast requests. */
+    val smartCast
+        get() = maker == DeviceMaker.VIZIO
+
     val appsAllowed
         get() = kind == "tv" && appsEnabled && !termsPending
 
@@ -164,15 +171,20 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
             val kind = row.string("kind")
             val model = row.string("model")
             val privacy = row.optJSONObject("privacy_setup")
+            val maker = DeviceMaker.saved(row.string("maker")) ?: DeviceMaker.VIZIO
             RemoteDevice(
                 row.getString("id"),
                 kind,
                 row.getString("host"),
                 model.ifEmpty {
-                    if (kind == "tv") WifiDevice.TV.genericModel
-                    else WifiDevice.SOUNDBAR.genericModel
+                    when {
+                        maker == DeviceMaker.SAMSUNG -> SAMSUNG_GENERIC_MODEL
+                        kind == "tv" -> WifiDevice.TV.genericModel
+                        else -> WifiDevice.SOUNDBAR.genericModel
+                    }
                 },
-                model.isEmpty() || row.savedSerial() == null,
+                // Only a SmartCast device reports the serial number that an identity check reads.
+                maker == DeviceMaker.VIZIO && (model.isEmpty() || row.savedSerial() == null),
                 privacy?.savedPrivacy(),
                 if (kind == "tv") volumeRoute(state, row) else null,
                 showChannels = kind == "tv" && row.optBoolean("show_channels"),
@@ -181,6 +193,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                 appsEnabled = row.optBoolean(TV_APPS_ENABLED, true),
                 homeInput = if (kind == "tv") row.effectiveHomeInput() else null,
                 homePrefersInput = kind == "tv" && row.optBoolean(HOME_PREFERS_INPUT),
+                maker = maker,
             )
         }
     return DeviceRoster(

@@ -12,6 +12,9 @@
  * [finishOnHomeWifi] until the device is verified and saved. If the user joined the setup Wi-Fi in
  * Android settings instead, a watcher notices the join and the user rejoins home Wi-Fi themselves.
  * A phone already on the TV's setup network can request a PIN without another Wi-Fi change.
+ *
+ * A Samsung TV has no PIN. The wizard opens the Allow step and then waits on its worker for the
+ * owner's answer on the TV. Leaving the step ends that wait at once.
  */
 package app.lumoremote
 
@@ -125,7 +128,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         get() = tv?.hotspot == true || step == SetupStep.TV_HOTSPOT
 
     val isTv
-        get() = changingTvWifi || tvWifi || step == SetupStep.TV || step == SetupStep.PIN
+        get() = changingTvWifi || tvWifi || step == SetupStep.TV || step == SetupStep.PIN || step == SetupStep.ALLOW
 
     val deviceName
         get() = uiString(if (isTv) R.string.device_tv else R.string.nearby_soundbar)
@@ -137,6 +140,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         get() =
             connection.handoff ||
                 step == SetupStep.PIN ||
+                step == SetupStep.ALLOW && busy ||
                 step == SetupStep.RECONNECT ||
                 step == SetupStep.NETWORK && !changingTvWifi && previous != SetupStep.DEVICE_DETAILS
 
@@ -267,6 +271,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
             diagnostics.record(RemoteCheck.PIN_REQUEST)
             tv = it
             accepted = false
+            if (it.confirmOnTv) return@work awaitAllow(it.session)
             move(SetupStep.PIN)
             pinExpired = false
             main.postDelayed(
@@ -274,6 +279,29 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
                 (it.expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(0),
             )
         }
+    }
+
+    /** The TV shows its prompt as soon as Lumo connects, so the step opens before the wait. */
+    private fun awaitAllow(token: String) {
+        move(SetupStep.ALLOW)
+        work(
+            {
+                backend.finishSamsung(domain(), token)
+                backend.roster()
+            },
+            failed = {
+                diagnostics.failed(RemoteCheck.PAIRING, it)
+                status = display(it.userMessage())
+            },
+            receive = ::saved,
+        )
+    }
+
+    /** Asks the TV again after Deny or no answer. */
+    fun retryAllow() {
+        if (busy || step != SetupStep.ALLOW) return
+        val host = tv?.host ?: return
+        requestPin { startTv(host, "") }
     }
 
     fun retryPin() {
@@ -502,6 +530,8 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         main.removeCallbacks(expirePin)
         connection.close()
         stopHomeWifiChecks()
+        // A wait for Allow on a Samsung TV holds the setup worker. End it before queuing the close.
+        session?.cancelSamsung()
         pinExpired = false
         accepted = false
         selectNetwork(null)

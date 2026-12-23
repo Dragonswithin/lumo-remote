@@ -1,6 +1,7 @@
 /**
- * Presents discovery, per-TV setup notes, LAN access and PIN entry on the main thread. The host
- * opens the Lumo TV project page only when the user taps the link in a model's setup note.
+ * Presents discovery, per-TV setup notes, LAN access, PIN entry and a Samsung TV's Allow step on
+ * the main thread. The host opens the Lumo TV project page only when the user taps the link in a
+ * model's setup note.
  * Setup Wi-Fi stays above the TV search results as they arrive. Only non-secret UI choices survive
  * recreation. The ViewModel verifies inputs, reports failures and owns pairing.
  */
@@ -117,6 +118,7 @@ internal fun SetupScreen(
                         SetupStep.PIN ->
                             if (model.pinExpired) stringResource(R.string.label_requesting_a_pin)
                             else stringResource(R.string.label_pairing_with_the_tv)
+                        SetupStep.ALLOW -> stringResource(R.string.samsung_waiting)
                         SetupStep.TV,
                         SetupStep.TV_HOTSPOT -> stringResource(R.string.label_requesting_a_pin)
                         SetupStep.BAR_HOTSPOT -> stringResource(R.string.waiting_device, device)
@@ -132,6 +134,7 @@ internal fun SetupScreen(
                 SetupStep.TV,
                 SetupStep.BAR -> ChooseDevice(model, enabled, visible, openLumoTv)
                 SetupStep.PIN -> PinForm(model, enabled)
+                SetupStep.ALLOW -> AllowOnTv(model, enabled)
                 SetupStep.BAR_HOTSPOT,
                 SetupStep.TV_HOTSPOT -> SetupJoinDeviceWifi(model, enabled, openLumoTv)
                 SetupStep.DEVICE_DETAILS -> {
@@ -287,6 +290,14 @@ internal fun ManualAddress(
             },
     )
     SetupButton(action, enabled && address.isNotBlank(), submit)
+}
+
+/** A Samsung TV has no PIN. Its owner answers a prompt on the TV with the TV's own remote. */
+@Composable
+private fun AllowOnTv(model: SetupModel, enabled: Boolean) {
+    Text(stringResource(R.string.samsung_allow_prompt, model.tv?.model.orEmpty()))
+    SettingsNote(stringResource(R.string.samsung_allow_help))
+    if (!model.busy) SetupButton(stringResource(R.string.try_again), enabled, model::retryAllow)
 }
 
 @Composable
