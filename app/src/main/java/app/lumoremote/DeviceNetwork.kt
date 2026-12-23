@@ -1,9 +1,10 @@
 /**
  * Selects LAN routes, locates a paired Cast receiver and sends device HTTPS requests on workers.
  * Setup can either ask Android to join a device's setup Wi-Fi for this app or notice one the user
- * joined in Wi-Fi settings; network callbacks arrive on ConnectivityManager threads. Clients stay
- * in memory. Each request owns its connection, so polling cannot lock out keys. Permission,
- * discovery and transport failures propagate to callers.
+ * joined in Wi-Fi settings; network callbacks arrive on ConnectivityManager threads. [NsdSearch]
+ * owns the LAN search and its differences between Android versions. Clients stay in memory. Each
+ * request owns its connection, so polling cannot lock out keys. Permission, discovery and
+ * transport failures propagate to callers.
  */
 package app.lumoremote
 
@@ -14,10 +15,8 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import android.net.nsd.DiscoveryRequest
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiNetworkSpecifier
+import android.os.Build
 import android.os.PatternMatcher
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -43,9 +42,14 @@ internal fun isLanIpv4(input: String): Boolean {
         first == 169 && second == 254
 }
 
+/** Android 17 put local network access behind the Nearby devices permission. */
+internal const val LOCAL_ACCESS_API = 37
+
+/** Earlier Android versions have no such permission, so the LAN is always available there. */
 internal fun Context.localAccess() =
-    checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) ==
-        PackageManager.PERMISSION_GRANTED
+    Build.VERSION.SDK_INT < LOCAL_ACCESS_API ||
+        checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+            PackageManager.PERMISSION_GRANTED
 
 internal interface SetupNetwork : DeviceTransport {
     fun deviceName(): String
@@ -71,7 +75,7 @@ internal data class DiscoveredDevice(val host: String, val name: String, val mod
 @Suppress("DEPRECATION")
 internal class DeviceNetwork(private val context: Context) : SetupNetwork {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
-    private val nsd = context.getSystemService(NsdManager::class.java)
+    private val search = NsdSearch(context)
 
     private val clients = PinnedClients<Network, SmartCastClient>()
 
@@ -247,7 +251,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         checkPermission()
         val address = InetAddress.getByName(receiver.host)
         val route = networkFor(address) ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
-        receiver.find(nsd, route)
+        receiver.find(search, route)
         checkPermission()
         val trust = context.resources.openRawResource(R.raw.cast_roots).use { roots ->
             context.resources.openRawResource(R.raw.cast_crl_root).use { revocation ->
@@ -257,44 +261,36 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         return CastChannel(trust, route, address)
     }
 
-    /** Android 17 NSD resolves all announcements together and handles foreground multicast reception. */
+    /** Collects every announcement that resolves within the budget's one shared search window. */
     override fun discover(type: WifiDevice, budget: DiscoveryBudget): List<DiscoveredDevice> {
         try {
             checkPermission()
             val found = RemoteService.forDevice(type).associateWith {
-                ConcurrentHashMap<Pair<Network?, String>, NsdServiceInfo>()
+                ConcurrentHashMap<Pair<Network?, String>, FoundService>()
             }
-            val finished = budget.listen(type) { service, failed ->
-                val results = found.getValue(service)
-                val callback = object : NsdManager.ServiceInfoCallback {
-                    override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) = failed()
+            val finished = budget.listen(type) { kind, stopped ->
+                val results = found.getValue(kind)
+                search.watch(kind.type, null, object : ServiceWatcher {
+                    override fun failed() = stopped()
 
-                    override fun onServiceInfoCallbackUnregistered() = Unit
-
-                    override fun onServiceLost() = Unit
-
-                    override fun onServiceLost(info: NsdServiceInfo) {
-                        results.remove(info.network to info.serviceName)
+                    override fun lost(name: String, network: Network?) {
+                        results.remove(network to name)
                     }
 
-                    override fun onServiceUpdated(info: NsdServiceInfo) {
-                        results[info.network to info.serviceName] = info
+                    override fun updated(service: FoundService) {
+                        results[service.network to service.name] = service
                     }
-                }
-                val request = DiscoveryRequest.Builder(service.type).build()
-                nsd.registerServiceInfoCallback(request, Runnable::run, callback)
-                AutoCloseable { nsd.unregisterServiceInfoCallback(callback) }
+                })
             }
             if (!finished) return emptyList()
             val devices = mutableMapOf<String, DiscoveredDevice>()
             for ((source, results) in found) {
-                for (info in results.values.sortedBy { it.serviceName }) {
+                for (info in results.values.sortedBy { it.name }) {
                     if (!budget.current()) return emptyList()
                     val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
-                    val name = source.label(info.port, txt, info.serviceName) ?: continue
+                    val name = source.label(info.port, txt, info.name) ?: continue
                     val model = source.advertisedModel(txt)
-                    for (address in info.hostAddresses.filterIsInstance<Inet4Address>()) {
-                        val ip = address.hostAddress?.takeIf(::isLanIpv4) ?: continue
+                    for (ip in info.addresses.filter(::isLanIpv4)) {
                         devices[ip] = DiscoveredDevice(ip, name, model.ifEmpty { devices[ip]?.model.orEmpty() })
                     }
                 }

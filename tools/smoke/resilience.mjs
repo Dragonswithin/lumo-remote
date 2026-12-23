@@ -10,7 +10,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const localNetwork = 'android.permission.ACCESS_LOCAL_NETWORK';
 
-export async function checkAccess({shell, pkg, tap, capture, ui, until}) {
+export async function checkAccess({shell, pkg, tap, capture, ui, until, api}) {
+  if (api < 37) {
+    // Android before 17 has no Nearby devices permission. Setup must search without asking.
+    await until('search without a permission request', async () => (await ui()).some(n =>
+      ['No TVs found on your network.', 'Tap your TV.'].includes(n.text)));
+    assert(!(await ui()).some(n => ['Allow nearby devices','Open app settings'].includes(n.text)));
+    console.log('PASS: no Nearby devices request before Android 17.');
+    return;
+  }
   for (let i = 0; i < 2; i++) {
     await tap('Allow nearby devices');
     await tap('Don’t allow');
@@ -385,25 +393,62 @@ export async function checkChannels({shell, ui, tap, until, capture, devices, la
 }
 
 // Check the disposable display regardless of cutout or density.
-export async function systemBars({shell, until}, visible) {
+// Android 14 and newer name the two sources statusBars and navigationBars. Android 11 to 13 call
+// them ITYPE_STATUS_BAR and ITYPE_NAVIGATION_BAR. Android 11 leaves them hidden while a swipe
+// shows the bars for a moment: the system's own policy then controls them in place of the app's
+// window. Android 10 only reports the window's flags: full screen (4) hides the status bar and
+// hide-navigation (2) the other, unless a swipe has brought that bar back (0x04000000, 0x08000000).
+export async function systemBars({shell, until, api}, visible) {
+  const bars = [['statusBars','ITYPE_STATUS_BAR'],['navigationBars','ITYPE_NAVIGATION_BAR']];
   await until('system bars visible: '+visible, async () => {
-    const sources = await shell("dumpsys window displays | grep -E 'InsetsSource .*type=(statusBars|navigationBars) '");
-    return ['statusBars','navigationBars'].every(type =>
-      sources.split('\n').some(line => line.includes('type='+type+' ') && line.includes('visible='+visible)));
+    if (api < 30) {
+      const flags = Number((await shell("dumpsys window displays | grep -o 'mLastSystemUiFlags=0x[0-9a-f]*'"))
+        .split('=').at(-1));
+      const shown = [[4,0x04000000],[2,0x08000000]]
+        .map(([hidden,transient]) => !(flags & hidden) || Boolean(flags & transient));
+      return shown.every(bar => bar === visible);
+    }
+    const state = await shell("dumpsys window displays | grep -E 'InsetsSource .*type=("+bars.flat().join('|')+
+      ") |ITYPE_(STATUS|NAVIGATION)_BAR -> '");
+    if (api === 30 && /_BAR -> [^\n]*InsetsPolicy/.test(state)) return visible;
+    return bars.every(names => state.split('\n').some(line => line.includes('InsetsSource') &&
+      names.some(type => line.includes('type='+type+' ')) && line.includes('visible='+visible)));
   });
 }
 
 // On a fresh emulator Android can show its one-time full-screen tip after the welcome screen has drawn.
 export async function dismissFullScreenTip(nodes, touch) {
-  if (!nodes.some(n => n['resource-id'] === 'com.android.systemui:id/immersive_cling_title')) return false;
-  const ok = nodes.find(n => n['resource-id'] === 'com.android.systemui:id/ok');
+  // System UI owns this tip on current Android versions. Android 10 shows it from the framework.
+  if (!nodes.some(n => n['resource-id']?.endsWith(':id/immersive_cling_title'))) return false;
+  const ok = nodes.find(n => n['resource-id']?.endsWith(':id/ok'));
   if (ok) await touch(ok);
   return true;
 }
 
+// A slow host can make Android report that one of its own apps isn't responding. Choose Wait.
+// The same dialog about Lumo Remote stays up, so the check that is waiting for a screen fails.
+export async function waitForSystemApp(nodes, touch) {
+  const notice = nodes.find(n => n.package === 'android' && /isn.t responding$/.test(n.text ?? ''));
+  if (!notice || notice.text.startsWith('Lumo Remote')) return false;
+  const wait = nodes.find(n => n.package === 'android' && n.text === 'Wait');
+  if (wait) await touch(wait);
+  return true;
+}
+
 export async function checkFullScreen(context) {
-  const {shell, ui, tap, until, pkg, devices, reveal, capture} = context;
+  const {shell, ui, tap, until, pkg, devices, reveal, capture, api} = context;
   const toggle = 'Full screen';
+  if (api < 30) {
+    // Android 10's older flags lose hidden bars at every dialog, so Lumo offers no switch there.
+    await tap('Settings');
+    await reveal('Background controls',true);
+    assert(!(await ui()).some(n => n.text === toggle),'Full screen offered on Android 10');
+    await systemBars(context,true);
+    await tap('Back to Remote');
+    await systemBars(context,true);
+    console.log('PASS: Android 10 keeps its system bars and offers no Full screen switch.');
+    return;
+  }
   const keys = devices.keys.length;
   const settings = async checked => {
     await tap('Settings');
@@ -508,7 +553,7 @@ async function checkAutoDim({adb, shell, tap, ui, capture, reveal, until, pkg}) 
 }
 
 export async function checkLayout(context) {
-  const {shell, tap, ui, capture, reveal, labelMatches, until, pkg, scrollList} = context;
+  const {shell, tap, ui, capture, reveal, labelMatches, until, pkg, scrollList, api} = context;
   await checkAutoDim(context);
   const density = Number((await shell('wm','density')).match(/\d+/g).at(-1))/160;
   const original = await shell('settings','get','system','font_scale');
@@ -561,6 +606,8 @@ export async function checkLayout(context) {
   await capture('privacy','Data stored on your phone');
   await shell('input','keyevent','BACK','BACK');
   await tap('Back to Remote');
+  // Only Android 17 and newer can take local network access away from a paired remote.
+  if (api < 37) return;
   await shell('am','force-stop',pkg);
   await shell('pm','revoke',pkg,localNetwork);
   await shell('am','start','-W','-n',pkg+'/.MainActivity');

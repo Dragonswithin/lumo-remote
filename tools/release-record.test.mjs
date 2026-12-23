@@ -9,7 +9,7 @@ const metadata = {
 };
 const badge = [
   "package: name='app.lumoremote' versionCode='7' versionName='1.0.0'",
-  "minSdkVersion:'37'",
+  "minSdkVersion:'29'",
   "targetSdkVersion:'37'",
   "application-label:'Lumo Remote'",
   "launchable-activity: name='app.lumoremote.MainActivity'  label='' icon=''",
@@ -28,7 +28,8 @@ test('rejects old IDs and launcher names even at the right version', () => {
   for (const candidate of [
     badge.replace('app.lumoremote', 'example.old'), badge.replace('Lumo Remote', 'Old Remote'),
     badge.replace("label=''", "label='Old Remote'"), badge.replace('MainActivity', 'OtherActivity'),
-    badge.replace('37', '29'), badge.replace('1.0.0', '1.4'), badge.replace("'7'", "'6'"),
+    badge.replace("'29'", "'28'"), badge.replace("'37'", "'36'"), badge.replace('1.0.0', '1.4'),
+    badge.replace("'7'", "'6'"),
     badge + '\napplication-debuggable'
   ]) assert.throws(() => identity(apk, candidate));
 });
@@ -63,6 +64,8 @@ const manifest = [
   ...['INTERNET', 'ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'ACCESS_LOCAL_NETWORK',
     'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_CONNECTED_DEVICE', 'FOREGROUND_SERVICE_MEDIA_PROJECTION',
     'POST_NOTIFICATIONS'].map(name => permission('android.permission.' + name)),
+  permission('android.permission.CHANGE_WIFI_MULTICAST_STATE') + '\n  A: android:maxSdkVersion(0x11)=36',
+  permission('android.permission.WAKE_LOCK') + '\n  A: android:maxSdkVersion(0x11)=29',
   permission(receiver), 'E: permission (line=2)', '  A: android:name(0x01)="' + receiver + '"',
   '  A: android:protectionLevel(0x09)=0x00000002',
   'E: application (line=3)', '  A: android:allowBackup(0x02)=false',
@@ -81,10 +84,14 @@ test('release permissions include only the expected platform features and signat
     assert.equal(file, 'res/renamed.xml');
     return network;
   });
-  assert.equal(policy.permissions.length, 9);
+  assert.equal(policy.permissions.length, 11);
   assert.deepEqual(policy.exported, ['app.lumoremote.MainActivity']);
   for (const changed of [
-    manifest + '\n' + permission('android.permission.CHANGE_WIFI_MULTICAST_STATE'),
+    manifest + '\n' + permission('android.permission.ACCESS_FINE_LOCATION'),
+    manifest.replace('maxSdkVersion(0x11)=36', 'maxSdkVersion(0x11)=37'),
+    manifest.replace('\n  A: android:maxSdkVersion(0x11)=36', ''),
+    manifest.replace('maxSdkVersion(0x11)=29', 'maxSdkVersion(0x11)=30'),
+    manifest.replace('\n  A: android:maxSdkVersion(0x11)=29', ''),
     manifest.replace('ACCESS_LOCAL_NETWORK', 'RECORD_AUDIO'),
     manifest.replace('0x00000002', '0x00000000'),
     manifest.replace('exported(0x10)=false', 'exported(0x10)=true'),

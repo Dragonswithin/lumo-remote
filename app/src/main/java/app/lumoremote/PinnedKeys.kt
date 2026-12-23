@@ -4,6 +4,7 @@
  */
 package app.lumoremote
 
+import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -69,7 +70,9 @@ internal fun PinnedKeys(
     web: WebsiteActions,
     website: TvPageControls?,
 ) {
-    val pins = remember(model.buttons, tvReady) { model.buttons.remotePins(tvReady) }
+    val pins = remember(model.buttons, tvReady) {
+        model.buttons.remotePins(tvReady, appCastAvailable(Build.VERSION.SDK_INT))
+    }
     if (pins.isEmpty()) {
         if (!tvReady || model.buttons.pins.isNotEmpty()) return
         val navigate = LocalRemoteNavigation.current

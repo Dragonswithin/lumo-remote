@@ -7,13 +7,16 @@ Google Cast video receiver that supports mirroring. Anyone watching the TV can s
 
 | What you want to share | How to start | Where sound plays |
 | --- | --- | --- |
-| One Android app | [Cast an app](#sharing-an-android-app) | On your phone |
+| One Android app, on Android 17 or newer | [Cast an app](#sharing-an-android-app) | On your phone |
 | A website running on your phone | [TV mode via Cast](#cast-a-website) | On the TV when the site and receiver support it |
 
 **Current input → Chromecast** opens the built-in wallpaper. It can take a few seconds to appear.
 Lumo leaves an existing cast alone. Choose **SmartCast** to open the TV’s usual home screen.
 
 ## Sharing an Android app
+
+**Cast an app** needs Android 17 or newer. Only there can Android’s prompt offer a single app and
+nothing else, so earlier versions don’t show the option.
 
 1. Open **Apps → Chromecast** and find **Cast an app**. Tap **Pin** if you want it on this remote.
 2. Tap **Cast an app**. Choose one app in Android’s prompt and approve sharing. Android asks each time.

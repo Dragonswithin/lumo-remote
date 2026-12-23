@@ -83,8 +83,11 @@ private val spaces = Regex("""\s+""")
 
 private fun CastSite.searchText() = "chromecast $name $address $keywords".lowercase()
 
-/** Build searchable text once per catalog or shortcut change, including the user's pin labels. */
-internal class AppSearch(catalog: List<ListedApp>, buttons: ShortcutList) {
+/**
+ * Build searchable text once per catalog or shortcut change, including the user's pin labels.
+ * [appCast] is false on a phone whose Android version cannot offer Cast an app.
+ */
+internal class AppSearch(catalog: List<ListedApp>, buttons: ShortcutList, private val appCast: Boolean = true) {
     private val tv: Map<ListedApp, String>
     private val saved: Map<CustomShortcut, String>
     private val suggestions: Map<CastSite, String>
@@ -125,7 +128,7 @@ internal class AppSearch(catalog: List<ListedApp>, buttons: ShortcutList) {
             tv.filter { (app, text) -> matches(text) && !(serverShown && app == jellyfinListing) }.keys.toList(),
             shortcuts,
             suggestions.filterValues(::matches).keys.toList(),
-            matches(appPicker),
+            appCast && matches(appPicker),
         )
     }
 }

@@ -1,7 +1,8 @@
 /**
  * Advertises the reachable desktop fixtures on the emulator LAN. Each device has its own
- * asynchronous registration on the main thread. The service saves nothing. A failed registration
- * stops the publisher, and stopping it releases all registrations.
+ * asynchronous registration, and every state change runs on the main thread: Android 13 and
+ * newer call back there directly, and earlier versions are forwarded to it. The service saves
+ * nothing. A failed registration stops the publisher, and stopping it releases all registrations.
  */
 package app.lumoremote.simulator;
 
@@ -51,8 +52,10 @@ public final class DiscoveryPublisher extends Service {
             wanted = visible;
             if (pending || wanted == registered) return;
             pending = true;
-            if (wanted) manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, getMainExecutor(), this);
-            else manager.unregisterService(this);
+            if (!wanted) manager.unregisterService(this);
+            else if (Build.VERSION.SDK_INT >= 33) {
+                manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, getMainExecutor(), this);
+            } else manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, this);
         }
 
         private void completed(boolean visible) {
@@ -61,10 +64,16 @@ public final class DiscoveryPublisher extends Service {
             show(wanted);
         }
 
-        @Override public void onServiceRegistered(NsdServiceInfo result) { completed(true); }
-        @Override public void onServiceUnregistered(NsdServiceInfo result) { completed(false); }
-        @Override public void onUnregistrationFailed(NsdServiceInfo result, int code) { stopSelf(); }
-        @Override public void onRegistrationFailed(NsdServiceInfo result, int code) { stopSelf(); }
+        // Before Android 13 these arrive on NsdManager's own thread.
+        private void onMain(Runnable step) {
+            if (Build.VERSION.SDK_INT >= 33) step.run();
+            else getMainExecutor().execute(step);
+        }
+
+        @Override public void onServiceRegistered(NsdServiceInfo result) { onMain(() -> completed(true)); }
+        @Override public void onServiceUnregistered(NsdServiceInfo result) { onMain(() -> completed(false)); }
+        @Override public void onUnregistrationFailed(NsdServiceInfo result, int code) { onMain(() -> stopSelf()); }
+        @Override public void onRegistrationFailed(NsdServiceInfo result, int code) { onMain(() -> stopSelf()); }
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }

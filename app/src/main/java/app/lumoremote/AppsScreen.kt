@@ -4,6 +4,7 @@
  */
 package app.lumoremote
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -35,7 +36,7 @@ internal fun AppsScreen(
     val shortcuts = rememberLazyListState()
     val page = model.page
     val directory = remember(model.listing, model.buttons) {
-        AppSearch(model.listing?.apps.orEmpty(), model.buttons)
+        AppSearch(model.listing?.apps.orEmpty(), model.buttons, appCastAvailable(Build.VERSION.SDK_INT))
     }
     val results = remember(model.query, directory) { directory.results(model.query) }
     val list =

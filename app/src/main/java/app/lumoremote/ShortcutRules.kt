@@ -126,12 +126,15 @@ internal fun ShortcutList.editShortcut(row: CustomShortcut, pin: Boolean): Short
 internal fun ShortcutList.withoutShortcut(id: String) =
     ShortcutList(pins.filterNot { it.app == id }, custom.filterNot { it.id == id })
 
-/** Apps manages every saved pin. The handset shows only usable destinations. */
-internal fun ShortcutList.remotePins(tvReady: Boolean): List<PinnedShortcut> =
+/**
+ * Apps manages every saved pin. The handset shows only usable destinations, which leaves out
+ * Cast an app on a phone whose Android version cannot offer it.
+ */
+internal fun ShortcutList.remotePins(tvReady: Boolean, appCast: Boolean = true): List<PinnedShortcut> =
     pins.filter { pin ->
         val shortcut = custom.find { it.id == pin.app }
         when (shortcut?.opens) {
-            null -> tvReady
+            null -> tvReady && (appCast || pin.app != CAST_APP_ID)
             "phone" -> webAddressError(shortcut.url) == null
             "tv" -> tvReady && webAddressError(shortcut.url) == null
             "cast" -> tvReady && shortcut.canCast

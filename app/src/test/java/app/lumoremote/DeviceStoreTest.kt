@@ -41,6 +41,15 @@ class DeviceStoreTest {
     }
 
     @Test
+    fun fullScreenStartsWithAndroid11AndKeepsTheSavedChoiceOnAndroid10() {
+        assertTrue(fullScreenAvailable(FULL_SCREEN_API))
+        assertTrue(fullScreenAvailable(37))
+        assertFalse(fullScreenAvailable(FULL_SCREEN_API - 1))
+        // The saved switch is untouched, so it applies again after an Android update.
+        assertTrue(DeviceRoster(emptyList(), null, false, null).fullScreen)
+    }
+
+    @Test
     fun fullScreenOptOutFollowsThePhoneAcrossRemotesAndRestarts() {
         val store = open()
         store.saveAutoDim(false)

@@ -26,6 +26,20 @@ class AppCastTest {
     }
 
     @Test
+    fun androidBefore17HidesThePickerAndItsPinWithoutRemovingTheSavedPin() {
+        assertTrue(appCastAvailable(APP_CAST_API))
+        assertFalse(appCastAvailable(APP_CAST_API - 1))
+        val saved = blank.toggled(CAST_APP_ID, "Watch together").toggled("42", "Films")
+        val index = AppSearch(emptyList(), saved, appCast = false)
+        for (term in listOf("", "cast an app", "watch together")) {
+            assertFalse(term, index.results(term).appPicker)
+        }
+        assertEquals(listOf("42"), saved.remotePins(true, appCast = false).map { it.app })
+        assertEquals(saved.pins, saved.remotePins(true))
+        assertEquals(listOf(CAST_APP_ID, "42"), saved.pins.map { it.app })
+    }
+
+    @Test
     fun optionalPickerPinRoundTripsOnJustOneTvAndNeverBecomesAHomeAppOrWebsite() {
         val devices = JSONArray()
         for (id in listOf("one", "two")) {

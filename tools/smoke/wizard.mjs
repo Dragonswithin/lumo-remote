@@ -8,8 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { startWizardWifi } from './wizardWifi.mjs';
 import { startPublisher } from './discovery.mjs';
 
-export async function desktopWizard({adb, shell, pkg, emulator, devices, identity, sync}) {
-  const publish = await startPublisher(adb,shell);
+export async function desktopWizard({adb, shell, pkg, emulator, devices, identity, sync, api}) {
+  const publish = await startPublisher(adb,shell,api);
   const launch = () => shell('am','start','-W','-n',pkg+'/.MainActivity');
   devices.factoryReset('tv');
   devices.factoryReset('bar');

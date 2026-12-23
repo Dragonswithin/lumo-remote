@@ -80,7 +80,8 @@ android {
     sourceSets.getByName("androidTest").assets.directories.add("../docs/reference")
     defaultConfig {
         applicationId = "app.lumoremote"
-        minSdk = 37
+        // Android 10 added the Wi-Fi request that joins a TV's or soundbar's setup network.
+        minSdk = 29
         targetSdk = 37
         versionCode = 14
         versionName = "1.3.1"

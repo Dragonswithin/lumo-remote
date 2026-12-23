@@ -5,9 +5,9 @@
 Lumo Remote is a free Android app for Vizio SmartCast TVs and compatible soundbars.
 Switch to a game console, open Jellyfin or turn down the soundbar from one screen.
 
-**[Join the Google Play test](https://lumotv.org/remote/test/)** · Needs Android 17 or newer and a Google Play account in the United States
+**[Join the Google Play test](https://lumotv.org/remote/test/)** · Needs Android 10 or newer and a Google Play account in the United States
 
-**[Download Lumo Remote for Android 17 or newer](https://github.com/Dragonswithin/lumo-remote/releases/latest/download/Lumo-Remote.apk)** · [Release notes and checksum](https://github.com/Dragonswithin/lumo-remote/releases/latest)
+**[Download Lumo Remote for Android 10 or newer](https://github.com/Dragonswithin/lumo-remote/releases/latest/download/Lumo-Remote.apk)** · [Release notes and checksum](https://github.com/Dragonswithin/lumo-remote/releases/latest)
 
 **[Check your Vizio TV model](https://dragonswithin.github.io/lumo-remote/)** · [Model guide on lumotv.org](https://lumotv.org/remote/compatibility/) · [Model list and sources](docs/tv-models.csv)
 
@@ -34,15 +34,20 @@ Aurora, Moonrise, Daylight or Evergreen and use a true black background with any
 
 **[Follow the tester steps](https://lumotv.org/remote/test/)** to install Lumo Remote from Google Play.
 Google asks for at least 12 testers who stay for 14 days in a row before the app can open to
-everyone there. You need a phone with Android 17 or newer and a Google Play account in the United
+everyone there. You need a phone with Android 10 or newer and a Google Play account in the United
 States.
 
 ## Install
 
 Download `Lumo-Remote.apk` from [GitHub Releases](https://github.com/Dragonswithin/lumo-remote/releases/latest)
-on your Android 17 or newer phone. Open the APK and follow Android’s installation prompts.
+on your Android 10 or newer phone. Open the APK and follow Android’s installation prompts.
 The same link provides updates. Install over an existing GitHub release to keep your pairings,
 shortcuts and saved settings. You can also [build from source](#build-and-verify).
+
+Lumo Remote is tested on a phone with Android 17. On Android 10 to 16 it has been checked only on
+emulators with simulated TVs and soundbars, and casting a site only on Android 15 and 16, so please
+[report what you see](docs/settings.md#feedback). **Cast an app** needs Android 17 and
+**Full screen** needs Android 11.
 
 **Switching from a debug build?** Android checks the signing certificate when installing an update.
 Before removing a build signed with a different key, [save your settings copies to a file](docs/backups.md#keep-copies-outside-lumo).
@@ -51,7 +56,7 @@ load your saved copies and reconnect any shortcuts or Jellyfin servers you used.
 
 ## First use
 
-Connect a phone running **Android 17 or newer** to your home Wi-Fi. Your TV or soundbar can use
+Connect a phone running **Android 10 or newer** to your home Wi-Fi. Your TV or soundbar can use
 Wi-Fi or Ethernet on the same network.
 If the TV is stuck on the language screen after a reset,
 [start here without a remote](docs/setup.md#set-up-a-tv-without-a-remote).
@@ -111,7 +116,7 @@ From the repository root, build a debug APK with the included Gradle wrapper.
 ./gradlew assembleDebug
 ```
 
-The APK is at `app/build/outputs/apk/debug/app-debug.apk`. It requires Android 17 (API 37) or newer.
+The APK is at `app/build/outputs/apk/debug/app-debug.apk`. It requires Android 10 (API 29) or newer.
 
 Run the unit tests, Android lint and release build, then check the diff.
 

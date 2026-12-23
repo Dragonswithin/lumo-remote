@@ -11,6 +11,7 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
 import android.os.PersistableBundle
 import androidx.core.net.toUri
 
@@ -30,7 +31,10 @@ internal fun Activity.composeFeedback(report: FeedbackReport): Boolean =
 internal fun Activity.copyFeedback(report: FeedbackReport): Boolean {
     val clipboard = getSystemService(ClipboardManager::class.java) ?: return false
     val clip = ClipData.newPlainText(getString(R.string.feedback_title), report.body)
-    clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    // Android 13 added the clipboard preview and this flag, which keeps the report out of it.
+    if (Build.VERSION.SDK_INT >= 33) {
+        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    }
     return try {
         clipboard.setPrimaryClip(clip)
         true

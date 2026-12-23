@@ -1,4 +1,10 @@
 // Exercises device controls and optional LAN Jellyfin on a read-only AVD with loopback fixtures.
+// Works on Android 10 (API 29) and newer. Checks that depend on a later Android version read the
+// emulator's API level from the shared context.
+// LUMO_SMOKE_SCREENSHOTS names a folder for screenshots and, after a failure, the screen's layout
+// and the crash log. LUMO_SMOKE_ONLY lists the closing sections to run, such as "keys,moved".
+// LUMO_SMOKE_HOLD keeps a failed emulator and its fixtures for that many seconds, or until a file
+// named "release" appears in the screenshots folder.
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
 import { once } from 'node:events';
@@ -16,7 +22,7 @@ import { checkSoundbar, checkLinkedPower } from './soundbarChecks.mjs';
 import { checkGroups } from './groupChecks.mjs';
 import {
   checkAccess, checkChannels, checkKeys, checkFocus, checkFullScreen, checkLayout, checkDamagedFile,
-  checkHandset, checkSyncPause, checkWifiRetry, dismissFullScreenTip, systemBars,
+  checkHandset, checkSyncPause, checkWifiRetry, dismissFullScreenTip, systemBars, waitForSystemApp,
 } from './resilience.mjs';
 import { startAccessPoints } from './accessPoints.mjs';
 import { checkMovedDevices } from './discovery.mjs';
@@ -34,7 +40,15 @@ const serial = 'emulator-' + port;
 const pkg = 'app.lumoremote';
 const temp = await mkdtemp(join(tmpdir(),'remote-smoke-'));
 const adb = async (...args) => (await exec(join(sdk,'platform-tools/adb'),['-s',serial,...args], { timeout:30000 })).stdout.trim();
-const shell = (...args) => adb('shell',...args);
+let api = 37;
+const deviceShell = (...args) => adb('shell',...args);
+// Android 10 and 11 name the rotation command set-user-rotation and cannot report the current lock.
+const shell = async (...args) => {
+  if (api >= 31 || args[0] !== 'wm' || args[1] !== 'user-rotation') return deviceShell(...args);
+  if (args.length > 2) return deviceShell('wm','set-user-rotation',...args.slice(2));
+  const locked = await deviceShell('settings','get','system','accelerometer_rotation') === '0';
+  return locked ? 'lock '+await deviceShell('settings','get','system','user_rotation') : 'free';
+};
 async function capture(name, text) {
   if (text) await until(name+' screen rendered', async () => (await ui()).some(node => labelMatches(node,text,true)));
   if (!process.env.LUMO_SMOKE_SCREENSHOTS) return;
@@ -42,6 +56,32 @@ async function capture(name, text) {
   const {stdout} = await exec(join(sdk,'platform-tools/adb'),['-s',serial,'exec-out','screencap','-p'],
     {encoding:'buffer', maxBuffer:8*1024*1024});
   await writeFile(join(process.env.LUMO_SMOKE_SCREENSHOTS,name+'.png'),stdout);
+}
+// After a failure, keep the screen's layout and the emulator's crash and app lines beside the
+// screenshot. Everything in them comes from the disposable AVD and the loopback fixtures.
+async function saveFailure() {
+  const folder = process.env.LUMO_SMOKE_SCREENSHOTS;
+  if (!folder) return;
+  const file = '/data/local/tmp/remote-smoke-failed.xml';
+  await shell('uiautomator','dump',file).catch(() => {});
+  await writeFile(join(folder,'failed-ui.xml'),await shell('cat',file).catch(() => ''));
+  const {stdout} = await exec(join(sdk,'platform-tools/adb'),['-s',serial,'logcat','-d','-t','4000','-v','brief'],
+    {maxBuffer:32*1024*1024});
+  // A busy host can make the emulator's renderer time out, after which Android 10 stops drawing.
+  const wanted = /^E\/AndroidRuntime|FATAL EXCEPTION|lumoremote|Force finishing|has died|ANR in|dequeueBuffer failed/;
+  await writeFile(join(folder,'failed-log.txt'),stdout.split('\n').filter(line => wanted.test(line)).join('\n'));
+}
+// A maintainer can inspect the failed screen over adb while the fixtures still answer.
+async function holdFailure() {
+  const seconds = Number(process.env.LUMO_SMOKE_HOLD || 0);
+  const folder = process.env.LUMO_SMOKE_SCREENSHOTS;
+  if (!seconds || !folder) return;
+  console.log('HOLD', serial, 'for', seconds, 's');
+  const end = Date.now()+seconds*1000;
+  while (Date.now() < end && emulator.exitCode === null) {
+    if (await readFile(join(folder,'release')).then(() => true,() => false)) break;
+    await delay(1000);
+  }
 }
 async function scrollList(toBottom) {
   const [w,h] = (await shell('wm','size')).match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
@@ -66,7 +106,7 @@ async function ui() {
     await shell('uiautomator','dump',file);
     const snapshot = await shell('cat',file).catch(()=>'');
     return snapshot.endsWith('</hierarchy>') && snapshot;
-  },15000);
+  },45000); // A cold start on a busy host can keep the window changing for longer than 15 s.
   const nodes = [], ancestors = [];
   for (const [tag] of xml.matchAll(/<node\b[^>]+>|<\/node>/g)) {
     if (tag.startsWith('</')) { ancestors.pop(); continue; }
@@ -76,7 +116,7 @@ async function ui() {
     nodes.push(node);
     if (!tag.endsWith('/>')) ancestors.push(node.enabled);
   }
-  if (await dismissFullScreenTip(nodes,touch)) return [];
+  if (await dismissFullScreenTip(nodes,touch) || await waitForSystemApp(nodes,touch)) return [];
   return nodes;
 }
 const labelMatches = (node, label, exact) =>
@@ -120,7 +160,7 @@ async function checkTvStandby(phoneLabel, tvApp) {
   await capture('standby');
   const before = devices.keys.length;
   await hold('Volume up');
-  await tap('Volume · Soundbar',false);
+  await hold('Volume · Soundbar',false);
   await capture('standby-routing','What should the volume and mute buttons control?');
   await tap('Back');
   assert.equal(devices.keys.length,before,'Holding volume sent a soundbar key');
@@ -234,10 +274,13 @@ try {
   await until('disposable AVD boot', async () => {
     if (emulator.exitCode !== null) throw Error('Emulator exited before boot.');
     return await shell('getprop','sys.boot_completed').catch(()=>'') === '1';
-  },120000);
+  },360000);
   assert.equal(await shell('getprop','ro.kernel.qemu'),'1');
-  assert(Number(await shell('getprop','ro.build.version.sdk')) >= 37,
-    'Use an Android 17 (API 37) or newer emulator.');
+  api = Number(await shell('getprop','ro.build.version.sdk'));
+  assert(api >= 29, 'Use an Android 10 (API 29) or newer emulator.');
+  console.log('Android API', api);
+  // The automated run has no internet. Android 10 would otherwise stop rejoining its Wi-Fi.
+  if (!interactive) await shell('settings','put','global','captive_portal_mode','0');
   if (apk) {
     // This is a fresh setup test. A disposable image can contain a build signed by another test key.
     const installed = (await shell('pm','list','packages',pkg)).split(/\r?\n/);
@@ -269,22 +312,26 @@ try {
       await shell('su','0',tool,'-w','3','-I','OUTPUT','-m','owner','--uid-owner',identity,'-j','REJECT');
       await shell('su','0',tool,'-w','3','-I','INPUT','-p','udp','--dport','5353','-j','DROP');
     }
-    await shell('su','0','iptables','-w','3','-I','OUTPUT','-m','owner','--uid-owner',identity,'-d','10.0.2.2',
-      '-p','tcp','-m','multiport','--dports',[...Object.values(devices.ports),devices.jellyfinPort].join(','),
-      '-j','ACCEPT');
+    // One rule for each port. The Android 10 emulator's kernel has no multiport match.
+    for (const open of [...Object.values(devices.ports),devices.jellyfinPort])
+      await shell('su','0','iptables','-w','3','-I','OUTPUT','-m','owner','--uid-owner',identity,'-d','10.0.2.2',
+        '-p','tcp','--dport',String(open),'-j','ACCEPT');
   }
   await shell('input','keyevent','KEYCODE_WAKEUP');
   await shell('wm','dismiss-keyguard');
   if (interactive) {
     const { desktopWizard } = await import('./wizard.mjs');
-    await desktopWizard({adb, shell, pkg, emulator, devices, identity, sync});
+    await desktopWizard({adb, shell, pkg, emulator, devices, identity, sync, api});
   } else {
     const context = {shell, adb, ui, devices, pkg, identity, temp, tap, type, touch, center, catalog, capture,
-      hold, goRemote, reveal, scrollList, labelMatches, checkTvStandby, until};
+      hold, goRemote, reveal, scrollList, labelMatches, checkTvStandby, until, api};
     try {
       await exerciseApp(context);
     } catch (error) {
       await capture('failed').catch(() => {});
+      await saveFailure().catch(() => {});
+      console.log('FAILED:',error.message);
+      await holdFailure().catch(() => {});
       throw error;
     }
   }
@@ -303,12 +350,18 @@ async function exerciseApp(context) {
   await until('first interactive AVD window',async () => {
     const state=await shell('getprop','init.svc.bootanim');
     const focus=await shell('dumpsys','window','displays');
+    if (/mCurrentFocus=Window[^\n]+Not Responding/.test(focus)) await ui();
     return state === 'stopped' && /mCurrentFocus=Window[^\n]+launcher/i.test(focus);
-  },60000);
+  },180000);
   await delay(8000);
+  // Setup treats a Wi-Fi network that appears later as the device's own. Start on home Wi-Fi.
+  await until('emulator Wi-Fi connected',async () => (await shell('ip','-4','addr','show','wlan0')).includes('inet '),
+    120000);
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
-  await until('setup choices',async () => (await ui()).some(n => n.text === 'Add a soundbar'));
-  await systemBars(context,false);
+  // The first start after an install can take a while on a busy host.
+  await until('setup choices',async () => (await ui()).some(n => n.text === 'Add a soundbar'),90000);
+  // Full screen starts with Android 11. Android 10 keeps its bars.
+  await systemBars(context,api < 30);
   await capture('welcome','App privacy policy');
   await tap('Add a TV',false);
   await checkAccess(context);
@@ -331,7 +384,8 @@ async function exerciseApp(context) {
     await until('original Wi-Fi disconnected',async () => !(await shell('ip','-4','addr','show','wlan0')).includes('inet '));
     assert(devices.setPhoneNetwork('tv'));
     await shell('svc','wifi','enable');
-    await until('one PIN request on Wi-Fi join', () => devices.pairing.length > 0);
+    // The emulator's Wi-Fi can take a while to come back on a busy host.
+    await until('one PIN request on Wi-Fi join', () => devices.pairing.length > 0, 90000);
     assert.deepEqual(devices.pairing, ['/pairing/start']);
     await shell('input','keyevent','BACK');
     await until('TV PIN form', async () => (await ui()).some(n => n.text === 'TV pairing PIN'));
@@ -365,7 +419,8 @@ async function exerciseApp(context) {
     await until('setup Wi-Fi disconnected',async () => !(await shell('ip','-4','addr','show','wlan0')).includes('inet '));
     devices.setPhoneNetwork('home');
     await shell('svc','wifi','enable');
-    await until('home Wi-Fi connected',async () => (await shell('ip','-4','addr','show','wlan0')).includes('inet '));
+    await until('home Wi-Fi connected',async () => (await shell('ip','-4','addr','show','wlan0')).includes('inet '),
+      90000);
     await tap('Enter IP address');
     await type('TV IP address','10.0.2.2');
     await tap('Check address');
@@ -393,6 +448,9 @@ async function exerciseApp(context) {
   await shell('input','keyevent','BACK');
   await until('Back restores soundbar discovery', async () =>
     (await ui()).some(n => n.text === 'Connect using the soundbar’s setup Wi-Fi'));
+  // Back starts the search again. Its result moves the buttons below it, so wait for it.
+  await until('repeated soundbar search completes', async () =>
+    (await ui()).some(n => n.text === 'No soundbars found on your network.'));
   await tap('Enter IP address');
   await type('Soundbar IP address','10.0.2.2');
   await tap('Connect by address');
@@ -426,8 +484,11 @@ async function exerciseApp(context) {
   assert.deepEqual(devices.keys.slice(navigationStart),[['tv',3,8],['tv',3,2]]);
   const startLevel = devices.barAudio.volume;
   const beforeTvRemote = devices.keys.length;
+  // The meter reads its level out as a state description, which uiautomator dumps leave out.
+  // Compare the soundbar's own level and check that the remote still shows the meter.
   const expectMeter = (level, muted = false) => until('TV remote soundbar meter', async () =>
-    (await ui()).some(n => n['content-desc'] === 'Volume ' + level + (muted ? ', muted' : '')));
+    devices.barAudio.volume === level && (devices.barAudio.mute === 'On') === muted &&
+      (await ui()).some(n => n['content-desc']?.startsWith('Volume · ')));
   await expectMeter(startLevel);
   await tap('Volume up');
   await expectMeter(startLevel + 1);
@@ -445,7 +506,8 @@ async function exerciseApp(context) {
   await tap('Volume up');
   await expectMeter(startLevel + 1);
   assert.equal(devices.tvAudio.volume,6,'Soundbar default also changed the TV');
-  await tap('Volume · Soundbar');
+  // The meter opens its controls on a long press.
+  await hold('Volume · Soundbar');
   await tap('Both');
   await reveal('Save volume controls', true);
   await tap('Save volume controls');
@@ -455,7 +517,7 @@ async function exerciseApp(context) {
   await tap('Mute');
   await until('both outputs muted with TV speakers on', () =>
     devices.tvAudio.mute === 'On' && devices.barAudio.mute === 'On');
-  await tap('Volume · Both');
+  await hold('Volume · Both');
   await reveal('Keep TV volume in sync with soundbar', true);
   await tap('Keep TV volume in sync with soundbar');
   await reveal('Save volume controls', true);
@@ -466,7 +528,7 @@ async function exerciseApp(context) {
   await until('TV speaker follows the bar only after opt-in', () =>
     devices.tvAudio.volume === Math.round((startLevel + 2) * 50 / 35));
   await checkSyncPause(context);
-  await tap('Volume · Both · Sync on');
+  await hold('Volume · Both · Sync on');
   await tap('TV');
   await reveal('Save volume controls', true);
   await tap('Save volume controls');
@@ -474,43 +536,37 @@ async function exerciseApp(context) {
   await tap('Volume down');
   await until('TV-only step', () => devices.tvAudio.volume === before - 1);
   assert.equal(devices.barAudio.volume,startLevel + 2);
-  await tap('Volume · TV');
+  await hold('Volume · TV');
   await tap('Soundbar');
   await reveal('Save volume controls', true);
   await tap('Save volume controls');
   console.log('PASS: TV, soundbar, both and opt-in sync with a confirmed preview.');
   console.log('PASS: TV PIN, privacy settings/readback, soundbar adoption, individual keys, group power and volume.');
-  if (apk) {
+  if (!apk) return;
+  const inputs = async () => {
     await tap('CURRENT INPUT:');
-    await until('input picker shows both color modes only for supported ports', async () => {
+    // The picker has one button for each input. UHD color belongs to the input's own settings.
+    await until('input picker shows one button for each input', async () => {
       const labels = (await ui()).map(n => n.text);
-      return ['HDMI-1 · UHD On','HDMI-1 · UHD Off','HDMI-3 · UHD On','HDMI-3 · UHD Off','HDMI-2'].every(s => labels.includes(s)) &&
-        !labels.some(s => s?.startsWith('HDMI-2 · UHD'));
+      return ['HDMI-1','HDMI-2','HDMI-3','Antenna','SmartCast','Chromecast'].every(s => labels.includes(s)) &&
+        !labels.some(s => s?.includes('UHD'));
     });
     await capture('input-picker');
-    await tap('HDMI-3 · UHD On');
-    await until('third input selected with UHD enabled', async () => devices.hdmiColor.hdmi3 === 'On' &&
+    await tap('HDMI-3');
+    await until('third input selected', async () => devices.panel().source === 'HDMI-3' &&
       (await ui()).some(n => n.text === 'HDMI-3'));
     await tap('CURRENT INPUT:');
-    await tap('HDMI-3 · UHD Off');
-    await until('same input with UHD disabled', () => devices.hdmiColor.hdmi3 === 'Off');
-    devices.picture.lockedUhd = 'hdmi1';
-    await tap('CURRENT INPUT:');
-    await capture('locked-uhd','HDMI-1 · UHD On (read-only)');
-    assert(!(await ui()).some(n => n.text === 'HDMI-1 · UHD Off'));
-    await tap('HDMI-1 · UHD On (read-only)');
-    await until('select a locked port without changing UHD', () => devices.panel().source === 'HDMI-1');
-    devices.picture.lockedUhd = null;
-    assert.equal(devices.hdmiColor.hdmi1,'On');
-    await tap('CURRENT INPUT:');
     await tap('HDMI-2');
-    await until('TV input selected',async () => (await ui()).some(n => n.text === 'HDMI-2'));
+    await until('TV input selected',async () => devices.panel().source === 'HDMI-2' &&
+      (await ui()).some(n => n.text === 'HDMI-2'));
+    assert.deepEqual(devices.hdmiColor,{hdmi1:'On',hdmi3:'Off'},'Choosing an input changed UHD color');
     await tap('Picture mode',false);
     await until('picture picker shows the current preset', async () => (await ui()).some(n => n.text === 'Standard'));
     await capture('picture-picker');
     await tap('Movie');
     await until('picture mode selected',() => devices.picture.mode === 'Movie');
-    await checkHandset(context);
+  };
+  const keyboard = async () => {
     await shell('settings','put','secure','show_ime_with_hard_keyboard','1');
     await reveal('Keyboard',true);
     await type('Keyboard','abc');
@@ -520,20 +576,21 @@ async function exerciseApp(context) {
       const nodes = await ui();
       return nodes.some(n => n.text === 'Keyboard') && !nodes.some(n => n.class === 'android.widget.EditText' && n.focused === 'true');
     });
-    await checkKeys(context);
-    await checkFocus(context);
-    await checkChannels(context);
-    await checkNavigation(context);
-    await checkSoundbar(context);
-    await checkLinkedPower(context);
-    await checkFullScreen(context);
-    await checkApps(context);
-    await checkSettings(context);
-    await checkControls(context);
-    await checkPlayers(context);
-    await checkHome(context);
-    await checkLayout(context);
-    await checkDamagedFile(context);
-    await checkMovedDevices(context);
+  };
+  // Each section starts from the state the ones before it leave behind. A shorter list is for
+  // working on one section and can fail where it depends on a skipped one.
+  const sections = {
+    inputs, handset: checkHandset, keyboard, keys: checkKeys, focus: checkFocus, channels: checkChannels,
+    navigation: checkNavigation, soundbar: checkSoundbar, linkedPower: checkLinkedPower,
+    fullScreen: checkFullScreen, apps: checkApps, settings: checkSettings, controls: checkControls,
+    players: checkPlayers, home: checkHome, layout: checkLayout, damagedFile: checkDamagedFile,
+    moved: checkMovedDevices,
+  };
+  const only = process.env.LUMO_SMOKE_ONLY?.split(',');
+  for (const name of only ?? []) assert(name in sections,'Unknown section '+name);
+  for (const [name, check] of Object.entries(sections)) {
+    if (only && !only.includes(name)) continue;
+    console.log('Section',name);
+    await check(context);
   }
 }

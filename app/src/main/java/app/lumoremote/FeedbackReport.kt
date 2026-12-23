@@ -40,7 +40,13 @@ internal class FeedbackContext(
         appendLine("Diagnostic log")
         appendLine("Lumo Remote ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
         appendLine("Android API $api")
-        appendLine(if (nearby) "Nearby devices permission granted" else "Nearby devices permission missing")
+        appendLine(
+            when {
+                api < LOCAL_ACCESS_API -> "Nearby devices permission not needed"
+                nearby -> "Nearby devices permission granted"
+                else -> "Nearby devices permission missing"
+            }
+        )
         // A manually entered model may belong to another TV. Do not attach the selected remote's results.
         if (!includesChecks(forModel)) return@buildString
         appendLine("Screen — ${scope.description}")

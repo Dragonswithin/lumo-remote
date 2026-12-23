@@ -96,17 +96,20 @@ internal class CastReceiverCheck(private val context: Context, private val audio
             override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) = Unit
         }
         val info = NsdServiceInfo().apply {
-            setNetwork(network)
+            // Android before 13 advertises on every network and reports back on its own thread.
+            if (Build.VERSION.SDK_INT >= 33) setNetwork(network)
             serviceName = "Lumo test display"
             serviceType = "_googlecast._tcp"
             port = CAST_PORT
             setAttribute("id", id)
             setAttribute("ca", "5")
         }
-        name.registerService(info, NsdManager.PROTOCOL_DNS_SD, context.mainExecutor, callback)
+        if (Build.VERSION.SDK_INT >= 33) {
+            name.registerService(info, NsdManager.PROTOCOL_DNS_SD, context.mainExecutor, callback)
+        } else name.registerService(info, NsdManager.PROTOCOL_DNS_SD, callback)
         try {
             check(registered.await(6, TimeUnit.SECONDS)) { "Test receiver registration" }
-            CastReceiver(checkNotNull(address.hostAddress), id).find(name, network)
+            CastReceiver(checkNotNull(address.hostAddress), id).find(NsdSearch(context), network)
         } finally {
             name.unregisterService(callback)
         }

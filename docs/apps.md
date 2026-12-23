@@ -62,7 +62,7 @@ Shortcuts are saved on this phone and can be used on several TVs. Unpinning remo
 from one remote. Deleting a shared shortcut also removes its pins and Home references on other TVs.
 
 For a playback timeline and seeking, use [Jellyfin setup](jellyfin.md). To share an Android app
-instead of a website, choose [Cast an app](casting.md#sharing-an-android-app).
+instead of a website, choose [Cast an app](casting.md#sharing-an-android-app) on Android 17 or newer.
 
 ## Choose what Home opens
 

@@ -239,7 +239,8 @@ you can change how Lumo works on this phone.
   brightness alone on phones without a light sensor. If you leave during a preview or the phone
   can’t save a change, the slider and Lumo’s window return to the last saved level.
 - **Full screen** hides the status and navigation bars. Swipe in from the top or bottom to see them
-  briefly. Auto dim and Full screen both start on.
+  briefly. Auto dim and Full screen both start on. Full screen needs Android 11 or newer.
+  Android 10 always shows its bars.
 - **Background controls** can keep [Home and volume sync](apps.md#background-controls) active,
   [return a TV to its last input](#return-to-the-last-input), and let the
   [phone’s volume buttons](apps.md#phone-volume-buttons) control the TV.

@@ -1,6 +1,7 @@
 /**
- * Maps saved JSON and firmware into the roster, device order, TV app restrictions and preferences.
- * Runs in memory without blocking or persisting changes. Invalid device identities are rejected.
+ * Maps saved JSON and firmware into the roster, device order, TV app restrictions and preferences,
+ * and says which Android versions offer Full screen. Runs in memory without blocking or persisting
+ * changes. Invalid device identities are rejected.
  */
 package app.lumoremote
 
@@ -96,6 +97,16 @@ internal data class RemoteDevice(
                 kind == "tv" && (!appsAllowed || homePrefersInput) && it.isNotBlank()
             }
 }
+
+/**
+ * Android 11 added the control that keeps hidden system bars hidden. Android 10's older flags
+ * bring the bars back whenever a dialog opens or Lumo loses focus, and leave them showing. Full
+ * screen therefore starts with Android 11. A saved choice is kept and applies again after an
+ * Android update.
+ */
+internal const val FULL_SCREEN_API = 30
+
+internal fun fullScreenAvailable(api: Int) = api >= FULL_SCREEN_API
 
 internal data class DeviceRoster(
     val devices: List<RemoteDevice>,

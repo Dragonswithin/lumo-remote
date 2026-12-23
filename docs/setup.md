@@ -2,7 +2,7 @@
 
 [Back to Lumo Remote](../README.md) · [Remote controls](settings.md) · [Apps and Home](apps.md) · [Backups](backups.md)
 
-Lumo connects to the device over your home network. Use an Android 17 or newer phone on Wi-Fi.
+Lumo connects to the device over your home network. Use an Android 10 or newer phone on Wi-Fi.
 Your SmartCast TV or soundbar can connect to the same router over Wi-Fi or Ethernet.
 
 [Check your Vizio TV model](https://lumotv.org/remote/compatibility/).
@@ -18,8 +18,9 @@ Only the **M60-D1** has been tested and confirmed with Lumo Remote.
 
 1. Turn on the TV or soundbar. Open Lumo and choose **Add a TV** or **Add a soundbar**.
    If you already have a remote, start in **Settings → Paired devices**.
-2. Allow **Nearby devices** so Lumo can find and control devices on your network.
-   If you previously denied access, tap **Open app settings → Permissions → Nearby devices → Allow**.
+2. On Android 17 or newer, allow **Nearby devices** so Lumo can find and control devices on your
+   network. Earlier Android versions don’t ask. If you previously denied access, tap
+   **Open app settings → Permissions → Nearby devices → Allow**.
 3. Tap your TV’s name to ask it to show a PIN. If the device is missing, tap **Search again**
    or choose **Enter IP address**. Use the address from your router’s list of connected devices.
    For a TV, tap **Show PIN on TV** after entering the address.

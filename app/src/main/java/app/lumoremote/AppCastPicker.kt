@@ -2,12 +2,14 @@
  * Opens Android's single-app consent UI and shows the stop control or connection failure in Lumo.
  * All callbacks run on main. Only the pending TV ID survives activity recreation. A cancellation,
  * changed remote or unavailable picker starts no service. No app list or capture data is stored.
+ * Android before 17 cannot limit its picker to one app, so nothing opens there.
  */
 package app.lumoremote
 
 import android.app.Activity
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -36,6 +38,7 @@ internal class AppCastPicker(
     }
 
     fun open(tv: RemoteDevice) {
+        if (Build.VERSION.SDK_INT < APP_CAST_API) return
         if (target != null || AppCastService.state.session != null || !allowed(tv.id)) return
         AppCastService.state.problem = null
         target = tv.id

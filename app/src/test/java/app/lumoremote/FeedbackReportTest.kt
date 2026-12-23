@@ -83,6 +83,16 @@ class FeedbackReportTest {
     }
 
     @Test
+    fun androidBefore17ReportsThatItHasNoNearbyDevicesPermission() {
+        val earlier = FeedbackContext(FeedbackScope.TV, true, LOCAL_ACCESS_API - 1, number).log(number).lines()
+        assertTrue("Android API 36" in earlier)
+        assertTrue("Nearby devices permission not needed" in earlier)
+        assertFalse(earlier.any { it.endsWith("granted") || it.endsWith("missing") })
+        val current = FeedbackContext(FeedbackScope.TV, false, LOCAL_ACCESS_API, number).log(number).lines()
+        assertTrue("Nearby devices permission missing" in current)
+    }
+
+    @Test
     fun unpairedOwnerCanReportFailureWithoutPairingDataOrAccess() {
         val log = RemoteDiagnostics()
         log.failed(RemoteCheck.PIN_REQUEST, SocketTimeoutException(privateText))

@@ -3,7 +3,7 @@
 [Build and verify](../README.md#build-and-verify) · [SmartCast API](smartcast.md) · [Cast implementation](cast-reference.md) · [Privacy policy](../PRIVACY.md)
 
 The Android app lives in one [Gradle module](../app/build.gradle.kts). Use the repository’s Gradle
-wrapper with JDK 21 and Android SDK Platform 37.1. The minimum phone version is Android 17 (API 37).
+wrapper with JDK 21 and Android SDK Platform 37.1. The minimum phone version is Android 10 (API 29).
 
 ## Where to look in the code
 
@@ -50,9 +50,36 @@ They require no paired hardware.
   [Soundbar tests](../app/src/test/java/app/lumoremote/SoundbarBackupsTest.kt) cover the separate
   soundbar archive. [Group tests](../app/src/test/java/app/lumoremote/DeviceGroupsTest.kt) cover
   membership and selection.
-- For device checks, use the designated physical Android 17 phone. Verify the target before running
-  any device command. The legacy scripts under `tools/smoke` can erase app data. Never run them
-  against a phone.
+- For device checks on Android 17, use the designated physical phone. Verify the target before
+  running any device command.
+- Android 10 to 16 are checked on emulators, which the phone cannot stand in for. After
+  `./gradlew assembleDebug assembleDebugAndroidTest`, run
+  `node tools/smoke/emulator.mjs AVD_NAME app/build/outputs/apk/debug/app-debug.apk`. It boots a
+  read-only AVD without a window, cuts the app off from the internet and drives it against
+  loopback SmartCast and Jellyfin simulators. The script's first lines list its options. It can
+  erase app data, so never run it against a phone, and never point an emulator at a real TV,
+  soundbar or Jellyfin server.
+- Keep the emulator's system images and AVDs in scratch under `/var/tmp` by setting `ANDROID_HOME`
+  and `ANDROID_AVD_HOME`, and delete them after the last check. Each run uses ports 7345 and 9000
+  on the host's loopback. To run two at once, start each one inside `unshare -Urn` and bring its
+  loopback up first. Such a run is offline, and Android 10 then stops rejoining Wi-Fi that has no
+  internet. The script turns that check off after boot. Saving
+  `settings put global captive_portal_mode 0` in the AVD beforehand avoids the race.
+- The emulator draws in software. On a busy host its renderer can time out
+  (`dequeueBuffer failed` in the log), and Android 10 then stops drawing the app until it is
+  reopened. The script notes that line after a failure. Run that Android version again by itself.
+  The same goes for a timing check that fails on a busy host, such as the wait after phone Home.
+  A host that runs Node at idle priority, as ananicy-cpp does, passes that priority on to the
+  emulator the script starts. `chrt -a -o -p 0 PID` puts the emulator back in the normal class.
+- `LUMO_SMOKE_ONLY=inputs,keyboard,fullScreen,home,moved` covers what differs between Android
+  versions: the input picker, the keyboard and Back key, system bars, background controls with
+  their notification, and device search. The other closing sections check features that behave
+  the same on every version, and some of them need updating to the current screens.
+- The offline casting check also runs on an emulator: install both APKs, then
+  `adb shell am instrument -w app.lumoremote.test/app.lumoremote.testing.TvPageCheck`. It needs a
+  WebView that can mute a page. The Android 15, 16 and 17 images have one. Older images stop at
+  Lumo's request to update Android System WebView, as an outdated phone would. The check counts
+  audio frames in real time, so a busy host can miss its thresholds. Run it again by itself.
 - The [read-only menu audit](smartcast.md#optional-read-only-audit) compares device permissions.
   The [picture comparison](picture-compatibility.md#repeat-the-comparison) has an optional active
   test that changes inputs and picture settings. Review its warnings first.

@@ -1,15 +1,11 @@
 /**
  * Matches one SmartCast TV to its own advertised Google Cast video receiver on the same LAN.
- * A worker waits briefly for Android NSD. Callbacks only compare service attributes and signal
+ * A worker waits briefly for [NsdSearch]. Callbacks only compare service attributes and signal
  * completion. No device names, credentials or addresses are saved. No match means no connection.
  */
 package app.lumoremote
 
 import android.net.Network
-import android.net.nsd.DiscoveryRequest
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
-import java.net.Inet4Address
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -36,22 +32,19 @@ internal class CastReceiver(val host: String, val id: String) {
         host in addresses && port == CAST_PORT && castId(advertised) == id &&
             capabilities.toUIntOrNull()?.and(1u) == 1u // VIDEO_OUT, never an audio-only route.
 
-    fun find(nsd: NsdManager, network: Network) {
+    fun find(search: NsdSearch, network: Network) {
         val signal = CountDownLatch(1)
         var matched = false
-        val callback = object : NsdManager.ServiceInfoCallback {
-            override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) = signal.countDown()
+        val watch = search.watch("_googlecast._tcp", network, object : ServiceWatcher {
+            override fun failed() = signal.countDown()
 
-            override fun onServiceInfoCallbackUnregistered() = Unit
-
-            override fun onServiceLost() = Unit
-
-            override fun onServiceUpdated(info: NsdServiceInfo) {
-                val txt = info.attributes
-                if (info.network != network) return
+            override fun updated(service: FoundService) {
+                val txt = service.attributes
+                // Android before 13 reports no network. The TV's own address still has to match.
+                if (!service.on(network)) return
                 if (matches(
-                        info.hostAddresses.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress },
-                        info.port,
+                        service.addresses,
+                        service.port,
                         txt["id"]?.toString(Charsets.US_ASCII).orEmpty(),
                         txt["ca"]?.toString(Charsets.US_ASCII).orEmpty(),
                     )
@@ -60,15 +53,13 @@ internal class CastReceiver(val host: String, val id: String) {
                     signal.countDown()
                 }
             }
-        }
-        val request = DiscoveryRequest.Builder("_googlecast._tcp").setNetwork(network).build()
-        nsd.registerServiceInfoCallback(request, Runnable::run, callback)
+        })
         try {
             if (!signal.await(3500, TimeUnit.MILLISECONDS) || !matched) {
                 unavailable(Guidance(R.string.cast_not_found))
             }
         } finally {
-            runCatching { nsd.unregisterServiceInfoCallback(callback) }
+            runCatching { watch.close() }
         }
     }
 }

@@ -1,7 +1,7 @@
 /**
  * Shares one monotonic deadline across a foreground discovery and its identity checks. Workers
- * listen to Android's already-resolved NSD updates in parallel, in a single short window. Closing
- * the screen stops the wait and discards partial results. Nothing is saved or logged.
+ * collect the services [NsdSearch] resolves for every type in parallel, in a single short window.
+ * Closing the screen stops the wait and discards partial results. Nothing is saved or logged.
  */
 package app.lumoremote
 

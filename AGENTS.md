@@ -192,12 +192,16 @@ No behaviour changes during the refactor unless Ken approves them.
 
 ## 8. Testing and verification
 
-- Use only the project owner's physical Android 17 phone for Android device testing.
-  Never use an emulator or Android Virtual Device for any project test, including
-  manual checks, instrumentation and smoke tests. Verify the target before running
-  a device command. If the phone is unavailable, leave the device check pending.
-  Never run disposable-device setup, reset or data-clearing scripts on the phone.
-- Android 17 (API 37) is the minimum for builds, device tests and published compatibility information.
+- Use the project owner's physical Android 17 phone for device tests on Android 17. Verify
+  the target before running a device command. If the phone is unavailable, leave the device
+  check pending. Never run disposable-device setup, reset or data-clearing scripts on the phone.
+- An emulator may run only the `tools/smoke` scripts and the offline instrumentation checks
+  against the loopback simulators: on Android 10 to 16, which the phone cannot run, and on
+  Android 17 as their baseline. Never point an emulator at a real TV, soundbar or Jellyfin
+  server. Keep its system images and AVDs in scratch under `/var/tmp` and delete them after
+  the last check.
+- Android 10 (API 29) is the minimum. Report which Android versions were checked on the phone,
+  which on an emulator and which not at all. Published compatibility information says the same.
 - Every pure-logic function in the domain has a JVM unit test under
   `app/src/test`, including catalog parsing, setting validation, device
   matching and removal, shortcut validation, app identification, and volume

@@ -6,8 +6,10 @@
  */
 package app.lumoremote
 
+import android.os.Build
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -231,18 +233,20 @@ internal fun KeyboardRow(keyboard: RemoteTyping, enabled: Boolean, onClosed: (()
     var sawKeyboard by remember { mutableStateOf(false) }
     // Android can cancel a pending IME show without ever reporting visible insets. Intercept Back
     // only during that gap. Once visible, the keyboard handles Back and its own predictive
-    // animation.
+    // animation. Android before 13 has no back dispatcher, so the activity's handler does it.
     if (focused && !imeVisible) {
-        val view = LocalView.current
-        DisposableEffect(view, focus) {
-            val dispatcher = view.findOnBackInvokedDispatcher()
-            val callback = OnBackInvokedCallback { focus.clearFocus() }
-            dispatcher?.registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_OVERLAY,
-                callback,
-            )
-            onDispose { dispatcher?.unregisterOnBackInvokedCallback(callback) }
-        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            val view = LocalView.current
+            DisposableEffect(view, focus) {
+                val dispatcher = view.findOnBackInvokedDispatcher()
+                val callback = OnBackInvokedCallback { focus.clearFocus() }
+                dispatcher?.registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                    callback,
+                )
+                onDispose { dispatcher?.unregisterOnBackInvokedCallback(callback) }
+            }
+        } else BackHandler { focus.clearFocus() }
     }
     SideEffect {
         if (focused && (!enabled || sawKeyboard && !imeVisible)) focus.clearFocus()

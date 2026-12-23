@@ -10,13 +10,16 @@ package app.lumoremote
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.StrictMode
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -65,7 +68,8 @@ class MainActivity : ComponentActivity() {
     private val picture by lazy { ViewModelProvider(this)[PictureScreenModel::class.java] }
     private var casting by mutableStateOf<TvPageRequest?>(null)
     private val picker = AppCastPicker(this) { target ->
-        casting == null && localAccess() && shell.roster?.current.allowsAppCast(target)
+        appCastAvailable(Build.VERSION.SDK_INT) && casting == null && localAccess() &&
+            shell.roster?.current.allowsAppCast(target)
     }
     private val platformWorker = Executors.newSingleThreadExecutor()
     private var route by mutableStateOf("remote")
@@ -108,6 +112,14 @@ class MainActivity : ComponentActivity() {
         resumeSetup = savedInstanceState?.getString("setupStep")
         interruptedSetup = savedInstanceState?.getBoolean("interruptedSetup") == true
         handleShortcut(intent)
+        // Android 15 and newer draw behind the system bars by themselves. Do the same on earlier
+        // versions, so the insets and the keyboard report the same values everywhere.
+        if (Build.VERSION.SDK_INT < 35) {
+            enableEdgeToEdge(
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+                SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            )
+        }
         setContent {
             // Keep the window black until the worker has read the saved appearance.
             val appearance = shell.roster?.appearance ?: RemoteAppearance(trueBlack = true)
@@ -206,7 +218,8 @@ class MainActivity : ComponentActivity() {
 
     private fun updateAccess() {
         lanAllowed = localAccess()
-        if (lanAllowed) return
+        // Only Android 17 and newer can refuse local network access.
+        if (lanAllowed || Build.VERSION.SDK_INT < LOCAL_ACCESS_API) return
         AppCastService.stop(this)
         RemoteMonitor.detach(this)
         stopService(Intent(this, MonitorService::class.java))
@@ -222,7 +235,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askForLan() {
-        if (localAccess()) return
+        if (Build.VERSION.SDK_INT < LOCAL_ACCESS_API || localAccess()) return
         if (settingsRequired) {
             startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
@@ -238,9 +251,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askForNotifications() {
+        // Android before 13 shows notifications without asking.
         if (
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
+            Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
         )
             requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
@@ -304,7 +319,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Screens() {
         val roster = shell.roster
-        if (roster?.fullScreen == true)
+        if (roster?.fullScreen == true && fullScreenAvailable(Build.VERSION.SDK_INT))
             DisposableEffect(window) {
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
                 val previous = bars.systemBarsBehavior

@@ -121,6 +121,8 @@ class TvPageCheck : Instrumentation() {
             tv.show()
             val link = CustomShortcut("site", "Library", address, "cast")
             tv.open(TvPage.from(ShortcutList(emptyList(), listOf(link)), link.id))
+            // An emulator image with an old WebView stops here with the app's request to update it.
+            tv.problem?.let { error(activity.getString(it)) }
             browser = tv.findViewById<ViewGroup>(android.R.id.content)!!.getChildAt(0) as WebView
             check(tv.pictureOnly && WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO))
             check(WebViewCompat.isAudioMuted(browser))

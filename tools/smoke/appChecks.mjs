@@ -286,7 +286,7 @@ export async function checkPlayers(context) {
 }
 
 export async function checkHome(context) {
-  const {devices, catalog, tap, ui, type, capture, shell, pkg, reveal, until} = context;
+  const {devices, catalog, tap, ui, type, capture, shell, pkg, reveal, until, api} = context;
   const service = async () =>
     /isForeground=true|isForeground: true/.test(await shell('dumpsys','activity','services',pkg));
   const toggle = 'Keep controls active in the background';
@@ -316,9 +316,12 @@ export async function checkHome(context) {
   await capture('home-changed','Example app 44');
   await background();
   await tap(toggle);
-  await tap('Don’t allow');
-  await reveal('Notification settings',true);
-  await capture('denied-notice','Notification settings');
+  // Android 13 added the notification request. Earlier versions start the service without it.
+  if (api >= 33) {
+    await tap('Don’t allow');
+    await reveal('Notification settings',true);
+    await capture('denied-notice','Notification settings');
+  }
   await until('background service running',service);
   await shell('input','keyevent','HOME');
   const previousLaunches = devices.launched.length;
@@ -329,7 +332,7 @@ export async function checkHome(context) {
   await reveal(toggle,true);
   await tap(toggle);
   await until('settings Stop',async () => !(await service()));
-  await shell('pm','grant',pkg,'android.permission.POST_NOTIFICATIONS');
+  if (api >= 33) await shell('pm','grant',pkg,'android.permission.POST_NOTIFICATIONS');
   await tap(toggle);
   await until('service ready',service);
   await context.goRemote();
@@ -341,12 +344,15 @@ export async function checkHome(context) {
   await tap('Allow TV apps in Lumo');
   await context.goRemote();
   await context.hold('TV Home');
-  await capture('input-background','HDMI-2');
+  // The fallback is the Home input an earlier section saved, or the TV's first input.
+  const fallback = await until('fallback Home input',async () =>
+    (await ui()).find(n => /^HDMI-\d$/.test(n.text ?? ''))?.text);
+  await capture('input-background',fallback);
   await until('Home input uses the existing service',service);
   await shell('input','keyevent','HOME');
   const count = devices.launched.length;
   devices.showSmartCastHome();
-  await until('background input replaces SmartCast',() => devices.panel().source === 'HDMI-2');
+  await until('background input replaces SmartCast',() => devices.panel().source === fallback);
   assert.equal(devices.launched.length,count,'The paused Home app launched');
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
   await catalog();

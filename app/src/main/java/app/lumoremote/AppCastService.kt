@@ -3,6 +3,7 @@
  * Service callbacks and notifications run on main. Receiver validation, control and video run on
  * dedicated workers. Stop, revocation or failure releases the projection and invalidates all work.
  * Nothing is recorded or persisted. A killed service cannot restart with a previous grant.
+ * Only [AppCastPicker] starts it, on Android 17 or newer. An earlier version stops it at once.
  */
 package app.lumoremote
 
@@ -18,6 +19,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -37,6 +39,11 @@ class AppCastService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val request = state.session
+        if (Build.VERSION.SDK_INT < APP_CAST_API) {
+            request?.let { state.finish(it) }
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         if (request == null || intent == null || request.ticket != intent.getIntExtra(TICKET, 0)) {
             if (running == null) stopSelfResult(startId)
             return START_NOT_STICKY
@@ -115,17 +122,17 @@ class AppCastService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val detail = if (request.receiving) R.string.cast_app_active else R.string.cast_app_connecting
-        return Notification.Builder(this, CHANNEL)
+        val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_monitor)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(detail))
             .setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.label_stop), stop).build())
-            .build()
+        if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        return builder.build()
     }
 
     private fun end(request: AppCastSession, reason: Guidance? = null) {

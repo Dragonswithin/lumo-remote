@@ -4,6 +4,7 @@
  */
 package app.lumoremote
 
+import android.os.Build
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -415,13 +416,14 @@ internal fun SettingsDirectory(
                     showDimLevel,
                     shell::setAutoDimLevel,
                 )
-            PreferenceSwitch(
-                stringResource(R.string.full_screen),
-                stringResource(R.string.full_screen_detail),
-                roster.fullScreen,
-                !shell.switching,
-                shell::setFullScreen,
-            )
+            if (fullScreenAvailable(Build.VERSION.SDK_INT))
+                PreferenceSwitch(
+                    stringResource(R.string.full_screen),
+                    stringResource(R.string.full_screen_detail),
+                    roster.fullScreen,
+                    !shell.switching,
+                    shell::setFullScreen,
+                )
             SettingsLink(
                 stringResource(R.string.label_background_controls),
                 { navigate("monitor/settings") },

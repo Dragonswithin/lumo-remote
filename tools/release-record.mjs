@@ -10,9 +10,14 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const expected = 'app.lumoremote';
 const platformPermissions = new Set([
   'INTERNET', 'ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'ACCESS_LOCAL_NETWORK',
+  'CHANGE_WIFI_MULTICAST_STATE', 'WAKE_LOCK',
   'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_CONNECTED_DEVICE', 'FOREGROUND_SERVICE_MEDIA_PROJECTION',
   'POST_NOTIFICATIONS',
 ].map(name => 'android.permission.' + name));
+// Permissions only older Android versions may get, with the last API level for each. Android 17
+// receives multicast for a searching app, and only Android 10 checks for a wake lock permission
+// when a cast site's display gets its first window.
+const lastApi = { CHANGE_WIFI_MULTICAST_STATE: 36, WAKE_LOCK: 29 };
 const internalReceiver = expected + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION';
 
 export function releaseOutput(metadata) {
@@ -31,7 +36,7 @@ export function identity(apk, badging) {
   const launcher = /^launchable-activity: name='([^']+)'\s+label='([^']*)'/m.exec(badging);
   if (app?.[1] !== expected || label !== 'Lumo Remote' || launcher?.[1] !== expected + '.MainActivity' ||
       (launcher[2] && launcher[2] !== label) || /^application-debuggable/m.test(badging) ||
-      !/^minSdkVersion:'37'$/m.test(badging) || !/^targetSdkVersion:'37'$/m.test(badging) ||
+      !/^minSdkVersion:'29'$/m.test(badging) || !/^targetSdkVersion:'37'$/m.test(badging) ||
       Number(app[2]) !== apk.versionCode || app[3] !== apk.versionName) {
     throw new Error('Package, launcher, SDKs or version do not match this release.');
   }
@@ -66,8 +71,11 @@ export function packagedPolicy(manifest, resources, xml) {
   const permissions = nodes.filter(node => node.startsWith('uses-permission')).map(name);
   const declared = nodes.filter(node => node.startsWith('permission '));
   const internal = permissions.includes(internalReceiver);
+  const limited = ([permission, api]) => new RegExp('android:maxSdkVersion\\([^)]*\\)=' + api + '\\b').test(
+    nodes.find(node => node.startsWith('uses-permission') && name(node) === 'android.permission.' + permission) ?? '');
   if ([...platformPermissions].some(value => !permissions.includes(value)) ||
       permissions.some(value => !platformPermissions.has(value) && value !== internalReceiver) ||
+      !Object.entries(lastApi).every(limited) ||
       declared.length !== Number(internal) ||
       internal && (name(declared[0]) !== internalReceiver ||
         !/android:protectionLevel\([^)]*\)=0x00000002\b/.test(declared[0]))) {
