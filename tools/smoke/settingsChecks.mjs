@@ -85,7 +85,7 @@ export async function checkSettings(context) {
   await shell('input','keyevent','BACK');
   devices.picture.latency = 'On';
   await tap('Motion &amp; gaming');
-  await until('inline latency guidance explains recovery at 4K RGB',async () => (await ui()).some(n =>
+  await until('inline latency guidance explains recovery from green bars',async () => (await ui()).some(n =>
     n.text.includes('green bars') && n.text.includes('Turn it back on')));
   assert((await ui()).some(n=>n.text.includes('Game Low Latency can disable')));
   await capture('latency-help');

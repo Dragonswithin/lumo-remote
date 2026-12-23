@@ -99,9 +99,10 @@ internal fun settingHelp(device: String, folder: String, name: String): Int? {
     return explanations["$prefix$folder/$name"] ?: explanations["$prefix$name"]
 }
 
-/** Explain only a device restriction. A busy screen or an unrelated draft can also disable a widget. */
+/** Explain a restriction by the device or by Lumo. A busy screen or draft can also disable a widget. */
 internal fun MenuEntry.availabilityHint(): Int? = when {
     enabled || fixed || kind == ControlKind.INFO -> null
+    lock != null -> lock
     canOpen -> R.string.inactive_menu_note
     kind == ControlKind.CHOICE && choices.isEmpty() -> R.string.no_setting_choices
     kind == ControlKind.RANGE && range()?.lastIndex == 0L -> R.string.issue_range_read_only

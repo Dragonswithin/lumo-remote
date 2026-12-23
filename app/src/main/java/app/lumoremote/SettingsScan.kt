@@ -34,7 +34,7 @@ internal fun Device.picturePreset(): String =
 internal fun Device.backupMode(): String? = try {
     picturePreset()
 } catch (failure: RemoteException) {
-    if (failure.result !in setOf("URI_NOT_FOUND", "INVALID_PARAMETER", "BLOCKED")) throw failure
+    if (!failure.notOffered) throw failure
     null
 }
 
@@ -77,9 +77,7 @@ internal fun Device.scanSettings(
         val items = try {
             menus.items(folder)
         } catch (failure: RemoteException) {
-            if (folder.isEmpty() || failure.result !in setOf("URI_NOT_FOUND", "INVALID_PARAMETER", "BLOCKED")) {
-                throw failure
-            }
+            if (folder.isEmpty() || !failure.notOffered) throw failure
             missed++
             continue
         }

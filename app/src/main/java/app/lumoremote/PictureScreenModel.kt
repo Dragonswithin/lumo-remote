@@ -153,6 +153,7 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
         val group = draftGroup
         val pick = selected
         val size = adjustment
+        val newMode = draft?.name.takeIf { name == R.string.label_adjust_custom_mode }
         if (name == R.string.label_picture || name == R.string.label_new_custom_mode) {
             work({ backend.settings.picture(id, active) { overview() } }) {
                 val prior = overview?.selection
@@ -180,14 +181,16 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
                         it.kind in listOf(ControlKind.RANGE, ControlKind.CHOICE, ControlKind.INFO)
                     }
                     .map { LocatedControl(path, it) }
+            fun guarded(row: LocatedControl) =
+                if (row.entry.name != LOW_LATENCY) row
+                else row.copy(entry = backend.settings.picture(id, active) { lockLowLatency(row.entry, newMode) })
             when (name) {
                 in pictureGroups,
                 R.string.label_adjust_custom_mode -> {
                     val root = menu("picture")
-                    val more = "picture/more_picture"
                     val all =
                         located("picture", root) +
-                            if (root.any { it.path == more }) located(more, menu(more))
+                            if (root.any { it.path == MORE_PICTURE }) located(MORE_PICTURE, menu(MORE_PICTURE))
                             else emptyList()
                     val names =
                         pictureGroups.getValue(
@@ -195,7 +198,7 @@ internal class PictureScreenModel(app: Application) : SettingsEditorModel(app) {
                         )
                     Fields(
                         current,
-                        names.mapNotNull { setting -> all.find { it.entry.name == setting } },
+                        names.mapNotNull { setting -> all.find { it.entry.name == setting } }.map(::guarded),
                     )
                 }
                 R.string.label_calibration -> {

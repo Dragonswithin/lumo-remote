@@ -52,7 +52,8 @@ open the remote or change inputs. Reopen the list to check a change made with an
 Hold **PIC** to adjust or save a mode. A trailing asterisk marks a modified preset.
 If a setting is dimmed, read the note below it and tap **Check availability** after changing
 the input, signal or mode. Some TVs lock motion and noise controls while **Game Low Latency** is on.
-See [picture compatibility and the 4K RGB warning](picture-compatibility.md#known-display-problem).
+Lumo keeps it on in Computer and custom modes on HDMI 1 to 4
+[to prevent green bars](picture-compatibility.md#known-display-problem).
 
 [Save a copy](backups.md) before resetting a mode or using **Calibration → Reset Color Tuner**.
 Check the mode name before confirming a reset or deletion. Lumo cancels if the input or mode changes.

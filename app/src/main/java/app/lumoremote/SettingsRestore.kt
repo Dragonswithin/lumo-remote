@@ -1,7 +1,8 @@
 /**
  * Applies and verifies a user-selected restore on a single worker. Before writing it compares
  * the reviewed values again and persists a recovery copy through SettingsArchive. An existing
- * mode selected for restore also gets its own recovery copy before edits. Each change uses
+ * mode selected for restore also gets its own recovery copy before edits. Only the switch itself
+ * comes first, and it can turn Game Low Latency on (see LowLatency.kt). Each change uses
  * the destination menu and a fresh hash. A confirmed missing mode is created by PictureModes.
  * A failed switch stops the restore. Stored actions and pairing data are never replayed.
  */

@@ -236,7 +236,7 @@ internal fun PictureScreen(model: PictureScreenModel, target: String, navigate: 
                         Text(stringResource(R.string.label_tv_wide_settings))
                     val key = row.folder + "/" + entry.name
                     val value = form?.changes?.get(key)
-                    val control = if (editing) entry.copy(value = value) else entry
+                    val control = if (editing && entry.lock == null) entry.copy(value = value) else entry
                     SettingControl(
                         "tv",
                         row.folder,

@@ -32,6 +32,8 @@ internal data class MenuEntry(
     val allowEmpty: Boolean = false,
     @param:androidx.annotation.StringRes val valueLabel: Int? = null,
     val ip: IpSettings? = null,
+    /** Why Lumo itself locks this row. The TV would accept a change. */
+    @param:androidx.annotation.StringRes val lock: Int? = null,
 ) {
     val titleResource
         get() =

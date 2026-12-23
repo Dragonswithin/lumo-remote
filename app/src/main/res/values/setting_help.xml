@@ -71,7 +71,7 @@
     <string name="help_factory_reset">Erases all settings, apps and sign-ins, and the pairing with this remote, which then needs setting up again.</string>
     <string name="help_film_mode">Detects movies shot at 24 frames per second and shows them with the right cadence.</string>
     <string name="help_flat_test_pattern">Shows an even grey screen at the chosen brightness, for calibration or checking screen uniformity.</string>
-    <string name="help_game_low_latency">Reduces input lag. Turning this on can disable motion smoothing and noise reduction. At 4K and 60 Hz with RGB, some TVs show green bars or a split picture when this is off. Turn it back on to restore the picture.</string>
+    <string name="help_game_low_latency">Reduces input lag. Turning this on can disable motion smoothing and noise reduction. On HDMI 1 to 4, some TVs show green bars or a split picture in Computer or custom modes when this is off. Turn it back on to restore the picture.</string>
     <string name="help_gamma">How quickly the picture brightens from black. Higher numbers look darker and deeper (for a dark room). Lower numbers look brighter (for a bright room).</string>
     <string name="help_hidden_network_info">Joins a Wi-Fi network that does not broadcast its name.</string>
     <string name="help_hdmi_color">Full UHD Color can enable 4K at 60 Hz on this HDMI port. Changing it may briefly interrupt the picture. Switching inputs in Lumo keeps this setting.</string>

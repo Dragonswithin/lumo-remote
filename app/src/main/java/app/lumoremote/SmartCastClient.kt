@@ -18,6 +18,10 @@ class RemoteException(message: String, val result: String? = null) : Exception(m
     /** The device does not know this phone's key (any more), so only a new pairing helps. */
     val needsPairing
         get() = result == "REQUIRES_PAIRING" || result == "AUTH_TOKEN_INVALID" || result == "UNAUTHORIZED"
+
+    /** The device lacks this menu or setting, or doesn't offer it right now. */
+    val notOffered
+        get() = result == "URI_NOT_FOUND" || result == "INVALID_PARAMETER" || result == "BLOCKED"
 }
 
 class SmartCastClient(

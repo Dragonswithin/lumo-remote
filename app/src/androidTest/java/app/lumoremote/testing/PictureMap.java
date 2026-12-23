@@ -15,6 +15,7 @@ import app.lumoremote.AdvertisedSetting;
 import app.lumoremote.ControlKind;
 import app.lumoremote.Device;
 import app.lumoremote.DeviceMenusKt;
+import app.lumoremote.LowLatencyKt;
 import app.lumoremote.MenuEntry;
 import app.lumoremote.Menus;
 import app.lumoremote.PictureModes;
@@ -254,6 +255,8 @@ public final class PictureMap extends Instrumentation {
         JSONObject low = before.getJSONObject(LOW);
         String original = low.getString("value");
         if (!toggle || !canChange(low) || !("On".equals(original) || "Off".equals(original))) return;
+        // Lumo refuses Off here, so the test could neither take that reading nor restore it.
+        if (LowLatencyKt.needsLowLatency(tv, originalName)) return;
         String other = original.equals("On") ? "Off" : "On";
         try {
             latency(input, expected, other);

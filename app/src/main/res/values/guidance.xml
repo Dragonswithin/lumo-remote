@@ -123,6 +123,7 @@
     <string name="issue_name_unconfirmed">The device didn’t confirm the new input name.</string>
     <string name="issue_paired_devices">The TV did not report its paired mobile devices.</string>
     <string name="issue_mode_switch">The TV did not switch to the selected picture mode.</string>
+    <string name="issue_low_latency_off">The picture mode changed, but the TV left Game Low Latency off. Turn it on if you see green bars.</string>
     <string name="issue_mode_not_listed">The TV has not listed the new mode.</string>
     <string name="issue_save_disabled">The TV has Save disabled for this preset. Change a picture level and try again.</string>
     <string name="issue_input_changed">The TV input changed during the save.</string>

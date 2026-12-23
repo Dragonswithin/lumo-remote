@@ -430,6 +430,8 @@ private fun RestoreSummary(report: RestoreReport, done: () -> Unit) {
         if (report.problems.isNotEmpty()) {
             item { Text(stringResource(R.string.backup_failures)) }
             items(report.problems) { SettingsNote(valueName(it)) }
+            if (report.problems.any { it.path == "$MORE_PICTURE/$LOW_LATENCY" && it.value.equals("Off", true) })
+                item { SettingsNote(stringResource(R.string.locked_low_latency)) }
         }
     }
 }

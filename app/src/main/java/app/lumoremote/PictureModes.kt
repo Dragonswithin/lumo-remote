@@ -1,7 +1,8 @@
 /**
  * Reads and edits picture modes on workers. The TV stores its modes. Each write is verified. If a
  * save fails, restoration is attempted and any incomplete rollback is reported. Restoring a
- * missing mode can temporarily use one selected level when the TV requires an edited preset.
+ * missing mode can temporarily use one selected level when the TV requires an edited preset. After
+ * a mode change, the rule in LowLatency.kt can turn Game Low Latency back on.
  */
 package app.lumoremote
 
@@ -20,6 +21,19 @@ internal fun JSONObject.picturePresets(): List<String> {
         if (!safeDeviceText(name)) return emptyList()
         name
     }
+}
+
+private val cachedPresets = ConcurrentHashMap<Endpoint, List<String>>()
+
+/** The TV's factory presets, kept in memory after the first successful read. */
+internal fun Device.picturePresets(): List<String> {
+    val key = peer.copy(auth = null)
+    cachedPresets[key]?.let {
+        return it
+    }
+    val found = (value(INFO) as JSONObject).picturePresets()
+    if (found.isNotEmpty()) cachedPresets[key] = found
+    return found
 }
 
 private fun canonical(value: Any?) = value.toString().removeSuffix("*").lowercase()
@@ -68,23 +82,23 @@ internal class PictureModes(
 
     fun current() = selection(input(), modes().opt("VALUE"))
 
-    private fun presets(): List<String> {
-        val key = device.peer.copy(auth = null)
-        cachedPresets[key]?.let {
-            return it
-        }
-        val found = (device.value(INFO) as JSONObject).picturePresets()
-        if (found.isNotEmpty()) cachedPresets[key] = found
-        return found
-    }
-
     fun overview(): PictureOverview {
         val items = menus.browse("picture")
         val mode = items.find { it.name == "picture_mode" }?.value
         val selected = selection(input(), mode)
         val tools =
             if (items.any { it.path == EDIT_MODES }) menus.browse(EDIT_MODES) else emptyList()
-        return PictureOverview(items, tools, presets(), selected)
+        return PictureOverview(items, tools, device.picturePresets(), selected)
+    }
+
+    /**
+     * Locks Game Low Latency where [Menus.change] refuses to turn it off. [newMode] names a draft,
+     * which becomes a custom mode. A row that is off stays usable, because On repairs the picture.
+     */
+    fun lockLowLatency(row: MenuEntry, newMode: String?): MenuEntry {
+        if (!row.enabled || newMode == null && !row.value.equals("On", true)) return row
+        if (!device.needsLowLatency(newMode ?: device.picturePreset())) return row
+        return row.copy(enabled = false, value = "On", lock = R.string.locked_low_latency)
     }
 
     private fun settle(check: (JSONObject) -> Boolean): JSONObject? {
@@ -100,7 +114,10 @@ internal class PictureModes(
         item.getJSONArray("ELEMENTS").values().any { canonical(it) == canonical(name) }
 
     @JvmOverloads
-    fun select(name: String, beforeWrite: (String) -> Unit = {}): String {
+    fun select(name: String, beforeWrite: (String) -> Unit = {}): String =
+        switchTo(name, beforeWrite).also { menus.ensureLowLatency(it) }
+
+    private fun switchTo(name: String, beforeWrite: (String) -> Unit): String {
         val item = modes()
         val target =
             item.getJSONArray("ELEMENTS").values().singleOrNull { canonical(it) == canonical(name) }
@@ -127,7 +144,7 @@ internal class PictureModes(
                 else -> unavailable(Guidance(R.string.issue_unknown_mode_action))
             }
         if (delete) {
-            val builtIn = presets()
+            val builtIn = device.picturePresets()
             requireInput(builtIn.isNotEmpty()) { Guidance(R.string.issue_mode_action) }
             requireInput(builtIn.none { canonical(it) == canonical(value) }) {
                 Guidance(R.string.issue_built_in_mode)
@@ -152,7 +169,7 @@ internal class PictureModes(
                 if (delete) !listed(it, value) else it.getString("VALUE") == value.removeSuffix("*")
             }
                 ?: unavailable(Guidance(R.string.issue_tv_readback))
-        return result.getString("VALUE")
+        return result.getString("VALUE").also { menus.ensureLowLatency(it) }
     }
 
     fun resetTuner(confirmed: PictureContext) {
@@ -185,7 +202,7 @@ internal class PictureModes(
             action.wire.string("TYPE") != "T_ACTION_V1"
         ) null else writable(action.wire)
     } catch (failure: RemoteException) {
-        if (failure.result !in setOf("URI_NOT_FOUND", "INVALID_PARAMETER", "BLOCKED")) throw failure
+        if (!failure.notOffered) throw failure
         null
     }
 
@@ -231,7 +248,7 @@ internal class PictureModes(
             }
         }
         return values.sortedBy {
-            it.name !in listOf("auto_brightness_control", "game_low_latency", "clear_action")
+            it.name !in listOf("auto_brightness_control", LOW_LATENCY, "clear_action")
         }
     }
 
@@ -248,7 +265,7 @@ internal class PictureModes(
             changes.size <= 64 &&
                 changes.keys.all {
                     '/' in it &&
-                        it.substringBeforeLast('/') in listOf("picture", "picture/more_picture")
+                        it.substringBeforeLast('/') in listOf("picture", MORE_PICTURE)
                 }
         ) {
             Guidance(R.string.issue_picture_adjustments)
@@ -260,8 +277,11 @@ internal class PictureModes(
             Guidance(R.string.issue_new_mode_changed)
         }
         requireInput(!listed(start, name)) { Guidance(R.string.issue_duplicate_mode) }
+        requireInput(!changes["$MORE_PICTURE/$LOW_LATENCY"].equals("Off", true) || !device.needsLowLatency(name)) {
+            Guidance(R.string.locked_low_latency)
+        }
         val base = draft.base
-        requireInput(presets().any { canonical(it) == canonical(base) }) {
+        requireInput(device.picturePresets().any { canonical(it) == canonical(base) }) {
             Guidance(R.string.issue_mode_base)
         }
         val attempted = mutableListOf<Edit>()
@@ -285,7 +305,7 @@ internal class PictureModes(
             val destination = if (saved) name else original
             if (attempted.isEmpty() && canonical(active) == canonical(destination)) return true
             if (saved && canonical(active) == canonical(name)) {
-                if (attempted.isNotEmpty()) select(base) { checkSelection(it, name) }
+                if (attempted.isNotEmpty()) switchTo(base) { checkSelection(it, name) }
             } else checkSelection(active, base)
             var complete = true
             for (edit in attempted.asReversed()) {
@@ -303,7 +323,7 @@ internal class PictureModes(
                 }
             }
             onInput()
-            select(destination) { checkSelection(it, base) }
+            switchTo(destination) { checkSelection(it, base) }
             return complete
         }
         fun incomplete(saved: Boolean): Nothing {
@@ -315,6 +335,7 @@ internal class PictureModes(
         var saveSent = false
         var failure: Exception? = null
         try {
+            // This also turns Game Low Latency on in the preset, so no undo below has to write Off.
             select(base) { checkSelection(it, original) }
             val prepared = edits(changes, restoring)
             if (prepared.isNotEmpty()) {
@@ -361,6 +382,9 @@ internal class PictureModes(
                 Guidance(R.string.issue_mode_switch)
             }
         }
+        runCatching { menus.ensureLowLatency(name) }.onFailure {
+            throw ModeSaved(guidance(R.string.saved_check_setting, name, settingLabel(LOW_LATENCY, "")))
+        }
         return verify(name, attempted)
     }
 
@@ -389,9 +413,5 @@ internal class PictureModes(
                 )
         }
         return name
-    }
-
-    companion object {
-        private val cachedPresets = ConcurrentHashMap<Endpoint, List<String>>()
     }
 }

@@ -2,6 +2,7 @@
  * Reads and verifies advertised SmartCast settings on a worker. Network setup uses dedicated
  * device adapters. TV controls require a live entry and respect hidden flags. A hidden HDMI
  * color value stays readable. Terms stay read-only. No persistence. Reports rejected readbacks.
+ * Refuses to turn Game Low Latency off where the rule in LowLatency.kt needs it.
  */
 package app.lumoremote
 
@@ -357,6 +358,9 @@ internal class Menus(val device: Device, private val kind: String) {
             else value
         val target = settingValue(wanted.toString(), merged)
         if (current.get("VALUE") == target) return target
+        if (kind == "tv" && path == MORE_PICTURE && name == LOW_LATENCY && target.toString().equals("Off", true)) {
+            requireInput(!device.needsLowLatency(device.picturePreset())) { Guidance(R.string.locked_low_latency) }
+        }
         beforeWrite(current.get("VALUE"))
         device.modify(endpoint, current, target)
         val actual = leaf().get("VALUE")

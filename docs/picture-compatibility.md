@@ -17,13 +17,24 @@ interrupts the picture. The cause remains unknown and results can vary by TV.
 
 ## Known display problem
 
-**If you see green bars or a split picture at 4K and 60 Hz with RGB, check Game Low Latency.**
-On the tested TV, turning it off caused the image to split or shift, with green bars and a magenta
-artifact. Turning it back on restored the picture. The TV accepted both settings, so a successful
-command alone can’t tell you whether the picture looks right.
+**If you see green bars or a split picture from a computer, turn Game Low Latency on.** On the tested
+TV, turning it off split or shifted the image and added green bars when all of these applied:
 
-This happened during an earlier display test. The [preset comparison](#picture-controls-by-preset)
-used 1080p and did not repeat the 4K test.
+- The signal came in on HDMI 1, 2, 3 or 4.
+- The picture mode was Computer or a custom mode based on it.
+- The source sent RGB or YCbCr 4:4:4, as computers normally do.
+
+The resolution made no difference. HDMI 5, Standard mode and a signal with 4:2:0 color looked normal.
+Turning the setting back on restored the picture. The TV accepted and confirmed both values, so a
+successful command alone can’t tell you whether the picture looks right.
+
+**Lumo keeps Game Low Latency on in Computer and custom modes on HDMI 1 to 4.** The TV reports neither
+the color format nor the preset a custom mode came from, so this covers every custom mode there. A
+custom mode has one value for all inputs. If you choose one that was saved with the setting off, for
+example on HDMI 5, Lumo turns it back on. It can’t prevent changes made with another remote. HDMI 5,
+SmartCast and the other factory presets have no such limit.
+
+The [preset comparison](#picture-controls-by-preset) recorded settings, not the picture.
 
 ## HDMI signal checks
 
@@ -119,7 +130,8 @@ For an **active test**, start on the HDMI port you intend to test with a stable 
 Use its identifier in place of `HDMI_ID`. The first run stays on that input. The second one
 switches to SmartCast and back. Run them separately and check restoration after each. Do not
 change the video signal, switch inputs manually or stop the test halfway through. The test will
-reject a source without an explicit preset or latency action. It skips unavailable controls.
+reject a source without an explicit preset or latency action. It skips unavailable controls and
+leaves latency alone [where Lumo keeps it on](#known-display-problem).
 Changing Game Low Latency can leave a `*` next to a preset even after restoring its value.
 
 ```sh

@@ -100,6 +100,7 @@ class PictureAndWifiTest {
                         listOf(mode)
                     }
                     "picture" -> listOf(mode, level)
+                    "more_picture" -> emptyList()
                     "color_calibration" -> listOf(tool(RESET_TUNER).put("ENABLED", tunerEnabled))
                     RESET_TUNER -> {
                         if (method == "PUT") {
