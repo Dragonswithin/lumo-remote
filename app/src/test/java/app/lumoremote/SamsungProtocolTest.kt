@@ -135,6 +135,20 @@ class SamsungProtocolTest {
     }
 
     @Test
+    fun descriptionNamesASamsungTvAndRefusesAnythingElse() {
+        val reply =
+            """{"device":{"type":"Samsung SmartTV","name":" Den TV ","modelName":"QN00TEST",
+               "wifiMac":"02:00:5e:10:00:ff","TokenAuthSupport":"true"},"name":"Den TV"}"""
+        assertEquals(SamsungInfo("Den TV", "QN00TEST", "02:00:5e:10:00:ff"), SamsungProtocol.info(reply))
+        val wired = """{"device":{"type":"Samsung SmartTV","modelName":"QN00TEST","wifiMac":"none"}}"""
+        assertEquals(SamsungInfo("", "QN00TEST", null), SamsungProtocol.info(wired))
+        for (other in listOf("not json", "{}", """{"device":{"type":"Samsung SmartTV","modelName":" "}}""",
+            """{"device":{"type":"Other TV","modelName":"X1"}}""")) {
+            assertThrows(RemoteException::class.java) { SamsungProtocol.info(other) }
+        }
+    }
+
+    @Test
     fun wakePacketRepeatsTheHardwareAddressSixteenTimes() {
         val packet = SamsungProtocol.wakePacket("02:00:5e:10:00:ff")
         assertEquals(102, packet.size)

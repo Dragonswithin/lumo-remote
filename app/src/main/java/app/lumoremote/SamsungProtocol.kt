@@ -14,6 +14,9 @@ import org.json.JSONObject
 /** One app from the TV's own list. Web apps and built-in apps start in different ways. */
 internal data class SamsungApp(val id: String, val name: String, val deepLink: Boolean)
 
+/** What a TV says about itself before pairing. The hardware address is what a wake-up packet needs. */
+internal data class SamsungInfo(val name: String, val model: String, val mac: String?)
+
 internal enum class SamsungKeyAction(val wire: String) {
     CLICK("Click"),
     PRESS("Press"),
@@ -128,6 +131,25 @@ internal object SamsungProtocol {
             "ed.installedApp.get" -> SamsungEvent.Apps(apps(data))
             else -> SamsungEvent.Other(name.take(64))
         }
+    }
+
+    /** Reads the TV's own description. Anything without a Samsung model number is refused. */
+    fun info(reply: String): SamsungInfo {
+        val device =
+            try {
+                JSONObject(reply).optJSONObject("device")
+            } catch (_: JSONException) {
+                null
+            }
+        val model = device?.optString("modelName").orEmpty().trim()
+        if (device == null || model.isEmpty() || !device.optString("type").startsWith("Samsung")) {
+            throw RemoteException("Device is not a Samsung TV.")
+        }
+        return SamsungInfo(
+            device.optString("name").trim().take(MAX_NAME_CHARS),
+            model.take(MAX_NAME_CHARS),
+            device.optString("wifiMac").takeIf(MAC::matches),
+        )
     }
 
     /** Six bytes of 0xFF, then the TV's hardware address sixteen times. */

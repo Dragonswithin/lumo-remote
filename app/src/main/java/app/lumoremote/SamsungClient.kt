@@ -1,17 +1,24 @@
 /**
- * Opens a Samsung TV's remote channel on the LAN network selected by DeviceNetwork: a TLS socket
- * through [PinnedTls] to the TV's encrypted port, then a [WebSocket] for [SamsungProtocol]
- * messages. Calls block a worker. The first connection waits while the TV shows its Allow prompt,
- * so the caller chooses the timeout. DeviceStore owns the saved pin and token; nothing is
- * persisted here. Network, certificate and device errors propagate, and a refusal by the TV is a
- * [RemoteException] with the result UNAUTHORIZED.
+ * Talks to a Samsung TV on the LAN network selected by DeviceNetwork. It reads the TV's
+ * description over HTTPS and opens the remote channel: a TLS socket through [PinnedTls] to the
+ * TV's encrypted port, then a [WebSocket] for [SamsungProtocol] messages. It also sends the
+ * wake-up packet, a broadcast that needs no connection. Calls block a worker. The first channel
+ * waits while the TV shows its Allow prompt, so the caller chooses the timeout. DeviceStore owns
+ * the saved pin and token; nothing is persisted here. Network, certificate and device errors
+ * propagate, and a refusal by the TV is a [RemoteException] with the result UNAUTHORIZED.
  */
 package app.lumoremote
 
 import android.net.Network
 import java.io.Closeable
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.Socket
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
 
 /** An accepted connection. One worker reads events while others may send commands. */
@@ -43,6 +50,22 @@ internal class SamsungClient(private val host: String, pin: String?, private val
     val seenFingerprint: String?
         get() = tls.seenFingerprint
 
+    /** The TV's description, which needs no token. Setup uses it to recognise a Samsung TV. */
+    fun info(timeoutMs: Int): SamsungInfo {
+        val url = URL("https", host, SamsungProtocol.PORT, "/api/v2/")
+        val connection = network.openConnection(url, Proxy.NO_PROXY) as HttpsURLConnection
+        connection.instanceFollowRedirects = false
+        connection.sslSocketFactory = tls.socketFactory
+        connection.hostnameVerifier = tls.hostnameVerifier
+        connection.connectTimeout = timeoutMs
+        connection.readTimeout = timeoutMs
+        if (connection.responseCode != 200) throw RemoteException("Device returned an error.")
+        val reply = connection.inputStream.use {
+            it.limited(MAX_INFO_BYTES) { RemoteException("Device reply exceeded expected size.") }
+        }
+        return SamsungProtocol.info(reply.toString(Charsets.UTF_8))
+    }
+
     /** [name] is what the TV shows in its Allow prompt. A null [token] asks the TV for one. */
     fun open(name: String, token: String?, timeoutMs: Int): SamsungChannel {
         val plain = network.socketFactory.createSocket()
@@ -72,8 +95,20 @@ internal class SamsungClient(private val host: String, pin: String?, private val
         }
     }
 
-    private companion object {
-        const val CONNECT_TIMEOUT_MS = 4000
-        const val MAX_EVENTS_BEFORE_ANSWER = 16
+    companion object {
+        private const val CONNECT_TIMEOUT_MS = 4000
+        private const val MAX_EVENTS_BEFORE_ANSWER = 16
+        private const val MAX_INFO_BYTES = 64 * 1024
+        private const val WAKE_PORT = 9
+
+        /** Asks a sleeping TV to turn on. A broadcast gets no answer, so success is unknown. */
+        fun wake(network: Network, mac: String) {
+            val packet = SamsungProtocol.wakePacket(mac)
+            DatagramSocket().use { socket ->
+                network.bindSocket(socket)
+                socket.broadcast = true
+                socket.send(DatagramPacket(packet, packet.size, InetAddress.getByName("255.255.255.255"), WAKE_PORT))
+            }
+        }
     }
 }

@@ -2,7 +2,8 @@
 
 These rules govern all work in this repository. The goal is a small, safe and
 complete phone remote for Vizio SmartCast TVs and soundbars, built for public
-release. It must be LAN-first, fast, free of telemetry, and clean, with no dead
+release. Samsung TVs on the home network are being added as a second kind of TV;
+`docs/development.md` holds that roadmap. It must be LAN-first, fast, free of telemetry, and clean, with no dead
 or duplicated code.
 When a rule conflicts with a convenient shortcut, the rule wins. If a rule
 blocks the work, stop and ask Ken.
@@ -14,8 +15,8 @@ exactly one owner:
 
 | Layer | Owner | Responsibility |
 |---|---|---|
-| Transport | `SmartCastClient`, `DeviceNetwork` | Pinned HTTPS, LAN network selection, discovery |
-| Device domain | `DeviceSetup`, `Menus`, `PictureModes`, `Soundbar`, `VolumeControls`, `Shortcuts`, `Jellyfin`, `Catalog` | SmartCast behaviour, one concern per class |
+| Transport | `SmartCastClient`, `SamsungClient`, `WebSocket`, `PinnedTls`, `DeviceNetwork` | Pinned HTTPS and WebSocket connections, LAN network selection, discovery |
+| Device domain | `DeviceSetup`, `Menus`, `PictureModes`, `Soundbar`, `VolumeControls`, `Shortcuts`, `Jellyfin`, `Catalog`, `SamsungProtocol` | SmartCast and Samsung behaviour, one concern per class |
 | State | `DeviceStore` | The only reader and writer of `remote.json` |
 | Presentation state | Kotlin ViewModels | Validates UI input, calls the domain and picks the worker queue |
 | Shell | `MainActivity`, `MonitorService` | Hosting, permissions, lifecycle |
@@ -87,8 +88,10 @@ No behaviour changes during the refactor unless Ken approves them.
 
 - **Device trust:** keep certificate pinning in the TLS handshake. The
   first-contact (unpinned) connection is allowed only during pairing and
-  soundbar setup. Never weaken `PinningTrustManager` or accept a changed
-  certificate without the user removing and re-adding the device.
+  soundbar setup. Never weaken `PinnedTls` or accept a changed
+  certificate without the user removing and re-adding the device. A SmartCast
+  request never goes to another maker's TV: `PairedDevice.connect` and
+  `DeviceNetwork` both refuse it.
 - **Secrets:** TV auth tokens and the Jellyfin API key stay in app-private
   storage. Never log, display, export or send them anywhere except their own
   device or server. Keep `allowBackup="false"` and the data-extraction
@@ -100,6 +103,8 @@ No behaviour changes during the refactor unless Ken approves them.
   Explain what crosses the LAN unencrypted before use. The Jellyfin setup
   screen warns that its key travels unencrypted over HTTP. SmartCast device
   control, the catalog, artwork and custom-shortcut icons stay HTTPS-only.
+  Samsung TV control stays on the TV's encrypted WebSocket port. Its unencrypted
+  port is not used.
 - **TV page browser:** `TvPageDisplay` hosts the app's only WebView, for a page the user casts.
   It loads HTTPS only, keeps documents on the saved site and stays muted on the handset.
   Accept only fixed-size audio frames from the saved HTTPS origin's main frame and, for
@@ -175,10 +180,13 @@ No behaviour changes during the refactor unless Ken approves them.
   input is a PC or which apps the user has.
 - **Naming:** the app is **Lumo Remote**. Use that name in the launcher label,
   the in-app title, the name the TV shows during pairing, the notification and
-  the docs. Use "Vizio" only as a compatibility note, never as part of the
+  the docs. Use "Vizio" and "Samsung" only as compatibility notes, never as part of the
   brand. The store title is "Lumo Remote for SmartCast", and the
   tagline is "Full control. No ads, no trackers, open source." Use no Vizio
   logos and no name derived from "Vizio".
+- **Samsung:** the naming rules for Vizio apply to Samsung as well. Use no
+  Samsung logos and no name derived from "Samsung", and never imply that Samsung
+  made or endorses the app. Lumo uses no SmartThings cloud and no Samsung account.
 - **App ID:** `applicationId`, `namespace` and the Kotlin package are all
   `app.lumoremote`. That ID is permanent after the first store release. Change
   it only with Ken's approval. No personal brand or domain belongs in an ID,
