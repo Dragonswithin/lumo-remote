@@ -1,12 +1,14 @@
 /**
  * Defines the messages of a Samsung TV's remote channel on the home network: the channel address
  * with the phone's name and token, key, typing and app commands, the events the TV sends back,
- * and the wake-up packet. Pure and in memory. The values follow published open-source clients
- * and are not yet confirmed on a TV. Unreadable or oversized input raises [RemoteException] or
+ * which of them answer a connection request, and the wake-up packet. In memory, and only the wait
+ * for that answer can block. The values follow published open-source clients and are not yet
+ * confirmed on a TV. Unreadable or oversized input raises [RemoteException] or
  * [IllegalArgumentException]. Nothing is saved or logged, and the token never leaves the caller.
  */
 package app.lumoremote
 
+import java.net.SocketTimeoutException
 import java.util.Base64
 import org.json.JSONException
 import org.json.JSONObject
@@ -15,7 +17,7 @@ import org.json.JSONObject
 internal data class SamsungApp(val id: String, val name: String, val deepLink: Boolean)
 
 /** What a TV says about itself before pairing. The hardware address is what a wake-up packet needs. */
-internal data class SamsungInfo(val name: String, val model: String, val mac: String?)
+internal data class SamsungInfo(val name: String, val model: String, val mac: String?, val standby: Boolean = false)
 
 internal enum class SamsungKeyAction(val wire: String) {
     CLICK("Click"),
@@ -30,6 +32,9 @@ internal sealed interface SamsungEvent {
     /** The TV's owner chose Deny, or removed this phone from the TV's list. */
     data object Unauthorized : SamsungEvent
 
+    /** The TV ended the request itself: nobody chose Allow, it is asleep, or it takes no phone remotes. */
+    data object TimedOut : SamsungEvent
+
     data class Failed(val message: String) : SamsungEvent
 
     data class Apps(val apps: List<SamsungApp>) : SamsungEvent
@@ -43,6 +48,7 @@ internal object SamsungProtocol {
     const val PORT = 8002
     private const val CHANNEL = "/api/v2/channels/samsung.remote.control"
     private const val MAX_APPS = 500
+    private const val MAX_EVENTS_BEFORE_ANSWER = 16
     private const val MAX_NAME_CHARS = 200
     private val TOKEN = Regex("[0-9A-Za-z_-]{1,128}")
     private val APP_ID = Regex("[0-9A-Za-z._-]{1,128}")
@@ -127,10 +133,35 @@ internal object SamsungProtocol {
             "ms.channel.connect" ->
                 SamsungEvent.Connected(data?.optString("token")?.takeIf(TOKEN::matches))
             "ms.channel.unauthorized" -> SamsungEvent.Unauthorized
+            "ms.channel.timeOut" -> SamsungEvent.TimedOut
             "ms.error" -> SamsungEvent.Failed(data?.optString("message").orEmpty().take(MAX_NAME_CHARS))
             "ed.installedApp.get" -> SamsungEvent.Apps(apps(data))
             else -> SamsungEvent.Other(name.take(64))
         }
+    }
+
+    /**
+     * Reads messages until the TV accepts this phone. The TV may first report other remotes or its
+     * own state. The result code UNANSWERED means that the TV was reached and let nobody in.
+     */
+    fun awaitAccepted(receive: () -> String?): SamsungEvent.Connected {
+        repeat(MAX_EVENTS_BEFORE_ANSWER) {
+            val text =
+                try {
+                    receive() ?: throw RemoteException("Device closed the connection.")
+                } catch (_: SocketTimeoutException) {
+                    throw RemoteException("Device did not answer the connection request.", "UNANSWERED")
+                }
+            when (val event = event(text)) {
+                is SamsungEvent.Connected -> return event
+                SamsungEvent.Unauthorized -> throw RemoteException("Device refused this phone.", "UNAUTHORIZED")
+                SamsungEvent.TimedOut -> throw RemoteException("Device ended the connection request.", "UNANSWERED")
+                is SamsungEvent.Failed -> throw RemoteException("Device reported an error.")
+                is SamsungEvent.Apps,
+                is SamsungEvent.Other -> Unit
+            }
+        }
+        throw RemoteException("Device did not answer the connection request.")
     }
 
     /** Reads the TV's own description. Anything without a Samsung model number is refused. */
@@ -149,6 +180,7 @@ internal object SamsungProtocol {
             device.optString("name").trim().take(MAX_NAME_CHARS),
             model.take(MAX_NAME_CHARS),
             device.optString("wifiMac").takeIf(MAC::matches),
+            device.optString("PowerState").equals("standby", ignoreCase = true),
         )
     }
 

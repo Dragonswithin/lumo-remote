@@ -66,6 +66,7 @@ internal fun Throwable.userMessage(): Guidance =
                 needsPairing -> Guidance(R.string.issue_pair_again)
                 result == "INVALID_PARAMETER" -> Guidance(R.string.issue_choice_rejected)
                 result == "BUSY" || result == "BLOCKED" -> Guidance(R.string.issue_device_busy)
+                result == "UNANSWERED" -> Guidance(R.string.samsung_not_let_in)
                 else -> Guidance(R.string.issue_device_declined)
             }
         is CertificateException,

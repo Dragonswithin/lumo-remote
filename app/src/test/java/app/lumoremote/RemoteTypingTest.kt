@@ -10,10 +10,12 @@ import org.junit.Test
 class RemoteTypingTest {
     private var enabled = true
     private val sends = mutableListOf<Pair<String, Int>>()
+    private val fields = mutableListOf<String>()
     private val replies = ArrayDeque<(Guidance?) -> Unit>()
     private val keyboard =
-        RemoteTyping({ enabled }) { text, back, done ->
+        RemoteTyping({ enabled }) { (text, back, field), done ->
             sends += text to back
+            fields += field
             replies.addLast(done)
         }
 
@@ -38,6 +40,29 @@ class RemoteTypingTest {
         assertEquals("" to 1, sends.last())
         complete()
         assertTrue(replies.isEmpty())
+    }
+
+    /** A Samsung TV replaces its whole field, so an earlier field's text must never come back. */
+    @Test
+    fun theWholeFieldIsReportedAndStartsEmptyInEachSession() {
+        keyboard.edit("abdc")
+        complete()
+        keyboard.edit("abcd")
+        complete()
+        keyboard.erase()
+        complete()
+        keyboard.finish()
+        keyboard.edit("x")
+        complete()
+        keyboard.edit("xy")
+        complete(Guidance(R.string.typing_length))
+        keyboard.edit("z")
+        complete()
+        assertEquals(listOf("abdc", "abcd", "abc", "x", "xy", "z"), fields)
+        // Backspace in an empty field reaches text the TV already had. There is nothing left to show.
+        keyboard.finish()
+        keyboard.erase()
+        assertEquals("", fields.last())
     }
 
     @Test

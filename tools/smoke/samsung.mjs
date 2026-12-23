@@ -39,7 +39,7 @@ function takeFrames(buffer, onFrame) {
 }
 
 export async function startSamsung(tls, port = 8002) {
-  const keys = [], typed = [], launched = [], names = [];
+  const keys = [], typed = [], launched = [], names = [], readings = [];
   const tokens = new Set();
   const waiting = [];
   const sockets = new Set();
@@ -47,9 +47,14 @@ export async function startSamsung(tls, port = 8002) {
   const info = {device: {type:'Samsung SmartTV', name:'Test Samsung TV', modelName:'QN00TEST', wifiMac:'02:00:5e:10:00:ff',
     TokenAuthSupport:'true', PowerState:'on'}, name:'Test Samsung TV', version:'2.0.25'};
   const server = (tls ? https : http).createServer(tls ?? {}, (req, res) => {
-    if (req.method === 'GET' && req.url === '/api/v2/') return res.setHeader('Content-Type','application/json').end(JSON.stringify(info));
+    if (req.method === 'GET' && req.url === '/api/v2/') {
+      readings.push(req.socket.remotePort);
+      return res.setHeader('Content-Type','application/json').end(JSON.stringify(info));
+    }
     res.statusCode = 404; res.end();
   });
+  // Longer than the app waits between two readings, even on a busy host.
+  server.keepAliveTimeout = 60000;
 
   function serve(socket, token) {
     const send = (event, data) => socket.write(textFrame(JSON.stringify(data === undefined ? {event} : {event, data})));
@@ -60,7 +65,9 @@ export async function startSamsung(tls, port = 8002) {
       send('ms.channel.connect', {id:'fixture', clients:[], ...(fresh ? {token:fresh} : {})});
     };
     const refuse = () => { send('ms.channel.unauthorized'); socket.end(Buffer.from([0x88, 0])); };
-    if (granted || decision === 'allow') accept();
+    // Owners report this from a set whose update stopped taking phone remotes. It asks nobody.
+    if (decision === 'block') send('ms.channel.timeOut');
+    else if (granted || decision === 'allow') accept();
     else if (decision === 'deny') refuse();
     else waiting.push(allowed => allowed ? accept() : refuse());
     let pending = Buffer.alloc(0), message = [];
@@ -106,8 +113,10 @@ export async function startSamsung(tls, port = 8002) {
   await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
   return {
     port: server.address().port, keys, typed, launched, names, info,
+    // The phone's port for each reading of the description. One port means one shared connection.
+    readings,
     tokens: () => [...tokens],
-    // 'allow', 'deny' or 'wait'. While waiting, answer() plays the owner's choice on the TV.
+    // 'allow', 'deny', 'block' or 'wait'. While waiting, answer() plays the owner's choice on the TV.
     prompt(mode) { decision = mode; },
     answer(allowed) { waiting.splice(0).forEach(decide => decide(allowed)); },
     pending: () => waiting.length,

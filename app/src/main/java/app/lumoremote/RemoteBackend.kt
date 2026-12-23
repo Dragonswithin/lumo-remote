@@ -5,7 +5,8 @@
  * selected volume route. Selecting a source leaves per-port settings alone. A monitor session checks
  * the saved route and runs Home through a cancellable transport. Power, restart and input changes here
  * tell LastInput, which may return the TV to its last input. The monitor's InputRecovery keeps its
- * tracking across sessions. Firmware and validation errors propagate.
+ * tracking across sessions. A Samsung TV's keys, typing and power go to [SamsungRemote], and none
+ * of the SmartCast paths here accept one. Firmware and validation errors propagate.
  */
 package app.lumoremote
 
@@ -31,10 +32,30 @@ internal class RemoteBackend(context: Context) {
     private val net = DeviceNetwork(context)
     private val store = DeviceStore(context, ::devicesChanged)
 
+    private val samsung = SamsungRemote({ net.samsung(it) }, net::deviceName, store::saveSamsungToken)
+
     private fun devicesChanged() {
         net.retainPairings(store.pooledEndpoints())
+        samsung.retain(store.samsungTvs())
         RemoteMonitor.changed()
     }
+
+    private fun samsungTv(target: String) = selection(target).row("tv")
+
+    fun samsungPower(target: String) = samsung.power(samsungTv(target))
+
+    /** Power on is a wake-up packet to the TV's hardware address. Every other key goes down the channel. */
+    fun samsungKey(target: String, key: String) {
+        val tv = samsungTv(target)
+        if (key != "power-on") return samsung.press(tv, key)
+        val mac = store.snapshot().rows("devices").first { it.string("id") == tv.id }.string("mac")
+        requireInput(mac.isNotEmpty()) { Guidance(R.string.samsung_no_wake) }
+        samsung.wake(tv, mac)
+    }
+
+    fun samsungType(target: String, text: String) = samsung.type(samsungTv(target), text)
+
+    fun samsungLeave(id: String) = samsung.release(id)
 
     val screens = ScreenRequests(store)
     val tvApps = TvAppAccess(store, net)

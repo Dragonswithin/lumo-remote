@@ -56,6 +56,21 @@ test('the Allow prompt can wait, be denied, and a forgotten phone is asked again
   } finally { await tv.close(); }
 });
 
+test('a TV that takes no phone remotes ends the request without asking, even for a known phone', async () => {
+  const tv = await startSamsung(null, 0);
+  try {
+    const known = connect(tv);
+    const token = (await known.next()).data.token;
+    known.socket.close();
+    tv.prompt('block');
+    for (const phone of [connect(tv), connect(tv, token)]) {
+      assert.deepEqual(await phone.next(), {event: 'ms.channel.timeOut'});
+      phone.socket.close();
+    }
+    assert.equal(tv.pending(), 0);
+  } finally { await tv.close(); }
+});
+
 test('keys, typing, the app list and launches are recorded, and unknown methods get an error', async () => {
   const tv = await startSamsung(null, 0);
   try {

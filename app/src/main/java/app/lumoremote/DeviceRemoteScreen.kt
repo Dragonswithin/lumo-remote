@@ -1,7 +1,7 @@
 /**
- * Fits the selected remote and its key guide to the safe window on the UI thread. Layout,
- * gestures and drafts are transient. The ViewModel handles blocking work, saved changes,
- * commands and errors.
+ * Fits the selected remote and its key guide to the safe window on the UI thread. A Samsung TV
+ * gets [SamsungRemoteControls] and its own model. Layout, gestures and drafts are transient. The
+ * ViewModels handle blocking work, saved changes, commands and errors.
  */
 package app.lumoremote
 
@@ -35,6 +35,7 @@ import kotlin.math.abs
 internal fun DeviceRemoteScreen(
     roster: DeviceRoster,
     model: DeviceRemoteModel,
+    samsung: SamsungRemoteModel,
     shell: RemoteShellModel,
     navigate: (String) -> Unit,
     web: WebsiteActions,
@@ -87,7 +88,7 @@ internal fun DeviceRemoteScreen(
                 ) {
                     RemoteHeader(title, roster, shell, model)
                     StatusMessage(shell.message)
-                    StatusMessage(model.message)
+                    StatusMessage(if (selected?.smartCast == false) samsung.message else model.message)
                     when {
                         shell.switching -> Text(stringResource(R.string.label_switching_remote))
                         all -> GroupControls(roster, model, shell::selectGroup) { navigate("groups") }
@@ -95,6 +96,10 @@ internal fun DeviceRemoteScreen(
                             Button(onClick = { navigate("welcome") }) {
                                 Text(stringResource(R.string.label_set_up_a_remote))
                             }
+                        // A Samsung TV has its own model and a smaller remote.
+                        !selected.smartCast ->
+                            if (samsung.target == selected.id) SamsungRemoteControls(samsung, selected, layout)
+                            else Text(stringResource(R.string.label_loading_remote))
                         model.target != selected.id ->
                             Text(stringResource(R.string.label_loading_remote))
                         selected.kind == "tv" -> {
@@ -143,13 +148,16 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
         val device = roster.current
         val arrows = multiple && fitsHeaderArrows(maxWidth, LocalDensity.current.fontScale, device != null)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { navigate("apps") }, enabled = !shell.switching) {
-                Icon(
-                    painterResource(R.drawable.remote_apps),
-                    stringResource(R.string.shortcut_apps),
-                    tint = litInk,
-                )
-            }
+            // The Apps page lists a SmartCast TV's catalog. For a Samsung TV its place stays empty.
+            if (device?.smartCast == false) Spacer(Modifier.size(48.dp))
+            else
+                IconButton(onClick = { navigate("apps") }, enabled = !shell.switching) {
+                    Icon(
+                        painterResource(R.drawable.remote_apps),
+                        stringResource(R.string.shortcut_apps),
+                        tint = litInk,
+                    )
+                }
             if (arrows)
                 HeaderArrow(
                     stringResource(R.string.label_previous_remote),
@@ -247,10 +255,15 @@ private fun HeaderArrow(description: String, rotation: Float, enabled: Boolean, 
 }
 
 @Composable
-internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) {
+internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) =
+    PowerKey(model.power, model.changingPower, model.checkingPower, tv, model::togglePower)
+
+/** One power key for every kind of remote. The caller supplies the state and the action. */
+@Composable
+internal fun PowerKey(power: DevicePower, changing: Boolean, checking: Boolean, tv: Boolean, toggle: () -> Unit) {
     val device = stringResource(if (tv) R.string.device_tv else R.string.device_soundbar)
     val label =
-        when (model.power) {
+        when (power) {
             DevicePower.ON -> stringResource(if (tv) R.string.label_turn_off else R.string.label_standby)
             DevicePower.OFF -> stringResource(if (tv) R.string.label_turn_on else R.string.label_wake)
             DevicePower.UNKNOWN ->
@@ -258,7 +271,7 @@ internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) {
                 else stringResource(R.string.label_check_power)
         }
     val tint =
-        when (model.power) {
+        when (power) {
             DevicePower.ON -> MaterialTheme.colorScheme.secondary
             DevicePower.OFF -> MaterialTheme.colorScheme.error
             DevicePower.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -266,21 +279,21 @@ internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         RoundKey(
             stringResource(R.string.power_action, device, label),
-            !model.changingPower,
-            model::togglePower,
+            !changing,
+            toggle,
             44.dp,
             modifier = Modifier.shortTapOnly(),
         ) {
-            if (model.changingPower || model.checkingPower)
+            if (changing || checking)
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else RemoteIcon(R.drawable.remote_power, tint)
         }
-        if (model.power != DevicePower.ON)
+        if (power != DevicePower.ON)
             Text(
                 when {
-                    model.changingPower -> stringResource(R.string.label_waiting)
-                    model.checkingPower -> stringResource(R.string.label_checking)
-                    model.power == DevicePower.OFF ->
+                    changing -> stringResource(R.string.label_waiting)
+                    checking -> stringResource(R.string.label_checking)
+                    power == DevicePower.OFF ->
                         stringResource(if (tv) R.string.device_power_off else R.string.label_standby)
                     else -> stringResource(R.string.label_unknown)
                 },

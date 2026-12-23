@@ -134,7 +134,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     val screenButton = ScreenButton(main)
 
     val keyboard =
-        RemoteTyping({ kind == "tv" && !powerOnly && !tvControlsLocked }) { text, back, done ->
+        RemoteTyping({ kind == "tv" && !powerOnly && !tvControlsLocked }) { (text, back), done ->
             val id = target
             usedRemote()
             run(

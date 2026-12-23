@@ -9,9 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+/** One change to send: [backspaces], then [text]. [field] is everything typed since the field opened. */
+internal data class TypedEdit(val text: String, val backspaces: Int, val field: String)
+
 internal class RemoteTyping(
     private val enabled: () -> Boolean,
-    private val send: (String, Int, (Guidance?) -> Unit) -> Unit,
+    private val send: (TypedEdit, (Guidance?) -> Unit) -> Unit,
 ) {
     private class Draft {
         var text by mutableStateOf("")
@@ -78,7 +81,7 @@ internal class RemoteTyping(
             val extra = draft.backspaces.coerceAtMost(MAX_TYPED_CHARS - replace)
             val next = if (extra == draft.backspaces) wanted else ""
             sending = true
-            send(next.drop(same), replace + extra) { failure ->
+            send(TypedEdit(next.drop(same), replace + extra, next)) { failure ->
                 if (pending.firstOrNull() !== draft) return@send
                 if (failure != null) {
                     clear()

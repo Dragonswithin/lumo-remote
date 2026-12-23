@@ -44,6 +44,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private val shell by lazy { ViewModelProvider(this)[RemoteShellModel::class.java] }
     private val remote by lazy { ViewModelProvider(this)[DeviceRemoteModel::class.java] }
+    private val samsung by lazy { ViewModelProvider(this)[SamsungRemoteModel::class.java] }
     private val feedback by lazy { ViewModelProvider(this)[FeedbackModel::class.java] }
     private val setup by lazy { ViewModelProvider(this)[SetupModel::class.java] }
     private val volumeSettings by lazy { ViewModelProvider(this)[VolumeSettingsModel::class.java] }
@@ -207,6 +208,7 @@ class MainActivity : ComponentActivity() {
         inForeground = false
         shell.leave()
         remote.leave()
+        samsung.leave()
         super.onStop()
     }
 
@@ -366,7 +368,9 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(dimmer, dimLevel) { dimmer?.show(dimLevel, false) }
         val row = roster.current
         val id = roster.selected.orEmpty()
-        val tv = row?.kind == "tv"
+        // A Samsung TV has its own remote model and none of the SmartCast pages below.
+        val samsungTv = row?.smartCast == false
+        val tv = row?.kind == "tv" && !samsungTv
         val sharing = AppCastService.state.session
         LaunchedEffect(sharing, id, row?.appsAllowed, lanAllowed) {
             if (sharing?.active == true && (!lanAllowed || !row.allowsAppCast(sharing.target))) {
@@ -399,10 +403,11 @@ class MainActivity : ComponentActivity() {
         val observePower =
             fullRemote || row != null && (page == "settings" || backupPage?.kind == row.kind) ||
                 tv && (page == "apps" || page in tvSettingsPages)
-        LaunchedEffect(id, row?.kind, row?.volume, inForeground, fullRemote, observePower, lanAllowed) {
-            if (inForeground && observePower && lanAllowed)
+        LaunchedEffect(id, row?.kind, row?.volume, inForeground, fullRemote, observePower, lanAllowed, samsungTv) {
+            if (inForeground && observePower && lanAllowed && !samsungTv)
                 remote.enter(id, row?.kind.orEmpty(), row?.volume, powerOnly = !fullRemote)
             else remote.leave()
+            if (inForeground && fullRemote && lanAllowed && samsungTv) samsung.enter(id) else samsung.leave()
         }
         // Retain editor state during the power check on resume, until the route or device changes.
         val settings =
@@ -498,7 +503,7 @@ class MainActivity : ComponentActivity() {
                     card = true,
                 ) {
                     NearbyAccess(
-                        if (tv) stringResource(R.string.device_tv)
+                        if (tv || samsungTv) stringResource(R.string.device_tv)
                         else if (row != null) stringResource(R.string.nearby_soundbar)
                         else stringResource(R.string.nearby_devices),
                         settingsRequired,
@@ -520,7 +525,7 @@ class MainActivity : ComponentActivity() {
                     back = { navigate("remote") },
                     card = true,
                 ) {
-                    val pairedTvs = roster.devices.filter { it.kind == "tv" }
+                    val pairedTvs = roster.devices.filter { it.kind == "tv" && it.smartCast }
                     Text(
                         stringResource(
                             if (pairedTvs.isEmpty()) R.string.apps_add_tv_help else R.string.label_apps_need_tv
@@ -674,7 +679,7 @@ class MainActivity : ComponentActivity() {
                     { level, preview -> dimmer?.show(level, preview) },
                     ::navigate,
                 )
-            else -> DeviceRemoteScreen(roster, remote, shell, ::navigate, web, website)
+            else -> DeviceRemoteScreen(roster, remote, samsung, shell, ::navigate, web, website)
         }
     }
 

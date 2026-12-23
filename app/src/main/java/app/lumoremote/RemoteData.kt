@@ -95,7 +95,7 @@ internal data class RemoteDevice(
         get() = maker == DeviceMaker.VIZIO
 
     val appsAllowed
-        get() = kind == "tv" && appsEnabled && !termsPending
+        get() = kind == "tv" && smartCast && appsEnabled && !termsPending
 
     /** The input Home goes to: the fallback of a restricted TV, or one chosen over SmartCast. */
     val returnInput
@@ -143,10 +143,11 @@ internal data class DeviceRoster(
             return devices.singleOrNull { it.kind == "soundbar" && it.id == id }
         }
 
+    /** The SmartCast TV that background controls watch. A Samsung TV has none of them. */
     val activeTv: RemoteDevice?
         get() {
             val members = groupTarget?.members.orEmpty()
-            return devices.singleOrNull { it.kind == "tv" && (selected == it.id || it.id in members) }
+            return devices.singleOrNull { it.kind == "tv" && it.smartCast && (selected == it.id || it.id in members) }
         }
 
     fun adjacentRemote(next: Boolean): String? {

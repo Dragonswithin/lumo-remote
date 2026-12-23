@@ -2,9 +2,10 @@
  * Selects LAN routes, locates a paired Cast receiver and sends device HTTPS requests on workers.
  * Setup can either ask Android to join a device's setup Wi-Fi for this app or notice one the user
  * joined in Wi-Fi settings; network callbacks arrive on ConnectivityManager threads. [NsdSearch]
- * owns the LAN search and its differences between Android versions. Clients stay in memory. Each
- * request owns its connection, so polling cannot lock out keys. Permission, discovery and
- * transport failures propagate to callers.
+ * owns the LAN search and its differences between Android versions. Clients stay in memory. Saved
+ * devices of both makes reuse theirs through [PinnedClients], which lets Android keep connections
+ * open. Each request owns its connection, so polling cannot lock out keys. Permission, discovery
+ * and transport failures propagate to callers.
  */
 package app.lumoremote
 
@@ -81,8 +82,10 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
     private val search = NsdSearch(context)
 
     private val clients = PinnedClients<Network, SmartCastClient>()
+    private val samsungClients = PinnedClients<Network, SamsungClient>()
+    private val pools = listOf(clients, samsungClients)
 
-    fun retainPairings(current: Map<Endpoint, String>) = clients.retainPairings(current)
+    fun retainPairings(current: Map<Endpoint, String>) = pools.forEach { it.retainPairings(current) }
 
     /** One passive observer on the process-wide backend. Route selection also prunes on each use. */
     fun watchNetworks() {
@@ -92,7 +95,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
             .build()
         runCatching {
             connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
-                override fun onLost(network: Network) = clients.lost(network)
+                override fun onLost(network: Network) = pools.forEach { it.lost(network) }
             })
         }
     }
@@ -108,7 +111,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
             val caps = connectivity.getNetworkCapabilities(network)
             caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
                 caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
-        }.also(clients::retainNetworks)
+        }.also { networks -> pools.forEach { it.retainNetworks(networks) } }
 
     fun localAddress(host: String) = lanNetworks().any { network ->
         connectivity.getLinkProperties(network)?.linkAddresses?.any { it.address.hostAddress == host } == true
@@ -252,17 +255,23 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         return input
     }
 
-    override fun samsung(host: String, pin: String?): SamsungTv {
+    private fun lanRoute(host: String): Network {
         checkPermission()
-        val route =
-            networkFor(InetAddress.getByName(host)) ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
-        return SamsungClient(host, pin, route)
+        return networkFor(InetAddress.getByName(host))
+            ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
+    }
+
+    /** Setup's own client. Cancelling its wait must not end the channel of an open remote. */
+    override fun samsung(host: String, pin: String?): SamsungTv = SamsungClient(host, pin, lanRoute(host))
+
+    /** A saved Samsung TV. Its power readings share one connection. */
+    fun samsung(device: Endpoint): SamsungTv {
+        val route = lanRoute(device.host)
+        return samsungClients.get(device, route) { SamsungClient(device.host, device.pin, route) }
     }
 
     fun castChannel(receiver: CastReceiver): CastChannel {
-        checkPermission()
-        val address = InetAddress.getByName(receiver.host)
-        val route = networkFor(address) ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
+        val route = lanRoute(receiver.host)
         receiver.find(search, route)
         checkPermission()
         val trust = context.resources.openRawResource(R.raw.cast_roots).use { roots ->
@@ -270,7 +279,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
                 CastTrust(roots, revocation)
             }
         }
-        return CastChannel(trust, route, address)
+        return CastChannel(trust, route, InetAddress.getByName(receiver.host))
     }
 
     /** Collects every announcement that resolves within the budget's one shared search window. */

@@ -1,6 +1,7 @@
 /**
  * Owns remote.json, handset preferences, legacy migrations and the phone pairing ID. Access on
- * workers. Each paired TV row also keeps its screen-off request and its saved last input.
+ * workers. Each paired TV row also keeps its screen-off request and its saved last input. A Samsung
+ * TV row keeps its maker, token and hardware address.
  * Startup rejects unreadable data without exposing it or writing a partial migration. Edits are
  * serialized and published only after a successful atomic write.
  */
@@ -199,6 +200,20 @@ internal class DeviceStore(
     }
 
     @Synchronized fun snapshot() = state.copyJson()
+
+    @Synchronized
+    fun samsungTvs() =
+        state.rows("devices").map(PairedDevice::read).filter { it.maker == DeviceMaker.SAMSUNG }
+            .associate { it.id to it.endpoint }
+
+    /** A Samsung TV may hand out a new token when Lumo reconnects. */
+    fun saveSamsungToken(id: String, token: String) {
+        update { state ->
+            state.rows("devices")
+                .firstOrNull { it.string("id") == id && it.string("maker") == DeviceMaker.SAMSUNG.saved }
+                ?.put("auth", token)
+        }
+    }
 
     @Synchronized
     fun pooledEndpoints() = state.rows("devices").associate { row ->

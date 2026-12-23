@@ -57,7 +57,7 @@ internal class TvPageDisplay(
     private val characters by lazy { KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD) }
 
     val keyboard =
-        RemoteTyping({ ready }) { text, back, done ->
+        RemoteTyping({ ready }) { (text, back), done ->
             val view = browser
             val events =
                 if (text.isEmpty()) emptyArray() else characters.getEvents(text.toCharArray())

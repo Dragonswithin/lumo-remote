@@ -5,7 +5,8 @@
  * wake-up packet, a broadcast that needs no connection. Calls block a worker. The first channel
  * waits while the TV shows its Allow prompt, so the caller chooses the timeout. DeviceStore owns
  * the saved pin and token; nothing is persisted here. Network, certificate and device errors
- * propagate, and a refusal by the TV is a [RemoteException] with the result UNAUTHORIZED.
+ * propagate. A TV that refuses the phone, or lets nobody in, raises the [RemoteException] that
+ * [SamsungProtocol.awaitAccepted] describes.
  */
 package app.lumoremote
 
@@ -21,17 +22,25 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
 
-/** An accepted connection. One worker reads events while others may send commands. */
+/** An accepted connection. One thread reads events while others may send commands. */
+internal interface SamsungLink : Closeable {
+    /** The token to save: a new one from the TV, or the one this connection was opened with. */
+    val token: String?
+
+    fun send(command: String)
+
+    /** The next event, or null once the TV has closed the channel. It waits as long as that takes. */
+    fun next(): SamsungEvent?
+}
+
 internal class SamsungChannel(
     private val socket: Socket,
     private val messages: WebSocket,
-    /** The token to save: a new one from the TV, or the one this connection was opened with. */
-    val token: String?,
-) : Closeable {
-    fun send(command: String) = messages.send(command)
+    override val token: String?,
+) : SamsungLink {
+    override fun send(command: String) = messages.send(command)
 
-    /** The next event, or null once the TV has closed the channel. */
-    fun next(): SamsungEvent? = messages.receive()?.let(SamsungProtocol::event)
+    override fun next(): SamsungEvent? = messages.receive()?.let(SamsungProtocol::event)
 
     override fun close() {
         messages.close()
@@ -51,6 +60,12 @@ internal interface SamsungTv {
 
     /** Ends a wait in [pair] from another thread. It only closes a socket, so any thread may call it. */
     fun cancel()
+
+    /** [name] is what the TV shows in its Allow prompt. A null [token] asks the TV for one. */
+    fun open(name: String, token: String?, timeoutMs: Int): SamsungLink
+
+    /** Asks a sleeping TV to turn on. A broadcast gets no answer, so success is unknown. */
+    fun wake(mac: String)
 }
 
 internal class SamsungClient(private val host: String, pin: String?, private val network: Network) : SamsungTv {
@@ -82,15 +97,26 @@ internal class SamsungClient(private val host: String, pin: String?, private val
         connection.hostnameVerifier = tls.hostnameVerifier
         connection.connectTimeout = timeoutMs
         connection.readTimeout = timeoutMs
-        if (connection.responseCode != 200) throw RemoteException("Device returned an error.")
-        val reply = connection.inputStream.use {
+        // Reading and closing every reply, even an error, lets Android reuse the connection.
+        val status = connection.responseCode
+        val stream = if (status < 400) connection.inputStream else connection.errorStream
+        val reply = stream?.use {
             it.limited(MAX_INFO_BYTES) { RemoteException("Device reply exceeded expected size.") }
         }
+        if (status != 200 || reply == null) throw RemoteException("Device returned an error.")
         return SamsungProtocol.info(reply.toString(Charsets.UTF_8))
     }
 
-    /** [name] is what the TV shows in its Allow prompt. A null [token] asks the TV for one. */
-    fun open(name: String, token: String?, timeoutMs: Int): SamsungChannel {
+    override fun wake(mac: String) {
+        val packet = SamsungProtocol.wakePacket(mac)
+        DatagramSocket().use { socket ->
+            network.bindSocket(socket)
+            socket.broadcast = true
+            socket.send(DatagramPacket(packet, packet.size, InetAddress.getByName("255.255.255.255"), WAKE_PORT))
+        }
+    }
+
+    override fun open(name: String, token: String?, timeoutMs: Int): SamsungChannel {
         val plain = network.socketFactory.createSocket()
         waiting = plain
         try {
@@ -101,18 +127,10 @@ internal class SamsungClient(private val host: String, pin: String?, private val
             val address = host + ":" + SamsungProtocol.PORT
             val path = SamsungProtocol.channelPath(name, token)
             val messages = WebSocket.open(secure.inputStream, secure.outputStream, address, path)
-            // The TV may report other remotes or its own state before it answers this phone.
-            repeat(MAX_EVENTS_BEFORE_ANSWER) {
-                val text = messages.receive() ?: throw RemoteException("Device closed the connection.")
-                when (val event = SamsungProtocol.event(text)) {
-                    is SamsungEvent.Connected -> return SamsungChannel(secure, messages, event.token ?: token)
-                    SamsungEvent.Unauthorized -> throw RemoteException("Device refused this phone.", "UNAUTHORIZED")
-                    is SamsungEvent.Failed -> throw RemoteException("Device reported an error.")
-                    is SamsungEvent.Apps,
-                    is SamsungEvent.Other -> Unit
-                }
-            }
-            throw RemoteException("Device did not answer the connection request.")
+            val accepted = SamsungProtocol.awaitAccepted(messages::receive)
+            // From here a reader waits for whatever the TV sends, however long that takes.
+            secure.soTimeout = 0
+            return SamsungChannel(secure, messages, accepted.token ?: token)
         } catch (error: Exception) {
             runCatching { plain.close() }
             throw error
@@ -121,20 +139,9 @@ internal class SamsungClient(private val host: String, pin: String?, private val
         }
     }
 
-    companion object {
-        private const val CONNECT_TIMEOUT_MS = 4000
-        private const val MAX_EVENTS_BEFORE_ANSWER = 16
-        private const val MAX_INFO_BYTES = 64 * 1024
-        private const val WAKE_PORT = 9
-
-        /** Asks a sleeping TV to turn on. A broadcast gets no answer, so success is unknown. */
-        fun wake(network: Network, mac: String) {
-            val packet = SamsungProtocol.wakePacket(mac)
-            DatagramSocket().use { socket ->
-                network.bindSocket(socket)
-                socket.broadcast = true
-                socket.send(DatagramPacket(packet, packet.size, InetAddress.getByName("255.255.255.255"), WAKE_PORT))
-            }
-        }
+    private companion object {
+        const val CONNECT_TIMEOUT_MS = 4000
+        const val MAX_INFO_BYTES = 64 * 1024
+        const val WAKE_PORT = 9
     }
 }

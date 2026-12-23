@@ -45,6 +45,10 @@ class SamsungSetupTest {
         override fun cancel() {
             cancelled++
         }
+
+        override fun open(name: String, token: String?, timeoutMs: Int) = error("Setup opens no remote channel.")
+
+        override fun wake(mac: String) = error("Setup wakes no TV.")
     }
 
     private val net =
@@ -111,6 +115,8 @@ class SamsungSetupTest {
         val wizard = setup()
         answer = { throw RemoteException("Device refused this phone.", "UNAUTHORIZED") }
         assertEquals(Guidance(R.string.samsung_denied), message { pair(wizard) })
+        answer = { throw RemoteException("Device ended the connection request.", "UNANSWERED") }
+        assertEquals(Guidance(R.string.samsung_unanswered), message { pair(wizard) })
         answer = { throw SocketTimeoutException() }
         assertEquals(Guidance(R.string.samsung_unanswered), message { pair(wizard) })
         answer = { throw RemoteException("Device gave no token.") }

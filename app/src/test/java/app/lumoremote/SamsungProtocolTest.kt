@@ -1,10 +1,11 @@
 /**
  * Checks the Samsung remote channel's messages: the channel address, key, typing and app
- * commands, the events a TV sends back, and the wake-up packet. Pure JVM assertions with made-up
- * identifiers, no network and no saved state.
+ * commands, the events a TV sends back, its answer to a connection request, and the wake-up
+ * packet. Pure JVM assertions with made-up identifiers, no network and no saved state.
  */
 package app.lumoremote
 
+import java.net.SocketTimeoutException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -115,6 +116,30 @@ class SamsungProtocolTest {
     }
 
     @Test
+    fun aConnectionRequestWaitsForTheTvsAnswerPastOtherEvents() {
+        fun answer(vararg events: String): SamsungEvent.Connected {
+            val replies = events.map { """{"event":"$it","data":{"token":"12345678"}}""" }.iterator()
+            return SamsungProtocol.awaitAccepted { if (replies.hasNext()) replies.next() else null }
+        }
+        fun refusal(vararg events: String) =
+            assertThrows(RemoteException::class.java) { answer(*events) }
+        assertEquals("12345678", answer("ms.channel.connect").token)
+        // Reported from TVs with their browser open: these arrive before the answer.
+        assertEquals("12345678", answer("ms.remote.touchEnable", "ms.remote.touchDisable", "ms.channel.connect").token)
+        assertEquals(Guidance(R.string.issue_pair_again), refusal("ms.channel.unauthorized").userMessage())
+        // The TV ends the request by itself, or keeps silent until the phone gives up.
+        assertEquals(Guidance(R.string.samsung_not_let_in), refusal("ms.channel.timeOut").userMessage())
+        val silent =
+            assertThrows(RemoteException::class.java) {
+                SamsungProtocol.awaitAccepted { throw SocketTimeoutException() }
+            }
+        assertEquals(Guidance(R.string.samsung_not_let_in), silent.userMessage())
+        assertNull(refusal("ms.error").result)
+        assertNull(refusal().result)
+        assertNull(refusal(*Array(16) { "ms.remote.touchEnable" }, "ms.channel.connect").result)
+    }
+
+    @Test
     fun appListKeepsUsableRowsAndRefusesAnOversizedOne() {
         val rows =
             """[{"appId":"111299001912","app_type":2,"name":" Video "},
@@ -140,8 +165,9 @@ class SamsungProtocolTest {
             """{"device":{"type":"Samsung SmartTV","name":" Den TV ","modelName":"QN00TEST",
                "wifiMac":"02:00:5e:10:00:ff","TokenAuthSupport":"true"},"name":"Den TV"}"""
         assertEquals(SamsungInfo("Den TV", "QN00TEST", "02:00:5e:10:00:ff"), SamsungProtocol.info(reply))
-        val wired = """{"device":{"type":"Samsung SmartTV","modelName":"QN00TEST","wifiMac":"none"}}"""
-        assertEquals(SamsungInfo("", "QN00TEST", null), SamsungProtocol.info(wired))
+        val wired =
+            """{"device":{"type":"Samsung SmartTV","modelName":"QN00TEST","wifiMac":"none","PowerState":"standby"}}"""
+        assertEquals(SamsungInfo("", "QN00TEST", null, standby = true), SamsungProtocol.info(wired))
         for (other in listOf("not json", "{}", """{"device":{"type":"Samsung SmartTV","modelName":" "}}""",
             """{"device":{"type":"Other TV","modelName":"X1"}}""")) {
             assertThrows(RemoteException::class.java) { SamsungProtocol.info(other) }
