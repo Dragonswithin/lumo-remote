@@ -62,12 +62,10 @@ internal fun Throwable.userMessage(): Guidance =
         is GuidedFailure -> reason
         is SecurityException -> Guidance(R.string.check_nearby_access)
         is RemoteException ->
-            when (result) {
-                "INVALID_PARAMETER" -> Guidance(R.string.issue_choice_rejected)
-                "BUSY",
-                "BLOCKED" -> Guidance(R.string.issue_device_busy)
-                "UNAUTHORIZED",
-                "AUTH_TOKEN_INVALID" -> Guidance(R.string.issue_pair_again)
+            when {
+                needsPairing -> Guidance(R.string.issue_pair_again)
+                result == "INVALID_PARAMETER" -> Guidance(R.string.issue_choice_rejected)
+                result == "BUSY" || result == "BLOCKED" -> Guidance(R.string.issue_device_busy)
                 else -> Guidance(R.string.issue_device_declined)
             }
         is CertificateException,

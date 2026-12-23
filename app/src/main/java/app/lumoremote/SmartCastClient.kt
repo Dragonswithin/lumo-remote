@@ -14,7 +14,11 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import org.json.JSONObject
 
-class RemoteException(message: String, val result: String? = null) : Exception(message)
+class RemoteException(message: String, val result: String? = null) : Exception(message) {
+    /** The device does not know this phone's key (any more), so only a new pairing helps. */
+    val needsPairing
+        get() = result == "REQUIRES_PAIRING" || result == "AUTH_TOKEN_INVALID" || result == "UNAUTHORIZED"
+}
 
 class SmartCastClient(
     private val host: String,

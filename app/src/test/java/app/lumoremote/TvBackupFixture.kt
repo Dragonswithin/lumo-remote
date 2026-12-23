@@ -33,6 +33,7 @@ internal class TvBackupFixture : DeviceTransport {
     var offersSave = true
     var requiresEdit = false
     var rejectSave = false
+    var refusal: String? = null
     var loseReply = false
     val saveNames = mutableListOf<String>()
     val writesByMode = mutableListOf<Pair<String, String>>()
@@ -165,6 +166,7 @@ internal class TvBackupFixture : DeviceTransport {
         assertFalse(folder.startsWith(MOBILE_DEVICES))
         if (method == "PUT") {
             writesByMode += values.getValue(BACKUP_MODE).toString() to folder
+            refusal?.let { throw RemoteException("Refused", it) }
             if (folder == savePath) {
                 assertTrue(dynamic && offersSave && (!requiresEdit || values["picture/brightness"] != 50))
                 assertEquals("ACTION", body!!.string("REQUEST"))

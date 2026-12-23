@@ -215,6 +215,24 @@ class TvBackupsTest {
     }
 
     @Test
+    fun aForgottenPairingEndsTheRestoreAndAnyOtherRefusalSkipsOneSetting() {
+        val copy = tv.save()
+        tv.values[brightness] = 11
+        tv.values["audio/tv_speakers"] = "On"
+        for ((result, attempts) in listOf(
+            "REQUIRES_PAIRING" to 1, "AUTH_TOKEN_INVALID" to 1, "UNAUTHORIZED" to 1, "BLOCKED" to 2,
+        )) {
+            tv.writesByMode.clear()
+            tv.refusal = result
+            val report = tv.restore(tv.preview(copy))
+            assertEquals(result, attempts, tv.writesByMode.size)
+            assertEquals(result, 0, report.updated)
+            assertTrue(result, report.problems.map { it.path }.containsAll(listOf(brightness, "audio/tv_speakers")))
+        }
+        assertTrue(tv.writes.isEmpty())
+    }
+
+    @Test
     fun changingInputsMidScanInvalidatesTheCopyAndStandbyNeverWakesTheTv() {
         val copy = tv.save()
         tv.afterMenu = { if (it == "picture") tv.input = "hdmi2" }

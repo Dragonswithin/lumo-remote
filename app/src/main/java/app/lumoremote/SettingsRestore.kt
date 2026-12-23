@@ -84,7 +84,7 @@ internal class SettingsRestore(
                 val stale = (failure as? GuidedFailure)?.reason?.id
                 if (setting.path == BACKUP_MODE) modeProblem = failure.userMessage()
                 if (failure is IOException || failure is SecurityException || setting.path == BACKUP_MODE ||
-                    failure is RemoteException && failure.result in setOf("AUTH_TOKEN_INVALID", "UNAUTHORIZED") ||
+                    failure is RemoteException && failure.needsPairing ||
                     stale in setOf(R.string.issue_active_pairing_changed, R.string.issue_picture_context)
                 ) stop = true
             }

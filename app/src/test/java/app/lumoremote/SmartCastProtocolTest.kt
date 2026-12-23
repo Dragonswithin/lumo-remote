@@ -98,6 +98,24 @@ class SmartCastProtocolTest {
     }
 
     @Test
+    fun aForgottenPhoneIsAskedToPairAgain() {
+        for ((result, advice) in listOf(
+            "REQUIRES_PAIRING" to R.string.issue_pair_again,
+            "AUTH_TOKEN_INVALID" to R.string.issue_pair_again,
+            "UNAUTHORIZED" to R.string.issue_pair_again,
+            "INVALID_PARAMETER" to R.string.issue_choice_rejected,
+            "BUSY" to R.string.issue_device_busy,
+            "BLOCKED" to R.string.issue_device_busy,
+            "FAILURE" to R.string.issue_device_declined,
+        )) {
+            val refused =
+                assertThrows(RemoteException::class.java) { SmartCastProtocol.requireSuccess(result) }
+            assertEquals(result, advice, refused.userMessage().id)
+            assertEquals(result, advice == R.string.issue_pair_again, refused.needsPairing)
+        }
+    }
+
+    @Test
     fun fingerprintIsLowercaseHexSha256() {
         assertEquals(
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
