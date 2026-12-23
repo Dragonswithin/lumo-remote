@@ -1,5 +1,5 @@
 /**
- * Checks that Game Low Latency stays on where a TV can show green bars without it, and stays free
+ * Checks that Game Low Latency stays on where a TV model is known to show green bars without it, and stays free
  * everywhere else. The in-memory TV keeps one value per picture mode and confirms Off, like the
  * firmware. No device or network is contacted.
  */
@@ -16,7 +16,7 @@ class LowLatencyTest {
         modes = listOf("Standard", "Computer", "Desk")
         values[BACKUP_MODE] = "Standard"
         values[latency] = "On"
-        pair("low-latency", host = "desk")
+        pair("low-latency", type = "M60-D1", host = "desk")
     }
     private val device = Device(tv, tv.peer)
     private val menus = Menus(device, "tv")
@@ -43,7 +43,7 @@ class LowLatencyTest {
     @Test
     fun theRuleCoversComputerAndCustomModesOnTheFirstFourPorts() {
         fun needed(port: String?, mode: String, presets: List<String> = listOf("Standard", "Game", "Computer")) =
-            needsLowLatency(port, mode) { presets }
+            needsLowLatency("M60-D1", port, mode, presets)
         for (port in listOf("hdmi1", "hdmi2", "hdmi3", "hdmi4")) {
             for (mode in listOf("Computer", "Computer*", "Desk", "Desk*")) assertTrue("$port $mode", needed(port, mode))
             for (mode in listOf("Standard", "Game*", "")) assertFalse("$port $mode", needed(port, mode))
@@ -54,6 +54,20 @@ class LowLatencyTest {
         // Without the TV's preset list, an unknown name could be a factory preset.
         assertTrue(needed("hdmi1", "Computer", emptyList()))
         assertFalse(needed("hdmi1", "Desk", emptyList()))
+        fun affected(model: String) = needsLowLatency(model, "hdmi1", "Computer", emptyList())
+        for (model in listOf("vizio m60-d1", " M60-D1 ")) assertTrue(model, affected(model))
+        for (model in listOf("M65-D0", "M60-D10", "")) assertFalse(model, affected(model))
+    }
+
+    @Test
+    fun otherModelsKeepFullControlOfTheSetting() {
+        tv.model = "M65-D0"
+        tv.values[BACKUP_MODE] = "Computer"
+        assertTrue(picture.lockLowLatency(row(), null).enabled)
+        assertEquals("Off", set("Off"))
+        picture.select("Desk")
+        assertEquals("Off", tv.values[latency])
+        assertEquals(listOf(latency, BACKUP_MODE), tv.writes)
     }
 
     @Test
@@ -71,7 +85,8 @@ class LowLatencyTest {
 
     @Test
     fun offStaysAvailableOnOtherInputsAndInOtherPresets() {
-        for ((port, mode) in listOf("hdmi5" to "Computer", "hdmi5" to "Desk", "cast" to "Desk", "hdmi1" to "Standard")) {
+        val free = listOf("hdmi5" to "Computer", "hdmi5" to "Desk", "cast" to "Desk", "hdmi1" to "Standard")
+        for ((port, mode) in free) {
             tv.input = port
             tv.values[BACKUP_MODE] = mode
             tv.values[latency] = "On"
@@ -179,5 +194,6 @@ class LowLatencyTest {
         assertEquals("On", tv.values[latency])
         assertEquals(listOf(latency), report.problems.map { it.path })
         assertNull(report.modeProblem)
+        assertTrue(report.latencyKept)
     }
 }

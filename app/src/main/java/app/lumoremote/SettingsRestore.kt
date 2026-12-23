@@ -17,6 +17,8 @@ internal data class RestoreReport(
     val recoverySaved: Boolean,
     val modeProblem: Guidance? = null,
     val createdMode: String? = null,
+    /** Lumo refused to turn Game Low Latency off (see LowLatency.kt). */
+    val latencyKept: Boolean = false,
 )
 
 internal class SettingsRestore(
@@ -58,6 +60,7 @@ internal class SettingsRestore(
         var expectedPreset = preview.preset
         var stop = false
         var modeProblem: Guidance? = null
+        var latencyKept = false
         val changed = mutableSetOf<String>()
         val confirmed = mutableSetOf<String>()
         val invalidated = mutableSetOf<String>()
@@ -83,6 +86,7 @@ internal class SettingsRestore(
                 confirmed += setting.path
             } catch (failure: Exception) {
                 val stale = (failure as? GuidedFailure)?.reason?.id
+                if (stale == R.string.locked_low_latency) latencyKept = true
                 if (setting.path == BACKUP_MODE) modeProblem = failure.userMessage()
                 if (failure is IOException || failure is SecurityException || setting.path == BACKUP_MODE ||
                     failure is RemoteException && failure.needsPairing ||
@@ -106,7 +110,7 @@ internal class SettingsRestore(
         val problems = requested.map { it.saved }.filter { it.path !in confirmed }
         val updates = confirmed.count { it in changed }
         val created = preview.newMode?.takeIf { BACKUP_MODE in confirmed }
-        return RestoreReport(updates, confirmed.size - updates, problems, true, modeProblem, created)
+        return RestoreReport(updates, confirmed.size - updates, problems, true, modeProblem, created, latencyKept)
     }
 
     private fun selectMode(plan: RestorePlan, requested: List<RestoreField>) {

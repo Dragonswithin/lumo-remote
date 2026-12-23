@@ -1,14 +1,20 @@
 /**
- * Keeps Game Low Latency on where a TV can show green bars without it: in Computer and custom
- * picture modes on HDMI 1 to 4. The TV accepts and confirms Off there, so its reply can't reveal the
- * problem. [Menus.change] refuses that value, and [PictureModes] locks the row and calls
- * [ensureLowLatency] after a mode change. The tested TV software corrects the setting by itself after
- * an input or signal change. Runs on a worker, stores nothing and reports a setting that stays off.
+ * Keeps Game Low Latency on where a TV model is known to show green bars without it: in Computer and
+ * custom picture modes on HDMI 1 to 4. Other models, and TVs without the setting, have no such limit.
+ * An affected TV accepts and confirms Off there, so its reply can't reveal the problem.
+ * [Menus.change] refuses that value, and [PictureModes] locks the row and calls [ensureLowLatency]
+ * after a mode change. The tested TV software corrects the setting by itself after an input or signal
+ * change. Runs on a worker, stores nothing and reports a setting that stays off.
  */
 package app.lumoremote
 
+import org.json.JSONObject
+
 internal const val MORE_PICTURE = "picture/more_picture"
 internal const val LOW_LATENCY = "game_low_latency"
+
+/** Only models on which the bars were seen. */
+private val affectedModels = setOf("M60-D1")
 private val affectedPorts = setOf("hdmi1", "hdmi2", "hdmi3", "hdmi4")
 
 /**
@@ -16,16 +22,16 @@ private val affectedPorts = setOf("hdmi1", "hdmi2", "hdmi3", "hdmi4")
  * format nor the preset a custom mode came from, so every signal and every custom mode counts.
  * Without a preset list only Computer can be recognized.
  */
-internal fun needsLowLatency(port: String?, mode: String, presets: () -> List<String>): Boolean {
+internal fun needsLowLatency(model: String, port: String?, mode: String, presets: List<String>): Boolean {
     val name = mode.removeSuffix("*")
-    if (port !in affectedPorts || name.isBlank()) return false
-    if (name.equals("Computer", true)) return true
-    val factory = presets()
-    return factory.isNotEmpty() && factory.none { it.equals(name, true) }
+    if (normalizedTvModel(model) !in affectedModels || port !in affectedPorts || name.isBlank()) return false
+    return name.equals("Computer", true) || presets.isNotEmpty() && presets.none { it.equals(name, true) }
 }
 
-internal fun Device.needsLowLatency(mode: String) =
-    needsLowLatency(inputs().singleOrNull { it.selected }?.id, mode) { picturePresets() }
+internal fun Device.needsLowLatency(mode: String): Boolean {
+    val info = value(INFO) as JSONObject
+    return needsLowLatency(reportedModel(info), inputs().singleOrNull { it.selected }?.id, mode, info.picturePresets())
+}
 
 /** A custom mode keeps one value for all inputs, so choosing it can bring back an Off from HDMI 5. */
 internal fun Menus.ensureLowLatency(mode: String) {

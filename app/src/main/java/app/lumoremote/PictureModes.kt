@@ -26,7 +26,7 @@ internal fun JSONObject.picturePresets(): List<String> {
 private val cachedPresets = ConcurrentHashMap<Endpoint, List<String>>()
 
 /** The TV's factory presets, kept in memory after the first successful read. */
-internal fun Device.picturePresets(): List<String> {
+private fun Device.picturePresets(): List<String> {
     val key = peer.copy(auth = null)
     cachedPresets[key]?.let {
         return it

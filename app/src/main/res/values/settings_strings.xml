@@ -204,7 +204,7 @@
     <string name="locked_backlight">The TV has locked Backlight. Check whether Auto Brightness Control is on.</string>
     <string name="locked_auto_brightness">The TV may lock automatic brightness in this picture mode. Check the active preset.</string>
     <string name="locked_processing">The TV has locked this adjustment. Game Low Latency can disable motion and noise processing.</string>
-    <string name="locked_low_latency">Lumo keeps Game Low Latency on in Computer and custom modes on HDMI 1 to 4 to prevent green bars.</string>
+    <string name="locked_low_latency">On this TV model, Lumo keeps Game Low Latency on in Computer and custom modes on HDMI 1 to 4 to prevent green bars.</string>
     <string name="locked_video_signal">The TV has locked this adjustment for the current input or signal. Check again after changing the source or video format.</string>
     <string name="locked_time">The device has locked this time setting. Check the automatic time and country settings.</string>
     <string name="locked_lut">The TV hasn’t made this table available. Check the active color temperature.</string>

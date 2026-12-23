@@ -52,7 +52,7 @@ open the remote or change inputs. Reopen the list to check a change made with an
 Hold **PIC** to adjust or save a mode. A trailing asterisk marks a modified preset.
 If a setting is dimmed, read the note below it and tap **Check availability** after changing
 the input, signal or mode. Some TVs lock motion and noise controls while **Game Low Latency** is on.
-Lumo keeps it on in Computer and custom modes on HDMI 1 to 4
+On the M60-D1, Lumo keeps it on in Computer and custom modes on HDMI 1 to 4
 [to prevent green bars](picture-compatibility.md#known-display-problem).
 
 [Save a copy](backups.md) before resetting a mode or using **Calibration → Reset Color Tuner**.

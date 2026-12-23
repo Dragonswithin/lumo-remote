@@ -17,8 +17,8 @@ interrupts the picture. The cause remains unknown and results can vary by TV.
 
 ## Known display problem
 
-**If you see green bars or a split picture from a computer, turn Game Low Latency on.** On the tested
-TV, turning it off split or shifted the image and added green bars when all of these applied:
+**If you see green bars or a split picture from a computer, turn Game Low Latency on.** On an
+M60-D1, turning it off split or shifted the image and added green bars when all of these applied:
 
 - The signal came in on HDMI 1, 2, 3 or 4.
 - The picture mode was Computer or a custom mode based on it.
@@ -28,7 +28,8 @@ The resolution made no difference. HDMI 5, Standard mode and a signal with 4:2:0
 Turning the setting back on restored the picture. The TV accepted and confirmed both values, so a
 successful command alone can’t tell you whether the picture looks right.
 
-**Lumo keeps Game Low Latency on in Computer and custom modes on HDMI 1 to 4.** The TV reports neither
+**On the M60-D1, Lumo keeps Game Low Latency on in Computer and custom modes on HDMI 1 to 4.** Other
+models have no such limit, because the bars were not confirmed there. The TV reports neither
 the color format nor the preset a custom mode came from, so this covers every custom mode there. A
 custom mode has one value for all inputs. If you choose one that was saved with the setting off, for
 example on HDMI 5, Lumo turns it back on. It can’t prevent changes made with another remote. HDMI 5,
