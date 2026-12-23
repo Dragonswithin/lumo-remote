@@ -1,0 +1,116 @@
+// A loopback-only stand-in for a Samsung TV's remote channel: the Allow prompt, the token, keys,
+// typing and the app list, over a WebSocket it implements itself. With TLS options it serves
+// wss as a TV from about 2018 does; without them it serves plain ws for the tests. State stays
+// in memory. Its behaviour follows published clients and no TV has confirmed it.
+import http from 'node:http';
+import https from 'node:https';
+import { createHash, randomBytes } from 'node:crypto';
+
+const CHANNEL = '/api/v2/channels/samsung.remote.control';
+const MAX_MESSAGE = 256 * 1024;
+export const samsungApps = [
+  {appId:'111299001912', app_type:2, name:'Video', is_lock:0},
+  {appId:'org.example.browser', app_type:4, name:'Browser', is_lock:0},
+];
+
+function textFrame(text) {
+  const payload = Buffer.from(text);
+  const head = payload.length < 126 ? Buffer.from([0x81, payload.length])
+    : payload.length < 65536 ? Buffer.from([0x81, 126, payload.length >> 8, payload.length & 255])
+    : Buffer.concat([Buffer.from([0x81, 127, 0, 0, 0, 0]), Buffer.from([payload.length >>> 24, payload.length >>> 16, payload.length >>> 8, payload.length].map(n => n & 255))]);
+  return Buffer.concat([head, payload]);
+}
+
+// Yields {opcode, payload} for each whole client frame in the buffer and returns what is left.
+function takeFrames(buffer, onFrame) {
+  for (;;) {
+    if (buffer.length < 2) return buffer;
+    const masked = buffer[1] & 0x80;
+    let length = buffer[1] & 0x7F, at = 2;
+    if (length === 126) { if (buffer.length < 4) return buffer; length = buffer.readUInt16BE(2); at = 4; }
+    else if (length === 127) { if (buffer.length < 10) return buffer; length = Number(buffer.readBigUInt64BE(2)); at = 10; }
+    if (!masked || length > MAX_MESSAGE) throw Error('A client frame must be masked and bounded');
+    if (buffer.length < at + 4 + length) return buffer;
+    const mask = buffer.subarray(at, at + 4);
+    const payload = Buffer.from(buffer.subarray(at + 4, at + 4 + length)).map((byte, i) => byte ^ mask[i & 3]);
+    onFrame({opcode: buffer[0] & 0x0F, last: Boolean(buffer[0] & 0x80), payload});
+    buffer = buffer.subarray(at + 4 + length);
+  }
+}
+
+export async function startSamsung(tls, port = 8002) {
+  const keys = [], typed = [], launched = [], names = [];
+  const tokens = new Set();
+  const waiting = [];
+  const sockets = new Set();
+  let decision = 'allow';
+  const info = {device: {type:'Samsung SmartTV', name:'Test Samsung TV', modelName:'QN00TEST', wifiMac:'02:00:5e:10:00:ff',
+    TokenAuthSupport:'true', PowerState:'on'}, name:'Test Samsung TV', version:'2.0.25'};
+  const server = (tls ? https : http).createServer(tls ?? {}, (req, res) => {
+    if (req.method === 'GET' && req.url === '/api/v2/') return res.setHeader('Content-Type','application/json').end(JSON.stringify(info));
+    res.statusCode = 404; res.end();
+  });
+
+  function serve(socket, token) {
+    const send = (event, data) => socket.write(textFrame(JSON.stringify(data === undefined ? {event} : {event, data})));
+    const granted = tokens.has(token);
+    const accept = () => {
+      const fresh = granted ? undefined : randomBytes(4).readUInt32BE().toString();
+      if (fresh) tokens.add(fresh);
+      send('ms.channel.connect', {id:'fixture', clients:[], ...(fresh ? {token:fresh} : {})});
+    };
+    const refuse = () => { send('ms.channel.unauthorized'); socket.end(Buffer.from([0x88, 0])); };
+    if (granted || decision === 'allow') accept();
+    else if (decision === 'deny') refuse();
+    else waiting.push(allowed => allowed ? accept() : refuse());
+    let pending = Buffer.alloc(0), message = [];
+    socket.on('data', chunk => {
+      try {
+        pending = takeFrames(Buffer.concat([pending, chunk]), ({opcode, last, payload}) => {
+          if (opcode === 8) return socket.end(Buffer.from([0x88, 0]));
+          if (opcode === 9) return socket.write(Buffer.concat([Buffer.from([0x8A, payload.length]), payload]));
+          if (opcode !== 1 && opcode !== 0) return;
+          message.push(payload);
+          if (!last) return;
+          const command = JSON.parse(Buffer.concat(message).toString());
+          message = [];
+          handle(command, send);
+        });
+      } catch { socket.destroy(); }
+    });
+    socket.on('error', () => {});
+  }
+
+  function handle({method, params = {}}, send) {
+    if (method === 'ms.remote.control' && params.TypeOfRemote === 'SendRemoteKey' && /^KEY_[A-Z0-9_]+$/.test(params.DataOfCmd))
+      return keys.push({key: params.DataOfCmd, action: params.Cmd});
+    if (method === 'ms.remote.control' && params.TypeOfRemote === 'SendInputString' && params.DataOfCmd === 'base64')
+      return typed.push(Buffer.from(params.Cmd, 'base64').toString());
+    if (method === 'ms.remote.control' && params.TypeOfRemote === 'SendInputEnd') return typed.push(null);
+    if (method === 'ms.channel.emit' && params.event === 'ed.installedApp.get') return send('ed.installedApp.get', {data: samsungApps});
+    if (method === 'ms.channel.emit' && params.event === 'ed.apps.launch' && samsungApps.some(app => app.appId === params.data?.appId))
+      return launched.push({id: params.data.appId, action: params.data.action_type});
+    send('ms.error', {message: 'unrecognized method value : ' + method});
+  }
+
+  server.on('upgrade', (req, socket) => {
+    const url = new URL(req.url, 'http://tv');
+    const key = req.headers['sec-websocket-key'];
+    if (url.pathname !== CHANNEL || !key || req.headers.upgrade?.toLowerCase() !== 'websocket') return socket.destroy();
+    names.push(Buffer.from(url.searchParams.get('name') ?? '', 'base64').toString());
+    sockets.add(socket.on('close', () => sockets.delete(socket)));
+    const accept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+    serve(socket, url.searchParams.get('token'));
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
+  return {
+    port: server.address().port, keys, typed, launched, names, info,
+    tokens: () => [...tokens],
+    // 'allow', 'deny' or 'wait'. While waiting, answer() plays the owner's choice on the TV.
+    prompt(mode) { decision = mode; },
+    answer(allowed) { waiting.splice(0).forEach(decide => decide(allowed)); },
+    forget() { tokens.clear(); },
+    close: () => new Promise(resolve => { sockets.forEach(socket => socket.destroy()); server.close(resolve); }),
+  };
+}
