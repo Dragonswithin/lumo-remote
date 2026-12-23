@@ -171,6 +171,7 @@
     <string name="pin_request_blocked">The TV is blocking new PIN requests. Wait about a minute for the current request to expire, then try again.</string>
     <string name="pin_request_declined">The TV declined the PIN request. If the setup wizard is open, continue to Wi-Fi or exit the language screen before trying again.</string>
     <string name="samsung_denied">The TV refused Lumo Remote. Tap Try again, then choose Allow on the TV.</string>
+    <string name="samsung_no_app">This TV does not have that app. Add it from the TV’s Home screen first.</string>
     <string name="samsung_no_key">This Samsung TV has no such key.</string>
     <string name="samsung_no_wake">Lumo does not know this TV’s hardware address, so it cannot turn the TV on. Use the TV’s own remote.</string>
     <string name="samsung_not_let_in">The TV did not let Lumo connect. Make sure it is on. If it asks for permission every time, open Device Connection Manager in the TV’s settings and set Access Notification to First Time Only.</string>

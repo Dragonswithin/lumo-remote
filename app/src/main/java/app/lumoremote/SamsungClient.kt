@@ -1,8 +1,8 @@
 /**
- * Talks to a Samsung TV on the LAN network selected by DeviceNetwork. It reads the TV's
- * description over HTTPS and opens the remote channel: a TLS socket through [PinnedTls] to the
- * TV's encrypted port, then a [WebSocket] for [SamsungProtocol] messages. It also sends the
- * wake-up packet, a broadcast that needs no connection. Calls block a worker. The first channel
+ * Talks to a Samsung TV on the LAN network selected by DeviceNetwork. Over HTTPS it reads what the
+ * TV says about itself and its apps, and opens an app. The remote channel is a TLS socket through
+ * [PinnedTls] to the same encrypted port, then a [WebSocket] for [SamsungProtocol] messages. The
+ * wake-up packet is a broadcast that needs no connection. Calls block a worker. The first channel
  * waits while the TV shows its Allow prompt, so the caller chooses the timeout. DeviceStore owns
  * the saved pin and token; nothing is persisted here. Network, certificate and device errors
  * propagate. A TV that refuses the phone, or lets nobody in, raises the [RemoteException] that
@@ -55,6 +55,12 @@ internal interface SamsungTv {
 
     fun info(timeoutMs: Int): SamsungInfo
 
+    /** What the TV says about one app, or null when its answer says nothing useful. */
+    fun appState(id: String, timeoutMs: Int): SamsungAppState?
+
+    /** Asks the TV to open an app. Its reply does not show whether it did. */
+    fun openApp(id: String, timeoutMs: Int)
+
     /** Waits for Allow on the TV and returns the token it hands out. */
     fun pair(name: String, timeoutMs: Int): String
 
@@ -90,8 +96,25 @@ internal class SamsungClient(private val host: String, pin: String?, private val
 
     /** The TV's description, which needs no token. Setup uses it to recognise a Samsung TV. */
     override fun info(timeoutMs: Int): SamsungInfo {
-        val url = URL("https", host, SamsungProtocol.PORT, "/api/v2/")
+        val (status, reply) = request("GET", "/api/v2/", timeoutMs)
+        if (status != 200) throw RemoteException("Device returned an error.")
+        return SamsungProtocol.info(reply)
+    }
+
+    override fun appState(id: String, timeoutMs: Int): SamsungAppState? {
+        val (status, reply) = request("GET", SamsungProtocol.appPath(id), timeoutMs)
+        return SamsungProtocol.appState(status, reply)
+    }
+
+    override fun openApp(id: String, timeoutMs: Int) {
+        request("POST", SamsungProtocol.appPath(id), timeoutMs)
+    }
+
+    /** Returns the status and the reply. No request here has a body or needs the token. */
+    private fun request(method: String, path: String, timeoutMs: Int): Pair<Int, String> {
+        val url = URL("https", host, SamsungProtocol.PORT, path)
         val connection = network.openConnection(url, Proxy.NO_PROXY) as HttpsURLConnection
+        connection.requestMethod = method
         connection.instanceFollowRedirects = false
         connection.sslSocketFactory = tls.socketFactory
         connection.hostnameVerifier = tls.hostnameVerifier
@@ -101,10 +124,9 @@ internal class SamsungClient(private val host: String, pin: String?, private val
         val status = connection.responseCode
         val stream = if (status < 400) connection.inputStream else connection.errorStream
         val reply = stream?.use {
-            it.limited(MAX_INFO_BYTES) { RemoteException("Device reply exceeded expected size.") }
+            it.limited(MAX_REPLY_BYTES) { RemoteException("Device reply exceeded expected size.") }
         }
-        if (status != 200 || reply == null) throw RemoteException("Device returned an error.")
-        return SamsungProtocol.info(reply.toString(Charsets.UTF_8))
+        return status to reply?.toString(Charsets.UTF_8).orEmpty()
     }
 
     override fun wake(mac: String) {
@@ -141,7 +163,7 @@ internal class SamsungClient(private val host: String, pin: String?, private val
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 4000
-        const val MAX_INFO_BYTES = 64 * 1024
+        const val MAX_REPLY_BYTES = 64 * 1024
         const val WAKE_PORT = 9
     }
 }

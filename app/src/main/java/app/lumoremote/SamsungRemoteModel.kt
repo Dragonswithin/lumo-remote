@@ -1,9 +1,9 @@
 /**
- * Holds the state of one Samsung TV's remote: whether the TV is on, and the keys, typed text and
- * power requests the handset sends. Runs on the main thread and queues device work on the key and
- * read workers, so presses stay in order. It polls the TV's power while the remote is open and
- * closes the TV's channel when the remote closes. Nothing is persisted. Failures appear as the
- * screen's message.
+ * Holds the state of one Samsung TV's remote and Apps page: whether the TV is on, its apps, and the
+ * keys, typed text, power and app requests the handset sends. Runs on the main thread. Keys and
+ * typing stay in order on the key worker, while power readings, the app list and launches use
+ * others. It polls the TV's power while either page is open and closes the TV's channel when both
+ * are closed. App lists stay in memory only. Failures appear as the screen's message.
  */
 package app.lumoremote
 
@@ -22,6 +22,13 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
     var changingPower by mutableStateOf(false)
         private set
 
+    /** Null until the TV has sent its list or Lumo has asked it about the common apps. */
+    var apps by mutableStateOf<SamsungAppList?>(null)
+        private set
+
+    // Each TV's last list, so that its Apps page does not start with a wait every time.
+    private val lists = mutableMapOf<String, SamsungAppList>()
+
     private val poll = Runnable { readPower() }
 
     /**
@@ -38,6 +45,7 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         if (id == target) return
         leave()
         target = id
+        apps = lists[id]
         if (id.isNotEmpty()) readPower()
     }
 
@@ -45,6 +53,7 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         val id = target
         super.leave()
         target = ""
+        apps = null
         keyboard.clear()
         power = DevicePower.UNKNOWN
         changingPower = false
@@ -65,6 +74,22 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         val id = target
         dismiss()
         run(RemoteWorker.KEY, { samsungKey(id, name) })
+    }
+
+    /** A silent TV takes seconds to give up on, so this must not hold up keys or launches. */
+    fun loadApps() {
+        val id = target
+        dismiss()
+        run(RemoteWorker.READ, { samsungApps(id) }) {
+            lists[id] = it
+            apps = it
+        }
+    }
+
+    fun open(app: SamsungApp) {
+        if (power != DevicePower.ON) return
+        val id = target
+        launchApp(id, app.id, app.name) { samsungOpen(id, app) }
     }
 
     /** The TV confirms neither request, so the next power readings show whether it worked. */

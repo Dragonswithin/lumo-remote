@@ -183,8 +183,8 @@ Stages, each ending with the [canonical check](../README.md#build-and-verify):
    recorded frames.
 2. **Device and storage.** A Samsung TV kind in `remote.json`, owned by `DeviceStore`, with its
    token, certificate pin, hardware address and model. Existing installs keep loading unchanged.
-   A typed map from Lumo's keys to Samsung's key names. Apps come from a short built-in list of
-   common app IDs, joined by the TV's own list when it sends one. There is no catalog download.
+   A typed map from Lumo's keys to Samsung's key names. The TV's own app list is used when it
+   sends one. Other TVs get a built-in list of common apps. There is no catalog download.
 3. **Setup.** Add a Samsung TV by address, then by search once the search method is confirmed.
    Lumo explains the Allow prompt and what to do when the TV has phone remotes turned off.
 4. **Remote.** Keys, typing, apps and power. Controls that need SmartCast stay hidden for a
@@ -197,7 +197,7 @@ Stages, each ending with the [canonical check](../README.md#build-and-verify):
    note, never as part of the brand, and the docs say Samsung does not endorse Lumo. The privacy
    policy gains the token and the wake-up packet.
 7. **Real TV.** No release before at least one Samsung TV has passed setup, keys, typing, apps
-   and power on.
+   and power on. The Lumo TV Emulator comes first, once it can run a Samsung TV image.
 
 Done so far:
 
@@ -209,13 +209,22 @@ Done so far:
 - Stage 4 in part: a paired Samsung TV has its own remote with power, menu keys, the direction
   disc, volume, Back, Home, playback keys, optional channel keys and typing. Power on is the
   wake-up packet.
-- Stage 5 in part: [samsung.mjs](../tools/smoke/samsung.mjs) plays the TV. The emulator script's
-  `samsung` section adds it through the app, presses the keys and types.
+- Apps, also stage 4: the Apps page shows the TV's own list when it sends one. Otherwise
+  [SamsungApps](../app/src/main/java/app/lumoremote/SamsungApps.kt) asks the TV about each common
+  app and shows the ones it has. To open one, Lumo asks over HTTPS, checks whether the TV shows the
+  app, and then asks over the remote channel.
+- Stage 5 in part: [samsung.mjs](../tools/smoke/samsung.mjs) plays an older and a newer TV. The
+  emulator script's `samsung` section adds it through the app, presses keys, types and opens apps.
 
-Still missing for a Samsung TV: apps, key holds, a place in device groups (a group key shows that
-it needs a SmartCast device), and search. The button that submits a TV's address still says
-**Show PIN on TV**, which is wrong for a Samsung TV. The wake-up packet has not been sent on any
-network, because the emulator check blocks it.
+Still missing for a Samsung TV: key holds, apps pinned to the remote, a place in device groups (a
+group key shows that it needs a SmartCast device), and search. The button that submits a TV's
+address still says **Show PIN on TV**, which is wrong for a Samsung TV. The wake-up packet has not
+been sent on any network, because the emulator check blocks it.
+
+To add a common app, look its number up in Samsung's app store first. The
+[store page](https://www.samsung.com/us/tvs/smart-tv/samsung-tv-apps-detail/?appId=111299001912)
+names the app behind the `appId` in its address. An ID that is not a number has no such page, so
+take it only from a list that a real TV sent.
 
 Owners report these through published projects. None is confirmed with Lumo:
 
@@ -223,16 +232,22 @@ Owners report these through published projects. None is confirmed with Lumo:
   its ID works on a [2022 TV](https://github.com/xchwarze/samsung-tv-ws-api/issues/108).
 - TVs since about 2020 do not answer the request for their app list, which is why Lumo needs a
   built-in one.
+- TVs differ in which request opens an app. A
+  [2021 Frame](https://github.com/Seagey/couch-tv/blob/main/bridge/samsung.py) ignores the remote
+  channel and obeys the web request, and
+  [many TVs since 2022](https://github.com/TheFab21/ha-samsungtv-smart#app-launch-method-an-option--app-launching-only)
+  do the opposite. These reports used the unencrypted port, and Lumo uses the encrypted one.
 - A Samsung monitor [stopped taking phone remotes](https://github.com/xchwarze/samsung-tv-ws-api/issues/184) after a firmware update in 2026. It
   ends the request and shows no Allow prompt. Setup says that the TV may not accept phone remotes.
 - Newer TVs [ask on every connection](https://www.home-assistant.io/integrations/samsungtv/#samsung-tv-keeps-asking-for-permission)
   until **Access Notification** is set to **First Time Only** in the TV's **Device Connection
-  Manager**. Lumo connects each time the remote opens, and its message names that setting.
+  Manager**. Lumo connects again after its remote was closed, and its message names that setting.
 - A Frame TV in art mode [reports standby](https://github.com/xchwarze/samsung-tv-ws-api/issues/185), so Lumo would show it as off.
 
 Open questions for the first real TV: how phones find the TV on the network, whether its
 certificate changes after an update, whether the token survives one, how often it asks for Allow
-again, and whether it reports its power state.
+again, whether it reports its power state, and whether it answers about its apps on the encrypted
+port.
 
 Later, after the Lumo TV Emulator can run a Samsung TV image: pairing without Samsung's app and
 without the TV's own remote, including the first Wi-Fi setup of a new TV. Samsung's app has been

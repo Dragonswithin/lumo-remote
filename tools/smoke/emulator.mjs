@@ -107,7 +107,8 @@ async function ui() {
   const file = '/data/local/tmp/remote-smoke-window.xml';
   const xml = await until('fresh UI dump',async () => {
     await shell('rm','-f',file);
-    await shell('uiautomator','dump',file);
+    // uiautomator can crash on its way out after writing the whole file, so the file decides.
+    await shell('uiautomator','dump',file).catch(() => {});
     const snapshot = await shell('cat',file).catch(()=>'');
     return snapshot.endsWith('</hierarchy>') && snapshot;
   },45000); // A cold start on a busy host can keep the window changing for longer than 15 s.

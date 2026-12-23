@@ -1,7 +1,8 @@
 /**
  * Checks the Samsung remote channel's messages: the channel address, key, typing and app
- * commands, the events a TV sends back, its answer to a connection request, and the wake-up
- * packet. Pure JVM assertions with made-up identifiers, no network and no saved state.
+ * commands, the events a TV sends back, its answers to a connection request and about its apps,
+ * and the wake-up packet. Pure JVM assertions with made-up identifiers, no network and no saved
+ * state.
  */
 package app.lumoremote
 
@@ -157,6 +158,21 @@ class SamsungProtocolTest {
         assertThrows(RemoteException::class.java) {
             SamsungProtocol.event("""{"event":"ed.installedApp.get","data":{"data":[$many]}}""")
         }
+    }
+
+    @Test
+    fun anAnswerAboutAnAppSaysWhetherTheTvHasItAndShowsIt() {
+        assertEquals("/api/v2/applications/org.example.browser", SamsungProtocol.appPath("org.example.browser"))
+        assertThrows(IllegalArgumentException::class.java) { SamsungProtocol.appPath("../channels") }
+        fun state(reply: String, status: Int = 200) = SamsungProtocol.appState(status, reply)
+        assertEquals(SamsungAppState.SHOWN, state("""{"id":"1","running":true,"visible":true}"""))
+        // An app can keep running behind another one.
+        assertEquals(SamsungAppState.HIDDEN, state("""{"id":"1","running":true,"visible":false}"""))
+        assertEquals(SamsungAppState.SHOWN, state("""{"id":"1","running":"true"}"""))
+        assertEquals(SamsungAppState.INSTALLED, state("""{"id":"1","name":"Video"}"""))
+        assertEquals(SamsungAppState.MISSING, state("""{"code":404,"message":"Not found error."}""", 404))
+        assertNull(state("""{"visible":true}""", 500))
+        assertNull(state("<html>"))
     }
 
     @Test

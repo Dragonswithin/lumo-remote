@@ -93,6 +93,7 @@
     <string name="no_catalog">Download the app list to search more TV apps.</string>
     <string name="no_matching_apps">No matching apps or shortcuts. Try another name or search for Chromecast.</string>
     <string name="no_pinned_apps">No pins yet. Choose a TV app or custom shortcut to pin.</string>
+    <string name="samsung_more_apps">Lumo lists the common apps it knows. Open any other app from the TV’s Home screen.</string>
     <string name="opening_app">Opening %1$s…</string>
     <string name="shortcut_clears_home">Only TV web pages can replace Home. Saving this will restore SmartCast Home.</string>
     <string name="pin_app">Pin</string>

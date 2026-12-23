@@ -148,16 +148,13 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
         val device = roster.current
         val arrows = multiple && fitsHeaderArrows(maxWidth, LocalDensity.current.fontScale, device != null)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // The Apps page lists a SmartCast TV's catalog. For a Samsung TV its place stays empty.
-            if (device?.smartCast == false) Spacer(Modifier.size(48.dp))
-            else
-                IconButton(onClick = { navigate("apps") }, enabled = !shell.switching) {
-                    Icon(
-                        painterResource(R.drawable.remote_apps),
-                        stringResource(R.string.shortcut_apps),
-                        tint = litInk,
-                    )
-                }
+            IconButton(onClick = { navigate("apps") }, enabled = !shell.switching) {
+                Icon(
+                    painterResource(R.drawable.remote_apps),
+                    stringResource(R.string.shortcut_apps),
+                    tint = litInk,
+                )
+            }
             if (arrows)
                 HeaderArrow(
                     stringResource(R.string.label_previous_remote),

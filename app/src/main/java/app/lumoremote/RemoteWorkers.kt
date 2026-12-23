@@ -64,15 +64,16 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
         target: String,
         id: String,
         name: String,
-        refresh: () -> Unit,
+        refresh: () -> Unit = {},
         diagnostics: RemoteDiagnostics? = null,
+        open: RemoteBackend.() -> Boolean = { launch(target, id) },
     ) {
         if (launching != null) return
         dismiss()
         launching = id
         run(
             RemoteWorker.LAUNCH,
-            { launch(target, id) },
+            open,
             {
                 diagnostics?.failed(RemoteCheck.APP, it)
                 launching = null

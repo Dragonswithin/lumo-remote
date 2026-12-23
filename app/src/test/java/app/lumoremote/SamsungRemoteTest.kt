@@ -1,8 +1,8 @@
 /**
  * Checks what a Samsung TV's remote sends and how it keeps its channel, against in-memory fakes:
  * one channel per TV, a reconnect after the TV closes it, no resend after a failure, the saved
- * token, power readings and the wake-up packet. JVM tests with one short-lived reader thread per
- * fake channel and no network.
+ * token, the TV's app list, power readings and the wake-up packet. JVM tests with one short-lived
+ * reader thread per fake channel and no network.
  */
 package app.lumoremote
 
@@ -41,6 +41,7 @@ class SamsungRemoteTest {
     private val woken = mutableListOf<String>()
     private val savedTokens = mutableListOf<Pair<String, String>>()
     private var handsOut: String? = null
+    private var listed: SamsungEvent? = null
     private var info: () -> SamsungInfo = { SamsungInfo("Den TV", "QN00TEST", null) }
 
     private val television =
@@ -49,6 +50,10 @@ class SamsungRemoteTest {
 
             override fun info(timeoutMs: Int) = info()
 
+            override fun appState(id: String, timeoutMs: Int) = error("The remote asks about no app.")
+
+            override fun openApp(id: String, timeoutMs: Int) = error("The remote opens apps over its channel.")
+
             override fun pair(name: String, timeoutMs: Int) = error("The remote never pairs.")
 
             override fun cancel() = Unit
@@ -56,7 +61,9 @@ class SamsungRemoteTest {
             override fun open(name: String, token: String?, timeoutMs: Int): SamsungLink {
                 assertEquals("Test phone", name)
                 tokens += token
-                return Link(handsOut ?: token).also { opened += it }
+                val link = Link(handsOut ?: token)
+                listed?.let(link.events::offer)
+                return link.also { opened += it }
             }
 
             override fun wake(mac: String) {
@@ -129,6 +136,16 @@ class SamsungRemoteTest {
         remote.release("tv")
         assertTrue(opened[1].closed)
         awaitClosed(opened[1])
+    }
+
+    @Test
+    fun theTvsAppListIsReturnedAndAnAppStartsOnTheSameChannel() {
+        val video = SamsungApp("111299001912", "Video", deepLink = true)
+        listed = SamsungEvent.Apps(listOf(video))
+        assertEquals(listOf(video), remote.apps(tv))
+        remote.launch(tv, video)
+        val events = opened.single().sent.map { it.getJSONObject("params").getString("event") }
+        assertEquals(listOf("ed.installedApp.get", "ed.apps.launch"), events)
     }
 
     @Test

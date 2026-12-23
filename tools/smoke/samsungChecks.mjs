@@ -1,7 +1,8 @@
 // Adds a simulated Samsung TV through the app's "Add a TV" screen: recognition by address, a TV that
 // takes no phone remotes, a Deny, then Allow, and the saved pairing. Then it uses the TV's remote:
-// keys, typing and the power state. It restores the saved remotes afterwards. The simulated
-// SmartCast devices share the emulator's host address, so they are out of reach during this check.
+// keys, typing, the apps of an older and a newer TV, and the power state. It restores the saved
+// remotes afterwards. The simulated SmartCast devices share the emulator's host address, so they
+// are out of reach during this check.
 import assert from 'node:assert/strict';
 
 export async function checkSamsung({
@@ -80,10 +81,38 @@ export async function checkSamsung({
     await type('Keyboard','x');
     await until('a new session starts with an empty field',() => samsung.typed.at(-1) === 'x');
     assert(!samsung.typed.includes('abcx'),'Text from an earlier field was sent again');
-    for (const absent of ['SmartCast devices','Apps','CURRENT INPUT:','Picture mode'])
+    for (const absent of ['SmartCast devices','CURRENT INPUT:','Picture mode'])
       assert(!(await shows(absent)),absent+' needs a SmartCast TV');
     const readings = samsung.readings.slice(earlier);
     assert(readings.length > 3 && new Set(readings).size === 1,'Power readings must share one connection: '+readings);
+    const openApps = async (label, name) => {
+      await tap('Apps');
+      await until(label,() => shows('Open '+name+' on TV'),30000);
+    };
+    samsung.setNewer(true);
+    await openApps('a silent TV is asked about common apps','YouTube');
+    assert(await shows('Open Netflix on TV'));
+    assert(!(await shows('Open Hulu on TV')),'An app the TV does not have must not be offered');
+    assert(await shows('Lumo lists the common apps it knows'));
+    await capture('samsung-apps','Open YouTube on TV');
+    await tap('Open YouTube on TV');
+    await until('YouTube opens on the newer TV',() => samsung.front() === '111299001912');
+    assert.deepEqual(samsung.launched,[{id:'111299001912', action:'https'}]);
+    await until('the launch is confirmed',async () => !(await shows('Opening YouTube')));
+    assert(!(await shows('confirm that the TV opened')));
+    await tap('Back to Remote');
+    samsung.setNewer(false);
+    await openApps('an older TV sends its own list','Browser');
+    await until('its list replaces the common apps',async () => !(await shows('Open Netflix on TV')));
+    assert(!(await shows('Lumo lists the common apps it knows')));
+    await tap('Open Browser on TV');
+    await until('Browser opens on the older TV',() => samsung.front() === 'org.example.browser',30000);
+    assert.deepEqual(samsung.launched.slice(1),
+      [{id:'org.example.browser', action:'https'},{id:'org.example.browser', action:'NATIVE_LAUNCH'}]);
+    await tap('Back to Remote');
+    await until('the remote is back',() => shows('TV Home'));
+    console.log('PASS: Samsung apps come from the TV or from the common apps it has, and open either way.');
+
     samsung.info.device.PowerState = 'standby';
     await until('standby is shown',() => shows('TV power · Turn on'),30000);
     const pressed = samsung.keys.length;

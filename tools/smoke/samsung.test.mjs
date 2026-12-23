@@ -2,7 +2,7 @@
 // is judged by an implementation Lumo did not write. Plain ws on loopback, nothing saved.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { samsungApps, startSamsung } from './samsung.mjs';
+import { newerApps, samsungApps, startSamsung } from './samsung.mjs';
 
 const name = Buffer.from('Lumo Remote').toString('base64');
 const command = (method, params) => JSON.stringify({method, params});
@@ -104,5 +104,33 @@ test('the device description names the model and says a token is needed', async 
     assert.equal(info.device.TokenAuthSupport, 'true');
     assert.equal(info.device.modelName, 'QN00TEST');
     assert.equal((await fetch(`http://127.0.0.1:${tv.port}/other`)).status, 404);
+  } finally { await tv.close(); }
+});
+
+test('an older TV opens apps from its channel, and a newer one only over a web request', async () => {
+  const tv = await startSamsung(null, 0);
+  const web = (id, method = 'GET') => fetch('http://127.0.0.1:'+tv.port+'/api/v2/applications/'+id,{method});
+  const launch = id => command('ms.channel.emit', {event:'ed.apps.launch', to:'host', data:{action_type:'DEEP_LINK', appId:id, metaTag:''}});
+  const settle = async phone => { phone.socket.send(command('ms.unknown', {})); await phone.next(); };
+  try {
+    const phone = connect(tv);
+    await phone.next();
+    const [video] = samsungApps.map(app => app.appId);
+    assert.equal(await (await web(video,'POST')).json(),true);
+    assert.equal((await (await web(video)).json()).visible,false);
+    phone.socket.send(launch(video));
+    await settle(phone);
+    assert.equal((await (await web(video)).json()).visible,true);
+    tv.setNewer(true);
+    assert.equal(tv.front(),'');
+    assert.equal((await web('org.example.browser')).status,404);
+    phone.socket.send(command('ms.channel.emit', {event:'ed.installedApp.get', to:'host'}));
+    phone.socket.send(launch(newerApps[1]));
+    await settle(phone);
+    assert.equal(tv.front(),'');
+    await web(newerApps[1],'POST');
+    assert.equal(tv.front(),newerApps[1]);
+    phone.socket.close();
+    await phone.closed;
   } finally { await tv.close(); }
 });

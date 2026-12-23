@@ -36,6 +36,10 @@ class SamsungSetupTest {
             return SamsungInfo("Den TV", "QN00TEST", "02:00:5e:10:00:ff")
         }
 
+        override fun appState(id: String, timeoutMs: Int) = error("Setup asks about no app.")
+
+        override fun openApp(id: String, timeoutMs: Int) = error("Setup opens no app.")
+
         override fun pair(name: String, timeoutMs: Int): String {
             assertEquals(certificate, pin)
             names += name

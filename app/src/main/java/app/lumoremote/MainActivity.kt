@@ -368,7 +368,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(dimmer, dimLevel) { dimmer?.show(dimLevel, false) }
         val row = roster.current
         val id = roster.selected.orEmpty()
-        // A Samsung TV has its own remote model and none of the SmartCast pages below.
+        // A Samsung TV has its own remote model and Apps page, and none of the SmartCast pages below.
         val samsungTv = row?.smartCast == false
         val tv = row?.kind == "tv" && !samsungTv
         val sharing = AppCastService.state.session
@@ -403,11 +403,14 @@ class MainActivity : ComponentActivity() {
         val observePower =
             fullRemote || row != null && (page == "settings" || backupPage?.kind == row.kind) ||
                 tv && (page == "apps" || page in tvSettingsPages)
-        LaunchedEffect(id, row?.kind, row?.volume, inForeground, fullRemote, observePower, lanAllowed, samsungTv) {
+        val samsungPage = samsungTv && (fullRemote || page == "apps")
+        LaunchedEffect(
+            id, row?.kind, row?.volume, inForeground, fullRemote, observePower, lanAllowed, samsungTv, samsungPage,
+        ) {
             if (inForeground && observePower && lanAllowed && !samsungTv)
                 remote.enter(id, row?.kind.orEmpty(), row?.volume, powerOnly = !fullRemote)
             else remote.leave()
-            if (inForeground && fullRemote && lanAllowed && samsungTv) samsung.enter(id) else samsung.leave()
+            if (inForeground && samsungPage && lanAllowed) samsung.enter(id) else samsung.leave()
         }
         // Retain editor state during the power check on resume, until the route or device changes.
         val settings =
@@ -519,13 +522,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            page == "apps" && samsungTv -> SamsungAppsScreen(samsung, lanAllowed) { navigate("remote") }
             page == "apps" && !tv -> {
                 NativeSettingsPage(
                     stringResource(R.string.shortcut_apps),
                     back = { navigate("remote") },
                     card = true,
                 ) {
-                    val pairedTvs = roster.devices.filter { it.kind == "tv" && it.smartCast }
+                    val pairedTvs = roster.devices.filter { it.kind == "tv" }
                     Text(
                         stringResource(
                             if (pairedTvs.isEmpty()) R.string.apps_add_tv_help else R.string.label_apps_need_tv

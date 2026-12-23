@@ -1,7 +1,8 @@
 // A loopback-only stand-in for a Samsung TV's remote channel: the Allow prompt, the token, keys,
-// typing and the app list, over a WebSocket it implements itself. With TLS options it serves
-// wss as a TV from about 2018 does; without them it serves plain ws for the tests. State stays
-// in memory. Its behaviour follows published clients and no TV has confirmed it.
+// typing and the app list, over a WebSocket it implements itself, and the TV's web requests about
+// itself and its apps. With TLS options it serves wss and https as a TV from about 2018 does;
+// without them it serves plain ws and http for the tests. State stays in memory. Its behaviour
+// follows published clients and no TV has confirmed it.
 import http from 'node:http';
 import https from 'node:https';
 import { createHash, randomBytes } from 'node:crypto';
@@ -12,6 +13,9 @@ export const samsungApps = [
   {appId:'111299001912', app_type:2, name:'Video', is_lock:0},
   {appId:'org.example.browser', app_type:4, name:'Browser', is_lock:0},
 ];
+
+// A newer TV keeps its list to itself and answers only about apps it is asked for by ID.
+export const newerApps = ['111299001912', '3201907018807'];
 
 function textFrame(text) {
   const payload = Buffer.from(text);
@@ -43,7 +47,7 @@ export async function startSamsung(tls, port = 8002) {
   const tokens = new Set();
   const waiting = [];
   const sockets = new Set();
-  let decision = 'allow';
+  let decision = 'allow', newer = false, front = '';
   const info = {device: {type:'Samsung SmartTV', name:'Test Samsung TV', modelName:'QN00TEST', wifiMac:'02:00:5e:10:00:ff',
     TokenAuthSupport:'true', PowerState:'on'}, name:'Test Samsung TV', version:'2.0.25'};
   const server = (tls ? https : http).createServer(tls ?? {}, (req, res) => {
@@ -51,7 +55,18 @@ export async function startSamsung(tls, port = 8002) {
       readings.push(req.socket.remotePort);
       return res.setHeader('Content-Type','application/json').end(JSON.stringify(info));
     }
-    res.statusCode = 404; res.end();
+    const app = req.url.match(/^\/api\/v2\/applications\/([\w.-]+)$/)?.[1];
+    const reply = (status, body) => { res.statusCode = status; res.setHeader('Content-Type','application/json').end(JSON.stringify(body)); };
+    if (!app || !(newer ? newerApps : samsungApps.map(row => row.appId)).includes(app))
+      return reply(404,{code:404, message:'Not found error.', status:404});
+    if (req.method === 'POST') {
+      if (req.headers['content-length'] !== '0') return reply(411,{code:411});
+      launched.push({id: app, action:'https'});
+      // Owners report sets that accept this request and do nothing, and others that obey only this.
+      if (newer) front = app;
+      return reply(200,true);
+    }
+    reply(200,{id: app, name: app, version:'1.0', running: front === app, visible: front === app});
   });
   // Longer than the app waits between two readings, even on a busy host.
   server.keepAliveTimeout = 60000;
@@ -94,9 +109,15 @@ export async function startSamsung(tls, port = 8002) {
     if (method === 'ms.remote.control' && params.TypeOfRemote === 'SendInputString' && params.DataOfCmd === 'base64')
       return typed.push(Buffer.from(params.Cmd, 'base64').toString());
     if (method === 'ms.remote.control' && params.TypeOfRemote === 'SendInputEnd') return typed.push(null);
-    if (method === 'ms.channel.emit' && params.event === 'ed.installedApp.get') return send('ed.installedApp.get', {data: samsungApps});
-    if (method === 'ms.channel.emit' && params.event === 'ed.apps.launch' && samsungApps.some(app => app.appId === params.data?.appId))
-      return launched.push({id: params.data.appId, action: params.data.action_type});
+    if (method === 'ms.channel.emit' && params.event === 'ed.installedApp.get') {
+      if (!newer) send('ed.installedApp.get', {data: samsungApps});
+      return;
+    }
+    if (method === 'ms.channel.emit' && params.event === 'ed.apps.launch' && params.data?.appId) {
+      launched.push({id: params.data.appId, action: params.data.action_type});
+      if (!newer && samsungApps.some(app => app.appId === params.data.appId)) front = params.data.appId;
+      return;
+    }
     send('ms.error', {message: 'unrecognized method value : ' + method});
   }
 
@@ -121,6 +142,9 @@ export async function startSamsung(tls, port = 8002) {
     answer(allowed) { waiting.splice(0).forEach(decide => decide(allowed)); },
     pending: () => waiting.length,
     forget() { tokens.clear(); },
+    // An older TV lists its apps and opens them from the channel. A newer one does neither.
+    setNewer(value) { newer = value; front = ''; },
+    front: () => front,
     close: () => new Promise(resolve => { sockets.forEach(socket => socket.destroy()); server.close(resolve); }),
   };
 }

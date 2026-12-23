@@ -1,10 +1,11 @@
 /**
  * Defines the messages of a Samsung TV's remote channel on the home network: the channel address
  * with the phone's name and token, key, typing and app commands, the events the TV sends back,
- * which of them answer a connection request, and the wake-up packet. In memory, and only the wait
- * for that answer can block. The values follow published open-source clients and are not yet
- * confirmed on a TV. Unreadable or oversized input raises [RemoteException] or
- * [IllegalArgumentException]. Nothing is saved or logged, and the token never leaves the caller.
+ * which of them answer a connection request, what the TV says about itself and its apps, and the
+ * wake-up packet. In memory, and only the wait for that answer can block. The values follow
+ * published open-source clients and are not yet confirmed on a TV. Unreadable or oversized input
+ * raises [RemoteException] or [IllegalArgumentException]. Nothing is saved or logged, and the token
+ * never leaves the caller.
  */
 package app.lumoremote
 
@@ -13,8 +14,11 @@ import java.util.Base64
 import org.json.JSONException
 import org.json.JSONObject
 
-/** One app from the TV's own list. Web apps and built-in apps start in different ways. */
+/** One app a TV may have. Web apps start from a deep link, and the TV's own apps do not. */
 internal data class SamsungApp(val id: String, val name: String, val deepLink: Boolean)
+
+/** What a TV says about one app. An INSTALLED app may be open: some TVs do not say. */
+internal enum class SamsungAppState { MISSING, INSTALLED, HIDDEN, SHOWN }
 
 /** What a TV says about itself before pairing. The hardware address is what a wake-up packet needs. */
 internal data class SamsungInfo(val name: String, val model: String, val mac: String?, val standby: Boolean = false)
@@ -119,6 +123,27 @@ internal object SamsungProtocol {
                 "metaTag" to "",
             )
         return emit(json("event" to "ed.apps.launch", "to" to "host", "data" to data))
+    }
+
+    /** The address of one app on the TV. A GET describes the app and a POST opens it. */
+    fun appPath(id: String): String {
+        require(APP_ID.matches(id))
+        return "/api/v2/applications/$id"
+    }
+
+    /** Reads the TV's answer about one app. Null means that the answer says nothing useful. */
+    fun appState(status: Int, reply: String): SamsungAppState? {
+        if (status == 404) return SamsungAppState.MISSING
+        if (status != 200) return null
+        val app =
+            try {
+                JSONObject(reply)
+            } catch (_: JSONException) {
+                return null
+            }
+        // An app can keep running behind another one, so "visible" is the better sign.
+        val sign = listOf("visible", "running").firstOrNull(app::has) ?: return SamsungAppState.INSTALLED
+        return if (app.optBoolean(sign)) SamsungAppState.SHOWN else SamsungAppState.HIDDEN
     }
 
     fun event(message: String): SamsungEvent {
