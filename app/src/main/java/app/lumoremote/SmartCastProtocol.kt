@@ -1,6 +1,6 @@
 /**
  * Defines SmartCast keys including tuner and number pad codes, pairing PIN validation and
- * fingerprint formatting for DeviceSetup and SmartCastClient. Firmware checks perform no I/O or
+ * fingerprint formatting for DeviceSetup and PinnedTls. Firmware checks perform no I/O or
  * persistence. Unknown keys and unsuccessful firmware results raise errors.
  */
 package app.lumoremote
@@ -50,7 +50,7 @@ object SmartCastProtocol {
     fun isValidPin(entered: String): Boolean = entered.length == 4 && entered.all { it in '0'..'9' }
 
     /**
-     * Lowercase SHA-256 hex used by SmartCastClient for certificate pins and by Catalog for cache
+     * Lowercase SHA-256 hex used by PinnedTls for certificate pins and by Catalog for cache
      * keys.
      */
     fun sha256Hex(bytes: ByteArray): String =

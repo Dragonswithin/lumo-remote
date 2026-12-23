@@ -1,0 +1,156 @@
+/**
+ * Defines the messages of a Samsung TV's remote channel on the home network: the channel address
+ * with the phone's name and token, key, typing and app commands, the events the TV sends back,
+ * and the wake-up packet. Pure and in memory. The values follow published open-source clients
+ * and are not yet confirmed on a TV. Unreadable or oversized input raises [RemoteException] or
+ * [IllegalArgumentException]. Nothing is saved or logged, and the token never leaves the caller.
+ */
+package app.lumoremote
+
+import java.util.Base64
+import org.json.JSONException
+import org.json.JSONObject
+
+/** One app from the TV's own list. Web apps and built-in apps start in different ways. */
+internal data class SamsungApp(val id: String, val name: String, val deepLink: Boolean)
+
+internal enum class SamsungKeyAction(val wire: String) {
+    CLICK("Click"),
+    PRESS("Press"),
+    RELEASE("Release"),
+}
+
+internal sealed interface SamsungEvent {
+    /** The TV accepted the phone. A token arrives the first time, after Allow on the TV. */
+    data class Connected(val token: String?) : SamsungEvent
+
+    /** The TV's owner chose Deny, or removed this phone from the TV's list. */
+    data object Unauthorized : SamsungEvent
+
+    data class Failed(val message: String) : SamsungEvent
+
+    data class Apps(val apps: List<SamsungApp>) : SamsungEvent
+
+    /** An event Lumo has no use for, such as another remote joining. */
+    data class Other(val name: String) : SamsungEvent
+}
+
+internal object SamsungProtocol {
+    /** The TV's encrypted port. The unencrypted port of older TVs is not used. */
+    const val PORT = 8002
+    private const val CHANNEL = "/api/v2/channels/samsung.remote.control"
+    private const val MAX_APPS = 500
+    private const val MAX_NAME_CHARS = 200
+    private val TOKEN = Regex("[0-9A-Za-z_-]{1,128}")
+    private val APP_ID = Regex("[0-9A-Za-z._-]{1,128}")
+    private val MAC = Regex("[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}")
+
+    private val keys =
+        mapOf(
+            "up" to "KEY_UP",
+            "down" to "KEY_DOWN",
+            "left" to "KEY_LEFT",
+            "right" to "KEY_RIGHT",
+            "ok" to "KEY_ENTER",
+            "back" to "KEY_RETURN",
+            "exit" to "KEY_EXIT",
+            "home" to "KEY_HOME",
+            "menu" to "KEY_MENU",
+            "info" to "KEY_INFO",
+            "volume-up" to "KEY_VOLUP",
+            "volume-down" to "KEY_VOLDOWN",
+            "mute" to "KEY_MUTE",
+            // The TV has one power key. Turning it on from standby needs the wake-up packet.
+            "power-off" to "KEY_POWER",
+            "seek-forward" to "KEY_FF",
+            "seek-back" to "KEY_REWIND",
+            "pause" to "KEY_PAUSE",
+            "play" to "KEY_PLAY",
+            "channel-up" to "KEY_CHUP",
+            "channel-down" to "KEY_CHDOWN",
+            "prev" to "KEY_PRECH",
+        )
+
+    /** The name is what the TV shows in its Allow prompt and its list of phones. */
+    fun channelPath(name: String, token: String?): String {
+        require(name.isNotBlank() && name.length <= 64)
+        require(token == null || TOKEN.matches(token))
+        // Published clients send standard Base64, whose "+", "/" and "=" need escaping in a query.
+        val encoded = Base64.getEncoder().encodeToString(name.toByteArray())
+        val query = "name=" + encoded.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D")
+        return CHANNEL + "?" + query + (token?.let { "&token=$it" } ?: "")
+    }
+
+    /** Samsung's name for one of Lumo's remote keys, or null when the TV has no such key. */
+    fun keyName(key: String): String? =
+        if (key.length == 1 && key[0] in '0'..'9') "KEY_$key" else keys[key]
+
+    fun key(name: String, action: SamsungKeyAction = SamsungKeyAction.CLICK): String {
+        require(Regex("KEY_[A-Z0-9_]{1,32}").matches(name))
+        return remote("Cmd" to action.wire, "DataOfCmd" to name, "Option" to "false", "TypeOfRemote" to "SendRemoteKey")
+    }
+
+    /** Replaces the text in the field the TV is editing. Send [textEnd] to close its keyboard. */
+    fun text(text: String): String {
+        require(text.length <= MAX_TYPED_CHARS)
+        val encoded = Base64.getEncoder().encodeToString(text.toByteArray())
+        return remote("Cmd" to encoded, "DataOfCmd" to "base64", "TypeOfRemote" to "SendInputString")
+    }
+
+    fun textEnd(): String = remote("TypeOfRemote" to "SendInputEnd")
+
+    fun installedApps(): String = emit(json("event" to "ed.installedApp.get", "to" to "host"))
+
+    fun launch(app: SamsungApp): String {
+        require(APP_ID.matches(app.id))
+        val data =
+            json(
+                "action_type" to if (app.deepLink) "DEEP_LINK" else "NATIVE_LAUNCH",
+                "appId" to app.id,
+                "metaTag" to "",
+            )
+        return emit(json("event" to "ed.apps.launch", "to" to "host", "data" to data))
+    }
+
+    fun event(message: String): SamsungEvent {
+        val reply =
+            try {
+                JSONObject(message)
+            } catch (_: JSONException) {
+                throw RemoteException("Device sent an unreadable message.")
+            }
+        val data = reply.optJSONObject("data")
+        return when (val name = reply.optString("event")) {
+            "ms.channel.connect" ->
+                SamsungEvent.Connected(data?.optString("token")?.takeIf(TOKEN::matches))
+            "ms.channel.unauthorized" -> SamsungEvent.Unauthorized
+            "ms.error" -> SamsungEvent.Failed(data?.optString("message").orEmpty().take(MAX_NAME_CHARS))
+            "ed.installedApp.get" -> SamsungEvent.Apps(apps(data))
+            else -> SamsungEvent.Other(name.take(64))
+        }
+    }
+
+    /** Six bytes of 0xFF, then the TV's hardware address sixteen times. */
+    fun wakePacket(mac: String): ByteArray {
+        require(MAC.matches(mac))
+        val address = mac.split(':', '-').map { it.toInt(16).toByte() }.toByteArray()
+        return ByteArray(6) { 0xFF.toByte() } + List(16) { address }.reduce(ByteArray::plus)
+    }
+
+    private fun apps(data: JSONObject?): List<SamsungApp> {
+        val rows = data?.optJSONArray("data") ?: return emptyList()
+        if (rows.length() > MAX_APPS) throw RemoteException("Device reply exceeded expected size.")
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val id = row.optString("appId")
+            val name = row.optString("name").trim()
+            if (!APP_ID.matches(id) || name.isEmpty()) null
+            else SamsungApp(id, name.take(MAX_NAME_CHARS), row.optInt("app_type") == 2)
+        }
+    }
+
+    private fun remote(vararg params: Pair<String, String>) =
+        json("method" to "ms.remote.control", "params" to json(*params)).toString()
+
+    private fun emit(params: JSONObject) = json("method" to "ms.channel.emit", "params" to params).toString()
+}

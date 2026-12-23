@@ -203,6 +203,15 @@ Open questions for the first real TV: how phones find the TV on the network, whe
 certificate changes after an update, whether the token survives one, and whether it reports its
 power state.
 
+Later, after the Lumo TV Emulator can run a Samsung TV image: pairing without Samsung's app and
+without the TV's own remote, including the first Wi-Fi setup of a new TV. Samsung's app has been
+studied. It reaches a TV over Bluetooth, where the phone waits and the TV connects to it, and it
+sets up a new TV's Wi-Fi through a Samsung account. What the TV expects on its side can only be
+learned from a TV image. This route would also be Lumo's first use of Bluetooth, which needs a
+permission and a change to the [Bluetooth rules](proximity-pairing.md#requirements-for-any-future-bluetooth-setup).
+Until then a Samsung TV must already be on the home network, and its owner confirms the Allow
+prompt with the TV's remote.
+
 Not planned: TVs from 2016 and 2017, which use the same commands without encryption and would need
 an exception to Lumo's HTTPS rule. TVs from 2015 and earlier, which use older protocols. Frame TV
 art mode. Reading the volume level, which may be possible through UPnP.

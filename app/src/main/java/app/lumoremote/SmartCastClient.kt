@@ -1,24 +1,17 @@
 /**
  * Sends bounded SmartCast HTTPS requests on the LAN network selected by DeviceNetwork.
- * SmartCastProtocol checks firmware results and computes the leaf certificate fingerprint. The pin
- * is checked in the TLS handshake before credentials are sent. DeviceStore owns the saved pin.
+ * SmartCastProtocol checks firmware results. [PinnedTls] checks the certificate pin in the TLS
+ * handshake before credentials are sent. DeviceStore owns the saved pin.
  * Key batches stream once so a lost reply cannot trigger a buffered replay. Requests block on
  * workers and propagate network, certificate and device errors. No credentials are persisted.
  */
 package app.lumoremote
 
-import android.annotation.SuppressLint
 import android.net.Network
 import java.io.InputStream
 import java.net.Proxy
 import java.net.URL
-import java.security.MessageDigest
-import java.security.cert.CertificateException
-import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLSocketFactory
-import javax.net.ssl.X509TrustManager
 import org.json.JSONObject
 
 class RemoteException(message: String, val result: String? = null) : Exception(message)
@@ -29,13 +22,11 @@ class SmartCastClient(
     pin: String?,
     private val network: Network,
 ) {
-    private val trust = PinningTrustManager(pin)
-    private val socketFactory: SSLSocketFactory =
-        SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }.socketFactory
+    private val tls = PinnedTls(pin)
 
     /** The single-use pairing client records the certificate from its own handshake. */
     val seenFingerprint: String?
-        get() = trust.seen
+        get() = tls.seenFingerprint
 
     fun call(
         method: String,
@@ -48,8 +39,8 @@ class SmartCastClient(
         val url = URL("https", host, port, path)
         val connection = network.openConnection(url, Proxy.NO_PROXY) as HttpsURLConnection
         connection.instanceFollowRedirects = false
-        connection.sslSocketFactory = socketFactory
-        connection.hostnameVerifier = PinnedHostnameVerifier
+        connection.sslSocketFactory = tls.socketFactory
+        connection.hostnameVerifier = tls.hostnameVerifier
         connection.connectTimeout = timeoutMs
         connection.readTimeout = timeoutMs
         connection.requestMethod = method
@@ -59,41 +50,6 @@ class SmartCastClient(
         val status = connection.responseCode
         val stream = if (status < 400) connection.inputStream else connection.errorStream
         return readReply(status, stream)
-    }
-
-    /**
-     * Accepts exactly one leaf certificate: the pinned one, or, when no pin is set yet (first
-     * contact during pairing), whatever the device presents. Only a first-contact client records
-     * the observed fingerprint for the pairing session.
-     */
-    @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
-    private class PinningTrustManager(private val pin: String?) : X509TrustManager {
-        @Volatile
-        var seen: String? = null
-            private set
-
-        override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) {
-            val leaf =
-                chain.firstOrNull() ?: throw CertificateException("Device sent no certificate.")
-            val fingerprint = SmartCastProtocol.sha256Hex(leaf.encoded)
-            if (pin == null) seen = fingerprint
-            if (
-                pin != null && !MessageDigest.isEqual(fingerprint.toByteArray(), pin.toByteArray())
-            ) {
-                throw CertificateException("Device certificate differs from the saved pin.")
-            }
-        }
-
-        override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) =
-            throw CertificateException("Client certificates are not used.")
-
-        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-    }
-
-    /** The certificate pin, not the hostname, identifies the device. */
-    @SuppressLint("BadHostnameVerifier")
-    private object PinnedHostnameVerifier : javax.net.ssl.HostnameVerifier {
-        override fun verify(hostname: String?, session: javax.net.ssl.SSLSession?) = true
     }
 
     companion object {
