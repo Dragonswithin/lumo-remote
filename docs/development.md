@@ -144,7 +144,68 @@ tree and a verified signer before distributing any APK. Test the verifier with
 
 ## Roadmap
 
-Nothing is scheduled. The backlog below waits for Lumo TV.
+Samsung TV support is planned below. Nothing else is scheduled, and the backlog waits for Lumo TV.
+
+### Samsung TVs over the home network
+
+Lumo Remote would control Samsung TVs as a second kind of device, beside SmartCast TVs and
+soundbars. These choices are fixed:
+
+- **Home network only.** No SmartThings cloud, no Samsung account and no new internet
+  destination. Samsung's own app controls TVs through its cloud, which Lumo does not use.
+- **Encrypted route first.** Samsung TVs from about 2018 accept a WebSocket connection on port
+  8002. The TV shows an Allow prompt once and gives the phone a token for later connections.
+- **No new library.** Lumo gets a small WebSocket client of its own on top of its pinned TLS
+  connection.
+- **No Samsung TV has been tested.** Everything here comes from published open-source projects
+  such as [samsung-tv-ws-api](https://github.com/xchwarze/samsung-tv-ws-api). Lumo takes protocol
+  facts from them and no code. A real TV must confirm each fact before a release.
+
+What the TV offers on this route, and what it does not:
+
+| Offered | Not offered |
+| --- | --- |
+| Every remote key, including holds | Picture modes and picture settings |
+| Typing into the TV's text fields | An input list with names |
+| The installed app list and app launch | Settings backups and privacy settings |
+| Model, name and network address | The current volume level |
+| Power on with a wake-up packet | Anything while the TV refuses phone remotes |
+
+A Samsung remote in Lumo therefore has fewer controls than a SmartCast one, and hides the ones
+its TV cannot answer.
+
+Stages, each ending with the [canonical check](../README.md#build-and-verify):
+
+1. **Transport.** A WebSocket client limited to what the TV needs: the opening handshake, masked
+   text frames, ping and pong, close, a frame size limit and timeouts. A Samsung client that pins
+   the TV's certificate at first contact, as SmartCast pairing does, and never accepts a changed
+   one. A sender for the wake-up packet, which is a broadcast on the home network. JVM tests with
+   recorded frames.
+2. **Device and storage.** A Samsung TV kind in `remote.json`, owned by `DeviceStore`, with its
+   token, certificate pin, hardware address and model. Existing installs keep loading unchanged.
+   A typed map from Lumo's keys to Samsung's key names. Apps come from the TV's own list, with no
+   catalog download.
+3. **Setup.** Add a Samsung TV by address, then by search once the search method is confirmed.
+   Lumo explains the Allow prompt and what to do when the TV has phone remotes turned off.
+4. **Remote.** Keys, typing, apps and power. Controls that need SmartCast stay hidden for a
+   Samsung TV: the input picker, picture mode, sleep timer, settings backups, TV privacy and the
+   return to the last input.
+5. **Simulated TV.** A Samsung simulator for the [emulator checks](#verification), with the Allow
+   prompt, a token, keys and apps, so Android 10 to 17 can be checked without hardware.
+6. **Rules and words.** `AGENTS.md` and the store text describe a remote for SmartCast devices
+   only, so both change with the project owner's approval. Samsung is named as a compatibility
+   note, never as part of the brand, and the docs say Samsung does not endorse Lumo. The privacy
+   policy gains the token and the wake-up packet.
+7. **Real TV.** No release before at least one Samsung TV has passed setup, keys, typing, apps
+   and power on.
+
+Open questions for the first real TV: how phones find the TV on the network, whether its
+certificate changes after an update, whether the token survives one, and whether it reports its
+power state.
+
+Not planned: TVs from 2016 and 2017, which use the same commands without encryption and would need
+an exception to Lumo's HTTPS rule. TVs from 2015 and earlier, which use older protocols. Frame TV
+art mode. Reading the volume level, which may be possible through UPnP.
 
 ## Backlog
 
