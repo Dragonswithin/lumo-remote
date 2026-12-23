@@ -225,6 +225,8 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         timeoutMs: Int = SmartCastClient.TIMEOUT_MS,
     ): DeviceReply {
         requireInput(device.auth == null || device.pin != null) { Guidance(R.string.issue_pair_tv) }
+        // SmartCast requests never go to another maker's TV, whichever caller asked.
+        if (device.maker != DeviceMaker.VIZIO) unavailable(Guidance(R.string.issue_needs_smartcast))
         val client = clients.get(device, network) {
             SmartCastClient(device.host, device.port, device.pin, network)
         }

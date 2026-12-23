@@ -169,4 +169,55 @@ class DeviceStoreTest {
         assertTrue(publicDevices(open().snapshot()).complete)
         assertTrue(cleared)
     }
+
+    @Test
+    fun makerChoosesThePortAndSurvivesARewrite() {
+        file.replace(
+            """{"devices":[
+                {"id":"samsung","kind":"tv","host":"tv","pin":"p","auth":"a","maker":"samsung"},
+                {"id":"vizio","kind":"tv","host":"other","pin":"p","auth":"a"},
+                {"id":"bar","kind":"soundbar","host":"speaker","pin":"p"}
+            ]}"""
+                .toByteArray()
+        )
+        val store = open()
+        val rows = store.snapshot().rows("devices").associateBy { it.string("id") }
+        assertEquals(DeviceMaker.SAMSUNG, PairedDevice.read(rows.getValue("samsung")).maker)
+        assertEquals(SamsungProtocol.PORT, PairedDevice.read(rows.getValue("samsung")).endpoint.port)
+        assertEquals(DeviceMaker.VIZIO, PairedDevice.read(rows.getValue("vizio")).maker)
+        assertEquals(7345, PairedDevice.read(rows.getValue("vizio")).endpoint.port)
+        assertEquals(DeviceMaker.VIZIO, PairedDevice.read(rows.getValue("bar")).maker)
+        assertEquals(9000, PairedDevice.read(rows.getValue("bar")).endpoint.port)
+        store.saveArtwork(ArtworkOptions(sites = true))
+        val again = open()
+        val reloaded = again.snapshot().rows("devices").associateBy { it.string("id") }
+        assertEquals(SamsungProtocol.PORT, PairedDevice.read(reloaded.getValue("samsung")).endpoint.port)
+    }
+
+    @Test
+    fun aSamsungTvNeverGetsASmartCastConnection() {
+        var requests = 0
+        val transport = DeviceTransport { _, _, _, _ -> error("request ${++requests}") }
+        val samsung = PairedDevice("s", "tv", "QN00TEST", Endpoint("192.168.1.9", 8002, "p", "t", DeviceMaker.SAMSUNG))
+        val refused = assertThrows(IllegalStateException::class.java) { samsung.connect(transport) }
+        assertEquals(Guidance(R.string.issue_needs_smartcast), refused.userMessage())
+        assertEquals(0, requests)
+        val vizio = PairedDevice("v", "tv", "", Endpoint("192.168.1.8", 7345, "p", "a"))
+        assertEquals(vizio.endpoint, vizio.connect(transport).peer)
+        // The two makes never share a pooled client, even at one address and port.
+        assertFalse(samsung.endpoint == samsung.endpoint.copy(maker = DeviceMaker.VIZIO))
+    }
+
+    @Test
+    fun impossibleMakerCombinationsAreUnreadable() {
+        for (record in
+            listOf(
+                """{"devices":[{"id":"bar","kind":"soundbar","host":"speaker","pin":"p","maker":"samsung"}]}""",
+                """{"devices":[{"id":"tv","kind":"tv","host":"tv","pin":"p","auth":"a","maker":"lg"}]}""",
+            )) {
+            file.replace(record.toByteArray())
+            assertThrows(UnreadableRemotes::class.java) { open() }
+            assertFalse(cleared)
+        }
+    }
 }

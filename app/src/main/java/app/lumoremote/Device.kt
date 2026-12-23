@@ -1,17 +1,29 @@
 /**
- * Device identities and SmartCast wire requests. Calls block on a worker and propagate transport or
- * device errors. No state is persisted here.
+ * Device identities for every maker, and SmartCast wire requests. A TV of another maker is refused
+ * a SmartCast connection. Calls block on a worker and propagate transport or device errors. No
+ * state is persisted here.
  */
 package app.lumoremote
 
 import java.util.concurrent.CancellationException
 import org.json.JSONObject
 
+/** Whose protocol a device speaks. It is saved as [saved], and a missing value means Vizio. */
+enum class DeviceMaker(val saved: String) {
+    VIZIO("vizio"),
+    SAMSUNG("samsung");
+
+    companion object {
+        fun saved(value: String) = entries.firstOrNull { it.saved == value.ifEmpty { VIZIO.saved } }
+    }
+}
+
 data class Endpoint(
     val host: String,
     val port: Int,
     val pin: String? = null,
     val auth: String? = null,
+    val maker: DeviceMaker = DeviceMaker.VIZIO,
 )
 
 data class DeviceReply(val data: JSONObject, val pin: String)
@@ -76,7 +88,15 @@ internal data class PairedDevice(
     val model: String,
     val endpoint: Endpoint,
 ) {
+    val maker
+        get() = endpoint.maker
+
+    /**
+     * A SmartCast connection. Another maker's TV gets an error here, so a control that was never
+     * taught about it fails visibly and sends nothing.
+     */
     fun connect(transport: DeviceTransport): Device {
+        if (maker != DeviceMaker.VIZIO) unavailable(Guidance(R.string.issue_needs_smartcast))
         requireInput(
             !endpoint.pin.isNullOrBlank() && (kind != "tv" || !endpoint.auth.isNullOrBlank())
         ) {
@@ -91,15 +111,27 @@ internal data class PairedDevice(
             requireInput(kind in setOf("tv", "soundbar")) {
                 Guidance(R.string.issue_unknown_device)
             }
+            val maker = DeviceMaker.saved(row.string("maker"))
+            requireInput(maker != null && (kind == "tv" || maker == DeviceMaker.VIZIO)) {
+                Guidance(R.string.issue_unknown_device)
+            }
             return PairedDevice(
                 row.getString("id"),
                 kind,
                 row.string("model"),
                 Endpoint(
                     row.getString("host"),
-                    row.optInt("port", if (kind == "tv") 7345 else 9000),
+                    row.optInt(
+                        "port",
+                        when {
+                            kind == "soundbar" -> 9000
+                            maker == DeviceMaker.SAMSUNG -> SamsungProtocol.PORT
+                            else -> 7345
+                        },
+                    ),
                     row.string("pin").ifEmpty { null },
                     if (kind == "tv") row.string("auth").ifEmpty { null } else null,
+                    maker,
                 ),
             )
         }

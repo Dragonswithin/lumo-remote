@@ -150,6 +150,7 @@
     <string name="issue_confirm_reset">Type RESET to confirm this reset.</string>
     <string name="issue_confirm_text">Type %1$s to continue.</string>
     <string name="issue_unknown_app">Unknown app.</string>
+    <string name="issue_needs_smartcast">This control works only with SmartCast devices.</string>
     <string name="issue_unknown_device">Unknown device.</string>
     <string name="issue_unknown_mode_action">Unknown picture mode action.</string>
     <string name="issue_unknown_soundbar_key">Unknown soundbar key.</string>
