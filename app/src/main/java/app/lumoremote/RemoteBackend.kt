@@ -58,6 +58,7 @@ internal class RemoteBackend(context: Context) {
         PrivateFile(File(filesDir, "tv-settings.json")),
         PrivateFile(File(filesDir, "soundbar-settings.json")),
         PrivateFile(File(filesDir, "settings-import.json")),
+        ShortcutBackup(store, ::refreshArtwork),
     )
     val tvBackups = SettingsBackups(store, net, library.tv, settingsLock)
     private val soundbarBackups = SettingsBackups(store, net, library.bar, settingsLock) { host ->
@@ -196,9 +197,10 @@ internal class RemoteBackend(context: Context) {
 
     fun homeId() = store.snapshot().homeApp()
 
-    fun saveApps(target: String, draft: ShortcutList): ShortcutList =
+    fun saveApps(target: String, shown: ShortcutList, draft: ShortcutList): ShortcutList =
         store.update { state ->
             selectedDeviceRecord(state, target)
+            requireCurrentShortcuts(state, shown)
             saveShortcuts(state, draft, catalog.apps().keys)
         }.also { refreshArtwork() }
 

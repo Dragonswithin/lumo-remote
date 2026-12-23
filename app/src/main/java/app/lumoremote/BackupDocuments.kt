@@ -1,6 +1,7 @@
 /**
  * Owns settings-document activity results across rotation and remote reconnects. Each URI is used
- * once on the serial backup worker. Only the private archives and the chosen document are changed.
+ * once on the serial backup worker. Loading changes only the private archives and, through
+ * ShortcutBackup, the saved shortcuts and pins. Saving changes only the chosen document.
  * File errors surface independently of device status, including when no device is online.
  */
 package app.lumoremote
@@ -24,7 +25,7 @@ internal class BackupTransfers(
 ) {
     fun export(open: () -> OutputStream?, result: (Result<BackupInventory>) -> Unit) = submit(result) {
         val inventory = library().inventory()
-        requireInput(inventory.count > 0) { Guidance(R.string.backup_no_copies) }
+        requireInput(!inventory.empty) { Guidance(R.string.backup_no_copies) }
         val bytes = inventory.encode()
         try {
             checkNotNull(open()).use { it.write(bytes) }
@@ -65,8 +66,28 @@ internal class BackupDocuments(app: Application) : AndroidViewModel(app) {
     var message by mutableStateOf("")
         private set
 
-    private fun copiesText(@PluralsRes id: Int, count: Int) =
-        getApplication<Application>().resources.getQuantityString(id, count, count)
+    /** Null for a zero count, so a result lists only what the file held or changed. */
+    private fun counted(@PluralsRes id: Int, count: Int) =
+        if (count == 0) null else getApplication<Application>().resources.getQuantityString(id, count, count)
+
+    private fun saved(result: BackupInventory) = listOfNotNull(
+        counted(R.plurals.backup_file_saved, result.count),
+        counted(R.plurals.backup_file_links_saved, result.shortcuts.links.size),
+        uiString(R.string.backup_file_pins_saved).takeIf { result.count + result.shortcuts.links.size == 0 },
+        counted(R.plurals.backup_file_links_skipped, result.shortcuts.skipped),
+    ).joinToString(" ")
+
+    private fun loaded(result: BackupImport): String {
+        val links = result.shortcuts
+        return listOfNotNull(
+            uiString(R.string.backup_file_nothing_new).takeIf { result.added == 0 && !links.changed },
+            counted(R.plurals.backup_file_loaded, result.added),
+            counted(R.plurals.backup_file_links_loaded, links.added),
+            uiString(R.string.backup_file_pins_loaded).takeIf { links.pinned },
+            links.keyless.takeIf { it.isNotEmpty() }
+                ?.let { uiString(R.string.backup_file_keys_needed, it.joinToString()) },
+        ).joinToString(" ")
+    }
 
     fun exportTo(document: Uri) {
         pending++
@@ -76,7 +97,7 @@ internal class BackupDocuments(app: Application) : AndroidViewModel(app) {
             pending--
             message = result.fold({
                 inventory = it
-                copiesText(R.plurals.backup_file_saved, it.count)
+                saved(it)
             }, { display(it.userMessage()) })
         }
     }
@@ -89,8 +110,7 @@ internal class BackupDocuments(app: Application) : AndroidViewModel(app) {
             pending--
             message = result.fold({
                 inventory = it.inventory
-                if (it.added == 0 && it.loaded > 0) uiString(R.string.backup_file_nothing_new)
-                else copiesText(R.plurals.backup_file_loaded, it.added)
+                loaded(it)
             }, { display(it.userMessage()) })
         }
     }

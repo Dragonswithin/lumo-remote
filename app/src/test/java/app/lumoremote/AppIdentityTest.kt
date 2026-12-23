@@ -15,7 +15,7 @@ class AppIdentityTest {
 
     private fun site(id: String, url: String) = CustomShortcut(id, id, url, "tv").toJson()
     private fun server(id: String, url: String) =
-        site(id, url).put("jellyfin", json("url" to "https://api.example/$id"))
+        site(id, url).put("jellyfin", json("url" to "https://api.example/$id", "key" to "private"))
 
     private fun page(url: String) = AppPayload(4, "17", url).toWire()
 

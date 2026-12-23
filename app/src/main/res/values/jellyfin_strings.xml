@@ -5,6 +5,7 @@
     <string name="api_key_access">The key grants server access. Lumo uses it to find and control playback on this TV.</string>
     <string name="api_key_memory">Unsaved keys stay in memory. If Android closes Lumo, enter the key again.</string>
     <string name="api_https_required">Both addresses need HTTPS. Use a trusted server address. If you change the server address, enter a key for that address before testing or saving.</string>
+    <string name="api_key_not_in_backup">This server came from a settings file, which never holds API keys. Enter its key to get playback controls.</string>
     <string name="api_key_replacement">Leave blank to keep the saved key for this server address.</string>
     <string name="api_key_steps">1. In Jellyfin, open Dashboard → API Keys.\n2. Create a key named Lumo Remote.\n3. Paste it into the API key field below.</string>
     <string name="discard_server_detail">Your edits and any replacement key will be lost.</string>

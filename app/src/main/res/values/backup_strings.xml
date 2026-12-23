@@ -49,13 +49,13 @@
     <string name="backup_verifying">Verifying settings · Read %1$d</string>
     <string name="backup_reset_incomplete">Only part of the backup could be saved. Lumo cancelled the reset. Check the saved copy before trying again.</string>
     <string name="backup_no_copies">No copies saved on this phone yet.</string>
-    <string name="backup_file_hint">Save your copies to a file outside Lumo, such as a cloud folder, to load them after reinstalling or clearing app storage. The file holds TV and soundbar settings and input names, but no pairing codes, passwords or keys.</string>
+    <string name="backup_file_hint">Save your copies to a file outside Lumo, such as a cloud folder, to load them after reinstalling or clearing app storage. The file holds TV and soundbar settings, input names, your shortcuts and server addresses, and each TV’s pinned buttons. It never holds pairing codes, passwords or API keys. Loading a file adds what’s missing and removes nothing.</string>
     <string name="backup_file_save">Save copies to a file</string>
     <string name="backup_file_load">Load copies from a file</string>
     <string name="backup_file_working">Working with the settings file…</string>
     <string name="backup_file_invalid">This isn’t a Lumo Remote settings file, or it’s damaged. Nothing was changed.</string>
     <string name="backup_file_write_failed">Couldn’t write the file. Choose another location and try again.</string>
-    <string name="backup_file_nothing_new">Every copy in this file is already saved on this phone.</string>
+    <string name="backup_file_nothing_new">Everything in this file for your paired devices is already on this phone.</string>
     <plurals name="backup_file_saved">
         <item quantity="one">Saved %1$d copy to the file.</item>
         <item quantity="other">Saved %1$d copies to the file.</item>
@@ -64,6 +64,21 @@
         <item quantity="one">Loaded %1$d copy from the file.</item>
         <item quantity="other">Loaded %1$d copies from the file.</item>
     </plurals>
+    <plurals name="backup_file_links_saved">
+        <item quantity="one">Saved %1$d shortcut to the file.</item>
+        <item quantity="other">Saved %1$d shortcuts to the file.</item>
+    </plurals>
+    <plurals name="backup_file_links_skipped">
+        <item quantity="one">Left out %1$d shortcut. Open Apps → Shortcuts → Edit to fix its address, then save again.</item>
+        <item quantity="other">Left out %1$d shortcuts. Open Apps → Shortcuts → Edit to fix their addresses, then save again.</item>
+    </plurals>
+    <plurals name="backup_file_links_loaded">
+        <item quantity="one">Added %1$d shortcut.</item>
+        <item quantity="other">Added %1$d shortcuts.</item>
+    </plurals>
+    <string name="backup_file_pins_saved">Saved your pinned buttons to the file.</string>
+    <string name="backup_file_pins_loaded">Updated your pinned buttons.</string>
+    <string name="backup_file_keys_needed">For playback controls, open Apps → Shortcuts → Edit and enter the API key for %1$s.</string>
     <string name="backup_saved">Saved a copy on this phone.</string>
     <plurals name="backup_count">
         <item quantity="one">%1$d setting</item>
@@ -116,6 +131,6 @@
     <string name="backup_collapse">Hide %1$s settings</string>
     <string name="backup_picture_interrupted">A picture edit on %1$s may have left %2$s changed on %3$s. Review the saved levels before restoring. Nothing changes until you confirm.</string>
     <string name="backup_mode_incomplete">The TV switched picture modes, but Lumo couldn’t save every selected level for recovery. No further settings were sent. Check the preset and try again.</string>
-    <string name="backup_file_counts">TV copies · %1$d | Soundbar copies · %2$d</string>
+    <string name="backup_file_counts">TV copies · %1$d | Soundbar copies · %2$d | Shortcuts · %3$d</string>
     <string name="backup_import_pending">Lumo couldn’t finish checking an interrupted import. Free up space and reopen saved settings to try again.</string>
 </resources>

@@ -62,6 +62,9 @@ internal class JellyfinSettingsModel(app: Application) : ScreenWorkerModel(app) 
     val enabled
         get() = original?.connection?.enabled == true
 
+    val needsKey
+        get() = original?.connection?.needsKey == true
+
     val currentName
         get() = original?.name.orEmpty()
 
@@ -162,7 +165,7 @@ internal class JellyfinSettingsModel(app: Application) : ScreenWorkerModel(app) 
     private fun validate(saving: Boolean): JellyfinForm? {
         if (!ready || busy) return null
         val form = JellyfinForm(url, key.text.toString(), addresses)
-        val api = form.errors(original?.connection?.url.orEmpty())
+        val api = form.errors(original?.connection?.keyedUrl.orEmpty())
         problems =
             if (!saving) api
             else

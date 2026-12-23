@@ -76,5 +76,8 @@ Open **Apps → Shortcuts → Edit** for the Jellyfin shortcut. Leave **API key*
 existing key for the same server address. Choose **Add Jellyfin server** to make a separate shortcut
 for another server.
 
+A [settings file](backups.md#keep-copies-outside-lumo) keeps the server’s addresses but never its key. After
+loading one, open **Edit** and enter the key again. Until then the shortcut opens Jellyfin like any TV web page.
+
 **Remove server from this phone** deletes the shortcut and saved key from Lumo. To invalidate the key
 on the server, revoke it in Jellyfin’s **Dashboard → API Keys**.

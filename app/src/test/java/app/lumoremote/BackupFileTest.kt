@@ -50,8 +50,8 @@ class BackupFileTest {
     @Test
     fun bothDeviceTypesSurviveARoundTrip() {
         val copies = mapOf(WifiDevice.TV to listOf(tvCopy('1')), WifiDevice.SOUNDBAR to listOf(barCopy))
-        assertEquals(copies, decodeBackupFile(encodeBackupFile(copies)))
-        val tvOnly = decodeBackupFile(encodeBackupFile(mapOf(WifiDevice.TV to listOf(tvCopy('1')))))
+        assertEquals(copies, decodeBackupFile(encodeBackupFile(copies)).copies)
+        val tvOnly = decodeBackupFile(encodeBackupFile(mapOf(WifiDevice.TV to listOf(tvCopy('1'))))).copies
         assertEquals(emptyList<SettingsCopy>(), tvOnly[WifiDevice.SOUNDBAR])
     }
 

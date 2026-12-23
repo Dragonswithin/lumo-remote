@@ -1,7 +1,8 @@
 /**
  * Validates server preferences and controls playback on workers. Rechecks the TV player before each
- * command. A successful Stop releases the player. Keys stay in private state. Failed requests
- * report errors.
+ * command. A successful Stop releases the player. Keys stay in private state. A server loaded from a
+ * settings file has no key: its address stays editable, but no request is made. Failed requests report
+ * errors.
  */
 package app.lumoremote
 
@@ -13,13 +14,16 @@ private const val ticks = 10_000_000.0
 
 internal class JellyfinServer(val url: String, val key: String, val addresses: List<String>)
 
+/** False for a server loaded from a settings file until the user enters its key. */
+internal fun JSONObject.jellyfinConnected() = optJSONObject("jellyfin")?.string("key").orEmpty().isNotEmpty()
+
 internal object Jellyfin {
     private val transport = JellyfinTransport()
 
     private fun config(state: JSONObject) =
         state
             .optJSONObject("jellyfin")
-            ?.takeIf { it.string("key").isNotEmpty() }
+            ?.takeIf { state.jellyfinConnected() }
             ?.let {
                 JellyfinServer(
                     it.string("url"),
@@ -29,11 +33,14 @@ internal object Jellyfin {
             }
 
     fun settings(state: JSONObject): JellyfinSettings {
-        val c = config(state)
+        val saved = state.optJSONObject("jellyfin")
+        val url = saved?.string("url").orEmpty()
+        val connected = state.jellyfinConnected()
         return JellyfinSettings(
-            url = c?.url.orEmpty(),
-            enabled = c != null,
-            addresses = c?.addresses.orEmpty().joinToString(),
+            url = url,
+            enabled = connected || url.isNotEmpty(),
+            addresses = saved?.optJSONArray("addresses")?.values().orEmpty().joinToString(),
+            needsKey = !connected && url.isNotEmpty(),
         )
     }
 

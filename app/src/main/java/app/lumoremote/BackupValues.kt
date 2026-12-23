@@ -12,7 +12,7 @@ internal const val BACKUP_MODE = "picture/picture_mode"
 internal const val MAX_SETTINGS = 512
 
 private val menuKey = Regex("[a-z0-9_]{1,64}")
-private val sourceKey = Regex("[a-f0-9]{64}")
+internal val sourceKey = Regex("[a-f0-9]{64}")
 private val inputFolder = Regex("devices/[a-z0-9_]+")
 private val calibration = "picture/color_calibration"
 private val sensitive =

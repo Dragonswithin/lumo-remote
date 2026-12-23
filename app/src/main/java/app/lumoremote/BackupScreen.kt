@@ -97,7 +97,11 @@ private fun BackupFilePanel(model: BackupModel, save: (String) -> Unit, load: ()
     val inventory = model.documents.inventory
     SettingsPanel {
         SettingsNote(stringResource(R.string.backup_file_hint))
-        SettingsNote(stringResource(R.string.backup_file_counts, inventory.tv.size, inventory.bar.size))
+        SettingsNote(
+            stringResource(
+                R.string.backup_file_counts, inventory.tv.size, inventory.bar.size, inventory.shortcuts.links.size,
+            )
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SettingsButton(
                 stringResource(R.string.backup_file_save),
@@ -106,7 +110,7 @@ private fun BackupFilePanel(model: BackupModel, save: (String) -> Unit, load: ()
                     save("lumo-remote-settings-$day.json")
                 },
                 Modifier.weight(1f),
-                enabled = !model.busy && inventory.count > 0,
+                enabled = !model.busy && !inventory.empty,
             )
             SettingsButton(
                 stringResource(R.string.backup_file_load),

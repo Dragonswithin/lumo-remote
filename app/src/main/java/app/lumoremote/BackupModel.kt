@@ -1,8 +1,8 @@
 /**
  * Owns the foreground backup check, saved-copy list and restore selection for one remote. The
  * main thread validates the starting preset and keeps picture selections together. A worker handles
- * device and file I/O, including saving every TV and soundbar copy to a document the user picks and
- * loading it back through BackupDocuments. Leaving cancels device work only.
+ * device and file I/O, including saving every TV and soundbar copy and the shortcuts to a document the user
+ * picks and loading it back through BackupDocuments. Leaving cancels device work only.
  * Failures use fixed guidance.
  */
 package app.lumoremote

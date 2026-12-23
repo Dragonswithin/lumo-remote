@@ -108,6 +108,7 @@
     <string name="issue_pairing_expired">The pairing session expired. Tap Request new PIN in Lumo.</string>
     <string name="issue_playback_changed">The playback session changed. Try again.</string>
     <string name="issue_wifi_rejected">The %1$s rejected Wi-Fi setup. Check the network and password.</string>
+    <string name="issue_shortcuts_changed">Your shortcuts changed while this screen was open. Check the list and try again.</string>
     <string name="issue_pin_limit">The remote holds at most 100 pinned buttons.</string>
     <string name="issue_soundbar_changed">The saved soundbar changed. Choose it again in Paired devices.</string>
     <string name="issue_pairing_changed">The saved TV pairing changed during setup. Choose the TV again.</string>

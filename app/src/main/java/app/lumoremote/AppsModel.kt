@@ -1,8 +1,8 @@
 /**
  * Owns app browsing, shortcut edits, pin order and server selection on the main thread. Drafts stay
  * in memory for this TV. DeviceStore commits validated edits on a worker. A saved edit or pin
- * change shows no confirmation. Failed saves leave the editor open and report why. Catalog and
- * launch checks run independently of remote commands.
+ * change shows no confirmation. Failed saves leave the editor open, report why and reload the list, in
+ * case a settings file changed it. Catalog and launch checks run independently of remote commands.
  */
 package app.lumoremote
 
@@ -204,14 +204,16 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
             return
         }
         val id = target
+        val shown = buttons
         saving = true
         dismiss()
         run(
             RemoteWorker.MUTATION,
-            { saveApps(id, updated) },
+            { saveApps(id, shown, updated) },
             {
                 saving = false
                 message = display(it.userMessage())
+                reload()
             },
         ) {
             buttons = it

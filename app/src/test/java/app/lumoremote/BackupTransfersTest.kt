@@ -39,7 +39,7 @@ class BackupTransfersTest {
             drain()
             assertEquals(1, opens)
             assertEquals(1, received)
-            assertEquals(single, decodeBackupFile(output.toByteArray()).getValue(WifiDevice.TV).single())
+            assertEquals(single, decodeBackupFile(output.toByteArray()).copies.getValue(WifiDevice.TV).single())
         }
     }
 
@@ -75,7 +75,7 @@ class BackupTransfersTest {
         val output = ByteArrayOutputStream()
         transfers.export({ output }) { assertEquals(1, it.getOrThrow().count) }
         drain()
-        assertEquals(copy, decodeBackupFile(output.toByteArray()).getValue(type).single())
+        assertEquals(copy, decodeBackupFile(output.toByteArray()).copies.getValue(type).single())
         assertTrue(library.inventory().tv.isEmpty())
     }
 

@@ -1,7 +1,8 @@
 /**
  * Scopes optional Jellyfin addresses to one paired TV on a worker. Only DeviceStore commits edits.
  * A legacy address list is usable with a sole TV. Ambiguous or conflicting addresses never grant
- * playback controls. Parsing accepts numeric addresses only and cannot look up hostnames.
+ * playback controls. Parsing accepts numeric addresses only and cannot look up hostnames. For a
+ * settings file, ShortcutBackup exchanges local TV IDs for hashed identities here.
  */
 package app.lumoremote
 
@@ -70,6 +71,29 @@ internal class JellyfinAddresses(private val state: JSONObject) {
         connection.remove("addresses")
     }
 }
+
+/** Every TV's own extra addresses, keyed by the identities in [tvs]. A legacy list needs a sole TV. */
+internal fun savedTvAddresses(connection: JSONObject, tvs: Map<String, JSONObject>): Map<String, List<String>> {
+    val book = connection.optJSONObject(BY_TV)
+    return tvs.mapNotNull { (identity, tv) ->
+        val saved =
+            when {
+                book != null -> book.optJSONArray(tv.string("id"))
+                tvs.size == 1 -> connection.optJSONArray("addresses")
+                else -> null
+            }
+        val list = saved?.values().orEmpty().filterIsInstance<String>().filter(::isNumericIp)
+        if (list.isEmpty()) null else identity to list
+    }.toMap()
+}
+
+/** A connection loaded from a file. It stays without playback controls until the user adds a key. */
+internal fun keylessServer(url: String, addresses: Map<String, List<String>>, tvs: Map<String, JSONObject>) =
+    json("url" to url).apply {
+        val book = JSONObject()
+        for ((identity, list) in addresses) tvs[identity]?.let { book.put(it.getString("id"), JSONArray(list)) }
+        if (book.length() > 0) put(BY_TV, book)
+    }
 
 /** Removing a TV must not transfer its addresses to a newly sole TV. */
 internal fun forgetJellyfinAddresses(state: JSONObject, tvId: String) {

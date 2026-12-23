@@ -100,7 +100,7 @@ internal fun JellyfinSettingsScreen(
             label = { Text(stringResource(R.string.label_api_key)) },
             placeholder = {
                 Text(
-                    if (model.enabled) stringResource(R.string.label_enter_a_replacement)
+                    if (model.enabled && !model.needsKey) stringResource(R.string.label_enter_a_replacement)
                     else stringResource(R.string.label_server_api_key)
                 )
             },
@@ -108,8 +108,15 @@ internal fun JellyfinSettingsScreen(
             textObfuscationMode = TextObfuscationMode.Hidden,
         )
         problem.key?.let { StatusMessage(it.text()) }
-        if (model.enabled) SettingsNote(stringResource(R.string.api_key_replacement))
-        else SettingsNote(stringResource(R.string.api_key_memory))
+        SettingsNote(
+            stringResource(
+                when {
+                    model.needsKey -> R.string.api_key_not_in_backup
+                    model.enabled -> R.string.api_key_replacement
+                    else -> R.string.api_key_memory
+                }
+            )
+        )
         if (!editingServer)
             Row(
                 Modifier.fillMaxWidth()

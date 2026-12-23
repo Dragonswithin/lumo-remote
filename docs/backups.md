@@ -6,7 +6,7 @@ Lumo saves settings on this phone. You can recover a picture mode after a reset,
 copy selected settings to another device of the same model.
 
 Removing a pairing keeps your saved copies. Clearing Lumo’s app storage or uninstalling it deletes
-them, so [save them to a file](#keep-copies-outside-lumo) first.
+them and your shortcuts, so [save them to a file](#keep-copies-outside-lumo) first.
 
 ## Save a copy
 
@@ -36,8 +36,18 @@ select the first mode and tap **Save a copy now**, then repeat for the second.
 ## Keep copies outside Lumo
 
 On either backup page, tap **Save copies to a file** and choose a location in Android’s file picker,
-such as a cloud folder. One file holds every saved TV and soundbar copy, including input names, but
-no pairing codes, passwords or keys. The counts include both types even if one has no copies.
+such as a cloud folder. One file holds:
+
+- every saved TV and soundbar copy, including input names
+- your shortcuts from **Apps → Shortcuts**, with their web addresses
+- each TV’s pinned buttons, in order
+- each Jellyfin server’s addresses, including extra TV addresses
+
+It never holds pairing codes, passwords or API keys. The counts show all three kinds even if there are none.
+Lumo leaves out a shortcut whose address it can’t use, such as one with `http://` or a password in it, and
+says how many. Fix it under **Apps → Shortcuts → Edit**, then save the file again.
+Files saved by version 1.3.1 or earlier hold TV and soundbar copies only.
+
 The file operation can finish while a remote reconnects. Check its result on either backup page.
 Save the file again after making copies you want to keep.
 
@@ -46,6 +56,14 @@ and tap **Load copies from a file**. Lumo checks both sections before adding new
 A damaged file is refused. If an import was interrupted, Lumo checks both archives on reopening
 and completes or rolls back the import. Leave room for both types of copy. On a newly paired
 remote, Lumo offers matching imported settings even if it already made an automatic copy.
+
+Loading adds shortcuts and pinned buttons that are missing and removes nothing. A shortcut you have edited
+since stays as it is. Pinned buttons return to the TV they came from, so pair every TV before loading,
+or load the file again after pairing another one. If you haven’t changed a TV’s buttons yet, they take the
+saved order. Otherwise the missing ones go at the end.
+
+Jellyfin shortcuts return without their API key. They open on the TV right away. For playback controls, open
+**Apps → Shortcuts → Edit** and enter the key again.
 
 ## Restore a copy
 

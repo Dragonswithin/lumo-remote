@@ -7,7 +7,16 @@ package app.lumoremote
 
 import org.json.JSONObject
 
-internal data class JellyfinSettings(val url: String, val enabled: Boolean, val addresses: String)
+/** [needsKey] marks a server loaded from a settings file, which never holds API keys. */
+internal data class JellyfinSettings(
+    val url: String,
+    val enabled: Boolean,
+    val addresses: String,
+    val needsKey: Boolean = false,
+) {
+    /** The address a blank key field may keep its saved key for. */
+    val keyedUrl get() = if (needsKey) "" else url
+}
 
 // Keep credentials out of generated toString methods and saved UI state.
 internal class JellyfinForm(val url: String, val key: String, val addresses: String)
@@ -99,7 +108,10 @@ internal class JellyfinPreferences(
 /** Omit credentials from generated diagnostics. A null match means the TV reply was incomplete. */
 internal class PlayerMatch(val profile: JSONObject? = null, val ambiguous: Boolean = false)
 
-/** A confirmed launch disambiguates two server profiles sharing a browser landing page. */
+/**
+ * A confirmed launch disambiguates two server profiles sharing a browser landing page. A server without
+ * a key counts as an ordinary web page, so the TV's own playback keys keep working.
+ */
 internal fun playbackProfile(
     state: JSONObject,
     lastLaunch: String,
@@ -108,7 +120,7 @@ internal fun playbackProfile(
     val rows = state.rows("custom_apps").filter {
         it.string("opens") == "tv" && webAddressError(it.string("url")) == null
     }
-    if (rows.none { it.optJSONObject("jellyfin") != null }) return PlayerMatch()
+    if (rows.none { it.jellyfinConnected() }) return PlayerMatch()
     val app = foreground()
     val id = app.string("APP_ID")
     val namespace = app.string("NAME_SPACE")
@@ -119,7 +131,7 @@ internal fun playbackProfile(
         app.string("MESSAGE"), rows,
         allowDirectory = { it.string("id") == lastLaunch && lastLaunch.isNotEmpty() },
     ) { it.string("url") }
-    if (candidates.isEmpty() || candidates.any { it.optJSONObject("jellyfin") == null }) return PlayerMatch()
+    if (candidates.isEmpty() || candidates.any { !it.jellyfinConnected() }) return PlayerMatch()
     val row = candidates.singleOrNull() ?: candidates.singleOrNull { it.string("id") == lastLaunch }
         ?: return PlayerMatch(ambiguous = true)
     return PlayerMatch(JellyfinAddresses(state).forTv(row))

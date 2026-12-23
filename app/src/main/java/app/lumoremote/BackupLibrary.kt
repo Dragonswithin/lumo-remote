@@ -3,6 +3,10 @@
  * the original TV bytes and both intended fingerprints in a private journal before either write.
  * On interruption, the soundbar commit decides whether to keep both or undo the first. Failed
  * recovery blocks archive access until the files can be checked without affecting remote controls.
+ *
+ * Shortcuts belong to DeviceStore, so ShortcutBackup commits them in a separate atomic write after the
+ * archives. Their limits are checked before either archive changes. If that last write fails, loading the
+ * same file again adds only what is missing. No archive lock is held while DeviceStore is in use.
  */
 package app.lumoremote
 
@@ -12,15 +16,22 @@ import org.json.JSONObject
 internal data class BackupInventory(
     val tv: List<SettingsCopy> = emptyList(),
     val bar: List<SettingsCopy> = emptyList(),
+    val shortcuts: ShortcutCopy = ShortcutCopy(),
 ) {
     val count get() = tv.size + bar.size
+    val empty get() = count == 0 && shortcuts.empty
 
     fun copies(type: WifiDevice) = if (type == WifiDevice.TV) tv else bar
 
-    fun encode() = encodeBackupFile(mapOf(WifiDevice.TV to tv, WifiDevice.SOUNDBAR to bar))
+    fun encode() = encodeBackupFile(mapOf(WifiDevice.TV to tv, WifiDevice.SOUNDBAR to bar), shortcuts)
 }
 
-internal data class BackupImport(val inventory: BackupInventory, val loaded: Int, val bars: Int, val tvs: Int) {
+internal data class BackupImport(
+    val inventory: BackupInventory,
+    val bars: Int,
+    val tvs: Int,
+    val shortcuts: ShortcutImport = ShortcutImport(),
+) {
     val added get() = bars + tvs
 }
 
@@ -28,27 +39,34 @@ internal class BackupLibrary(
     private val first: SavedFile,
     private val second: SavedFile,
     private val journal: SavedFile,
+    private val shortcuts: ShortcutBackup? = null,
 ) {
     private var checked = false
     val tv = SettingsArchive(first, WifiDevice.TV) { recover() }
     val bar = SettingsArchive(second, WifiDevice.SOUNDBAR) { recover() }
 
-    fun inventory() = synchronized(tv) {
-        synchronized(bar) { BackupInventory(tv.all(), bar.all()) }
+    fun inventory(): BackupInventory {
+        val saved = shortcuts?.copy() ?: ShortcutCopy()
+        return synchronized(tv) {
+            synchronized(bar) { BackupInventory(tv.all(), bar.all(), saved) }
+        }
     }
 
     fun merge(bytes: ByteArray): BackupImport {
         val incoming = decodeBackupFile(bytes)
-        return synchronized(tv) {
+        shortcuts?.preview(incoming.shortcuts)
+        val (bars, tvs) = synchronized(tv) {
             synchronized(bar) {
-                val a = tv.prepare(incoming.getValue(WifiDevice.TV))
-                val b = bar.prepare(incoming.getValue(WifiDevice.SOUNDBAR))
+                val a = tv.prepare(incoming.copies.getValue(WifiDevice.TV))
+                val b = bar.prepare(incoming.copies.getValue(WifiDevice.SOUNDBAR))
                 if (a != null && b != null) combined(a, b)
                 else if (a != null) tv.commit(a)
                 else if (b != null) bar.commit(b)
-                BackupImport(inventory(), incoming.values.sumOf { it.size }, b?.count ?: 0, a?.count ?: 0)
+                (b?.count ?: 0) to (a?.count ?: 0)
             }
         }
+        val links = shortcuts?.load(incoming.shortcuts) ?: ShortcutImport()
+        return BackupImport(inventory(), bars, tvs, links)
     }
 
     private fun combined(a: ArchiveMerge, b: ArchiveMerge) {

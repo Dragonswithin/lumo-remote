@@ -9,7 +9,9 @@ import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val defaultPins = listOf("44", "33", "34", "90").map { id ->
+internal val shortcutId = Regex("(?=.*[a-z-])[a-z0-9-]{1,40}")
+
+internal val defaultPins = listOf("44", "33", "34", "90").map { id ->
     PinnedShortcut(id, builtInApps.getValue(id).name)
 }
 
@@ -65,6 +67,13 @@ internal fun shortcuts(state: JSONObject): ShortcutList {
     return ShortcutList(pins, apps)
 }
 
+/**
+ * A screen saves its whole list, so one read before a settings file finished loading would delete the
+ * shortcuts that the file added. Refuse the save when [shown] is no longer what is stored.
+ */
+internal fun requireCurrentShortcuts(state: JSONObject, shown: ShortcutList) =
+    requireInput(shortcuts(state) == shown) { Guidance(R.string.issue_shortcuts_changed) }
+
 internal fun saveShortcuts(
     state: JSONObject,
     draft: ShortcutList,
@@ -84,7 +93,7 @@ internal fun saveShortcuts(
             val url = row.url.trim()
             val opens = row.opens
             var id = row.id
-            if (!Regex("(?=.*[a-z-])[a-z0-9-]{1,40}").matches(id) || id in ids)
+            if (!shortcutId.matches(id) || id in ids)
                 id = "custom-" + uid().take(8)
             ids.add(id)
             CustomShortcut(id, name, url, opens).toJson().apply {
