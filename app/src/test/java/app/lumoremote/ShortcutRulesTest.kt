@@ -41,6 +41,17 @@ class ShortcutRulesTest {
     }
 
     @Test
+    fun aTypedSchemeReplacesTheOneInFrontOfTheFieldAndIsSavedOnce() {
+        for (typed in listOf("https://", "https://example.org/a", " HTTPS://example.org/a", "http://example.org"))
+            assertTrue(typed, bringsWebScheme(typed))
+        for (typed in listOf("", "https:/", "example.org?next=https://example.com", "ftp://example.org"))
+            assertFalse(typed, bringsWebScheme(typed))
+        // The form always sends the field's text behind its own prefix.
+        for (typed in listOf("example.org/a", "https://example.org/a", " HTTPS://example.org/a "))
+            assertEquals("https://example.org/a", site.copy(url = "https://$typed").editorDraft().url)
+    }
+
+    @Test
     fun legacyOrPastedHttpRequiresAnExplicitEditForEveryDestination() {
         val body = "example.org/p/https://cdn.example.org?a=http://other.example.org#https://end"
         for (mode in listOf("tv", "phone", "cast")) {

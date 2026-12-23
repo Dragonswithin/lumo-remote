@@ -1,6 +1,7 @@
 /**
  * Renders the shortcut and pin dialogs on the UI thread. The Apps ViewModel keeps private drafts in
- * memory, validates before saving and reports field and storage errors. No I/O runs here.
+ * memory, validates before saving and reports field and storage errors. The address field keeps the
+ * text as typed, while the draft holds the cleaned-up address. No I/O runs here.
  */
 package app.lumoremote
 
@@ -131,7 +132,8 @@ private fun ShortcutForm(model: AppsModel, entry: CustomShortcut) {
     AlertDialog(
         onDismissRequest = cancel,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        modifier = Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 8.dp),
+        // As wide as a standard dialog. Narrower, "Phone browser" needs a second line on a 411 dp screen.
+        modifier = Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp),
         title = {
             Text(
                 if (creating) stringResource(R.string.label_add_shortcut)
@@ -232,10 +234,15 @@ private fun ShortcutAddressField(
     change: (String) -> Unit,
 ) {
     val prefix = "https://"
-    val address = entry.url.removePrefix(prefix)
+    // Replacing the text during typing drops the letters that follow, so only the draft is cleaned up.
+    var typed by remember(entry.id) { mutableStateOf(entry.url.removePrefix(prefix)) }
     OutlinedTextField(
-        value = address,
-        onValueChange = { change(prefix + it) },
+        value = typed,
+        onValueChange = {
+            // An address that is too long stays too long, so the form reports it.
+            typed = it.take(2 * SHORTCUT_URL_LIMIT)
+            change(prefix + typed)
+        },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         enabled = enabled,
@@ -244,9 +251,10 @@ private fun ShortcutAddressField(
         isError = invalid,
         placeholder = { Text("example.org", maxLines = 1) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-        leadingIcon = {
-            if (entry.url.startsWith(prefix))
-                Text(prefix, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
-        },
+        leadingIcon =
+            if (bringsWebScheme(typed)) null
+            else {
+                { Text(prefix, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge) }
+            },
     )
 }

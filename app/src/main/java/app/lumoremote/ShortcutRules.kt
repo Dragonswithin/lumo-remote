@@ -12,6 +12,9 @@ internal const val SHORTCUT_URL_LIMIT = 500
 private const val HTTPS = "https://"
 private val pastedScheme = Regex("""^(?:https?://\s*)+""", RegexOption.IGNORE_CASE)
 
+/** True when typed or pasted text starts with its own scheme, so the form shows none in front of it. */
+internal fun bringsWebScheme(address: String) = pastedScheme.containsMatchIn(address.trimStart())
+
 /** A pasted full URL can replace the initial prefix. Keep HTTP visible for explicit repair. */
 internal fun CustomShortcut.editorDraft(): CustomShortcut {
     val raw = url.trim()
