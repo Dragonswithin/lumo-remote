@@ -189,7 +189,7 @@
     <string name="notify_volume_keys">Phone volume buttons control the TV</string>
     <string name="open_tuning">Tuning</string>
     <string name="paired_devices_empty">The TV reports no paired mobile devices.</string>
-    <string name="phone_links_access">Open Apps to use your phone shortcuts.</string>
+    <string name="phone_links_access">Open Shortcuts to use your phone shortcuts.</string>
     <string name="picture_changed">The input or picture mode changed. Review the current settings before editing.</string>
     <string name="check_availability">Check availability</string>
     <string name="no_test_results">No results reported yet.</string>

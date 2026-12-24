@@ -16,7 +16,7 @@
     <string name="addresses_need_tv">Select a TV remote before adding addresses for that TV.</string>
     <string name="issue_tv_address_conflict">Another paired TV uses one of these addresses. Enter only addresses unique to the selected TV.</string>
     <string name="helper_page_hint">If Jellyfin shows the desktop layout or ignores the arrow keys, install the optional lumo-remote.html helper on your server. Use its address in Web address the TV opens.</string>
-    <string name="jellyfin_summary">For playback controls, set up an API key below. To open Jellyfin without a key, use Apps → Shortcuts → Add shortcut → TV web page.</string>
+    <string name="jellyfin_summary">For playback controls, set up an API key below. To open Jellyfin without a key, use Add shortcut → TV web page.</string>
     <string name="label_add_jellyfin_server">Add Jellyfin server</string>
     <string name="label_additional_tv_addresses">Additional TV addresses</string>
     <string name="label_advanced_options">Advanced options</string>

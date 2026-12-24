@@ -69,8 +69,8 @@
         <item quantity="other">Saved %1$d shortcuts to the file.</item>
     </plurals>
     <plurals name="backup_file_links_skipped">
-        <item quantity="one">Left out %1$d shortcut. Open Apps → Shortcuts → Edit to fix its address, then save again.</item>
-        <item quantity="other">Left out %1$d shortcuts. Open Apps → Shortcuts → Edit to fix their addresses, then save again.</item>
+        <item quantity="one">Left out %1$d shortcut. Open Shortcuts and tap the pencil to fix its address, then save again.</item>
+        <item quantity="other">Left out %1$d shortcuts. Open Shortcuts and tap the pencil to fix their addresses, then save again.</item>
     </plurals>
     <plurals name="backup_file_links_loaded">
         <item quantity="one">Added %1$d shortcut.</item>
@@ -78,7 +78,7 @@
     </plurals>
     <string name="backup_file_pins_saved">Saved your pinned buttons to the file.</string>
     <string name="backup_file_pins_loaded">Updated your pinned buttons.</string>
-    <string name="backup_file_keys_needed">For playback controls, open Apps → Shortcuts → Edit and enter the API key for %1$s.</string>
+    <string name="backup_file_keys_needed">For playback controls, open Shortcuts, tap the pencil and enter the API key for %1$s.</string>
     <string name="backup_saved">Saved a copy on this phone.</string>
     <plurals name="backup_count">
         <item quantity="one">%1$d setting</item>

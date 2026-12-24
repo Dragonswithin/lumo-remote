@@ -536,7 +536,10 @@ class MainActivity : ComponentActivity() {
                     )
                     if (remotePage) {
                         if (tv) SettingsNote(stringResource(R.string.phone_links_access))
-                        SettingsLink(stringResource(R.string.shortcut_apps), { navigate("apps") })
+                        SettingsLink(
+                            stringResource(if (tv) R.string.label_shortcuts else R.string.shortcut_apps),
+                            { navigate("apps") },
+                        )
                         SettingsLink(
                             stringResource(R.string.label_settings),
                             { navigate("settings") },

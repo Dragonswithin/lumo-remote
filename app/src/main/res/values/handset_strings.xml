@@ -159,5 +159,5 @@
     <string name="no_active_player">Waiting for playback on this TV. Start a video in Jellyfin or choose TV playback keys.</string>
     <string name="restricted_home_explained">This fallback applies while TV apps are off or terms are pending. Your normal Home input or app stays saved.</string>
     <string name="power_memory_warning">The phone couldn’t save the latest screen or input setting. Check the TV’s input when it wakes.</string>
-    <string name="shared_player_page">Several Jellyfin servers share this page. Open the server you want from Apps or choose TV playback keys.</string>
+    <string name="shared_player_page">Several Jellyfin servers share this page. Open the server you want from Shortcuts or choose TV playback keys.</string>
 </resources>
