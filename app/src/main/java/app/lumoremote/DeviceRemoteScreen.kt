@@ -17,8 +17,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -34,6 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 
+// Less empty space than this counts as a full screen, which looks the same in both alignments.
+private val liftedSpace = 48.dp
+
+/** [lifted] reports the top edge of a remote with empty space above it, in window pixels, or null. */
 @Composable
 internal fun DeviceRemoteScreen(
     roster: DeviceRoster,
@@ -44,6 +52,7 @@ internal fun DeviceRemoteScreen(
     navigate: (String) -> Unit,
     web: WebsiteActions,
     website: TvPageControls?,
+    lifted: (Float?) -> Unit,
 ) {
     val selected = roster.current
     val all = roster.selected == "all" && roster.groupAvailable
@@ -83,12 +92,20 @@ internal fun DeviceRemoteScreen(
                         tv = selected?.kind == "tv",
                         channels = selected?.showChannels == true,
                     )
+                var raised by remember { mutableStateOf(false) }
+                val margin = with(LocalDensity.current) { layout.margin.toPx() }
+                val minimumSpace = with(LocalDensity.current) { liftedSpace.toPx() }
                 Column(
                     Modifier.align(if (roster.placement.bottom) Alignment.BottomCenter else Alignment.TopCenter)
+                        .onGloballyPositioned {
+                            val space = it.positionInParent().y
+                            raised = space >= minimumSpace
+                            lifted((it.positionInRoot().y + margin).takeIf { raised })
+                        }
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(layout.horizontalPadding, layout.margin)
-                        .handsetFrame(roster.appearance)
+                        .handsetFrame(roster.appearance) { raised }
                         .padding(layout.horizontalPadding, layout.inset),
                     verticalArrangement = Arrangement.spacedBy(layout.gap),
                 ) {
@@ -150,17 +167,18 @@ private fun UndoRemove(pins: RemotePinsModel, modifier: Modifier) {
 }
 
 @Composable
-private fun Modifier.handsetFrame(appearance: RemoteAppearance): Modifier {
+private fun Modifier.handsetFrame(appearance: RemoteAppearance, raised: () -> Boolean): Modifier {
     if (appearance.trueBlack) return this
     val shape = RoundedCornerShape(28.dp)
     if (appearance.theme == HandsetTheme.EVERGREEN)
         return clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFF343B38), Color(0xFF232926))))
             .border(1.dp, Brush.verticalGradient(listOf(Color(0xFF59605B), Color(0xFF171D19))), shape)
-    // The remote can grow over the horizon with extra pins, channel keys or large text.
+    // The remote can grow over the horizon with extra pins, channel keys or large text. A raised
+    // remote has only dark ground behind it, which must not tint the panel.
     val colors = MaterialTheme.colorScheme
     return clip(shape)
-        .background(colors.surface.copy(alpha = .84f))
+        .drawBehind { drawRect(colors.surface, alpha = if (raised()) 1f else .84f) }
         .border(1.dp, colors.outlineVariant, shape)
 }
 

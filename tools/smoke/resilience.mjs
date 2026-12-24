@@ -490,6 +490,14 @@ export async function checkPlacement(context) {
   }
   await change('Flip controls',false);
   await capture('placement-bottom','Keyboard');
+  for (const theme of ['Daylight','Aurora','Lumo TV']) {
+    await openAppearance(context);
+    await reveal(theme,true);
+    await tap(theme);
+    await until(theme+' theme',async () => switchState(await ui(),theme) === 'true');
+    await goRemote();
+    await capture('placement-bottom-'+theme.replace(' ','-'),'Keyboard');
+  }
   await change('Align remote to the bottom',false);
   assert.deepEqual(await places(),start,'The remote did not return to its place');
   assert.equal(devices.keys.length,keys,'A placement choice sent a device command');

@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     }
     private val picture by lazy { ViewModelProvider(this)[PictureScreenModel::class.java] }
     private var casting by mutableStateOf<TvPageRequest?>(null)
+    private var remoteTop by mutableStateOf<Float?>(null)
     private val picker = AppCastPicker(this) { target ->
         appCastAvailable(Build.VERSION.SDK_INT) && casting == null && localAccess() &&
             shell.roster?.current.allowsAppCast(target)
@@ -127,19 +128,16 @@ class MainActivity : ComponentActivity() {
             // Keep the window black until the worker has read the saved appearance.
             val appearance = shell.roster?.appearance ?: RemoteAppearance(trueBlack = true)
             val colors = remember(appearance) { appearance.colors() }
-            // The mirrored scene puts its dark forest behind the status bar.
-            val mirrored = route == "remote" && shell.roster?.placement?.bottom == true
-            val darkText = appearance.light && !(mirrored && appearance.scenic)
-            LaunchedEffect(appearance.light, darkText) {
+            LaunchedEffect(appearance.light) {
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
-                bars.isAppearanceLightStatusBars = darkText
+                bars.isAppearanceLightStatusBars = appearance.light
                 bars.isAppearanceLightNavigationBars = appearance.light
             }
             MaterialTheme(colorScheme = colors) {
                 Column(
                     Modifier.fillMaxSize()
                         .background(colors.surface)
-                        .then(if (route == "remote") Modifier.remoteLandscape(appearance, mirrored) else Modifier)
+                        .then(if (route == "remote") Modifier.remoteLandscape(appearance) { remoteTop } else Modifier)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .imePadding()
                 ) {
@@ -719,7 +717,8 @@ class MainActivity : ComponentActivity() {
                     tvNotice,
                     ::navigate,
                 )
-            else -> DeviceRemoteScreen(roster, remote, pins, samsung, shell, ::navigate, web, website)
+            else ->
+                DeviceRemoteScreen(roster, remote, pins, samsung, shell, ::navigate, web, website) { remoteTop = it }
         }
     }
 

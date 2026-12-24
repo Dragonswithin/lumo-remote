@@ -1,8 +1,9 @@
 /**
- * Draws the remote's lake and sky, including the small preview in Appearance. A mirrored scene is
- * turned upside down, to fill the space above a remote at the bottom of the screen. All geometry and
- * gradient brushes are cached on the UI thread by size and palette. No clock, bitmap, external
- * assets, I/O or persistent state. Plain backgrounds and empty bounds skip the drawing.
+ * Draws the remote's lake and sky, including the small preview in Appearance. The scene normally
+ * rests on the bottom edge. Above a remote at the bottom of the screen, it is lifted to rest on the
+ * remote instead. All geometry and gradient brushes are cached on the UI thread by size, palette and
+ * ground level. No clock, bitmap, external assets, I/O or persistent state. Plain backgrounds and
+ * empty bounds skip the drawing.
  */
 package app.lumoremote
 
@@ -17,7 +18,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 
 private data class Sky(
@@ -54,28 +54,32 @@ private fun HandsetTheme.sky(): Sky? = when (this) {
     HandsetTheme.EVERGREEN -> null
 }
 
+/** [ground] is read while drawing, so the scene follows the remote without recomposing the page. */
 @Composable
-internal fun Modifier.remoteLandscape(appearance: RemoteAppearance, mirrored: Boolean = false): Modifier {
+internal fun Modifier.remoteLandscape(appearance: RemoteAppearance, ground: () -> Float? = { null }): Modifier {
     if (!appearance.scenic) return this
     val theme = appearance.theme
     val base = MaterialTheme.colorScheme.surface
     val sky = remember(theme) { theme.sky() } ?: return this
     return drawWithCache {
         if (size.isEmpty()) return@drawWithCache onDrawBehind {}
-        val lake = Lake(size, theme, sky, base)
-        onDrawBehind {
-            if (mirrored) scale(1f, -1f) { lake.draw(this) } else lake.draw(this)
-        }
+        val lake = Lake(size, ground() ?: size.height, theme, sky, base)
+        onDrawBehind { lake.draw(this) }
     }
 }
 
-// The horizon follows the bottom edge. Scale elevations separately from the width so the sun
+// The horizon follows the ground. Scale elevations separately from the width so the sun
 // stays round and the mountains fit both a tall phone and a wide split-screen window.
-private class Lake(size: Size, private val theme: HandsetTheme, private val sky: Sky, base: Color) {
+private class Lake(
+    size: Size,
+    private val ground: Float,
+    private val theme: HandsetTheme,
+    private val sky: Sky,
+    base: Color,
+) {
     private val width = size.width
-    private val height = size.height
-    private val scale = minOf(width, height * 1.18f)
-    private val horizon = height - scale * .29f
+    private val scale = minOf(width, size.height * 1.18f)
+    private val horizon = ground - scale * .29f
     private val sun = Offset(width * .69f, horizon - scale * if (theme == HandsetTheme.MOONRISE) .21f else .154f)
     private val radius = scale * if (theme == HandsetTheme.MOONRISE) .078f else .094f
     private val skyBrush = Brush.verticalGradient(
@@ -88,7 +92,7 @@ private class Lake(size: Size, private val theme: HandsetTheme, private val sky:
     )
     private val water = Brush.verticalGradient(
         0f to sky.glow, .24f to sky.low, .72f to sky.shore, 1f to sky.forest,
-        startY = horizon, endY = height,
+        startY = horizon, endY = ground,
     )
     private val reflection = Brush.horizontalGradient(
         0f to sky.shore, .49f to sky.shore.copy(alpha = .55f), .69f to sky.glow.copy(alpha = .08f),
@@ -111,9 +115,9 @@ private class Lake(size: Size, private val theme: HandsetTheme, private val sky:
     }
 
     private fun landscape(vararg points: Float) = Path().apply {
-        moveTo(0f, height)
+        moveTo(0f, ground)
         for (i in points.indices step 2) lineTo(width * points[i], horizon - scale * points[i + 1])
-        lineTo(width, height)
+        lineTo(width, ground)
         close()
     }
 
@@ -204,7 +208,7 @@ private class Lake(size: Size, private val theme: HandsetTheme, private val sky:
     }
     private val shimmer = Brush.verticalGradient(
         listOf(sky.light, sky.light.copy(alpha = 0f)),
-        startY = horizon, endY = height - scale * .08f,
+        startY = horizon, endY = ground - scale * .08f,
     )
 
     fun draw(canvas: DrawScope) = with(canvas) {
@@ -229,13 +233,16 @@ private class Lake(size: Size, private val theme: HandsetTheme, private val sky:
         drawPath(facets, lerp(sky.ridge, sky.glow, .52f))
         drawPath(near, sky.shore)
         val lake = Offset(0f, horizon)
-        val waterSize = Size(width, height - horizon)
+        val waterSize = Size(width, ground - horizon)
         drawRect(water, lake, waterSize)
         drawRect(reflection, lake, waterSize)
         drawPath(lights, shimmer)
         drawPath(bank, sky.shore)
         drawPath(foreground, sky.forest)
         drawPath(trees, sky.forest)
+        // Lifted ground continues around the remote to the window's edges. Overlap the scene by a
+        // pixel, because its last row is blended when the ground falls between two pixels.
+        if (ground < size.height) drawRect(sky.forest, Offset(0f, ground - 1f), Size(width, size.height - ground + 1f))
     }
 
     // Sweep two curtains across the open strip of sky between the keypad and the peaks.

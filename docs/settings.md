@@ -250,7 +250,7 @@ These choices apply to the TV, soundbar and group remotes on this phone.
   move to the left, and volume moves to the right. The arrow keys, playback keys, channel keys and
   your shortcut buttons keep their order.
 - **Align remote to the bottom** puts any empty space above the remote instead of below it, within
-  reach of the hand that holds the phone. The scenery turns upside down to fill that space. A remote
+  reach of the hand that holds the phone. The scenery moves up with it and rests on the remote. A remote
   that already fills the screen keeps its place. Flip controls and this option both start off.
 - **Full screen** hides the status and navigation bars. Swipe in from the top or bottom to see them
   briefly. Auto dim and Full screen both start on. Full screen needs Android 11 or newer.
