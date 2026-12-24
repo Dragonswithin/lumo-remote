@@ -164,7 +164,7 @@ soundbars. These choices are fixed:
   connection.
 - **No Samsung TV has been tested.** Everything here comes from published open-source projects
   such as [samsung-tv-ws-api](https://github.com/xchwarze/samsung-tv-ws-api). Lumo takes protocol
-  facts from them and no code. A real TV must confirm each fact before a release.
+  facts from them and no code. A real TV must still confirm each fact.
 
 What the TV offers on this route, and what it does not:
 
@@ -201,8 +201,9 @@ Stages, each ending with the [canonical check](../README.md#build-and-verify):
    only, so both change with the project owner's approval. Samsung is named as a compatibility
    note, never as part of the brand, and the docs say Samsung does not endorse Lumo. The privacy
    policy gains the token and the wake-up packet.
-7. **Real TV.** No release before at least one Samsung TV has passed setup, keys, typing, apps
-   and power on. The Lumo TV Emulator comes first, once it can run a Samsung TV image.
+7. **Real TV.** At least one Samsung TV must pass setup, keys, typing, apps and power on. The
+   Lumo TV Emulator comes first, once it can run a Samsung TV image. Version 1.5.0 includes the
+   unfinished support, so its release notes call it an untested preview.
 
 Done so far:
 

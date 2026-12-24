@@ -1,6 +1,6 @@
 # Privacy policy for Lumo Remote
 
-Last updated December 22, 2026 at 4:55 p.m. Pacific
+Last updated December 23, 2026 at 7:45 p.m. Pacific
 
 Lumo Remote collects no personal information automatically. The app contains no analytics, ads, crash reporting, or tracking SDK. You can use the remote without an account.
 
@@ -34,7 +34,7 @@ If you send email, support receives your message and sender address to respond, 
 
 The app contacts the following destinations for the features you use.
 
-- **Local network** — discovery advertises a service query and listens for compatible TVs and soundbars. Pairing and controls communicate with the device you select. A Wi-Fi password entered during TV or soundbar setup is sent only to the selected device and is never saved by the app.
+- **Local network** — discovery advertises a service query and listens for compatible TVs and soundbars. Pairing and controls communicate with the device you select. Turning on a Samsung TV sends a wake-up packet with that TV’s hardware address to every device on your local network. A Wi-Fi password entered during TV or soundbar setup is sent only to the selected device and is never saved by the app.
 - **scfs.vizio.com** — The built-in app list works offline. Only when you confirm a download does the phone request the U.S. app list and launch instructions from Vizio. Vizio can see your public IP address. Lumo sends no pairing credentials or viewing history. There are no automatic catalog updates.
 - **image-api-prod.smartcasttv.com** — TV app icon downloads are off by default. If enabled, viewing apps or pins can request icons from this server, which sees your public IP address and the images requested. Clear downloads in App download settings removes the downloaded list and saved artwork and turns off both icon download options.
 - **Jellyfin servers you add** — Each shortcut stores its API address and key in app-private storage. The phone uses HTTPS to test access, read active sessions and control playback. Lumo refuses API redirects. The TV receives the separate HTTPS player URL you entered. Older HTTP connections remain on the phone for editing or removal. Lumo won’t use them. Removing a server shortcut deletes its saved connection from the phone. You can revoke the key in the server dashboard.
