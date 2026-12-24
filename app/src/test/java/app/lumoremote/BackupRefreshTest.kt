@@ -19,7 +19,11 @@ class BackupRefreshTest {
         val network = object : SetupNetwork, DeviceTransport by tv {
             override fun deviceName() = "Test"
             override fun setupHotspot(): SetupHotspot = error("Unexpected request")
-            override fun discover(type: WifiDevice, budget: DiscoveryBudget) = emptyList<DiscoveredDevice>()
+            override fun discover(
+                type: WifiDevice,
+                budget: DiscoveryBudget,
+                heard: (List<DiscoveredDevice>) -> Unit,
+            ) = emptyList<DiscoveredDevice>()
             override fun lanAddress(input: String) = input
         }
         network.identify(tv.store, tv.target)

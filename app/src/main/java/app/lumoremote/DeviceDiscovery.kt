@@ -127,38 +127,55 @@ internal fun SetupNetwork.identify(store: DeviceStore, id: String): DeviceRoster
     }
 }
 
-/** Check a saved certificate and device identity without sending a TV token or starting pairing. */
-internal fun SetupNetwork.nearby(kind: String, state: JSONObject): List<SetupCandidate> {
+/**
+ * Lists devices for setup and reports each change through [progress] on the calling worker. Rows keep
+ * their place once listed. A device at a saved address first needs its certificate and identity
+ * checked, which can take seconds, so new devices are listed before it. No check sends a TV token or
+ * starts pairing, and each address is checked once.
+ */
+internal fun SetupNetwork.nearby(
+    kind: String,
+    state: JSONObject,
+    progress: (List<SetupCandidate>) -> Unit = {},
+): List<SetupCandidate> {
     val saved = state.rows("devices").filter { it.string("kind") == kind }
     val type = if (kind == "tv") WifiDevice.TV else WifiDevice.SOUNDBAR
-    val budget = DiscoveryBudget()
+    val budget = DiscoveryBudget(searchMs = SETUP_SEARCH_MS)
     val probes = budget.probes(this)
-    return discover(type, budget)
-        .filter { isLanIpv4(it.host) }
-        .map { found ->
-            if (!budget.current()) return emptyList()
-            val row = saved.singleOrNull { it.string("host") == found.host }
-            var tvModel = if (type == WifiDevice.TV) found.model else ""
-            val verified =
-                row?.let {
-                    runCatching {
-                            val endpoint = PairedDevice.read(row).endpoint.copy(auth = null)
-                            require(!endpoint.pin.isNullOrBlank())
-                            val (peer, info) = probes.inspectDevice(endpoint, type)
-                            val identity =
-                                json(
-                                    "host" to found.host,
-                                    "pin" to peer.peer.pin,
-                                    "serial" to serial(info),
-                                )
-                            val id = matching(state, kind, identity)?.getString("id")
-                            if (id != null && type == WifiDevice.TV) tvModel = reportedModel(info, tvModel)
-                            id
-                        }
-                        .getOrNull()
-                }
-            SetupCandidate(found.host, found.name, verified, tvModel)
+    val listed = linkedMapOf<String, SetupCandidate>()
+
+    fun check(found: DiscoveredDevice, row: JSONObject): SetupCandidate {
+        var tvModel = if (type == WifiDevice.TV) found.model else ""
+        val verified = runCatching {
+            val endpoint = PairedDevice.read(row).endpoint.copy(auth = null)
+            require(!endpoint.pin.isNullOrBlank())
+            val (peer, info) = probes.inspectDevice(endpoint, type)
+            val identity = json("host" to found.host, "pin" to peer.peer.pin, "serial" to serial(info))
+            val id = matching(state, kind, identity)?.getString("id")
+            if (id != null && type == WifiDevice.TV) tvModel = reportedModel(info, tvModel)
+            id
+        }.getOrNull()
+        return SetupCandidate(found.host, found.name, verified, tvModel)
+    }
+
+    fun list(devices: List<DiscoveredDevice>) {
+        val (known, new) = devices.filter { isLanIpv4(it.host) }
+            .partition { found -> saved.count { it.string("host") == found.host } == 1 }
+        for (found in new + known) {
+            if (!budget.current()) return
+            val old = listed[found.host]
+            val candidate = when {
+                found in new -> SetupCandidate(found.host, found.name, null, if (kind == "tv") found.model else "")
+                old != null -> old.copy(name = found.name)
+                else -> check(found, saved.single { it.string("host") == found.host })
+            }
+            if (candidate == old) continue
+            listed[found.host] = candidate
+            if (budget.current()) progress(listed.values.toList())
         }
+    }
+    list(discover(type, budget, ::list))
+    return listed.values.toList()
 }
 
 internal fun SetupNetwork.barModel(info: JSONObject, host: String, hint: String = ""): String {

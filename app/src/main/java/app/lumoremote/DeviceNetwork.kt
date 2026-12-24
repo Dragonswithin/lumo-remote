@@ -57,7 +57,12 @@ internal interface SetupNetwork : DeviceTransport {
 
     fun setupHotspot(): SetupHotspot
 
-    fun discover(type: WifiDevice, budget: DiscoveryBudget = DiscoveryBudget()): List<DiscoveredDevice>
+    /** [heard] gets the devices so far on the calling worker whenever they change during the search. */
+    fun discover(
+        type: WifiDevice,
+        budget: DiscoveryBudget = DiscoveryBudget(),
+        heard: (List<DiscoveredDevice>) -> Unit = {},
+    ): List<DiscoveredDevice>
 
     fun timedProbes(budget: DiscoveryBudget): DeviceTransport? = null
 
@@ -283,13 +288,25 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
     }
 
     /** Collects every announcement that resolves within the budget's one shared search window. */
-    override fun discover(type: WifiDevice, budget: DiscoveryBudget): List<DiscoveredDevice> {
+    override fun discover(
+        type: WifiDevice,
+        budget: DiscoveryBudget,
+        heard: (List<DiscoveredDevice>) -> Unit,
+    ): List<DiscoveredDevice> {
         try {
             checkPermission()
             val found = RemoteService.forDevice(type).associateWith {
                 ConcurrentHashMap<Pair<Network?, String>, FoundService>()
             }
-            val finished = budget.listen(type) { kind, stopped ->
+            var last = emptyList<DiscoveredDevice>()
+            val report = {
+                val now = devices(found)
+                if (now != last) {
+                    last = now
+                    heard(now)
+                }
+            }
+            val finished = budget.listen(type, heard = report) { kind, stopped ->
                 val results = found.getValue(kind)
                 search.watch(kind.type, null, object : ServiceWatcher {
                     override fun failed() = stopped()
@@ -303,23 +320,25 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
                     }
                 })
             }
-            if (!finished) return emptyList()
-            val devices = mutableMapOf<String, DiscoveredDevice>()
-            for ((source, results) in found) {
-                for (info in results.values.sortedBy { it.name }) {
-                    if (!budget.current()) return emptyList()
-                    val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
-                    val name = source.label(info.port, txt, info.name) ?: continue
-                    val model = source.advertisedModel(txt)
-                    for (ip in info.addresses.filter(::isLanIpv4)) {
-                        devices[ip] = DiscoveredDevice(ip, name, model.ifEmpty { devices[ip]?.model.orEmpty() })
-                    }
-                }
-            }
-            return devices.values.toList()
+            return if (finished) devices(found) else emptyList()
         } catch (e: Exception) {
             throw ConnectionProblem(Guidance(R.string.issue_discovery_failed), e)
         }
+    }
+
+    private fun devices(found: Map<RemoteService, Map<Pair<Network?, String>, FoundService>>): List<DiscoveredDevice> {
+        val devices = mutableMapOf<String, DiscoveredDevice>()
+        for ((source, results) in found) {
+            for (info in results.values.sortedBy { it.name }) {
+                val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
+                val name = source.label(info.port, txt, info.name) ?: continue
+                val model = source.advertisedModel(txt)
+                for (ip in info.addresses.filter(::isLanIpv4)) {
+                    devices[ip] = DiscoveredDevice(ip, name, model.ifEmpty { devices[ip]?.model.orEmpty() })
+                }
+            }
+        }
+        return devices.values.toList()
     }
 
     companion object {

@@ -42,6 +42,26 @@ class TvSetupGuideTest {
     }
 
     @Test
+    fun setupListsEachTvAsItAnswersAndChecksASavedAddressOnceAfterNewTvs() {
+        val prompt = wizard.startTv(host, "")
+        val id = wizard.finishTv(prompt.session, "0123")
+        tv.paths.clear()
+        val paired = DiscoveredDevice(host, "Den")
+        val first = DiscoveredDevice("10.0.2.10", "Office")
+        val late = DiscoveredDevice("10.0.2.11", "Attic")
+        tv.announced = listOf(listOf(paired, first), listOf(late, paired, first))
+        tv.discovered = listOf(late, paired, first)
+        val shown = mutableListOf<List<String>>()
+        val devices = tv.nearby("tv", store.snapshot()) { list -> shown += list.map { it.name } }
+        assertEquals(
+            listOf(listOf("Office"), listOf("Office", "Den"), listOf("Office", "Den", "Attic")),
+            shown,
+        )
+        assertEquals(listOf(null, id, null), devices.map { it.pairedId })
+        assertEquals(listOf(INFO), tv.paths)
+    }
+
+    @Test
     fun aReportedModelOverridesDiscoveryAndAFriendlyNameNeverEnablesGuidance() {
         tv.info.put("MODEL_NAME", "X50-D2")
         tv.info.put("NAME", guide.number)

@@ -71,6 +71,10 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     var searching by mutableStateOf(false)
         private set
 
+    /** False after a search that was stopped or failed, so its partial list never counts as complete. */
+    var searched by mutableStateOf(false)
+        private set
+
     var addressError by mutableStateOf("")
         private set
 
@@ -190,15 +194,20 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         val kind = if (step == SetupStep.TV) "tv" else "soundbar"
         val ticket = ++searchId
         searching = true
+        searched = false
+        found = null
         discovery =
             RemoteWorker.READ.executor.submit {
-                val result = runCatching { backend.nearby(kind) }
+                val result = runCatching {
+                    backend.nearby(kind) { soFar -> main.post { if (ticket == searchId) found = soFar } }
+                }
                 main.post {
                     if (ticket != searchId) return@post
                     searching = false
                     result.fold({
                         if (kind == "tv") diagnostics.record(RemoteCheck.DISCOVERY, it.isNotEmpty())
                         found = it
+                        searched = true
                     }, {
                         if (kind == "tv") diagnostics.failed(RemoteCheck.DISCOVERY, it)
                         status = display(it.userMessage())
@@ -547,6 +556,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         savedTvId = null
         releasedWifi = false
         found = null
+        searched = false
         joined = ""
         networks = emptyList()
     }

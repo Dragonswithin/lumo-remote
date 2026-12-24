@@ -38,6 +38,21 @@ class DiscoveryBudgetTest {
     }
 
     @Test
+    fun setupListensLongerReportsMeanwhileAndStillHasTimeToCheckDevices() {
+        val setup = DiscoveryBudget({ elapsed }, searchMs = SETUP_SEARCH_MS)
+        var reports = 0
+        val complete = setup.listen(WifiDevice.TV, { _, ms ->
+            elapsed += ms
+            false
+        }, { reports++ }) { service, _ -> register(service) }
+        assertTrue(complete)
+        assertEquals(SETUP_SEARCH_MS, elapsed)
+        assertTrue(reports > 100)
+        assertTrue(open.isEmpty())
+        assertEquals(SmartCastClient.TIMEOUT_MS, setup.timeout())
+    }
+
+    @Test
     fun lateDiscoveryCannotExtendTheDeadlineAndEarlyRegistrationFailuresCloseBothServices() {
         elapsed = 19_921L
         assertEquals(79, budget.timeout())

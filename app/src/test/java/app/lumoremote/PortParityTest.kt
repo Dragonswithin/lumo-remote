@@ -203,7 +203,11 @@ class PortParityTest {
                         }
                     }
 
-                override fun discover(type: WifiDevice, budget: DiscoveryBudget): List<DiscoveredDevice> {
+                override fun discover(
+                    type: WifiDevice,
+                    budget: DiscoveryBudget,
+                    heard: (List<DiscoveredDevice>) -> Unit,
+                ): List<DiscoveredDevice> {
                     assertEquals(WifiDevice.TV, type)
                     return listOf(DiscoveredDevice(home, "Display"))
                 }

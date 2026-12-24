@@ -28,7 +28,17 @@ internal class SetupDisplay : SetupNetwork {
     var discovered = emptyList<DiscoveredDevice>()
     val info = json("SETTINGS_ROOT" to "tv_settings", "MODEL_NAME" to "Display", "SERIAL_NUMBER" to "fixture")
 
-    override fun discover(type: WifiDevice, budget: DiscoveryBudget) = discovered
+    override fun discover(
+        type: WifiDevice,
+        budget: DiscoveryBudget,
+        heard: (List<DiscoveredDevice>) -> Unit,
+    ): List<DiscoveredDevice> {
+        announced.forEach(heard)
+        return discovered
+    }
+
+    /** What the search reports before it ends, oldest first. */
+    var announced = emptyList<List<DiscoveredDevice>>()
 
     override fun lanAddress(input: String) = input
 

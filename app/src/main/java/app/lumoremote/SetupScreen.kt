@@ -2,11 +2,13 @@
  * Presents discovery, per-TV setup notes, LAN access, PIN entry and a Samsung TV's Allow step on
  * the main thread. The host opens the Lumo TV project page only when the user taps the link in a
  * model's setup note.
- * Setup Wi-Fi stays above the TV search results as they arrive. Only non-secret UI choices survive
+ * Search results appear above setup Wi-Fi as they arrive, and a new row ignores taps for a moment
+ * so it cannot take one meant for the button it pushed down. Only non-secret UI choices survive
  * recreation. The ViewModel verifies inputs, reports failures and owns pairing.
  */
 package app.lumoremote
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
@@ -183,36 +185,53 @@ private fun SetupWifiLink(model: SetupModel, enabled: Boolean) {
     )
 }
 
+/** A row that just appeared may sit where another button was when the finger came down. */
+private const val NEW_ROW_MS = 500L
+
+@Composable
+private fun SearchStatus(model: SetupModel, tv: Boolean) {
+    if (model.searching) {
+        StatusMessage(stringResource(if (tv) R.string.searching_tvs else R.string.searching_soundbars))
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    } else if (model.searched)
+        StatusMessage(
+            stringResource(
+                when {
+                    !model.found.isNullOrEmpty() -> R.string.search_finished
+                    tv -> R.string.no_tvs
+                    else -> R.string.no_soundbars
+                }
+            )
+        )
+}
+
 @Composable
 private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean, openLumoTv: () -> Unit) {
     val tv = model.step == SetupStep.TV
-    // Adding a discovered TV must never move a pairing button under a tap meant for setup.
-    if (tv) SetupWifiLink(model, enabled)
     DisposableEffect(visible, tv) {
-        if (visible && model.found == null && !model.searching) model.find()
+        if (visible && !model.searched && !model.searching) model.find()
         onDispose(model::stopSearch)
     }
-    if (model.searching)
-        StatusMessage(
-            stringResource(if (tv) R.string.searching_tvs else R.string.searching_soundbars)
-        )
-    if (model.found?.isEmpty() == true && !model.searching)
-        Text(stringResource(if (tv) R.string.no_tvs else R.string.no_soundbars))
-    for (found in model.found.orEmpty()) {
+    SearchStatus(model, tv)
+    for (found in model.found.orEmpty()) key(found.host) {
+        val shownAt = remember { SystemClock.uptimeMillis() }
+        fun tap(action: () -> Unit) {
+            if (SystemClock.uptimeMillis() - shownAt >= NEW_ROW_MS) action()
+        }
         if (found.pairedId != null) {
             SettingsLink(
                 found.name,
-                { model.finish(found.pairedId) },
+                { tap { model.finish(found.pairedId) } },
                 detail = stringResource(R.string.saved_address, found.host),
                 enabled = enabled,
             )
-            TextButton(onClick = { model.connectAddress(found.host) }, enabled = enabled) {
+            TextButton(onClick = { tap { model.connectAddress(found.host) } }, enabled = enabled) {
                 Text(stringResource(R.string.label_pair_again))
             }
         } else {
             SettingsLink(
                 found.name,
-                { model.connectAddress(found.host) },
+                { tap { model.connectAddress(found.host) } },
                 detail =
                     if (tv)
                         stringResource(
@@ -226,9 +245,9 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean, 
             if (tv) found.guide?.let { TvSetupNote(it, openLumoTv) }
         }
     }
-    if (!tv) SetupWifiLink(model, enabled)
     if (!model.searching)
         SetupButton(stringResource(R.string.label_search_again), enabled, model::find)
+    SetupWifiLink(model, enabled)
     ManualAddress(
         model,
         enabled,

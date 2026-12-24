@@ -356,7 +356,8 @@ internal class RemoteBackend(context: Context) {
             publicDevices(it)
         }
 
-    fun nearby(kind: String) = net.nearby(kind, store.snapshot())
+    fun nearby(kind: String, progress: (List<SetupCandidate>) -> Unit) =
+        net.nearby(kind, store.snapshot(), progress)
 
     fun newSetup() = DeviceSetup(net, store)
 

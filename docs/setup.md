@@ -21,8 +21,9 @@ Only the **M60-D1** has been tested and confirmed with Lumo Remote.
 2. On Android 17 or newer, allow **Nearby devices** so Lumo can find and control devices on your
    network. Earlier Android versions don’t ask. If you previously denied access, tap
    **Open app settings → Permissions → Nearby devices → Allow**.
-3. Tap your TV’s name to ask it to show a PIN. If the device is missing, tap **Search again**
-   or choose **Enter IP address**. Use the address from your router’s list of connected devices.
+3. Lumo searches your network for about 15 seconds and lists each device as it answers. Tap your
+   TV’s name to ask it to show a PIN. If the device is missing, tap **Search again** or choose
+   **Enter IP address**. Use the address from your router’s list of connected devices.
    For a TV, tap **Show PIN on TV** after entering the address.
 4. Look at the TV screen and type the four digits into Lumo. Pairing starts with the fourth digit.
    For a soundbar, tap **Save soundbar remote**.

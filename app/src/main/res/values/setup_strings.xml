@@ -4,8 +4,9 @@
     <string name="samsung_allow_help">The message stays on the TV for a short time. A Samsung TV has no PIN to enter here.</string>
     <string name="samsung_allow_prompt">Your Samsung TV %1$s is asking whether Lumo Remote may connect. Choose Allow with the TV’s own remote.</string>
     <string name="samsung_waiting">Waiting for Allow on the TV…</string>
-    <string name="searching_tvs">Looking for TVs on your network…</string>
-    <string name="searching_soundbars">Looking for soundbars on your network…</string>
+    <string name="search_finished">Search finished.</string>
+    <string name="searching_tvs">Looking for TVs on your network… This can take 15 seconds.</string>
+    <string name="searching_soundbars">Looking for soundbars on your network… This can take 15 seconds.</string>
     <string name="active_device_mark">" · Active"</string>
     <string name="automatic_return">Android will reconnect your phone to its usual Wi-Fi.</string>
     <string name="bar_hotspot_detail">Use this if the soundbar hasn’t joined your network yet.</string>
