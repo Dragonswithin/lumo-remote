@@ -27,6 +27,7 @@ internal enum class RemoteAction(val route: String, @get:StringRes val title: In
     VOLUME("volume", R.string.label_volume_controls),
     TV_MENU("tv-menu", R.string.label_more_tv_settings),
     TV_INPUT("tv-menu/devices", R.string.input_settings),
+    POWER("power", R.string.power_options),
     BAR_MENU("bar-menu", R.string.label_soundbar_settings),
     BAR_INPUTS("bar-menu/input", R.string.input_settings);
 

@@ -1,9 +1,9 @@
 /**
  * Supplies device domains to native ViewModels and the monitor on workers. Rechecks the selected TV
  * and reports the active input and app for launches, Home, seeking and player commands. DeviceStore
- * persists state. Groups use the exact approved membership. Individual TV power follows the
- * selected volume route. Selecting a source leaves per-port settings alone. A monitor session checks
- * the saved route and runs Home through a cancellable transport. Power, restart and input changes here
+ * persists state. Groups use the exact approved membership. PowerLinks switches the devices linked to
+ * a Power button and turns on those chosen for when Lumo opens. Selecting a source leaves per-port
+ * settings alone. A monitor session checks the saved route and runs Home through a cancellable transport. Power, restart and input changes here
  * tell LastInput, which may return the TV to its last input. The monitor's InputRecovery keeps its
  * tracking across sessions. A Samsung TV's keys, typing and power go to [SamsungRemote] and its
  * apps to [SamsungApps]. None of the SmartCast paths here accept one. Firmware and validation
@@ -47,10 +47,19 @@ internal class RemoteBackend(context: Context) {
 
     fun samsungPower(target: String) = samsung.power(samsungTv(target))
 
-    /** Power on is a wake-up packet to the TV's hardware address. Every other key goes down the channel. */
-    fun samsungKey(target: String, key: String) {
-        val tv = samsungTv(target)
-        if (key != "power-on") return samsung.press(tv, key)
+    fun samsungKey(target: String, key: String) = samsung.press(samsungTv(target), key)
+
+    fun requestSamsungPower(target: String, wanted: DevicePower, linkFailed: (PairedDevice, Exception) -> Unit) {
+        val s = selection(target)
+        val tv = s.row("tv")
+        links.replace(tv.id)
+        switchSamsung(tv, wanted)
+        links.follow(s.partners(tv.id), wanted, linkFailed)
+    }
+
+    /** Power on is a wake-up packet to the TV's hardware address. Power off is a key on the channel. */
+    private fun switchSamsung(tv: PairedDevice, wanted: DevicePower) {
+        if (wanted == DevicePower.OFF) return samsung.press(tv, wanted.command)
         val mac = store.snapshot().rows("devices").first { it.string("id") == tv.id }.string("mac")
         requireInput(mac.isNotEmpty()) { Guidance(R.string.samsung_no_wake) }
         samsung.wake(tv, mac)
@@ -102,6 +111,29 @@ internal class RemoteBackend(context: Context) {
     private val lastInput = LastInput(store, tvApps, RemoteMonitor.lifetime)
     private val recovery = InputRecovery(store, SystemClock::elapsedRealtime)
     private val power = PowerCommands(net, standby, lastInput, screens)
+    private val links = PowerLinks(::stillPaired, ::linkedReading, ::switchLinked)
+
+    // A Samsung TV can renew its token at any time, so only the address identifies the pairing.
+    private fun stillPaired(device: PairedDevice) = store.snapshot().rows("devices").map(PairedDevice::read).any {
+        it.id == device.id && it.endpoint.copy(auth = null) == device.endpoint.copy(auth = null)
+    }
+
+    private fun linkedReading(device: PairedDevice): PowerReading {
+        if (device.maker != DeviceMaker.SAMSUNG) return power.read(device)
+        // A Samsung TV that is off usually stops answering.
+        return PowerReading(if (samsung.power(device) == DevicePower.ON) DevicePower.ON else DevicePower.OFF)
+    }
+
+    private fun switchLinked(device: PairedDevice, wanted: DevicePower, current: () -> Boolean) {
+        when {
+            device.maker == DeviceMaker.SAMSUNG -> {
+                switchSamsung(device, wanted)
+                if (store.snapshot().string("selected") != device.id) samsung.release(device.id)
+            }
+            device.kind == "tv" -> power.group(device, wanted, current)
+            else -> standby.send(device.id, device.kind, device.connect(net), wanted.command)
+        }
+    }
 
     val settings = SettingsCommands(store, net, settingsLock, volume, lastInput, ::backupsFor)
 
@@ -126,6 +158,11 @@ internal class RemoteBackend(context: Context) {
                 .find { it.string("kind") == "tv" && it.string("id") == selected }
                 ?.let { volumeRoute(state, it) }
         val volumeBar = route?.activeBarId?.let { id -> paired.find { it.id == id && it.kind == "soundbar" } }
+
+        fun partners(id: String): List<PairedDevice> {
+            val linked = powerPartners(state, state.rows("devices").first { it.string("id") == id })
+            return paired.filter { it.id in linked }
+        }
 
         fun preview(barId: String): SyncPreview {
             val soundbar =
@@ -413,11 +450,29 @@ internal class RemoteBackend(context: Context) {
             publicDevices(it)
         }
 
-    fun channels(id: String, show: Boolean) =
+    fun channels(show: Boolean) = store.saveShowChannels(show)
+
+    fun powerOnOpen(id: String, enabled: Boolean) =
         store.update {
-            showChannelControls(it, id, show)
+            setPowerOnOpen(it, id, enabled)
             publicDevices(it)
         }
+
+    fun powerPartner(id: String, partner: String, linked: Boolean) =
+        store.update {
+            setPowerPartner(it, id, partner, linked)
+            publicDevices(it)
+        }
+
+    /** Returns at once. PowerLinks checks and turns on the chosen devices on its own workers. */
+    fun openDevices() {
+        val s = Selection(store.snapshot())
+        links.open(
+            s.state.rows("devices").filter { it.optBoolean(POWER_ON_OPEN) }.map {
+                PowerLinks.Opening(PairedDevice.read(it), s.partners(it.getString("id")))
+            }
+        )
+    }
 
     fun returnLastInput(id: String, enabled: Boolean): DeviceRoster {
         lastInput.cancel(id)
@@ -454,6 +509,7 @@ internal class RemoteBackend(context: Context) {
     fun sendGroup(key: String, expected: DeviceGroup): List<Delivery> {
         val s = selection("all")
         requireInput(s.targetGroup == expected) { Guidance(R.string.issue_remote_changed) }
+        if (key.startsWith("power-")) s.members.forEach { links.replace(it.id) }
         return group.send(s.members, key, expected) { member, wanted ->
             power.group(member, wanted) {
                 val live = selection("all")
@@ -476,20 +532,21 @@ internal class RemoteBackend(context: Context) {
     }
 
     /** shown is the input the TV remote last displayed, saved before Lumo turns the TV off. */
-    fun requestPower(target: String, kind: String, wanted: DevicePower, shown: TvInput? = null): PowerResult {
+    fun requestPower(
+        target: String,
+        kind: String,
+        wanted: DevicePower,
+        shown: TvInput?,
+        linkFailed: (PairedDevice, Exception) -> Unit,
+    ): Boolean {
         val s = selection(target)
         val row = s.row(kind)
-        return power.request(row, s.volumeBar, wanted, { shown }) {
-            val current = selection(target)
-            current.row(kind) == row && current.volumeBar == s.volumeBar
-        }
+        links.replace(row.id)
+        val saved = power.request(row, wanted, { shown }) { selection(target).row(kind) == row }
+        // Start the linked devices here. The user may leave the remote before this result arrives.
+        links.follow(s.partners(row.id), wanted, linkFailed)
+        return saved
     }
-
-    fun followPower(link: LinkedPower, active: () -> Boolean) =
-        standby.follow(link, net) {
-            val s = Selection(store.snapshot())
-            active() && s.selected == link.tv.id && s.row("tv") == link.tv && s.volumeBar == link.bar
-        }
 
     fun readPower(target: String, kind: String, active: () -> Boolean) =
         power.read(selection(target).row(kind), active)

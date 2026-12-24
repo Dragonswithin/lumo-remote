@@ -96,11 +96,16 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
     fun togglePower() {
         if (changingPower) return
         val id = target
-        val key = if (power == DevicePower.ON) "power-off" else "power-on"
+        val wanted = if (power == DevicePower.ON) DevicePower.OFF else DevicePower.ON
         dismiss()
         changingPower = true
         val settle = { main.postDelayed({ changingPower = false; readPower() }, SETTLE_MS); Unit }
-        run(RemoteWorker.KEY, { samsungKey(id, key) }, { message = display(it.userMessage()); changingPower = false }) {
+        val linkFailed = linkedPowerFailed()
+        run(
+            RemoteWorker.KEY,
+            { requestSamsungPower(id, wanted, linkFailed) },
+            { message = display(it.userMessage()); changingPower = false },
+        ) {
             settle()
         }
     }

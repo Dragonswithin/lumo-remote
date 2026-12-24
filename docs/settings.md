@@ -68,10 +68,10 @@ used another remote.
 
 ### Channels, keyboard and playback
 
-- **Channels** — For a TV with a tuner, turn on **Settings → Show channel controls**.
+- **Channels** — For a TV with a tuner, turn on **Settings → Appearance → Show channel controls**.
   **CH−**, **Number pad** and **CH+** appear below the direction pad. Digits go straight to the TV.
   For channel 7-2, tap **7**, **−**, **2**, **OK**. **Previous channel** returns to the last station.
-  The setting starts off and applies only to that TV.
+  The setting starts off and applies to every TV remote on this phone.
 - **Keyboard** — Select a text field on the TV, then tap **Keyboard**. Lumo sends edits as you type,
   up to 200 printable English letters, numbers, spaces or symbols at a time. Backspace can delete on
   the TV even with an empty phone field.
@@ -101,7 +101,7 @@ what your TV currently allows.
 For the equalizer, hold a volume button and choose **Tuning**. Some TVs let you change individual
 bands, balance and processing even with the built-in speakers off.
 
-Use the **gear** for [TV privacy](setup.md#what-changes-on-the-tv), channel controls and
+Use the **gear** for [TV privacy](setup.md#what-changes-on-the-tv), [power options](#power-options) and
 [TV settings backups](backups.md). Use the **grid** for [pin order and Home](apps.md).
 
 ### Return to the last input
@@ -136,7 +136,7 @@ it. If two people prefer different inputs, turn the setting on for only one phon
 ## Soundbar
 
 Select the soundbar’s own remote for power, volume, mute, input and sleep. The soundbar’s **Power**
-button controls only that bar. Give it a few seconds to show **Standby** before trying to wake it.
+button controls only that bar unless you [link a TV](#power-options). Give it a few seconds to show **Standby** before trying to wake it.
 On some bars, a volume press can also wake the device.
 
 | To change | Where to go |
@@ -160,18 +160,36 @@ On the **TV remote**, hold the vertical volume meter or the small icon above it.
 hold the volume readout below the keys. In **Volume controls**, choose the output and, if needed,
 the soundbar. Tap **Save volume controls**.
 
-| Icon and choice | Volume and mute | TV remote’s Power button |
-| --- | --- | --- |
-| Screen · **TV** | TV | TV only |
-| Bar with two speakers · **Soundbar** | Selected soundbar | TV and selected soundbar |
-| Link · **Both** | TV and selected soundbar | TV and selected soundbar |
+| Icon and choice | Volume and mute |
+| --- | --- |
+| Screen · **TV** | TV |
+| Bar with two speakers · **Soundbar** | Selected soundbar |
+| Link · **Both** | TV and selected soundbar |
 
 With one paired soundbar, a TV without a saved choice defaults to that bar. Removing the assigned
 bar returns the volume buttons to the TV. A saved **TV** choice stays in place.
 
-For linked power, Lumo waits for the TV to acknowledge the command, then checks the bar. If HDMI-CEC
-has already woken the bar or put it in standby, Lumo skips the extra command. The link also works
-over the home network when you use an optical audio cable.
+### Power options
+
+Hold **Power** on a TV or soundbar remote, or open **Settings → Power**. Each device has its own choices.
+
+- **Turn on when Lumo opens** — If the device is off, opening Lumo turns it on along with anything
+  linked to its Power button. It works for every device where you turn it on, whichever remote is
+  showing. Unlocking a phone that still shows Lumo doesn’t count as opening it, and neither does
+  coming back within a minute, so a device you just turned off stays off. The setting starts off.
+- **Linked power** — On a TV’s page, choose the soundbars its Power button also wakes and puts in
+  standby. On a soundbar’s page, choose the TVs its Power button also turns on and off. Turn the link
+  on in both places if you want either button to control both.
+
+Until you change a TV’s link, its Power button follows the soundbar chosen in **Volume controls**.
+A Samsung TV and a soundbar’s own Power button start with nothing linked.
+
+Lumo waits for the first device to acknowledge the command, then checks the linked one. If HDMI-CEC
+has already switched it, Lumo skips the extra command. The link works over your home network, so it
+also works with an optical audio cable, and it finishes even if you leave Lumo right away.
+
+Lumo can only turn on a device that stays on your network while it’s off. If one doesn’t respond,
+[turn off Eco Mode or Eco Power](setup.md#if-the-remote-stops-responding).
 
 ### Keep TV volume in sync with a soundbar
 
@@ -252,6 +270,7 @@ These choices apply to the TV, soundbar and group remotes on this phone.
 - **Align remote to the bottom** puts any empty space above the remote instead of below it, within
   reach of the hand that holds the phone. The scenery moves up with it and rests on the remote. A remote
   that already fills the screen keeps its place. Flip controls and this option both start off.
+- **Show channel controls** adds the [channel keys](#channels-keyboard-and-playback) to TV remotes.
 - **Full screen** hides the status and navigation bars. Swipe in from the top or bottom to see them
   briefly. Auto dim and Full screen both start on. Full screen needs Android 11 or newer.
   Android 10 always shows its bars.

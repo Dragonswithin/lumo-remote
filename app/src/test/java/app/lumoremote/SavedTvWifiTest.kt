@@ -87,7 +87,7 @@ class SavedTvWifiTest {
 
     @Test
     fun switchAndRediscoverChangesOnlyTheAddressAfterVerification() {
-        store.update { it.rows("devices").single().put("show_channels", true) }
+        store.update { it.rows("devices").single().put(POWER_ON_OPEN, true) }
         val original = store.snapshot()
         val token = setup.openSavedTvWifi(id)
         assertEquals(listOf(HomeNetwork("New", WifiSecurity.SECURED)), setup.scanNetworks(token))

@@ -190,7 +190,10 @@ export async function checkNavigation(context) {
     assert(!after.some(n => n['content-desc'] === 'Back to Remote'),label+' opened a second route');
     assert.deepEqual(commands(),initial,'Holding '+label+' sent a device command');
   };
-  for (const label of ['TV power · Turn off','Info','TV Home']) await inertHold(label);
+  for (const label of ['Info','TV Home']) await inertHold(label);
+  await open('TV power · Turn off','Power');
+  await capture('hold-power','LINKED POWER');
+  await tap('Back to Remote');
   await inertHold('Sleep timer',false);
   await tap('Shortcuts');
   await capture('shortcuts','What the symbols mean');
@@ -236,7 +239,8 @@ export async function checkNavigation(context) {
   await tap('Back to Remote');
   await tap('Next remote');
   await inertHold('Vol +');
-  await inertHold('Soundbar power',false);
+  await open('Soundbar power','Power',false);
+  await tap('Back to Remote');
   await tap('Settings');
   await capture('soundbar-gear','Soundbar settings backups');
   assert(!(await ui()).some(n=>['TV privacy','TV settings backups','Show channel controls'].includes(n.text)));

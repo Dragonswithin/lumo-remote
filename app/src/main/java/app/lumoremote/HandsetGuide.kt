@@ -70,6 +70,7 @@ internal fun HandsetGuide(features: TvHandsetFeatures?) {
                         GuideItem(R.string.guide_cast_shortcut) { RemoteIcon(R.drawable.shortcut_cast) }
                         GuideItem(R.string.guide_cast_app) { RemoteIcon(R.drawable.shortcut_cast) }
                     } else SettingsNote(stringResource(R.string.guide_soundbar))
+                    GuideItem(R.string.guide_power) { RemoteIcon(R.drawable.remote_power) }
                     GuideItem(if (features != null) R.string.guide_shortcuts else R.string.guide_apps) {
                         RemoteIcon(R.drawable.remote_apps)
                     }

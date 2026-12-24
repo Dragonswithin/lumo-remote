@@ -276,10 +276,11 @@ after verifying the paired certificate and serial. A display name cannot identif
 The recorded soundbar menu has no LED brightness or light switch. Its `system/eco_power`
 preference is independent of the TV's standby policy and power indicator.
 
-The TV's Power button uses the selected TV's volume destination. When a bar is linked,
-Lumo sends the TV's explicit power key first. After acknowledgment it checks the bar, skips
-a matching state and uses the corresponding discrete key if needed. The soundbar remote
-commands only its own bar. A bar can report awake for about 35 seconds after accepting
+Each remote's Power button can also control linked devices of the other kind. Until the user
+chooses, a TV's link follows its volume destination and a bar has none. Lumo sends the
+remote's own explicit power key first. After acknowledgment it checks each linked device, skips
+a matching state and uses the corresponding discrete key if needed. This continues after the
+remote closes. A newer power command for the same device replaces it. A bar can report awake for about 35 seconds after accepting
 standby. Lumo allows 48 seconds for that transition and defers a linked wake during it.
 The app never rewrites Eco Power as part of a power request.
 

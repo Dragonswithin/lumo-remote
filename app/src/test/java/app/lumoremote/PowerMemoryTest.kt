@@ -74,8 +74,8 @@ class PowerMemoryTest {
     @Test
     fun ordinaryPowerOffSavesBothFlagsAndSendsExactlyOneKey() {
         store.saveScreenOff(tv.id, "hdmi1")
-        val result = power.request(tv, null, DevicePower.OFF, { TvInput("hdmi1", "HDMI-1", "", true, true) })
-        assertTrue(result.memorySaved)
+        val memorySaved = power.request(tv, DevicePower.OFF, { TvInput("hdmi1", "HDMI-1", "", true, true) })
+        assertTrue(memorySaved)
         val reopened = DeviceStore(file, { "local" }, { null }, {})
         assertEquals("hdmi1", reopened.lastInput(tv.id))
         assertNull(reopened.screenOffInput(tv.id))
@@ -86,8 +86,8 @@ class PowerMemoryTest {
     fun lastInputFailureStillSendsOnePowerCommandAndRetriesOnlyTheSave() {
         val source = TvInput("hdmi1", "HDMI-1", "", true, true)
         file.fail = true
-        val result = power.request(tv, null, DevicePower.OFF, { source })
-        assertFalse(result.memorySaved)
+        val memorySaved = power.request(tv, DevicePower.OFF, { source })
+        assertFalse(memorySaved)
         assertFalse(power.read(tv).memorySaved)
         file.fail = false
         assertTrue(power.read(tv).memorySaved)
@@ -98,8 +98,8 @@ class PowerMemoryTest {
     @Test
     fun aReplacementPairingNeverReceivesAnOldRetry() {
         file.fail = true
-        val result = power.request(tv, null, DevicePower.OFF, { TvInput("hdmi1", "HDMI-1", "", true, true) })
-        assertFalse(result.memorySaved)
+        val memorySaved = power.request(tv, DevicePower.OFF, { TvInput("hdmi1", "HDMI-1", "", true, true) })
+        assertFalse(memorySaved)
         file.fail = false
         store.update { selectedDeviceRecord(it, tv.id).put(BACKUP_PAIR, uid()) }
         assertTrue(power.read(tv).memorySaved)

@@ -18,7 +18,6 @@ import java.util.concurrent.Executors
 
 internal enum class RemoteWorker(val executor: ExecutorService) {
     KEY(Executors.newSingleThreadExecutor()),
-    LINKED_POWER(Executors.newSingleThreadExecutor()),
     GROUP(Executors.newSingleThreadExecutor()),
     LAUNCH(Executors.newSingleThreadExecutor()),
     CAST_CONTROL(Executors.newSingleThreadExecutor()),
@@ -103,6 +102,15 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
                     Result.failure(error)
                 }
             main.post { if (active()) result.fold(receive, failed) }
+        }
+    }
+
+    /** Reports a device linked to a Power button, for as long as the same remote stays open. */
+    protected fun linkedPowerFailed(): (PairedDevice, Exception) -> Unit {
+        val active = operationActive()
+        return { device, error ->
+            val label = if (device.kind == "tv") R.string.tv_volume_error else R.string.bar_volume_error
+            main.post { if (active()) message = uiString(label, display(error.userMessage())) }
         }
     }
 

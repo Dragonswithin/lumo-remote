@@ -93,6 +93,7 @@ internal class DeviceStore(
                 migratePhoneLinks(saved)
                 changed = true
             }
+            if (migrateChannels(saved)) changed = true
             val homeEnabled = legacyHome()
             if (saved.has("jellyfin") || (homeEnabled && !saved.has("home_app"))) {
                 val id = legacyJellyfinShortcut(customApps(saved))
@@ -175,6 +176,15 @@ internal class DeviceStore(
                 "linked_volume" to false,
             )
         )
+    }
+
+    /** Version 1.6.0 and earlier kept this choice in each TV's row. Any TV that had it on turns it on. */
+    private fun migrateChannels(saved: JSONObject): Boolean {
+        val rows = saved.rows("devices").filter { it.has(SHOW_CHANNELS) }
+        if (rows.isEmpty()) return false
+        if (!saved.has(SHOW_CHANNELS)) saved.put(SHOW_CHANNELS, rows.any { it.optBoolean(SHOW_CHANNELS) })
+        rows.forEach { it.remove(SHOW_CHANNELS) }
+        return true
     }
 
     private fun migratePhoneLinks(state: JSONObject) {
@@ -281,6 +291,8 @@ internal class DeviceStore(
     fun saveAutoDim(enabled: Boolean) = saveDisplaySwitch(AUTO_DIM, enabled)
 
     fun saveFullScreen(enabled: Boolean) = saveDisplaySwitch(FULL_SCREEN, enabled)
+
+    fun saveShowChannels(show: Boolean) = saveDisplaySwitch(SHOW_CHANNELS, show)
 
     // A color or placement change cannot affect a pairing or route. Leave pending keys and the monitor alone.
     @Synchronized

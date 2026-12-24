@@ -79,6 +79,7 @@ Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy o
 | --- | --- |
 | [Switch inputs](docs/settings.md#inputs-and-hdmi) | Tap **Current input** to switch. Hold it to rename or hide a port. |
 | [Link a soundbar](docs/settings.md#volume-and-power) | Hold the volume meter and choose **TV**, **Soundbar** or **Both**. |
+| [Turn devices on and off together](docs/settings.md#power-options) | Hold **Power** to link a TV and soundbar or turn them on when Lumo opens. |
 | [Add or edit shortcut buttons](docs/apps.md) | Tap the grid at the top of the remote to add. Hold a button to move, rename or remove it. |
 | [Adjust the picture](docs/settings.md#picture-and-sleep-timer) | Tap **PIC** to pick a mode. Hold it for adjustments. |
 | [Back up settings](docs/backups.md) | Open **Settings** on the device’s remote and select its backups. |

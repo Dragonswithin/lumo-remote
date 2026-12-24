@@ -7,7 +7,7 @@
  * keys for that input. A separate read detects the HDMI signal without delaying
  * the input picker or changing any port settings. Failed signal reads clear only the caption.
  * EcoWarning can hold a TV power off until the user confirms it.
- * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
+ * PowerLinks switches linked devices without waiting for this screen, which only shows their errors.
  * Volume steps update the handset immediately. Only a settled meter or soundbar read replaces
  * that estimate. The active phone volume panel shares the matching handset's level.
  * Errors reach the originating screen. A fixed set of recent results stays in memory. A TV
@@ -64,7 +64,6 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         private set
 
     private var desiredPower by mutableStateOf<DevicePower?>(null)
-    @Volatile private var linkedPower: LinkedPower? = null
     val changingPower get() = desiredPower != null
     val enteringStandby get() = kind == "soundbar" && desiredPower == DevicePower.OFF
 
@@ -194,7 +193,6 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         kind = ""
         power = DevicePower.UNKNOWN
         desiredPower = null
-        linkedPower = null
         failedPower = null
         eco.clear()
         inputResult = ""
@@ -482,16 +480,16 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         usedRemote()
         val shown = tv?.selected
         desiredPower = wanted
-        linkedPower = null
         showTv(null)
         recent.recordPower(id, DevicePower.UNKNOWN)
         power = DevicePower.UNKNOWN
         keyboard.clear()
         ++powerRevision
         main.removeCallbacks(powerPoll)
+        val linkFailed = linkedPowerFailed()
         run(
             RemoteWorker.KEY,
-            { requestPower(id, deviceKind, wanted, shown) },
+            { requestPower(id, deviceKind, wanted, shown, linkFailed) },
             {
                 diagnostics.failed(RemoteCheck.POWER, it)
                 desiredPower = null
@@ -500,32 +498,9 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 else message = display(it.userMessage())
                 readPower()
             },
-        ) { result ->
-            if (!result.memorySaved) message = uiString(R.string.power_memory_warning)
+        ) { memorySaved ->
+            if (!memorySaved) message = uiString(R.string.power_memory_warning)
             verifyPower()
-            val link = result.link
-            if (link != null) {
-                linkedPower = link
-                followPowerChange(link)
-            }
-        }
-    }
-
-    private fun followPowerChange(link: LinkedPower) {
-        if (linkedPower !== link) return
-        run(
-            RemoteWorker.LINKED_POWER,
-            { followPower(link) { linkedPower === link } },
-            {
-                if (linkedPower === link) {
-                    linkedPower = null
-                    message = uiString(R.string.bar_volume_error, display(it.userMessage()))
-                }
-            },
-        ) { done ->
-            if (linkedPower !== link) return@run
-            if (done) linkedPower = null
-            else main.postDelayed({ followPowerChange(link) }, 2000)
         }
     }
 

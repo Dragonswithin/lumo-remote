@@ -322,18 +322,19 @@ function switchState(nodes, label) {
   })?.checked;
 }
 
-export async function checkChannels({shell, ui, tap, until, capture, devices, labelMatches, pkg, reveal}) {
+export async function checkChannels(context) {
+  const {shell, ui, tap, until, capture, devices, labelMatches, pkg, reveal, goRemote} = context;
   const keys = ['Channel up', 'Channel down', 'Number pad'];
   const visible = (nodes, enabled) => keys.every(label =>
     nodes.some(n => labelMatches(n,label,true) && n.enabled === String(enabled)));
   const toggle = 'Show channel controls';
   const switchTo = async value => {
-    await tap('Settings');
+    await openAppearance(context);
     await reveal(toggle,true);
     if (value) await capture('channel-option',toggle);
     await tap(toggle);
     await until('channel preference saved', async () => switchState(await ui(),toggle) === String(value));
-    await tap('Back to Remote');
+    await goRemote();
   };
   await capture('remote-default','TV power · Turn off');
   const remote = await ui();
@@ -381,9 +382,6 @@ export async function checkChannels({shell, ui, tap, until, capture, devices, la
   await tap('Next remote');
   await capture('bar','Vol +');
   assert(!(await ui()).some(n => labelMatches(n,'Number pad',true)));
-  await tap('Settings');
-  assert(!(await ui()).some(n => n.text === toggle));
-  await tap('Back to Remote');
   await tap('Previous remote');
   await switchTo(false);
   devices.setTvPower(true);

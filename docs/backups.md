@@ -43,7 +43,8 @@ such as a cloud folder. One file holds:
 - each TV’s pinned buttons, in order
 - each Jellyfin server’s addresses, including extra TV addresses
 - the app settings you have changed: theme, True black background, Flip controls, Align remote to the
-  bottom, Show All devices remote, Auto dim with its brightness, and Full screen
+  bottom, Show channel controls, Show All devices remote, Auto dim with its brightness, and Full screen
+- each device’s [power options](settings.md#power-options)
 
 It never holds pairing codes, passwords or API keys. The counts show all three kinds even if there are none.
 Lumo leaves out a shortcut whose address it can’t use, such as one with `http://` or a password in it, and
@@ -64,8 +65,9 @@ since stays as it is. Pinned buttons return to the TV they came from, so pair ev
 or load the file again after pairing another one. If you haven’t changed a TV’s buttons yet, they take the
 saved order. Otherwise the missing ones go at the end.
 
-App settings return where this phone still has the default. A setting you have already changed here
-stays as it is.
+App settings and power options return where this phone still has the default. A setting you have
+already changed here stays as it is. Power links return once both devices are paired, so load the file
+again after pairing the second one.
 
 Jellyfin shortcuts return without their API key. They open on the TV right away. For playback controls, open
 **Shortcuts**, tap the pencil and enter the key again.

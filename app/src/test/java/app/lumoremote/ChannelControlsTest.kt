@@ -1,54 +1,33 @@
 /**
- * Checks per-TV channel visibility, identity changes and tuner wire commands on the JVM. All state
+ * Checks the channel controls choice, its move from older per-TV rows and tuner wire commands on the JVM. All state
  * is in memory. Failures are test assertions, with no device or disk access.
  */
 package app.lumoremote
 
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class ChannelControlsTest {
     @Test
-    fun oldAndNewTvsDefaultOffAndOnlyTheSelectedTvCanChange() {
-        val file = MemoryFile()
-        fun store() = DeviceStore(file, { "fixture" }, { null }, {})
-        val saved = store()
-        fun add(kind: String, host: String) =
-            saved.update {
-                remember(
-                    it,
-                    kind,
-                    json("host" to host, "pin" to host, "auth" to "token", "model" to "Display"),
-                )
+    fun oneChoiceCoversEveryTvAndAnOlderPerTvChoiceTurnsItOn() {
+        fun saved(vararg rows: JSONObject) = MemoryFile().apply {
+            replaceVerified(json("devices" to JSONArray(rows.toList()), "selected" to "one").toString().toByteArray())
+        }
+        fun tv(id: String, show: Boolean? = null) =
+            json("id" to id, "kind" to "tv", "host" to id, "pin" to id, "auth" to "token").apply {
+                if (show != null) put(SHOW_CHANNELS, show)
             }
-        val tv = add("tv", "one")
-        assertFalse(publicDevices(saved.snapshot()).current!!.showChannels)
-        saved.update { showChannelControls(it, tv, true) }
-        val second = add("tv", "two")
-        assertFalse(publicDevices(saved.snapshot()).current!!.showChannels)
-        assertThrows(IllegalArgumentException::class.java) {
-            saved.update { showChannelControls(it, tv, false) }
-        }
-        val bar = add("soundbar", "bar")
-        assertThrows(IllegalArgumentException::class.java) {
-            saved.update { showChannelControls(it, bar, true) }
-        }
-        saved.saveGroupVisible(true)
-        saved.update { selectDevice(it, "all") }
-        assertThrows(IllegalArgumentException::class.java) {
-            saved.update { showChannelControls(it, "all", true) }
-        }
-        val restored = store()
-        val roster = publicDevices(restored.snapshot())
-        assertEquals(listOf(tv), roster.devices.filter { it.showChannels }.map { it.id })
-        restored.update {
-            selectDevice(it, tv)
-            showChannelControls(it, tv, false)
-            selectDevice(it, second)
-            showChannelControls(it, second, true)
-            removeDevice(it, second)
-        }
-        assertTrue(publicDevices(store().snapshot()).devices.none { it.showChannels })
+        fun open(file: MemoryFile) = DeviceStore(file, { "fixture" }, { null }, {})
+        fun shown(file: MemoryFile) = publicDevices(open(file).snapshot()).showChannels
+        assertFalse(shown(saved(tv("one"), tv("two"))))
+        assertFalse(shown(saved(tv("one", false))))
+        val file = saved(tv("one", false), tv("two", true))
+        assertTrue(shown(file))
+        assertTrue(open(file).snapshot().rows("devices").none { it.has(SHOW_CHANNELS) })
+        assertFalse(open(file).saveShowChannels(false).showChannels)
+        assertFalse(shown(file))
     }
 
     @Test

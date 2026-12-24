@@ -117,7 +117,8 @@ export async function checkSoundbar(context) {
   console.log('PASS: wired soundbar reset saves a copy, offers review and restores supported settings after confirmation.');
 }
 
-export async function checkLinkedPower({devices, tap, until, ui, capture, labelMatches}) {
+export async function checkLinkedPower(context) {
+  const {devices, tap, until, ui, capture, labelMatches} = context;
   const ready = label => until(label, async () =>
     (await ui()).some(n => labelMatches(n,label,true) && n.enabled === 'true'));
   const before = devices.keys.length;
@@ -157,4 +158,60 @@ export async function checkLinkedPower({devices, tap, until, ui, capture, labelM
   await tap('Previous remote');
   await ready('TV power · Turn off');
   console.log('PASS: TV and assigned bar power together, slow soundbar standby, independent wake and no Eco change.');
+  await checkPowerOptions(context);
+}
+
+// The options behind a long press of Power: which devices it controls, and turning on when Lumo opens.
+async function checkPowerOptions({devices, shell, tap, hold, until, ui, capture, labelMatches, pkg}) {
+  const ready = label => until(label, async () =>
+    (await ui()).some(n => labelMatches(n,label,true) && n.enabled === 'true'));
+  const both = (tv, bar) => until('TV '+tv+' and soundbar '+bar, () =>
+    devices.panel().tvPower === tv && devices.panel().barPower === bar);
+  const choose = async (power, name, picture) => {
+    await hold(power);
+    await ready(name);
+    await tap(name);
+    if (picture) await capture(picture,name);
+    await ready(name);
+    await tap('Back to Remote');
+  };
+  const [on, off, wake, rest] =
+    ['TV power · Turn on','TV power · Turn off','Soundbar power · Wake','Soundbar power · Standby'];
+  const open = () => shell('am','start','-W','-n',pkg+'/.MainActivity');
+  await choose(off,'Test Soundbar');
+  await tap(off);
+  await ready(on);
+  await both(0,1);
+  await choose(on,'Test Soundbar','power-options');
+  await tap(on);
+  await ready(off);
+  // The soundbar must follow even if the user puts the phone away at once.
+  await tap(off);
+  await shell('input','keyevent','HOME');
+  await both(0,0);
+  await open();
+  await ready(on);
+  await choose(on,'Turn on when Lumo opens');
+  await shell('input','keyevent','HOME');
+  await open();
+  await ready(on);
+  await both(0,0);
+  await shell('am','force-stop',pkg);
+  await open();
+  await both(1,1);
+  await ready(off);
+  await choose(off,'Turn on when Lumo opens');
+  await tap('Next remote');
+  await ready(rest);
+  await choose(rest,'Test Display','power-options-bar');
+  await tap(rest);
+  await both(0,0);
+  await ready(wake);
+  await tap(wake);
+  await both(1,1);
+  await ready(rest);
+  await choose(rest,'Test Display');
+  await tap('Previous remote');
+  await ready(off);
+  console.log('PASS: chosen links from both remotes, a link that outlives the app, and turning on when Lumo opens.');
 }

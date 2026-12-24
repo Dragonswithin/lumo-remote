@@ -72,6 +72,13 @@ internal fun AppearanceScreen(
                 roster.placement.bottom,
                 !shell.switching,
             ) { shell.setPlacement(roster.placement.copy(bottom = it)) }
+            PreferenceSwitch(
+                stringResource(R.string.show_channel_controls),
+                stringResource(R.string.channel_controls_detail),
+                roster.showChannels,
+                !shell.switching,
+                shell::setShowChannels,
+            )
         }
         DirectoryGroup(stringResource(R.string.appearance_screen)) {
             ScreenChoices(roster, shell, lightSensorAvailable, showDimLevel)

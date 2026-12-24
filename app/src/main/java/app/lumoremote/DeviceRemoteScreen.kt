@@ -84,13 +84,14 @@ internal fun DeviceRemoteScreen(
     CompositionLocalProvider(LocalRemoteNavigation provides navigate) {
         PageFrame(remote = true) {
             BoxWithConstraints(Modifier.fillMaxSize().then(if (pins.editing) Modifier.finishOnTap(pins) else swipe)) {
+                val channels = selected?.kind == "tv" && roster.showChannels
                 val layout =
                     HandsetLayout(
                         maxWidth,
                         maxHeight,
                         LocalDensity.current,
                         tv = selected?.kind == "tv",
-                        channels = selected?.showChannels == true,
+                        channels = channels,
                     )
                 var raised by remember { mutableStateOf(false) }
                 val margin = with(LocalDensity.current) { layout.margin.toPx() }
@@ -122,7 +123,7 @@ internal fun DeviceRemoteScreen(
                             }
                         // A Samsung TV has its own model and a smaller remote.
                         !selected.smartCast ->
-                            if (samsung.target == selected.id) SamsungRemoteControls(samsung, selected, layout)
+                            if (samsung.target == selected.id) SamsungRemoteControls(samsung, channels, layout)
                             else Text(stringResource(R.string.label_loading_remote))
                         model.target != selected.id ->
                             Text(stringResource(R.string.label_loading_remote))
@@ -133,7 +134,7 @@ internal fun DeviceRemoteScreen(
                                 selected,
                                 shell,
                                 checkNotNull(selected.volume),
-                                selected.showChannels,
+                                channels,
                                 layout,
                                 web,
                                 website,
@@ -295,7 +296,7 @@ private fun HeaderArrow(next: Boolean, shell: RemoteShellModel) {
 internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) =
     PowerKey(model.power, model.changingPower || model.eco.waiting, model.checkingPower, tv, model::togglePower)
 
-/** One power key for every kind of remote. The caller supplies the state and the action. */
+/** One power key for every remote. The caller supplies the state and the action. A hold opens PowerScreen. */
 @Composable
 internal fun PowerKey(power: DevicePower, changing: Boolean, checking: Boolean, tv: Boolean, toggle: () -> Unit) {
     val device = stringResource(if (tv) R.string.device_tv else R.string.device_soundbar)
@@ -319,7 +320,7 @@ internal fun PowerKey(power: DevicePower, changing: Boolean, checking: Boolean, 
             !changing,
             toggle,
             44.dp,
-            modifier = Modifier.shortTapOnly(),
+            hold = RemoteAction.POWER,
         ) {
             if (changing || checking)
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

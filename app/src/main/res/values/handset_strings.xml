@@ -1,6 +1,6 @@
 <resources>
     <string name="show_channel_controls">Show channel controls</string>
-    <string name="channel_controls_detail">Add a number pad and channel buttons for a TV with a tuner.</string>
+    <string name="channel_controls_detail">Add a number pad and channel buttons to TV remotes, for a TV with a tuner.</string>
     <string name="channel_pad">Number pad</string>
     <string name="channel_down">Channel down</string>
     <string name="channel_up">Channel up</string>
@@ -42,6 +42,7 @@
     <string name="guide_volume">Hold the volume meter to open Volume controls. The screen means TV, the bar with two speakers means soundbar, and the link means both. A red Mute button means the sound is muted.</string>
     <string name="choose_home_by_holding">Hold Home to choose a Home input for this button.</string>
     <string name="guide_home">Hold Home to choose what it opens: a TV app, web shortcut or input.</string>
+    <string name="guide_power">Hold Power to link a TV and soundbar, or to turn the device on when Lumo opens.</string>
     <string name="guide_soundbar">Hold Current input to rename inputs. Tap Soundbar settings below Soundbar tuning for network, pairing and system controls.</string>
     <string name="guide_apps">Tap the grid at the top of the remote to open Apps.</string>
     <string name="guide_shortcuts">Hold a shortcut button to edit, move or remove it. Tap the grid at the top of the remote to add more.</string>

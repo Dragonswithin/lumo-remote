@@ -46,7 +46,7 @@ internal class GroupRemote(
         members: List<PairedDevice>,
         key: String,
         target: DeviceGroup,
-        tvPower: ((PairedDevice, DevicePower) -> PowerResult)? = null,
+        tvPower: ((PairedDevice, DevicePower) -> Boolean)? = null,
     ): List<Delivery> {
         requireInput(
             members.isNotEmpty() && (!target.everyone || members.size >= 2) && key in groupKeys &&
@@ -60,7 +60,7 @@ internal class GroupRemote(
                     try {
                         if (tvPower != null && member.kind == "tv" && key.startsWith("power-")) {
                             val wanted = if (key == "power-on") DevicePower.ON else DevicePower.OFF
-                            Delivery(member.id, null, tvPower(member, wanted).memorySaved)
+                            Delivery(member.id, null, tvPower(member, wanted))
                         } else {
                             standby.send(member.id, member.kind, member.connect(transport), key)
                             Delivery(member.id, null)

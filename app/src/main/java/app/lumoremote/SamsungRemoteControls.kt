@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 private val sideKey = 48.dp
 
 @Composable
-internal fun SamsungRemoteControls(model: SamsungRemoteModel, tv: RemoteDevice, layout: HandsetLayout) {
+internal fun SamsungRemoteControls(model: SamsungRemoteModel, showChannels: Boolean, layout: HandsetLayout) {
     val enabled = model.power == DevicePower.ON
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(layout.gap)) {
         SidesRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -57,7 +57,7 @@ internal fun SamsungRemoteControls(model: SamsungRemoteModel, tv: RemoteDevice, 
                 }
             }
         }
-        if (tv.showChannels) {
+        if (showChannels) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val key = Modifier.weight(1f)
                 val down = stringResource(R.string.channel_down)

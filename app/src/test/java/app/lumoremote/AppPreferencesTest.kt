@@ -23,6 +23,7 @@ class AppPreferencesTest {
         saveAutoDim(false)
         saveAutoDimLevel(12)
         saveFullScreen(false)
+        saveShowChannels(true)
         saveGroupVisible(true)
     }
 
@@ -30,7 +31,7 @@ class AppPreferencesTest {
     fun everyAppSettingReturnsOnANewPhone() {
         val source = customized()
         val saved = library(source).inventory()
-        assertEquals(8, saved.preferences.values.size)
+        assertEquals(9, saved.preferences.values.size)
         val fresh = open()
         assertTrue(library(fresh).inventory().empty)
         val loaded = library(fresh).merge(saved.encode())

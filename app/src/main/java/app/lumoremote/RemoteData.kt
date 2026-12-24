@@ -82,13 +82,14 @@ internal data class RemoteDevice(
     val needsIdentity: Boolean,
     val privacy: PrivacyReport?,
     val volume: VolumeRoute?,
-    val showChannels: Boolean = false,
     val returnLastInput: Boolean = false,
     val termsPending: Boolean = false,
     val appsEnabled: Boolean = true,
     val homeInput: String? = null,
     val homePrefersInput: Boolean = false,
     val maker: DeviceMaker = DeviceMaker.VIZIO,
+    val powerOnOpen: Boolean = false,
+    val powerWith: Set<String> = emptySet(),
 ) {
     /** False for a TV of another maker, which answers none of the SmartCast requests. */
     val smartCast
@@ -116,6 +117,9 @@ internal const val FULL_SCREEN_API = 30
 internal const val FULL_SCREEN = "full_screen"
 internal const val AUTO_DIM = "auto_dim"
 
+/** A choice for every TV. Never infer a tuner from a model name or an input label. */
+internal const val SHOW_CHANNELS = "show_channels"
+
 internal fun fullScreenAvailable(api: Int) = api >= FULL_SCREEN_API
 
 internal data class DeviceRoster(
@@ -127,6 +131,7 @@ internal data class DeviceRoster(
     val fullScreen: Boolean = true,
     val autoDimLevel: Int = DarkRoom.DEFAULT_LEVEL,
     val showAllDevices: Boolean = false,
+    val showChannels: Boolean = false,
     val groups: List<DeviceGroup> = emptyList(),
     val groupId: String = "all",
     val appearance: RemoteAppearance = RemoteAppearance(),
@@ -192,13 +197,14 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                 maker == DeviceMaker.VIZIO && (model.isEmpty() || row.savedSerial() == null),
                 privacy?.savedPrivacy(),
                 if (kind == "tv") volumeRoute(state, row) else null,
-                showChannels = kind == "tv" && row.optBoolean("show_channels"),
                 returnLastInput = kind == "tv" && row.optBoolean(RETURN_LAST_INPUT),
                 termsPending = kind == "tv" && row.optBoolean(TV_TERMS_PENDING),
                 appsEnabled = row.optBoolean(TV_APPS_ENABLED, true),
                 homeInput = if (kind == "tv") row.effectiveHomeInput() else null,
                 homePrefersInput = kind == "tv" && row.optBoolean(HOME_PREFERS_INPUT),
                 maker = maker,
+                powerOnOpen = row.optBoolean(POWER_ON_OPEN),
+                powerWith = powerPartners(state, row),
             )
         }
     return DeviceRoster(
@@ -211,6 +217,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
         autoDimLevel =
             state.optInt(DarkRoom.LEVEL, DarkRoom.DEFAULT_LEVEL).coerceIn(DarkRoom.LEVELS),
         showAllDevices = state.showAllDevices,
+        showChannels = state.optBoolean(SHOW_CHANNELS),
         groups = state.groups(),
         groupId = state.activeGroupId(),
         appearance = RemoteAppearance.read(state),
@@ -295,15 +302,6 @@ internal fun selectDevice(state: JSONObject, id: String) {
     state.rememberIndividual(id)
     state.put("selected", id)
     if (row?.string("kind") == "tv") state.put("last_tv", id)
-}
-
-/** This is a handset preference only. Never infer a tuner from a model name or an input label. */
-internal fun showChannelControls(state: JSONObject, id: String, show: Boolean) {
-    val row = state.rows("devices").find { it.string("id") == id && it.string("kind") == "tv" }
-    requireInput(row != null && state.string("selected") == id) {
-        Guidance(R.string.issue_remote_changed)
-    }
-    row.put("show_channels", show)
 }
 
 /** A handset preference for TVs that always start on one port. Turning it off forgets the input. */

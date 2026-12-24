@@ -74,7 +74,7 @@ class TvReconnectTest {
     @Test
     fun wifiToEthernetAndBackChangesOnlyTheHostAndSurvivesRestart() {
         store.update { state ->
-            selectedDeviceRecord(state, id).put("show_channels", true).put("screen_off_input", "hdmi1")
+            selectedDeviceRecord(state, id).put(POWER_ON_OPEN, true).put("screen_off_input", "hdmi1")
             state.put("shortcuts", JSONArray().put(json("id" to "example")))
         }
         val expected = store.snapshot()

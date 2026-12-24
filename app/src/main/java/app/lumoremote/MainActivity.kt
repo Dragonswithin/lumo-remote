@@ -12,7 +12,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.StrictMode
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -79,6 +81,8 @@ class MainActivity : ComponentActivity() {
     private var route by mutableStateOf("remote")
     private var inForeground by mutableStateOf(false)
     private var ready by mutableStateOf(false)
+    private val opening = AppOpening(SystemClock::elapsedRealtime)
+    private var opened = false
     private var resumeSetup: String? = null
     private var interruptedSetup = false
     private var settingsRequired by mutableStateOf(false)
@@ -115,6 +119,8 @@ class MainActivity : ComponentActivity() {
         picker.target = savedInstanceState?.getString("appCastTarget")
         resumeSetup = savedInstanceState?.getString("setupStep")
         interruptedSetup = savedInstanceState?.getBoolean("interruptedSetup") == true
+        if (savedInstanceState?.containsKey("leftAt") == true)
+            opening.restore(savedInstanceState.getLong("leftAt"), savedInstanceState.getBoolean("leftLocked"))
         handleShortcut(intent)
         // Android 15 and newer draw behind the system bars by themselves. Do the same on earlier
         // versions, so the insets and the keyboard report the same values everywhere.
@@ -177,6 +183,9 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("route", route)
         outState.putString("appCastTarget", picker.target)
+        // Android saves the state after onStop, so this is the time the user left.
+        opening.left?.let { outState.putLong("leftAt", it) }
+        outState.putBoolean("leftLocked", opening.locked)
         if (route.substringBefore('/') in setupPages) {
             val resume = setup.resumedStep()
             outState.putString("setupStep", resume.name)
@@ -188,6 +197,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         inForeground = true
+        opened = opening.opened()
         updateAccess()
         load()
     }
@@ -210,11 +220,14 @@ class MainActivity : ComponentActivity() {
             if (!roster.complete && route.substringBefore('/') !in setupPages && route != "apps")
                 route = "welcome"
             ready = true
+            if (opened && lanAllowed && roster.complete) shell.openDevices()
+            opened = false
         }
     }
 
     override fun onStop() {
         inForeground = false
+        opening.leave(getSystemService(PowerManager::class.java).isInteractive)
         shell.leave()
         remote.leave()
         samsung.leave()
@@ -496,7 +509,7 @@ class MainActivity : ComponentActivity() {
             navigate(
                 when (page) {
                     "jellyfin" -> "apps"
-                    "monitor" -> monitorOrigin(route)
+                    "monitor", "power" -> pageOrigin(route)
                     else -> parent
                 }
             )
@@ -663,7 +676,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             page == "monitor" -> {
-                val origin = monitorOrigin(route)
+                val origin = pageOrigin(route)
                 // Holding Home opens the Home choice for the selected TV. Other entries show background controls.
                 val editHome = tv && route == RemoteAction.HOME.route
                 DisposableEffect(inForeground, id, editHome) {
@@ -703,6 +716,11 @@ class MainActivity : ComponentActivity() {
             }
             page == "groups" && roster.groupAvailable -> DeviceGroupsScreen(roster, shell) { navigate("remote") }
             page == "groups" -> LaunchedEffect(Unit) { navigate("remote") }
+            page == "power" && row != null -> {
+                val origin = pageOrigin(route)
+                val label = if (origin == "settings") R.string.label_settings else R.string.label_remote
+                PowerScreen(roster, row, shell, stringResource(label)) { navigate(origin) }
+            }
             page == "appearance" ->
                 AppearanceScreen(
                     roster,
@@ -738,7 +756,7 @@ class MainActivity : ComponentActivity() {
         private val setupPages = setOf("welcome", "tv-setup", "setup")
     }
 
-    /** The Home choice and the launcher shortcut return to the remote; Settings returns to Settings. */
-    private fun monitorOrigin(route: String) =
+    /** A page opened by holding a key or from a launcher shortcut returns to the remote, others to Settings. */
+    private fun pageOrigin(route: String) =
         route.substringAfter('/', "remote").takeIf { it == "settings" } ?: "remote"
 }

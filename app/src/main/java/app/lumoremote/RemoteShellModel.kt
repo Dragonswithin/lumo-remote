@@ -197,10 +197,25 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         updateRoster { tvApps.setEnabled(id, enabled) }
     }
 
-    fun setChannels(id: String, show: Boolean) {
+    fun setShowChannels(show: Boolean) {
+        val current = roster ?: return
+        if (current.showChannels != show) updateRoster { channels(show) }
+    }
+
+    fun setPowerOnOpen(id: String, enabled: Boolean) {
         val current = roster?.current ?: return
-        if (current.id != id || current.kind != "tv" || current.showChannels == show) return
-        updateRoster { channels(id, show) }
+        if (current.id == id && current.powerOnOpen != enabled) updateRoster { powerOnOpen(id, enabled) }
+    }
+
+    fun setPowerPartner(id: String, partner: String, linked: Boolean) {
+        val current = roster?.current ?: return
+        if (current.id == id && partner in current.powerWith != linked)
+            updateRoster { powerPartner(id, partner, linked) }
+    }
+
+    /** The remote's own power checks show the result, so a device that stays off needs no message. */
+    fun openDevices() {
+        if (roster?.devices.orEmpty().any { it.powerOnOpen }) run(RemoteWorker.MUTATION, { openDevices() }, {})
     }
 
     private fun updateRoster(saved: () -> Unit = {}, action: RemoteBackend.() -> DeviceRoster) {

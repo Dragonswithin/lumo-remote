@@ -54,6 +54,17 @@
     <string name="label_adjust">Adjust</string>
     <string name="label_adjust_custom_mode">Adjust custom mode</string>
     <string name="label_adjust_settings">Adjust settings</string>
+    <string name="power_options">Power</string>
+    <string name="power_options_detail">Turn on when Lumo opens, and link a TV and soundbar</string>
+    <string name="power_on_open">Turn on when Lumo opens</string>
+    <string name="power_on_open_tv">If this TV is off, opening Lumo turns it on, along with anything linked below.</string>
+    <string name="power_on_open_bar">If this soundbar is in standby, opening Lumo wakes it, along with anything linked below.</string>
+    <string name="power_linked">Linked power</string>
+    <string name="power_link_bar">This TV’s Power button in Lumo also wakes this soundbar and puts it in standby.</string>
+    <string name="power_link_tv">This soundbar’s Power button in Lumo also turns this TV on and off.</string>
+    <string name="power_no_bar">Pair a soundbar to turn it on and off with this TV.</string>
+    <string name="power_no_tv">Pair a TV to turn it on and off with this soundbar.</string>
+    <string name="power_reach">Lumo can only turn on a device that stays on your network while it’s off. If one doesn’t respond, turn off Eco Mode on the TV or Eco Power on the soundbar.</string>
     <string name="settings_app">App</string>
     <string name="settings_devices">Devices</string>
     <string name="settings_help">Help</string>
@@ -251,7 +262,7 @@
     <string name="viewing_data_help">Off stops the TV from reporting what is on its screen to Vizio.</string>
     <string name="volume_pair_help">Pair a soundbar to choose another output.</string>
     <string name="volume_route_question">What should the volume and mute buttons control?</string>
-    <string name="tv_power_link">The TV’s Power button also wakes the selected soundbar and puts it in standby. The soundbar’s own Power button controls just the soundbar.</string>
+    <string name="tv_power_link">To choose what the Power button turns on and off, hold Power on the remote.</string>
     <string name="whole_number_step">Whole numbers in steps of %1$s</string>
     <string name="monitor_save_failed">This change works for now, but couldn’t be saved. After a restart the previous setting may return. Retry in Background controls.</string>
 </resources>

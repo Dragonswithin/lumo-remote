@@ -286,18 +286,14 @@ internal fun SettingsDirectory(
         if (current != null) {
             DirectoryGroup(roster.label(current)) {
                 val type = WifiDevice.entries.single { it.kind == current.kind }
-                if (!current.smartCast) {
-                    // A Samsung TV has no privacy page or settings backups. The handset choice stays.
-                    PreferenceSwitch(
-                        stringResource(R.string.show_channel_controls),
-                        stringResource(R.string.channel_controls_detail),
-                        current.showChannels,
-                        !shell.switching,
-                    ) {
-                        shell.setChannels(current.id, it)
-                    }
-                    return@DirectoryGroup
-                }
+                SettingsLink(
+                    stringResource(R.string.power_options),
+                    { navigate("power/settings") },
+                    detail = stringResource(R.string.power_options_detail),
+                    enabled = !shell.switching,
+                )
+                // A Samsung TV has no privacy page or settings backups.
+                if (!current.smartCast) return@DirectoryGroup
                 if (type == WifiDevice.TV) {
                     if (tvNotice != null) SettingsNote(tvNotice)
                     SettingsLink(
@@ -306,14 +302,6 @@ internal fun SettingsDirectory(
                         detail = stringResource(R.string.tv_privacy_summary),
                         enabled = tvNotice == null,
                     )
-                    PreferenceSwitch(
-                        stringResource(R.string.show_channel_controls),
-                        stringResource(R.string.channel_controls_detail),
-                        current.showChannels,
-                        !shell.switching,
-                    ) {
-                        shell.setChannels(current.id, it)
-                    }
                 }
                 SettingsLink(
                     stringResource(type.backupTitle),
