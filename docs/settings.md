@@ -187,7 +187,7 @@ in groups. [Background controls](apps.md#background-controls) can keep it runnin
 
 With two or more paired devices, you can control a room or the whole house at once.
 
-1. Open **Settings**. Under **App settings**, turn on **Show All devices remote**.
+1. Open **Settings**. Under **Devices**, turn on **Show All devices remote**.
 2. Tap the device name and choose **All devices**. Under the volume keys, open
    **Device groups → Create group**.
 3. Name the group, check the devices to include and tap **Save group**. Include the soundbar if you
@@ -225,14 +225,25 @@ Reports are reviewed before any changes to the [model guide](tv-models.csv).
 
 ## Phone preferences
 
-Open **Settings → Paired devices** to [add or remove a remote](setup.md). Under **App settings**,
-you can change how Lumo works on this phone.
+**Settings** starts with the selected device’s own options. Below them:
 
-- **Appearance** previews each theme as you select it. **Lumo TV**, the default, shows a sunrise over
+- **Devices** — [add or remove a remote](setup.md) under **Paired devices**, or turn on the
+  [All devices remote](#optional-group-remote).
+- **App** — **Appearance** and **Background controls**. The latter can keep
+  [Home and volume sync](apps.md#background-controls) active,
+  [return a TV to its last input](#return-to-the-last-input), and let the
+  [phone’s volume buttons](apps.md#phone-volume-buttons) control the TV.
+- **Help** — [Feedback](#feedback), and **About Lumo Remote** with connection help, the version and
+  an offline copy of the privacy policy.
+
+### Appearance
+
+These choices apply to the TV, soundbar and group remotes on this phone.
+
+- **Theme** previews each choice as you select it. **Lumo TV**, the default, shows a sunrise over
   the lake. Choose **Aurora** for northern lights, **Moonrise** for a violet night sky,
   **Daylight** for light controls or **Evergreen** for the original green look without scenery.
-  The choice applies to the TV, soundbar and group remotes on this phone.
-- **True black background** in **Appearance** switches off the scenery and turns the background
+- **True black background** switches off the scenery and turns the background
   and idle keys pure black (`#000000`). The theme still sets the accent colors. Mute and Screen Off
   still turn red. Turn True black off to bring back your theme’s background.
 - **Flip controls** swaps the left and right sides of the remote. Settings, the key guide and power
@@ -241,14 +252,10 @@ you can change how Lumo works on this phone.
 - **Align remote to the bottom** puts any empty space above the remote instead of below it, within
   reach of the hand that holds the phone. The scenery turns upside down to fill that space. A remote
   that already fills the screen keeps its place. Flip controls and this option both start off.
+- **Full screen** hides the status and navigation bars. Swipe in from the top or bottom to see them
+  briefly. Auto dim and Full screen both start on. Full screen needs Android 11 or newer.
+  Android 10 always shows its bars.
 - **Auto dim** uses the light sensor to dim Lumo in a dark room. Drag **Dark-room brightness** to
   preview a level from 1% to 30%. It starts at 3%. Lumo keeps a dimmer system setting and leaves
   brightness alone on phones without a light sensor. If you leave during a preview or the phone
   can’t save a change, the slider and Lumo’s window return to the last saved level.
-- **Full screen** hides the status and navigation bars. Swipe in from the top or bottom to see them
-  briefly. Auto dim and Full screen both start on. Full screen needs Android 11 or newer.
-  Android 10 always shows its bars.
-- **Background controls** can keep [Home and volume sync](apps.md#background-controls) active,
-  [return a TV to its last input](#return-to-the-last-input), and let the
-  [phone’s volume buttons](apps.md#phone-volume-buttons) control the TV.
-- **About Lumo Remote** has connection help, the version and an offline copy of the privacy policy.

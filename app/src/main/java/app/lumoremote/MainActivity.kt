@@ -705,14 +705,18 @@ class MainActivity : ComponentActivity() {
             }
             page == "groups" && roster.groupAvailable -> DeviceGroupsScreen(roster, shell) { navigate("remote") }
             page == "groups" -> LaunchedEffect(Unit) { navigate("remote") }
-            page == "appearance" -> AppearanceScreen(roster.appearance, shell) { navigate("settings") }
+            page == "appearance" ->
+                AppearanceScreen(
+                    roster,
+                    shell,
+                    lightSensorAvailable,
+                    { level, preview -> dimmer?.show(level, preview) },
+                ) { navigate("settings") }
             page == "settings" || backupPage != null ->
                 SettingsDirectory(
                     roster,
                     shell,
                     tvNotice,
-                    lightSensorAvailable,
-                    { level, preview -> dimmer?.show(level, preview) },
                     ::navigate,
                 )
             else -> DeviceRemoteScreen(roster, remote, pins, samsung, shell, ::navigate, web, website)

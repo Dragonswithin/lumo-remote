@@ -54,7 +54,9 @@
     <string name="label_adjust">Adjust</string>
     <string name="label_adjust_custom_mode">Adjust custom mode</string>
     <string name="label_adjust_settings">Adjust settings</string>
-    <string name="label_app_settings">App settings</string>
+    <string name="settings_app">App</string>
+    <string name="settings_devices">Devices</string>
+    <string name="settings_help">Help</string>
     <string name="show_all_devices">Show All devices remote</string>
     <string name="show_all_devices_detail">With two or more devices paired, use this remote to create groups and control power and volume.</string>
     <string name="auto_dim">Auto dim</string>
@@ -95,7 +97,6 @@
     <string name="label_confirm">Confirm</string>
     <string name="label_continue_custom_mode">Continue custom mode</string>
     <string name="label_unavailable_value">Current value unavailable</string>
-    <string name="label_device_setup">Device setup</string>
     <string name="label_discard_draft">Discard draft</string>
     <string name="label_edit_input">Edit input</string>
     <string name="label_equalizer">Equalizer</string>

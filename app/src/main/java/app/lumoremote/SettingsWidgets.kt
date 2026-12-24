@@ -4,7 +4,6 @@
  */
 package app.lumoremote
 
-import android.os.Build
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -14,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -28,14 +26,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import kotlin.math.roundToInt
 
 internal val panelShape = RoundedCornerShape(16.dp)
 
@@ -235,7 +230,7 @@ internal fun SettingsChoices(
 }
 
 @Composable
-private fun DirectoryGroup(label: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun DirectoryGroup(label: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
             label.uppercase(java.util.Locale.ROOT),
@@ -277,71 +272,11 @@ internal fun PreferenceSwitch(
     }
 }
 
-/** Dragging previews the level on this screen. Releasing saves it and ends the preview. */
-@Composable
-private fun DimLevelSlider(
-    saved: Int,
-    enabled: Boolean,
-    show: (Int, Boolean) -> Unit,
-    save: (Int) -> Unit,
-) {
-    val slider =
-        remember(saved) {
-            SliderState(
-                saved.toFloat(),
-                DarkRoom.LEVELS.count() - 2,
-                DarkRoom.LEVELS.first.toFloat()..DarkRoom.LEVELS.last.toFloat(),
-            )
-        }
-    val current = rememberUpdatedState(show)
-    val preview = remember(slider) {
-        DimPreview(saved) { level, active ->
-            slider.value = level.toFloat()
-            current.value(level, active)
-        }
-    }
-    LifecycleResumeEffect(preview, enabled) {
-        onPauseOrDispose { preview.finish() }
-    }
-    val title = stringResource(R.string.auto_dim_level)
-    val value = stringResource(R.string.auto_dim_level_value, slider.value.roundToInt())
-    Column(
-        Modifier.fillMaxWidth()
-            .clip(keyShape)
-            .background(panelFill)
-            .border(1.dp, MaterialTheme.colorScheme.outline, keyShape)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                title,
-                Modifier.weight(1f).clearAndSetSemantics {},
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(value, Modifier.clearAndSetSemantics {})
-        }
-        Slider(
-            slider,
-            onValueChange = { preview.show(it.roundToInt()) },
-            modifier =
-                Modifier.fillMaxWidth().semantics {
-                    contentDescription = title
-                    stateDescription = value
-                },
-            enabled = enabled,
-            onValueChangeFinished = { preview.finish()?.let(save) },
-        )
-        SettingsNote(stringResource(R.string.auto_dim_level_detail))
-    }
-}
-
 @Composable
 internal fun SettingsDirectory(
     roster: DeviceRoster,
     shell: RemoteShellModel,
     tvNotice: String?,
-    lightSensorAvailable: Boolean,
-    showDimLevel: (Int, Boolean) -> Unit,
     navigate: (String) -> Unit,
 ) {
     val current = roster.current
@@ -390,33 +325,12 @@ internal fun SettingsDirectory(
                 )
             }
         }
-        DirectoryGroup(stringResource(R.string.label_device_setup)) {
+        DirectoryGroup(stringResource(R.string.settings_devices)) {
             SettingsLink(
                 stringResource(R.string.shortcut_devices),
                 { navigate("welcome") },
                 detail = stringResource(R.string.label_manage_remotes),
             )
-        }
-        DirectoryGroup(stringResource(R.string.label_app_settings)) {
-            FeedbackLink()
-            SettingsLink(
-                stringResource(R.string.appearance),
-                { navigate("appearance") },
-                detail = roster.appearance.summary(),
-                enabled = !shell.switching,
-            )
-            PreferenceSwitch(
-                stringResource(R.string.flip_controls),
-                stringResource(R.string.flip_controls_detail),
-                roster.placement.flipped,
-                !shell.switching,
-            ) { shell.setPlacement(roster.placement.copy(flipped = it)) }
-            PreferenceSwitch(
-                stringResource(R.string.align_bottom),
-                stringResource(R.string.align_bottom_detail),
-                roster.placement.bottom,
-                !shell.switching,
-            ) { shell.setPlacement(roster.placement.copy(bottom = it)) }
             PreferenceSwitch(
                 stringResource(R.string.show_all_devices),
                 stringResource(R.string.show_all_devices_detail),
@@ -424,36 +338,22 @@ internal fun SettingsDirectory(
                 !shell.switching,
                 shell::setShowAllDevices,
             )
-            PreferenceSwitch(
-                stringResource(R.string.auto_dim),
-                stringResource(
-                    if (roster.autoDim && !lightSensorAvailable) R.string.auto_dim_unavailable
-                    else R.string.auto_dim_detail
-                ),
-                roster.autoDim,
-                !shell.switching,
-                shell::setAutoDim,
+        }
+        DirectoryGroup(stringResource(R.string.settings_app)) {
+            SettingsLink(
+                stringResource(R.string.appearance),
+                { navigate("appearance") },
+                detail = stringResource(R.string.appearance_detail),
+                enabled = !shell.switching,
             )
-            if (roster.autoDim)
-                DimLevelSlider(
-                    roster.autoDimLevel,
-                    lightSensorAvailable && !shell.switching,
-                    showDimLevel,
-                    shell::setAutoDimLevel,
-                )
-            if (fullScreenAvailable(Build.VERSION.SDK_INT))
-                PreferenceSwitch(
-                    stringResource(R.string.full_screen),
-                    stringResource(R.string.full_screen_detail),
-                    roster.fullScreen,
-                    !shell.switching,
-                    shell::setFullScreen,
-                )
             SettingsLink(
                 stringResource(R.string.label_background_controls),
                 { navigate("monitor/settings") },
                 detail = stringResource(R.string.background_summary),
             )
+        }
+        DirectoryGroup(stringResource(R.string.settings_help)) {
+            FeedbackLink()
             AboutLink()
         }
     }

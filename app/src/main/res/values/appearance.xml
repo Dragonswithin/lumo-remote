@@ -1,6 +1,8 @@
 <resources>
     <string name="appearance">Appearance</string>
-    <string name="appearance_black_summary">%1$s · True black</string>
+    <string name="appearance_detail">Theme, remote layout, dimming and other screen options</string>
+    <string name="appearance_screen">Screen</string>
+    <string name="remote_layout">Remote layout</string>
     <string name="true_black">True black background</string>
     <string name="true_black_detail">Turn off the scenery and use pure black behind the controls and on idle keys.</string>
     <string name="theme_title">Theme</string>

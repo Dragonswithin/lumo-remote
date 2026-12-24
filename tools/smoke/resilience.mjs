@@ -435,9 +435,16 @@ export async function waitForSystemApp(nodes, touch) {
   return true;
 }
 
+async function openAppearance({tap, reveal, capture}) {
+  await tap('Settings');
+  await reveal('Appearance',true);
+  await capture('settings-app','Appearance');
+  await tap('Appearance');
+}
+
 // Flip controls swaps the sides of the remote, and Align remote to the bottom moves all of it down.
 export async function checkPlacement(context) {
-  const {ui, tap, until, devices, reveal, capture, labelMatches} = context;
+  const {ui, tap, until, devices, reveal, capture, labelMatches, goRemote} = context;
   const keys = devices.keys.length;
   const names = ['Shortcuts','Settings','TV power · Turn off','Volume up','Up','Left','Right','Back on TV','Menu','Info',
     'Backspace on the TV'];
@@ -452,11 +459,12 @@ export async function checkPlacement(context) {
     }));
   };
   const change = async (toggle, checked) => {
-    await tap('Settings');
+    await openAppearance(context);
     await reveal(toggle,true);
+    await capture('placement-options',toggle);
     await tap(toggle);
     await until(toggle+': '+checked,async () => switchState(await ui(),toggle) === String(checked));
-    await tap('Back to Remote');
+    await goRemote();
   };
   const near = (a, b, message) => assert(Math.abs(a-b) <= 2,message+': '+a+' and '+b);
   const start = await places();
@@ -489,22 +497,22 @@ export async function checkPlacement(context) {
 }
 
 export async function checkFullScreen(context) {
-  const {shell, ui, tap, until, pkg, devices, reveal, capture, api} = context;
+  const {shell, ui, tap, until, pkg, devices, reveal, capture, api, goRemote} = context;
   const toggle = 'Full screen';
   if (api < 30) {
     // Android 10's older flags lose hidden bars at every dialog, so Lumo offers no switch there.
-    await tap('Settings');
-    await reveal('Background controls',true);
+    await openAppearance(context);
+    await reveal('Auto dim',true);
     assert(!(await ui()).some(n => n.text === toggle),'Full screen offered on Android 10');
     await systemBars(context,true);
-    await tap('Back to Remote');
+    await goRemote();
     await systemBars(context,true);
     console.log('PASS: Android 10 keeps its system bars and offers no Full screen switch.');
     return;
   }
   const keys = devices.keys.length;
   const settings = async checked => {
-    await tap('Settings');
+    await openAppearance(context);
     await reveal(toggle,true);
     assert.equal(switchState(await ui(),toggle),String(checked));
     await systemBars(context,!checked);
@@ -512,12 +520,12 @@ export async function checkFullScreen(context) {
   const change = async checked => {
     await tap(toggle);
     await systemBars(context,!checked);
-    // Restoring Android's bars can move this switch below the new bottom edge of Settings.
+    // Restoring Android's bars can move this switch below the new bottom edge of Appearance.
     await reveal(toggle,true);
     await until('full screen: '+checked,async () => switchState(await ui(),toggle) === String(checked));
   };
   await settings(true);
-  await tap('Back to Remote');
+  await goRemote();
   await capture('full-screen','TV power · Turn off');
   await systemBars(context,false);
   const [width,height] = (await shell('wm','size')).match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
@@ -528,7 +536,7 @@ export async function checkFullScreen(context) {
   await tap('Shortcuts');
   await capture('full-screen-shortcuts','Add shortcut');
   await systemBars(context,false);
-  await tap('Back to Remote');
+  await goRemote();
   await tap('Keyboard');
   await until('keyboard shown in full screen',async () =>
     Boolean(await shell("dumpsys input_method | grep -o 'mInputShown=true' | head -1")));
@@ -541,13 +549,14 @@ export async function checkFullScreen(context) {
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
   await settings(false);
   await change(true);
-  await tap('Back to Remote');
+  await goRemote();
   assert.equal(devices.keys.length,keys,'Full screen sent a device command');
   console.log('PASS: full screen by default, app navigation, keyboard dismissal, saved opt-out and re-enabling.');
 }
 
 // Only the test AVD's virtual light sensor is changed. Check Android's window override directly.
-async function checkAutoDim({adb, shell, tap, ui, capture, reveal, until, pkg}) {
+async function checkAutoDim(context) {
+  const {adb, shell, tap, ui, capture, reveal, until, pkg, goRemote} = context;
   const toggle = 'Auto dim';
   const brightness = () => shell('settings','get','system','screen_brightness');
   const initial = await brightness();
@@ -562,7 +571,7 @@ async function checkAutoDim({adb, shell, tap, ui, capture, reveal, until, pkg}) 
   const illuminate = lux => adb('emu','sensor','set','light',String(lux));
   const launch = () => shell('am','start','-W','-n',pkg+'/.MainActivity');
   const settings = async checked => {
-    await tap('Settings');
+    await openAppearance(context);
     await reveal(toggle,true);
     assert.equal(switchState(await ui(),toggle),String(checked));
   };
@@ -597,7 +606,7 @@ async function checkAutoDim({adb, shell, tap, ui, capture, reveal, until, pkg}) 
     assert.equal(await override(),undefined);
     await tap(toggle);
     await level(true);
-    await tap('Back to Remote');
+    await goRemote();
     assert.equal(await brightness(),initial,'Lumo changed system brightness');
     console.log('PASS: dark room, interaction, bright room, pause, restart and saved Auto dim setting.');
   } finally {

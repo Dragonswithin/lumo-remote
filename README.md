@@ -23,7 +23,7 @@ The other 229 models in the list are untested. Features can vary by model and fi
 
 Choose a theme in **Settings → Appearance**. Lumo TV is the default. You can also choose
 Aurora, Moonrise, Daylight or Evergreen and use a true black background with any theme.
-For one-handed use, **Settings** can also [flip the controls or align the remote to the bottom](docs/settings.md#phone-preferences).
+For one-handed use, **Appearance** can also [flip the controls or align the remote to the bottom](docs/settings.md#phone-preferences).
 
 <p align="center">
   <a href="docs/screenshots/remote.png">
