@@ -10,7 +10,7 @@ const phoneUrl = 'https://requests.invalid/watchlist';
 const phoneLabel = 'Open Requests on phone';
 const tvLabel = 'Open Cinema on TV';
 
-const openPhoneLink = context => checkBrowser(context,phoneLabel,phoneUrl,context.pkg+'.shortcut.apps');
+const openPhoneLink = (context, label) => checkBrowser(context,label,phoneUrl,context.pkg+'.shortcut.apps');
 
 async function rotate(shell) {
   try {
@@ -20,60 +20,105 @@ async function rotate(shell) {
   await delay(1400);
 }
 
+// Moves, removes, restores and renames buttons on the remote itself.
+async function checkPinEditing({ui, until, tap, type, capture, hold, shell, center, labelMatches}) {
+  const first = 'Open YouTube on TV', second = 'Open Prime Video on TV';
+  const button = async label => until(label,async () => (await ui()).find(n => labelMatches(n,label,true)));
+  const before = (a, b) => {
+    const [x,y] = center(a).map(Number), [u,v] = center(b).map(Number);
+    return Math.abs(y-v) < 20 ? x < u : y < v;
+  };
+  const ordered = async (a, b) => until(a+' before '+b,async () => {
+    const nodes = await ui();
+    const [from,to] = [a,b].map(label => nodes.find(n => labelMatches(n,label,true)));
+    return from && to && before(from,to);
+  });
+  const drag = async (from, to) => shell('input','swipe',...center(await button(from)),...center(await button(to)),'1200');
+  await hold(first);
+  await until('editing',async () => (await ui()).some(n => n.text === 'Drag to reorder'));
+  await drag(first,second);
+  await ordered(second,first);
+  await capture('moved');
+  await drag(first,second);
+  await ordered(first,second);
+  await tap('Unpin YouTube');
+  await until('YouTube removed',async () => !(await ui()).some(n => labelMatches(n,first,true)));
+  await tap('Undo');
+  await ordered(first,second);
+  await tap('Edit YouTube');
+  await type('Name on Remote','2',true);
+  await tap('Save');
+  await button('Open YouTube2 on TV');
+  await tap('Edit YouTube2');
+  await until('rename field',async () => (await ui()).some(n => n.class === 'android.widget.EditText'));
+  await tap('Name on Remote');
+  await shell('input','keyevent','KEYCODE_MOVE_END');
+  await shell('input','keyevent','KEYCODE_DEL');
+  await tap('Save');
+  await button(first);
+  await tap('Done');
+}
+
 export async function checkApps(context) {
-  const {catalog, shell, tap, capture, reveal, scrollList, ui, until, type, devices, checkTvStandby} = context;
-  await catalog();
-  await capture('apps','On the Remote');
+  const {shortcuts, addShortcut, goRemote, shell, tap, capture, reveal, scrollList, ui, until, type, devices,
+    checkTvStandby} = context;
+  await addShortcut();
+  await tap('Installed apps');
+  await capture('installed-apps','Example app 44');
+  await tap('Back');
+  await tap('Web apps');
+  await capture('web-apps','Streaming services');
   await reveal('Other',true);
   await tap('Other');
-  await until('bottom of catalog',async () => {
-    if ((await ui()).some(n => n.text === 'Back to search')) return true;
-    await scrollList(true);
+  const scrollTo = (label, down) => until(label,async () => {
+    if ((await ui()).some(n => n['content-desc'] === 'Open '+label+' on TV')) return true;
+    await scrollList(down);
     return false;
   },90000);
-  await until('scroll from bottom back to pinned apps',async () => {
-    if ((await ui()).some(n => n.text === 'On the Remote')) return true;
-    await scrollList(false);
-    return false;
-  },90000);
-  await tap('Shortcuts');
+  await scrollTo('Example app 8031',true);
+  await scrollTo('Example app 8000',false);
+  // Casting is offered only once the TV reports the Google opt-in.
+  const optIn = devices.controls.tv['cast/google_privacy_policy'];
+  assert.equal(optIn.VALUE,'FALSE');
+  await addShortcut();
+  await reveal('Want to cast too?',true);
+  assert(!(await ui()).some(n => n.text === 'TV mode via Cast'));
+  optIn.VALUE = 'TRUE';
+  await addShortcut();
+  await reveal('TV mode via Cast',true);
+  await tap('TV mode via Cast');
+  await capture('cast-page','Google privacy opt-in · On');
+  await tap('Cast your own website');
   // This offline fixture has an authenticated TV and no available Cast display. A pin should
   // try that receiver first and must never silently give SmartCast the original website.
   const launches = devices.launched.length;
-  await tap('Add shortcut');
-  await tap('TV mode via Cast');
   await type('Name','Library');
   await type('Web address','https://fixture.invalid/library');
   await tap('Save shortcut');
-  await capture('saved-cast','TV mode via Cast · fixture.invalid');
-  await context.goRemote();
   await tap('Cast Library in TV mode');
   await capture('cast-unavailable','Use Android’s display picker (picture only)');
   assert((await ui()).some(n => n.text?.includes('Google Cast receiver')));
   assert((await ui()).some(n => n.text?.includes('Cast Settings → Check Cast connection')));
   assert.equal(devices.launched.length,launches);
   await tap('Cancel');
-  await catalog();
-  await tap('Shortcuts');
-  await tap('Remove Library');
+  await shortcuts();
+  await capture('saved-cast','Cast · fixture.invalid');
+  await tap('Edit Library');
   await tap('Remove');
+  await capture('confirm-cast','Remove Library?');
+  await tap('Remove');
+  await until('Library removed',async () => !(await ui()).some(n => n.text?.includes('Library')));
+  optIn.VALUE = 'FALSE';
   console.log('PASS: a Cast pin tries the paired receiver without launching a TV browser or Android Settings.');
-  await tap('Add shortcut');
-  await capture('shortcut-destination','TV web page');
-  const destinations = await ui();
-  const bounds = label => destinations.find(n => n.text === label).bounds.match(/\d+/g).map(Number);
-  const [,tvTop,,tvBottom] = bounds('TV web page');
-  const [,phoneTop,,phoneBottom] = bounds('Phone browser');
-  assert.equal(tvTop,phoneTop,'Shortcut destination labels should share one row.');
-  assert.equal(tvBottom,phoneBottom,'Phone browser should fit on one line like TV web page.');
+  await addShortcut();
+  await tap('TV web page');
   await tap('Save shortcut');
   await capture('shortcut-errors','Enter a name.');
-  await tap('TV web page');
   await type('Name','Cinema');
   await type('Web address','https://fixture.invalid/player');
   await tap('Save shortcut');
-  await capture('saved-shortcut','On TV · fixture.invalid');
-  await tap('Add shortcut');
+  await until('saved TV page on the remote',async () => (await ui()).some(n => context.labelMatches(n,tvLabel,true)));
+  await addShortcut();
   await tap('Phone browser');
   await type('Name','Requests');
   await type('Web address',phoneUrl);
@@ -81,19 +126,28 @@ export async function checkApps(context) {
   await rotate(shell);
   // The form shows https:// in front of the field, so the restored address does not repeat it.
   await capture('restored-draft',phoneUrl.replace('https://',''));
+  await shell('input','keyevent','BACK');
+  await capture('discard-draft','Discard');
+  await tap('Keep editing');
   await tap('Save shortcut');
-  await capture('saved-link','On phone · requests.invalid');
-  await tap('Remove Requests');
+  await until('saved phone link on the remote',async () =>
+    (await ui()).some(n => context.labelMatches(n,phoneLabel,true)));
+  await shortcuts();
+  await capture('saved-shortcuts','Website · fixture.invalid');
+  await reveal('Phone · requests.invalid',true);
+  await tap('Edit Requests');
+  await capture('shortcut-destination','Phone browser');
+  const destinations = await ui();
+  const bounds = label => destinations.find(n => n.text === label).bounds.match(/\d+/g).map(Number);
+  const [,tvTop,,tvBottom] = bounds('TV web page');
+  const [,phoneTop,,phoneBottom] = bounds('Phone browser');
+  assert.equal(tvTop,phoneTop,'Shortcut destination labels should share one row.');
+  assert.equal(tvBottom,phoneBottom,'Phone browser should fit on one line like TV web page.');
+  await tap('Remove');
   await capture('confirm-link','Remove Requests?');
   await tap('Cancel');
-  await tap('Back to Apps');
-  await tap('On the Remote');
-  await capture('pins','Reorder pins');
-  await tap('Reorder pins');
-  await tap('Move YouTube down');
-  await tap('Move YouTube up');
-  await capture('moved','Move YouTube down');
-  await tap('Done');
+  await goRemote();
+  await checkPinEditing(context);
   devices.requireTerms();
   await context.goRemote();
   await checkTerms(context,tvLabel,phoneLabel);
@@ -104,20 +158,19 @@ export async function checkApps(context) {
     p.NAME_SPACE === 4 && p.APP_ID === '17' && p.MESSAGE === 'https://fixture.invalid/player'));
   const before = devices.launched.length;
   devices.setTvPower(false);
-  await checkTvStandby(phoneLabel,tvLabel);
+  await checkTvStandby(phoneLabel,tvLabel,'Requests','Cinema');
   devices.setTvPower(false);
   await until('TV is back in standby', async () => (await ui()).some(n => n['content-desc'] === 'TV power · Turn on'));
-  await openPhoneLink(context);
-  await catalog();
-  await tap('Shortcuts');
-  await openPhoneLink(context);
+  await openPhoneLink(context,phoneLabel);
+  await shortcuts();
+  await openPhoneLink(context,'Requests');
   assert.equal(devices.launched.length,before,'Phone links must never launch on the TV.');
   devices.setTvPower(true);
   console.log('PASS: offline shortcut edits, pin order, standby, power warning and phone browser from both screens.');
 }
 
 export async function checkPlayers(context) {
-  const {catalog, shell, ui, devices, tap, type, until, reveal, capture, touch} = context;
+  const {shortcuts, addShortcut, shell, ui, devices, tap, type, until, reveal, capture, touch} = context;
   const api = 'https://10.0.2.2:' + devices.jellyfinPort;
   const firstPage = 'https://player.example.test/web/lumo-remote.html';
   const secondPage = 'https://another.example.test/web/';
@@ -151,24 +204,28 @@ export async function checkPlayers(context) {
     await capture('tested-'+name);
     await reveal('Save',true);
     await tap('Save');
-    await capture('server-'+name,'Open on TV');
+    await capture('server-'+name,'Jellyfin'+name);
     assert(!(await ui()).some(n => n.text === 'Add Jellyfin server'), 'Add server belongs in the editor.');
   }
   await trustJellyfin(context);
-  await catalog();
-  await reveal('Streaming services',true);
-  await tap('Streaming services');
+  const streaming = async () => {
+    await addShortcut();
+    await tap('Web apps');
+    await reveal('Streaming services',true);
+    await tap('Streaming services');
+  };
+  await streaming();
   await reveal('Set up Jellyfin',true);
   await tap('Set up Jellyfin');
   await capture('new-server','Shortcut name');
   await setServer('One',firstPage,api,devices.jellyfinKey,devices.sessionRequests);
-  await tap('Open on TV');
+  await tap('JellyfinOne');
   await until('first player launch',() => devices.launched.some(p => p.MESSAGE === firstPage));
   await tap('Edit JellyfinOne');
   await reveal('Add Jellyfin server',true);
   await tap('Add Jellyfin server');
   await setServer('Two',secondPage,api+'/second',devices.secondKey,devices.secondSessionRequests);
-  await tap('Back to Apps');
+  await streaming();
   await reveal('Open Jellyfin on TV',true);
   await tap('Open Jellyfin on TV');
   await capture('servers','Choose server to open');
@@ -275,8 +332,7 @@ export async function checkPlayers(context) {
   assert.equal(devices.keys.length,native,'A delayed player response sent a key on HDMI.');
   assert(!devices.sessionRequests.includes(false) && !devices.secondSessionRequests.includes(false),
     'Each API endpoint must receive only its own credential.');
-  await catalog();
-  await tap('Shortcuts');
+  await shortcuts();
   await reveal('Edit JellyfinTwo',true);
   await tap('Edit JellyfinTwo');
   await reveal(secondPage,true);
@@ -292,7 +348,7 @@ export async function checkPlayers(context) {
 }
 
 export async function checkHome(context) {
-  const {devices, catalog, tap, ui, type, capture, shell, pkg, reveal, until, api} = context;
+  const {devices, addShortcut, tap, ui, type, capture, shell, pkg, reveal, until, api} = context;
   const service = async () =>
     /isForeground=true|isForeground: true/.test(await shell('dumpsys','activity','services',pkg));
   const toggle = 'Keep controls active in the background';
@@ -346,7 +402,7 @@ export async function checkHome(context) {
   await until('soundbar suspends service',async () => !(await service()));
   await tap('Previous remote');
   await until('TV resumes service',service);
-  await catalog();
+  await addShortcut();
   await tap('Allow TV apps in Lumo');
   await context.goRemote();
   await context.hold('TV Home');
@@ -361,7 +417,7 @@ export async function checkHome(context) {
   await until('background input replaces SmartCast',() => devices.panel().source === fallback);
   assert.equal(devices.launched.length,count,'The paused Home app launched');
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
-  await catalog();
+  await addShortcut();
   await tap('Allow TV apps in Lumo');
   await context.goRemote();
   await context.hold('TV Home');

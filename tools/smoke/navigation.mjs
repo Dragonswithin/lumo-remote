@@ -20,23 +20,31 @@ export function navigation({ui, labelMatches, center, shell, until, touch, scrol
   const goRemote = async () => {
     for (let i=0; i<7; i++) {
       const nodes = await ui();
-      if (nodes.some(n => n['content-desc'] === 'Apps') && nodes.some(n => n['content-desc'] === 'Settings')) return;
-      const back = nodes.find(n => ['Back to Remote','Back to Apps','Back to Settings','Back'].includes(n['content-desc']));
+      // The grid opens Shortcuts on a SmartCast remote and Apps on a Samsung TV's.
+      if (nodes.some(n => ['Shortcuts','Apps'].includes(n['content-desc'])) &&
+        nodes.some(n => n['content-desc'] === 'Settings')) return;
+      const back = nodes.find(n => ['Back to Remote','Back to Shortcuts','Back to Settings','Back'].includes(n['content-desc']));
       if (back) await touch(back);
       else if (nodes.some(n => n.scrollable === 'true')) await scrollList(false);
       else await shell('input','keyevent','BACK');
     }
     throw Error('Could not return to the remote header.');
   };
-  const catalog = async () => {
+  // Each page keeps its scroll position, so its first row can be above the viewport.
+  const pageTop = (name, first) => until('top of '+name, async () => {
+    if ((await ui()).some(n => n.text === first)) return true;
+    await scrollList(false);
+    return false;
+  },90000);
+  const shortcuts = async () => {
     await goRemote();
-    await tap('Apps');
-    await until('catalog start', async () => {
-      // The pins link can be visible while the per-TV switch is still above the viewport.
-      if ((await ui()).some(n => n.text === 'Allow TV apps in Lumo')) return true;
-      await scrollList(false);
-      return false;
-    },90000);
+    await tap('Shortcuts');
+    await pageTop('Shortcuts','Your shortcuts');
+  };
+  const addShortcut = async () => {
+    await shortcuts();
+    await tap('Add shortcut');
+    await pageTop('Add shortcut','Allow TV apps in Lumo');
   };
   async function swipeGroup(direction) {
     const volume = await until('group volume label', async () =>
@@ -46,10 +54,10 @@ export function navigation({ui, labelMatches, center, shell, until, touch, scrol
     const endX = Math.round(midX * (direction === 'left' ? 0.4 : 1.6));
     await shell('input','swipe',String(midX),String(midY),String(endX),String(midY),'220');
   }
-  return {hold, goRemote, catalog, swipeGroup};
+  return {hold, goRemote, shortcuts, addShortcut, swipeGroup};
 }
 
-export const guideInstruction = 'Hold Menu for System, Network and Timers. Hold Current input to rename inputs, PIC for picture settings, or a volume button for TV audio.';
+export const guideInstruction = 'Hold Menu for TV settings, Current input for input settings, or a volume button for TV audio.';
 
 export const tvPlaybackKeys = ['Rewind','Play','Stop (sends Back on TV)','Fast forward'];
 const playbackLabels = new Set([...tvPlaybackKeys,'Pause','Stop',
@@ -62,12 +70,12 @@ async function checkGuide({tap, capture, ui}, tv) {
     'Hold Current input to rename inputs. Tap Soundbar settings below Soundbar tuning for network, pairing and system controls.');
   const nodes = await ui();
   const tips = nodes.map(n => n.text).filter(Boolean);
-  for (const tip of ['Tap the grid','Tap the gear'])
+  for (const tip of [tv ? 'Hold a shortcut button' : 'Tap the grid','Tap the gear'])
     assert(tips.some(text => text.startsWith(tip)), 'Missing guide tip: '+tip);
-  assert(!tips.some(text => /\b(Rewind|Fast forward|Play|Pause|Stop)\b/i.test(text)), 'Playback in the key guide');
-  for (const tip of ['Tap the moon','Tap the screen icon','Apps marked'])
+  assert(!tips.some(text => /^(Rewind|Fast forward|Play|Pause|Stop)\b/i.test(text)), 'Playback in the key guide');
+  for (const tip of ['Tap the moon','Tap the screen icon','With Cast an app'])
     assert.equal(tips.some(text => text.startsWith(tip)),tv,'Wrong guide for this remote: '+tip);
-  assert.equal(nodes.filter(n => n.clickable === 'true').length,1,'Only Close should be a button in the guide');
+  assert.equal(nodes.filter(n => n.clickable === 'true').length,2,'Only feedback and Close should be buttons in the guide');
   await tap('Close');
 }
 
@@ -136,10 +144,31 @@ export async function checkLandscape({shell, ui, capture, until, labelMatches}, 
   console.log('PASS: '+input+' fits in landscape with full touch targets and the expected keys.');
 }
 
+// Holding a button edits the shortcuts in place. The other keys stay off until Done.
+async function checkEditing({ui,tap,hold,until,capture}) {
+  await hold('Open YouTube on TV');
+  await until('shortcut editing',async () => {
+    const nodes = await ui();
+    return ['Unpin YouTube','Edit YouTube'].every(label => nodes.some(n => n['content-desc'] === label)) &&
+      nodes.some(n => n.text === 'Drag to reorder') && nodes.some(n => n.text === 'Add shortcut') &&
+      nodes.some(n => n['content-desc'] === 'Volume up' && n.enabled === 'false');
+  });
+  await capture('editing-shortcuts');
+  await tap('Done');
+  await until('editing ends without the tip',async () => {
+    const nodes = await ui();
+    return !nodes.some(n => ['Drag to reorder','Hold a button to edit, move or remove it.'].includes(n.text)) &&
+      nodes.some(n => n['content-desc'] === 'Volume up' && n.enabled === 'true');
+  });
+}
+
 export async function checkNavigation(context) {
   const {ui,devices,capture,tap,goRemote,hold,until,labelMatches} = context;
   const commands = () => [devices.keys.length,devices.launched.length,devices.audioWrites.length,devices.panel().source];
   const initial = commands();
+  // The first edit removes the one-line tip, which a landscape remote has no room for.
+  await checkEditing(context);
+  assert.deepEqual(commands(),initial,'Editing shortcuts sent a device command');
   await checkLandscape(context,false);
   const open = async (button,screen,exact=true) => {
     await hold(button,exact);
@@ -150,8 +179,8 @@ export async function checkNavigation(context) {
     assert.deepEqual(commands(),initial,'Holding '+button+' sent a device command');
   };
   const nodes = await ui();
-  assert(!nodes.some(n => ['Apps','Settings','Remote'].includes(n.text)), 'Bottom tabs still visible');
-  const header = ['Apps','Settings'].map(name => nodes.find(n => n['content-desc'] === name));
+  assert(!nodes.some(n => ['Shortcuts','Settings','Remote'].includes(n.text)), 'Bottom tabs still visible');
+  const header = ['Shortcuts','Settings'].map(name => nodes.find(n => n['content-desc'] === name));
   const [apps,settings] = header.map(n => n.bounds.match(/\d+/g).map(Number));
   assert(apps[2] < settings[0] && apps[1] === settings[1]);
   const inertHold = async (label,exact = true) => {
@@ -161,11 +190,10 @@ export async function checkNavigation(context) {
     assert(!after.some(n => n['content-desc'] === 'Back to Remote'),label+' opened a second route');
     assert.deepEqual(commands(),initial,'Holding '+label+' sent a device command');
   };
-  for (const label of ['Open YouTube on TV','TV power · Turn off','Info','TV Home']) await inertHold(label);
+  for (const label of ['TV power · Turn off','Info','TV Home']) await inertHold(label);
   await inertHold('Sleep timer',false);
-  await tap('Apps');
-  await tap('On the Remote');
-  await capture('managed-pins','On the Remote');
+  await tap('Shortcuts');
+  await capture('shortcuts','What the symbols mean');
   await goRemote();
   await open('CURRENT INPUT:','Input settings');
   await capture('hold-input','HDMI-1');

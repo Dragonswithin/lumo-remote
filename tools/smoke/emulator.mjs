@@ -17,7 +17,7 @@ import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkApps, checkPlayers, checkHome } from './appChecks.mjs';
 import { navigation, checkNavigation, dismissKeyboard, hasPlayback } from './navigation.mjs';
-import { checkSetupTerms, checkTerms } from './termsChecks.mjs';
+import { checkNewTvApps, checkSetupTerms, checkTerms } from './termsChecks.mjs';
 import { checkSettings } from './settingsChecks.mjs';
 import { checkControls } from './controlChecks.mjs';
 import { checkSoundbar, checkLinkedPower } from './soundbarChecks.mjs';
@@ -128,8 +128,11 @@ async function ui() {
   if (await dismissFullScreenTip(nodes,touch) || await waitForSystemApp(nodes,touch)) return [];
   return nodes;
 }
+// A shortcut button on the remote also says what kind it is, after the action that names it.
+const kinds = ['Installed app','Web app','Website','Cast','Phone'];
 const labelMatches = (node, label, exact) =>
-  [node.text, node['content-desc'], node['resource-id']].some(value => value && (exact ? value === label : value.includes(label)));
+  [node.text, node['content-desc'], node['resource-id']].some(value => value && (exact ?
+    value === label || kinds.some(kind => value === label+', '+kind) : value.includes(label)));
 async function reveal(label, exact = false) {
   const size = (await shell('wm','size')).match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -155,8 +158,8 @@ function center(node) {
 function touch(node) {
   return shell('input','tap',...center(node));
 }
-const {hold,goRemote,catalog,swipeGroup} = navigation({ui, labelMatches, center, shell, until, touch, scrollList, tap});
-async function checkTvStandby(phoneLabel, tvApp) {
+const {hold,goRemote,shortcuts,addShortcut,swipeGroup} = navigation({ui, labelMatches, center, shell, until, touch, scrollList, tap});
+async function checkTvStandby(phoneLabel, tvApp, phoneName, tvName) {
   await until('TV controls locked in standby', async () => {
     const nodes = await ui();
     const disabled = ['CURRENT INPUT:','Menu','OK','Back on TV','TV Home','Keyboard','Backspace on the TV'];
@@ -179,14 +182,13 @@ async function checkTvStandby(phoneLabel, tvApp) {
   await until('soundbar receives volume in TV standby', () => devices.keys.slice(before)
     .some(([kind,set,code]) => kind === 'bar' && set === 5 && code === 1));
   assert(!devices.keys.slice(before).some(([kind]) => kind === 'tv'), 'Standby controls sent a TV key');
-  await catalog();
-  await tap('Shortcuts');
-  const pin = await until('TV shortcut in standby', async () => (await ui()).find(n => labelMatches(n,tvApp,true)));
+  await shortcuts();
+  const pin = await until('TV shortcut in standby', async () => (await ui()).find(n => n.text === tvName));
   assert.equal(pin.enabled, 'false');
   const launches = devices.launched.length;
   await touch(pin);
   const nodes = await ui();
-  assert(nodes.some(n => labelMatches(n,phoneLabel,true) && n.enabled === 'true'));
+  assert(nodes.some(n => n.text === phoneName && n.enabled === 'true'));
   assert(!nodes.some(n => n.text === 'The TV is off. Turn it on first.'), 'Disabled launch reached the backend');
   assert.equal(devices.launched.length, launches);
   await goRemote();
@@ -314,7 +316,8 @@ try {
   if (apk && !interactive) {
     const apps = {};
     for (const id of [44,33,12,108,104,67,87,92,...Array.from({length:32},(_,i)=>8000+i)]) {
-      apps[id] = {name:'Example app '+id, payload:{NAME_SPACE:5, APP_ID:String(id), MESSAGE:null}};
+      // Installed apps have their own page. The large IDs fill the Other category of web apps.
+      apps[id] = {name:'Example app '+id, payload:{NAME_SPACE:id >= 8000 ? 4 : 5, APP_ID:String(id), MESSAGE:null}};
     }
     const cache = join(temp,'app-catalog.json');
     await writeFile(cache,JSON.stringify({fetched:Date.now()/1000,apps}));
@@ -339,8 +342,8 @@ try {
     const { desktopWizard } = await import('./wizard.mjs');
     await desktopWizard({adb, shell, pkg, emulator, devices, identity, sync, api});
   } else {
-    const context = {shell, adb, ui, devices, pkg, identity, temp, tap, type, touch, center, catalog, capture,
-      hold, goRemote, reveal, scrollList, labelMatches, checkTvStandby, until, api, samsung};
+    const context = {shell, adb, ui, devices, pkg, identity, temp, tap, type, touch, center, shortcuts, addShortcut,
+      capture, hold, goRemote, reveal, scrollList, labelMatches, checkTvStandby, until, api, samsung};
     try {
       await exerciseApp(context);
     } catch (error) {
@@ -500,7 +503,10 @@ async function setUpDevices(context) {
   });
   await tap('Next remote');
   await swipeGroup('left');
-  if (apk) await checkTerms(context);
+  if (apk) {
+    await checkNewTvApps(context);
+    await checkTerms(context);
+  }
   const navigationStart = devices.keys.length;
   await tap('Up');
   await tap('OK');

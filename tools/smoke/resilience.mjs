@@ -472,8 +472,8 @@ export async function checkFullScreen(context) {
   await shell('input','swipe',x,'0',x,String(height >> 2),'260');
   await systemBars(context,true);
   await systemBars(context,false);
-  await tap('Apps');
-  await capture('full-screen-apps','Search');
+  await tap('Shortcuts');
+  await capture('full-screen-shortcuts','Add shortcut');
   await systemBars(context,false);
   await tap('Back to Remote');
   await tap('Keyboard');
@@ -566,8 +566,8 @@ export async function checkLayout(context) {
     const pins = ['Open YouTube on TV','Open Prime Video on TV','Open Cinema on TV','Open Requests on phone'];
     const top = await until('all pins on the remote at large text', async () => {
       const rows = await ui();
-      return rows.some(n => n['content-desc'] === 'Apps') &&
-        pins.every(label => rows.some(n => n['content-desc'] === label)) && rows;
+      return rows.some(n => n['content-desc'] === 'Shortcuts') &&
+        pins.every(label => rows.some(n => labelMatches(n,label,true))) && rows;
     });
     assert.equal(top.filter(n => n.scrollable === 'true').length,1,'Pins and controls should scroll together');
     await capture('large-type');
@@ -575,7 +575,7 @@ export async function checkLayout(context) {
     // wheel before measuring all five touch targets, even when part of Down is already visible.
     await reveal('Keyboard',true);
     const nodes = await ui();
-    const firstPin = rows => rows.find(n => n['content-desc'] === pins[0])?.bounds;
+    const firstPin = rows => rows.find(n => labelMatches(n,pins[0],true))?.bounds;
     assert.notEqual(firstPin(nodes),firstPin(top),'Pins stayed fixed when scrolling to the keyboard');
     checkPad(nodes,labelMatches);
     for (const label of ['Up','Left','Right','Down','OK']) {
