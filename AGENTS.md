@@ -181,9 +181,9 @@ No behaviour changes during the refactor unless Ken approves them.
 - **Naming:** the app is **Lumo Remote**. Use that name in the launcher label,
   the in-app title, the name the TV shows during pairing, the notification and
   the docs. Use "Vizio" and "Samsung" only as compatibility notes, never as part of the
-  brand. The store title is "Lumo Remote for SmartCast", and the
-  tagline is "Full control. No ads, no trackers, open source." Use no Vizio
-  logos and no name derived from "Vizio".
+  brand. The store title is "Lumo Remote". Describe SmartCast compatibility
+  only in the store description. The tagline is "Full control. No ads, no
+  trackers, open source." Use no Vizio logos and no name derived from "Vizio".
 - **Samsung:** the naming rules for Vizio apply to Samsung as well. Use no
   Samsung logos and no name derived from "Samsung", and never imply that Samsung
   made or endorses the app. Lumo uses no SmartThings cloud and no Samsung account.
