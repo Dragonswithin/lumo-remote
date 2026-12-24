@@ -121,6 +121,13 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             }
         }
 
+    var groupEco by mutableStateOf<GroupEcoWarning?>(null)
+        private set
+
+    fun dismissGroupEco() {
+        groupEco = null
+    }
+
     var groupResult by mutableStateOf(GroupResult())
         private set
 
@@ -206,6 +213,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         sleep.clear()
         blank.clear()
         groupResult = GroupResult()
+        groupEco = null
         members = emptyMap()
         panel?.close()
         panel = null
@@ -583,6 +591,23 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     fun group(name: String, devices: DeviceGroup) {
         if (target != "all" || groupResult.busy || name !in groupKeys) return
+        if (name != "power-off") return sendToGroup(name, devices)
+        groupResult = GroupResult(name, busy = true, target = devices)
+        // A failed check never blocks power off. Sending checks the group again.
+        run(RemoteWorker.GROUP, { groupInEcoMode(devices) }, { sendToGroup(name, devices) }) { tvs ->
+            if (tvs.isEmpty()) return@run sendToGroup(name, devices)
+            groupResult = GroupResult()
+            groupEco = GroupEcoWarning(devices, tvs)
+        }
+    }
+
+    fun confirmGroupOff() {
+        val warning = groupEco ?: return
+        groupEco = null
+        sendToGroup("power-off", warning.target)
+    }
+
+    private fun sendToGroup(name: String, devices: DeviceGroup) {
         groupResult = GroupResult(name, busy = true, target = devices)
         recent.invalidate(power = name.startsWith("power-"))
         members = recent.snapshot()

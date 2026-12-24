@@ -1,10 +1,13 @@
 /**
  * Fans a key out to the selected devices on a bounded pool. The calling worker waits for every
- * acknowledgment. A failed member has its own result. This class holds no pairing state.
+ * acknowledgment. A failed member has its own result. Before a group turns off, it can also find the
+ * TVs in Eco Mode within a fixed time. This class holds no pairing state.
  */
 package app.lumoremote
 
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 
 internal data class Delivery(val id: String, val error: Guidance?, val memorySaved: Boolean = true)
 
@@ -15,11 +18,30 @@ internal data class GroupResult(
     val target: DeviceGroup? = null,
 )
 
+/** TVs of [target] that are on and in Eco Mode, held until the user confirms the power off. */
+internal data class GroupEcoWarning(val target: DeviceGroup, val tvs: Set<String>)
+
 internal class GroupRemote(
     private val transport: DeviceTransport,
     private val workers: ExecutorService,
     private val standby: SoundbarStandby,
 ) {
+    /** IDs of the TVs that are on and in Eco Mode. One that fails or takes too long is left out. */
+    fun inEcoMode(members: List<PairedDevice>, waitMs: Long = 2000L): Set<String> {
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)
+        val timely = transport.whileActive { System.nanoTime() < end }
+        val checks = members.filter { it.kind == "tv" }.map { member ->
+            Callable {
+                val tv = member.connect(timely)
+                val eco = tv.power() == DevicePower.ON && Menus(tv, "tv").browse("system").ecoReading()?.on == true
+                member.id.takeIf { eco }
+            }
+        }
+        return workers.invokeAll(checks, waitMs, TimeUnit.MILLISECONDS)
+            .mapNotNull { runCatching { it.get() }.getOrNull() }
+            .toSet()
+    }
+
     fun send(
         members: List<PairedDevice>,
         key: String,

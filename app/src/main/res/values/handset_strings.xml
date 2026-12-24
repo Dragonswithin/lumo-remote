@@ -94,6 +94,7 @@
     <string name="label_right">Right</string>
     <string name="eco_warning_title">Eco Mode is on</string>
     <string name="eco_warning">In Eco Mode, the TV can leave your network when it turns off. Lumo then can’t turn it back on, and you’d need the TV’s own remote or its power button.</string>
+    <string name="eco_group_warning">In Eco Mode: %1$s.\n\nA TV in Eco Mode can leave your network when it turns off. Lumo then can’t turn it back on. To change this first, open that TV’s remote, hold Menu and choose System → Power Mode.</string>
     <string name="eco_mode">Eco Mode</string>
     <string name="eco_mode_detail">Turn this off to use Quick Start, which keeps the TV on your network and uses more standby power.</string>
     <string name="eco_off_title">Eco Mode is off</string>

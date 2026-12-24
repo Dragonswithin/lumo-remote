@@ -322,6 +322,18 @@ private fun GroupControls(
             select = select,
         )
     }
+    model.groupEco?.takeIf { it.target == target }?.let { warning ->
+        ConfirmAction(
+            stringResource(R.string.eco_warning_title),
+            stringResource(
+                R.string.eco_group_warning,
+                roster.devices.filter { it.id in warning.tvs }.joinToString { roster.label(it) },
+            ),
+            stringResource(if (all) R.string.label_power_off_all else R.string.group_off),
+            model::dismissGroupEco,
+            model::confirmGroupOff,
+        )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((id, label) in
             listOf(

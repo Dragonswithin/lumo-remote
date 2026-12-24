@@ -428,6 +428,12 @@ internal class RemoteBackend(context: Context) {
         }
     }
 
+    fun groupInEcoMode(expected: DeviceGroup): Set<String> {
+        val s = selection("all")
+        requireInput(s.targetGroup == expected) { Guidance(R.string.issue_remote_changed) }
+        return group.inEcoMode(s.members)
+    }
+
     fun sendGroup(key: String, expected: DeviceGroup): List<Delivery> {
         val s = selection("all")
         requireInput(s.targetGroup == expected) { Guidance(R.string.issue_remote_changed) }

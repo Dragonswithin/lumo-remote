@@ -44,7 +44,8 @@ summary or under **Paired devices** for the active TV. Repeat pairing preserves 
 To change it later, hold **Menu** and choose **System → Power Mode**.
 
 If the TV is in Eco Mode when you turn it off from its remote page, Lumo warns that it may not be able
-to turn the TV back on. You can turn Eco Mode off in that message.
+to turn the TV back on. You can turn Eco Mode off in that message. Turning off a group or
+**All devices** shows one message that names the TVs in Eco Mode.
 
 The first time you pair a TV, Lumo also asks it to turn **Viewing Data** and **Ad Replacement** off
 and **Limit Ad Tracking** on. The setup summary shows which changes the TV confirmed. Pairing a TV
