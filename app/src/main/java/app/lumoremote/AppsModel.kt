@@ -81,7 +81,8 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     var removing by mutableStateOf<CustomShortcut?>(null)
         private set
 
-    var scrollTo by mutableStateOf<Int?>(null)
+    /** A shortcut the page should scroll to once. */
+    var scrollTo by mutableStateOf<String?>(null)
         private set
 
     var checkingCast by mutableStateOf(false)
@@ -129,10 +130,9 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
                 closeEditor()
             saved.custom.find { it.id == editId }?.let(::begin)
             editId = ""
-            val position = saved.custom.indexOfFirst { it.id == savedId }
-            if (position >= 0) {
+            if (saved.custom.any { it.id == savedId }) {
                 page = AppsPage.SHORTCUTS
-                scrollTo = position + 1
+                scrollTo = savedId
             }
             savedId = ""
         }
@@ -334,7 +334,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         save(updated) {
             closeEditor()
             if (creating) show(AppsPage.SHORTCUTS)
-            if (toRemote) navigate("remote") else if (creating) scrollTo = updated.custom.lastIndex + 1
+            if (toRemote) navigate("remote") else if (creating) scrollTo = updated.custom.last().id
         }
     }
 

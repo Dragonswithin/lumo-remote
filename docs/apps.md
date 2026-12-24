@@ -2,8 +2,8 @@
 
 [Back to Lumo Remote](../README.md) · [Remote controls](settings.md) · [Jellyfin](jellyfin.md) · [Casting](casting.md)
 
-Select a TV and tap the **grid** at the top left of the remote. It opens **Shortcuts**, with the
-websites and servers you saved. **Add shortcut** is where you find TV apps and everything else.
+Select a TV and tap the **grid** at the top left of the remote. It opens **Shortcuts**, with every
+button on this remote, followed by saved websites and servers that aren’t pinned. **Add shortcut** is where you find TV apps and everything else.
 Each TV has its own buttons, labels, order and Home choice.
 
 If you haven’t changed a TV’s buttons, its remote starts with **YouTube**, **Prime Video**,

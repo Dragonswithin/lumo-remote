@@ -1,7 +1,7 @@
 /**
- * Hosts the Shortcuts pages on the main thread and presents the saved shortcuts. Each page keeps
- * its scroll position. AddShortcutPages and AppDirectory present what can be added. The ViewModel
- * handles I/O, saves and launch errors.
+ * Hosts the Shortcuts pages on the main thread and lists the pinned buttons and saved shortcuts.
+ * Each page keeps its scroll position. AddShortcutPages and AppDirectory present what can be added.
+ * The ViewModel handles I/O, saves and launch errors.
  */
 package app.lumoremote
 
@@ -48,6 +48,9 @@ internal fun AppsScreen(
     }
     val back = { if (page == AppsPage.FORM && model.dirty) discarding = true else leave() }
     BackHandler(onBack = back)
+    val shown =
+        model.buttons.remotePins(tv.appsAllowed, appCastAvailable(Build.VERSION.SDK_INT)).map { it.index }.toSet()
+    val listed = model.buttons.listed(shown)
     val categories = remember(model.listing) { webAppCategories(model.listing?.apps.orEmpty()) }
     val positions = rememberSaveableStateHolder()
     NativeSettingsPage(
@@ -78,8 +81,9 @@ internal fun AppsScreen(
         positions.SaveableStateProvider("$page:${if (page == AppsPage.CATEGORY) model.category else 0}") {
             val list = rememberLazyListState()
             LaunchedEffect(model.scrollTo) {
-                val position = model.scrollTo ?: return@LaunchedEffect
-                list.scrollToItem(position)
+                val id = model.scrollTo ?: return@LaunchedEffect
+                // The Add shortcut button is the first item.
+                list.scrollToItem(listed.indexOfFirst { it.app == id } + 1)
                 model.scrolled()
             }
             LazyColumn(
@@ -90,7 +94,7 @@ internal fun AppsScreen(
             ) {
                 if (tvNotice != null && page != AppsPage.SHORTCUTS) item("notice") { SettingsNote(tvNotice) }
                 when (page) {
-                    AppsPage.SHORTCUTS -> savedShortcuts(model, tv, tvNotice, tvReady, navigate, web)
+                    AppsPage.SHORTCUTS -> savedShortcuts(model, listed, tv, tvNotice, tvReady, navigate, web)
                     AppsPage.ADD ->
                         addShortcutPage(model, tv, target, shell, tvNotice == null, review, navigate)
                     AppsPage.INSTALLED -> {
@@ -137,12 +141,15 @@ private fun pageTitle(page: AppsPage, category: Int, draft: CustomShortcut?): St
 
 private fun LazyListScope.savedShortcuts(
     model: AppsModel,
+    listed: List<PinnedShortcut>,
     tv: RemoteDevice,
     tvNotice: String?,
     tvReady: Boolean,
     navigate: (String) -> Unit,
     web: WebsiteActions,
 ) {
+    // Apps the remote can't show now. Your own shortcuts stay in the main list.
+    val hidden = model.buttons.pins.filter { pin -> listed.none { it.app == pin.app } }.distinctBy { it.app }
     item("create") {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SettingsButton(
@@ -154,15 +161,10 @@ private fun LazyListScope.savedShortcuts(
             )
             tvNotice?.let { SettingsNote(it) }
             SectionTitle(R.string.your_shortcuts)
-            if (model.buttons.custom.isEmpty()) SettingsNote(stringResource(R.string.shortcut_summary))
+            if (listed.isEmpty() && hidden.isEmpty()) SettingsNote(stringResource(R.string.shortcut_summary))
         }
     }
-    items(model.buttons.custom, key = { "shortcut:" + it.id }) { ShortcutRow(it, model, tv, tvReady, navigate, web) }
-    // Your own shortcuts already have their pin control above.
-    val shown = model.buttons.remotePins(tv.appsAllowed, appCastAvailable(Build.VERSION.SDK_INT)).map { it.index }
-    val hidden = model.buttons.pins.withIndex().filter { (i, pin) ->
-        i !in shown && model.buttons.custom.none { it.id == pin.app }
-    }
+    items(listed, key = { "shortcut:" + it.app }) { ShortcutRow(it, model, tv, tvReady, navigate, web) }
     if (hidden.isNotEmpty()) {
         item("hidden") {
             Column {
@@ -170,7 +172,7 @@ private fun LazyListScope.savedShortcuts(
                 SettingsNote(stringResource(R.string.hidden_pins_note))
             }
         }
-        items(hidden, key = { "hidden:" + it.index }) { (_, pin) ->
+        items(hidden, key = { "hidden:" + it.app }) { pin ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(pin.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 PinButton(model, pin.app, pin.label) { model.toggle(pin.app, pin.label) }
@@ -191,21 +193,21 @@ private fun SectionTitle(title: Int) {
 
 @Composable
 private fun ShortcutRow(
-    shortcut: CustomShortcut,
+    row: PinnedShortcut,
     model: AppsModel,
     tv: RemoteDevice,
     tvReady: Boolean,
     navigate: (String) -> Unit,
     web: WebsiteActions,
 ) {
-    val id = shortcut.id
-    val name = shortcut.name
-    val broken = shortcut.addressError() != null
-    val needsTv = shortcut.destination != ShortcutDestination.PHONE
+    val (id, name) = row
+    // Null for an app, which has no address to show or edit.
+    val shortcut = model.buttons.custom.find { it.id == id }
+    val broken = shortcut?.addressError() != null
+    val needsTv = model.buttons.destination(id) != ShortcutDestination.PHONE
     // While TV apps aren't allowed, a tap leads to the page that explains and allows them.
     val blocked = needsTv && !tv.appsAllowed
     val enabled = !model.saving && !broken && (!needsTv || blocked || tvReady && model.launching == null)
-    val edit = { if (shortcut.jellyfin) navigate("jellyfin/edit/$id") else model.begin(shortcut) }
     val pin = @Composable { PinButton(model, id, name) { model.toggle(id, name) } }
     val stacked = LocalDensity.current.fontScale > 1.4f
     SettingsPanel {
@@ -229,6 +231,7 @@ private fun ShortcutRow(
                     else Text(name, fontWeight = FontWeight.SemiBold)
                     SettingsNote(
                         if (broken) stringResource(R.string.label_edit_to_fix_this_address)
+                        else if (shortcut == null) stringResource(model.kind(id).title)
                         else
                             stringResource(
                                 R.string.label_with_detail,
@@ -236,7 +239,7 @@ private fun ShortcutRow(
                                 safeWebsite(shortcut.url),
                             )
                     )
-                    if (shortcut.jellyfin)
+                    if (shortcut?.jellyfin == true)
                         SettingsNote(
                             if (shortcut.serverHost.isEmpty()) stringResource(R.string.api_https_required)
                             else stringResource(R.string.server_host, shortcut.serverHost)
@@ -245,13 +248,19 @@ private fun ShortcutRow(
                     if (id == model.home) SettingsNote(stringResource(R.string.label_home_app))
                 }
             }
-            IconButton(onClick = edit, enabled = !model.saving) {
-                Icon(
-                    painterResource(R.drawable.shortcut_edit),
-                    stringResource(R.string.edit_name, name),
-                    Modifier.size(20.dp),
-                )
-            }
+            if (shortcut != null)
+                IconButton(
+                    onClick = {
+                        if (shortcut.jellyfin) navigate("jellyfin/edit/$id") else model.begin(shortcut)
+                    },
+                    enabled = !model.saving,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.shortcut_edit),
+                        stringResource(R.string.edit_name, name),
+                        Modifier.size(20.dp),
+                    )
+                }
             if (!stacked) pin()
         }
         if (stacked) pin()

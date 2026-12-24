@@ -146,6 +146,17 @@ internal fun ShortcutList.remotePins(tvReady: Boolean, appCast: Boolean = true):
         }
     }
 
+/**
+ * What the Shortcuts page lists: the buttons on the remote in their order, then the user's own
+ * shortcuts that aren't on it. [shown] holds the saved indices of the pins the remote can show.
+ */
+internal fun ShortcutList.listed(shown: Set<Int>): List<PinnedShortcut> {
+    val names = custom.associate { it.id to it.name }
+    val pinned = pins.filterIndexed { i, pin -> i in shown || pin.app in names }
+    return (pinned.map { it.copy(label = names[it.app] ?: it.label) } + custom.map { PinnedShortcut(it.id, it.name) })
+        .distinctBy { it.app }
+}
+
 /** Puts the visible pins, given by saved index, in a new [order]. Hidden pins keep their places. */
 internal fun ShortcutList.reordered(order: List<Int>): ShortcutList {
     if (order.distinct().size != order.size || order.any { it !in pins.indices }) return this

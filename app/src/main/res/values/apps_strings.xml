@@ -88,7 +88,7 @@
     <string name="running_on_tv">Running on TV</string>
     <string name="server_host">Server · %1$s</string>
     <string name="label_with_detail">%1$s · %2$s</string>
-    <string name="shortcut_summary">Nothing here yet. Websites you add are saved here, and you can pin or unpin them at any time.</string>
+    <string name="shortcut_summary">Nothing here yet. Apps you pin and websites you add show up here.</string>
     <string name="unpin">Unpin</string>
     <string name="unpin_name">Unpin %1$s</string>
     <string name="download_full_list">Download full app list</string>

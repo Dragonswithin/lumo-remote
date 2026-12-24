@@ -130,6 +130,24 @@ class ShortcutRulesTest {
     }
 
     @Test
+    fun shortcutsPageListsEveryPinThenUnpinnedCustomShortcuts() {
+        val custom =
+            listOf(site.copy(id = "loose", name = "Loose"), site.copy(id = "page", name = "Page", opens = "tv"))
+        val pins =
+            listOf(
+                PinnedShortcut("44", "YouTube"),
+                PinnedShortcut("page", "Label on remote"),
+                PinnedShortcut("34", "Netflix"),
+                PinnedShortcut("44", "Second copy"),
+            )
+        val saved = ShortcutList(pins, custom)
+        fun names(tvReady: Boolean) = saved.listed(saved.remotePins(tvReady).map { it.index }.toSet()).map { it.label }
+        assertEquals(listOf("YouTube", "Page", "Netflix", "Loose"), names(true))
+        // Without TV apps, the hidden section lists the app pins. Custom shortcuts always stay.
+        assertEquals(listOf("Page", "Loose"), names(false))
+    }
+
+    @Test
     fun invalidSavedLinksStayInAppsForRepair() {
         val bad = site.copy(id = "invalid", url = "https://")
         val unknown = site.copy(id = "unknown", opens = "other")
