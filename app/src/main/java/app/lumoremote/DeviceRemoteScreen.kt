@@ -253,7 +253,7 @@ private fun HeaderArrow(description: String, rotation: Float, enabled: Boolean, 
 
 @Composable
 internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) =
-    PowerKey(model.power, model.changingPower, model.checkingPower, tv, model::togglePower)
+    PowerKey(model.power, model.changingPower || model.eco.waiting, model.checkingPower, tv, model::togglePower)
 
 /** One power key for every kind of remote. The caller supplies the state and the action. */
 @Composable

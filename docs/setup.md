@@ -43,6 +43,9 @@ If power cannot be confirmed, turn on the TV and choose **Retry setup settings**
 summary or under **Paired devices** for the active TV. Repeat pairing preserves Eco Mode.
 To change it later, hold **Menu** and choose **System → Power Mode**.
 
+If the TV is in Eco Mode when you turn it off from its remote page, Lumo warns that it may not be able
+to turn the TV back on. You can turn Eco Mode off in that message.
+
 The first time you pair a TV, Lumo also asks it to turn **Viewing Data** and **Ad Replacement** off
 and **Limit Ad Tracking** on. The setup summary shows which changes the TV confirmed. Pairing a TV
 that’s still saved on this phone checks those choices and leaves them in place.

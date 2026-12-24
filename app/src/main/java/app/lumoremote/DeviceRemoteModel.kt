@@ -6,6 +6,7 @@
  * follow the saved TV across restarts. The TV's live picture and timer menus determine optional
  * keys for that input. A separate read detects the HDMI signal without delaying
  * the input picker or changing any port settings. Failed signal reads clear only the caption.
+ * EcoWarning can hold a TV power off until the user confirms it.
  * Linked soundbar power runs separately from keys and is canceled on a new choice or page change.
  * Volume steps update the handset immediately. Only a settled meter or soundbar read replaces
  * that estimate. The active phone volume panel shares the matching handset's level.
@@ -20,6 +21,9 @@ import androidx.compose.runtime.*
 import java.io.IOException
 import java.time.LocalDate
 import javax.net.ssl.SSLException
+
+/** The longest a power off tap waits for the TV's Power Mode. */
+private const val ECO_WAIT_MS = 1500L
 
 internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     override var target by mutableStateOf("")
@@ -66,6 +70,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     var checkingPower by mutableStateOf(true)
         private set
+
+    val eco = EcoWarning()
 
     var failedPower by mutableStateOf<DevicePower?>(null)
         private set
@@ -187,6 +193,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         desiredPower = null
         linkedPower = null
         failedPower = null
+        eco.clear()
         inputResult = ""
         signal.observe(null)
         changingInput = false
@@ -272,6 +279,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             screenButton.update(screen)
             if (!wasLocked && tvControlsLocked) keyboard.clear()
             recent.recordPower(id, value)
+            if (value != DevicePower.ON) eco.clear()
+            else if (deviceKind == "tv" && !powerOnly && !eco.asked) readEcoMode(id)
             if (tvControlsLocked) showTv(null)
             if (wasLocked && !tvControlsLocked && !powerOnly) refresh()
             main.postDelayed(powerPoll, powerInterval.next(value != DevicePower.UNKNOWN))
@@ -426,7 +435,38 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
     }
 
+    private fun readEcoMode(id: String) {
+        val receive = eco.read()
+        val active = operationActive()
+        run(RemoteWorker.READ, { browse(id, "tv", "system", active).ecoReading() }, { receive(null) }, receive)
+    }
+
+    /** Changes the TV's Power Mode from the warning, then reads back what the TV kept. */
+    fun changeEcoMode(on: Boolean) {
+        val value = eco.value(on) ?: return
+        if (eco.changing) return
+        val id = target
+        val receive = eco.change(on)
+        val active = operationActive()
+        run(
+            RemoteWorker.MUTATION,
+            {
+                settings.change(id, "tv", "system", "power_mode", value, null, active)
+                browse(id, "tv", "system", active).ecoReading()
+            },
+            { receive(null) },
+            receive,
+        )
+    }
+
     fun togglePower() {
+        if (changingPower) return
+        if (kind != "tv" || power != DevicePower.ON) return changePower()
+        val held = eco.beforePowerOff { if (power == DevicePower.ON) changePower() }
+        if (held) main.postDelayed(eco::resume, ECO_WAIT_MS)
+    }
+
+    private fun changePower() {
         if (changingPower) return
         if (power == DevicePower.UNKNOWN && kind != "tv") {
             checkingPower = true

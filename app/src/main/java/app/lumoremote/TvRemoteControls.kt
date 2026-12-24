@@ -11,8 +11,10 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -180,6 +182,7 @@ private fun TvSource(
         }
     }
     StatusMessage(model.inputResult)
+    if (model.eco.shown && model.power == DevicePower.ON) EcoModeWarning(model)
     if (model.failedPower != null)
         AlertDialog(
             onDismissRequest = model::dismissPowerNotice,
@@ -197,6 +200,38 @@ private fun TvSource(
                 }
             },
         )
+}
+
+@Composable
+private fun EcoModeWarning(model: DeviceRemoteModel) {
+    val eco = model.eco
+    AlertDialog(
+        onDismissRequest = eco::dismiss,
+        title = { Text(stringResource(if (eco.on) R.string.eco_warning_title else R.string.eco_off_title)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(if (eco.on) R.string.eco_warning else R.string.eco_off))
+                if (eco.changeable)
+                    PreferenceSwitch(
+                        stringResource(R.string.eco_mode),
+                        stringResource(R.string.eco_mode_detail),
+                        eco.on,
+                        !eco.changing,
+                        model::changeEcoMode,
+                    )
+                if (eco.failed) StatusMessage(stringResource(R.string.eco_change_failed))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = eco::confirm, enabled = !eco.changing) {
+                Text(stringResource(R.string.eco_turn_off_tv))
+            }
+        },
+        dismissButton = { TextButton(onClick = eco::dismiss) { Text(stringResource(R.string.label_cancel)) } },
+    )
 }
 
 @Composable
