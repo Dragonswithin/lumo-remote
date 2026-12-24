@@ -196,7 +196,7 @@ private fun RenamePin(pins: RemotePinsModel, index: Int) {
 /** Covers the input display while the buttons are edited, so nothing below it moves. */
 @Composable
 internal fun PinEditBar(pins: RemotePinsModel, modifier: Modifier) {
-    Row(
+    SidesRow(
         // The keys behind this bar must not receive a tap that misses Done.
         modifier.pointerInput(Unit) { detectTapGestures {} },
         horizontalArrangement = Arrangement.SpaceBetween,

@@ -121,7 +121,7 @@
     <string name="pin_removed">%1$s removed from the remote</string>
     <string name="pin_undo">Undo</string>
     <string name="add_box_remove">Remove Add shortcut from the remote</string>
-    <string name="add_box_where">To add shortcuts later, tap this apps button at the top left.</string>
+    <string name="add_box_where">To add shortcuts later, tap this apps button at the top of the remote.</string>
     <string name="add_box_keep">Keep it here</string>
     <string name="add_box_confirm">Got it, remove</string>
     <string name="edit_shortcut">Edit shortcut</string>

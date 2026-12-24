@@ -59,7 +59,8 @@ class MainActivity : ComponentActivity() {
         it?.let(documents::exportTo)
     }
     private val loadCopies = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
-        it?.let(documents::importFrom)
+        // The file can change app settings, so read the saved choices again.
+        if (it != null) documents.importFrom(it) { shell.resume {} }
     }
     private val backups by lazy {
         WifiDevice.entries.associateWith { type ->
@@ -126,21 +127,27 @@ class MainActivity : ComponentActivity() {
             // Keep the window black until the worker has read the saved appearance.
             val appearance = shell.roster?.appearance ?: RemoteAppearance(trueBlack = true)
             val colors = remember(appearance) { appearance.colors() }
-            LaunchedEffect(appearance.light) {
+            // The mirrored scene puts its dark forest behind the status bar.
+            val mirrored = route == "remote" && shell.roster?.placement?.bottom == true
+            val darkText = appearance.light && !(mirrored && appearance.scenic)
+            LaunchedEffect(appearance.light, darkText) {
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
-                bars.isAppearanceLightStatusBars = appearance.light
+                bars.isAppearanceLightStatusBars = darkText
                 bars.isAppearanceLightNavigationBars = appearance.light
             }
             MaterialTheme(colorScheme = colors) {
                 Column(
                     Modifier.fillMaxSize()
                         .background(colors.surface)
-                        .then(if (route == "remote") Modifier.remoteLandscape(appearance) else Modifier)
+                        .then(if (route == "remote") Modifier.remoteLandscape(appearance, mirrored) else Modifier)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .imePadding()
                 ) {
                     AppCastPanel()
-                    CompositionLocalProvider(LocalFeedback provides ::openFeedback) {
+                    CompositionLocalProvider(
+                        LocalFeedback provides ::openFeedback,
+                        LocalControlsFlipped provides (shell.roster?.placement?.flipped == true),
+                    ) {
                         Box(Modifier.weight(1f)) { Screens() }
                     }
                     FeedbackDialog(feedback, ::composeFeedback, ::copyFeedback, remote::dismissFeedback)

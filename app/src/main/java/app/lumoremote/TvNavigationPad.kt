@@ -1,5 +1,6 @@
 /**
- * Fits the directional disc, side keys and volume meter to the space in the TV remote.
+ * Fits the directional disc, side keys and volume meter to the space in the TV remote. Flip controls
+ * swaps the sides around the disc, never its arrows.
  * Drawing uses live control availability on the UI thread without blocking or persisting. The
  * model handles actions and errors. A refresh can remove an open picker and its shortcut.
  */
@@ -72,6 +73,7 @@ internal fun TvNavigationPad(
         val volume = model.volumeDisplay
         val largeText = density.fontScale > 1.35f
         val navigating = website?.ready ?: enabled
+        val flipped = LocalControlsFlipped.current
         val press: (String) -> Unit = if (website != null) website::key else model::key
         // D-pad left and right must stay physical even under a right-to-left system locale.
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -93,14 +95,14 @@ internal fun TvNavigationPad(
                         ) {
                             VolumeKeys(model, volumeEnabled)
                         }
-                        Row(
+                        SidesRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             SideKeys(model, enabled, website, home) { open("picture") }
                         }
                     } else {
-                        Row(
+                        SidesRow(
                             Modifier.fillMaxWidth().height(pad.rowHeight),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -117,13 +119,15 @@ internal fun TvNavigationPad(
                                 VolumeMeter(
                                     route,
                                     volume,
-                                    Modifier.align(Alignment.CenterStart).width(pad.inset),
+                                    Modifier.align(if (flipped) Alignment.CenterEnd else Alignment.CenterStart)
+                                        .width(pad.inset),
                                     showNumber = !largeText,
                                 )
                                 DirectionDisc(pad.diameter, navigating, press)
                                 if (hasAux && !pad.separateAux)
                                     Column(
-                                        Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                                        Modifier.align(if (flipped) Alignment.CenterStart else Alignment.CenterEnd)
+                                            .fillMaxHeight(),
                                         verticalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         AuxiliaryKeys(model, enabled) { open("sleep") }

@@ -29,8 +29,12 @@ internal fun SoundbarControls(
     val muteOptions = mute?.switchChoices()
     var showInputs by remember(model.target, enabled) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).padding(end = 10.dp)) {
+        SidesRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
                 InputDisplay(
                     bar?.inputLabel,
                     enabled && !bar?.inputs.isNullOrEmpty(),

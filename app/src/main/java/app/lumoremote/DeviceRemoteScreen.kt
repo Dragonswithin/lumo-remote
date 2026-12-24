@@ -1,6 +1,7 @@
 /**
- * Fits the selected remote and its key guide to the safe window on the UI thread. A Samsung TV
- * gets [SamsungRemoteControls] and its own model. Layout, gestures and drafts are transient. The
+ * Fits the selected remote and its key guide to the safe window on the UI thread, at the top or, if
+ * the user chose it, at the bottom. A taller remote fills the window and scrolls. A Samsung TV gets
+ * [SamsungRemoteControls] and its own model. Layout, gestures and drafts are transient. The
  * ViewModels handle blocking work, saved changes, commands and errors.
  */
 package app.lumoremote
@@ -83,7 +84,8 @@ internal fun DeviceRemoteScreen(
                         channels = selected?.showChannels == true,
                     )
                 Column(
-                    Modifier.fillMaxWidth()
+                    Modifier.align(if (roster.placement.bottom) Alignment.BottomCenter else Alignment.TopCenter)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(layout.horizontalPadding, layout.margin)
                         .handsetFrame(roster.appearance)
@@ -171,7 +173,9 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
         // On narrow displays the selector and swipe gestures still reach every remote.
         val device = roster.current
         val arrows = multiple && fitsHeaderArrows(maxWidth, LocalDensity.current.fontScale, device != null)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // The arrows keep pointing at their own remote when the ends of the header swap.
+        val flipped = LocalControlsFlipped.current
+        SidesRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { navigate("apps") }, enabled = !shell.switching) {
                 Icon(
                     painterResource(R.drawable.remote_apps),
@@ -181,14 +185,7 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
                     tint = litInk,
                 )
             }
-            if (arrows)
-                HeaderArrow(
-                    stringResource(R.string.label_previous_remote),
-                    -90f,
-                    !shell.switching,
-                ) {
-                    shell.cycleRemote(next = false)
-                }
+            if (arrows) HeaderArrow(next = flipped, shell)
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 if (multiple) {
                     val labels =
@@ -242,10 +239,7 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
                         textAlign = TextAlign.Center,
                     )
             }
-            if (arrows)
-                HeaderArrow(stringResource(R.string.label_next_remote), 90f, !shell.switching) {
-                    shell.cycleRemote(next = true)
-                }
+            if (arrows) HeaderArrow(next = !flipped, shell)
             if (device != null && model.target == device.id)
                 HandsetGuide(if (device.kind == "tv") model.tvFeatures else null)
             IconButton(onClick = { navigate("settings") }, enabled = !shell.switching) {
@@ -260,11 +254,13 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
 }
 
 @Composable
-private fun HeaderArrow(description: String, rotation: Float, enabled: Boolean, click: () -> Unit) {
+private fun HeaderArrow(next: Boolean, shell: RemoteShellModel) {
+    val description = stringResource(if (next) R.string.label_next_remote else R.string.label_previous_remote)
+    val rotation = if (next) 90f else -90f
     Box(
         Modifier.size(48.dp)
             .focusRing()
-            .clickable(enabled = enabled, role = Role.Button, onClick = click)
+            .clickable(enabled = !shell.switching, role = Role.Button) { shell.cycleRemote(next) }
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

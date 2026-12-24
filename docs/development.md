@@ -74,7 +74,7 @@ They require no paired hardware.
 - `LUMO_SMOKE_ONLY=inputs,keyboard,fullScreen,home,moved` covers what differs between Android
   versions: the input picker, the keyboard and Back key, system bars, background controls with
   their notification, and device search. The other closing sections check features that behave
-  the same on every version. Of those, `keys`, `apps`, `players` and `samsung` match the current
+  the same on every version. Of those, `keys`, `apps`, `players`, `placement` and `samsung` match the current
   screens. Others may need updating.
 - `LUMO_SMOKE_QUICK=1 LUMO_SMOKE_ONLY=keys,apps` skips the setup flow and starts with a paired TV and
   soundbar. Use it while working on a closing section. A run without it is still needed for setup,

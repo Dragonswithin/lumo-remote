@@ -25,6 +25,7 @@ import { checkGroups } from './groupChecks.mjs';
 import {
   checkAccess, checkChannels, checkKeys, checkFocus, checkFullScreen, checkLayout, checkDamagedFile,
   checkHandset, checkSyncPause, checkWifiRetry, dismissFullScreenTip, systemBars, waitForSystemApp,
+  checkPlacement,
 } from './resilience.mjs';
 import { startAccessPoints } from './accessPoints.mjs';
 import { checkMovedDevices } from './discovery.mjs';
@@ -614,7 +615,7 @@ async function checkSections(context) {
   const sections = {
     inputs, handset: checkHandset, keyboard, keys: checkKeys, focus: checkFocus, channels: checkChannels,
     navigation: checkNavigation, soundbar: checkSoundbar, linkedPower: checkLinkedPower,
-    fullScreen: checkFullScreen, apps: checkApps, settings: checkSettings, controls: checkControls,
+    fullScreen: checkFullScreen, placement: checkPlacement, apps: checkApps, settings: checkSettings, controls: checkControls,
     players: checkPlayers, home: checkHome, layout: checkLayout, damagedFile: checkDamagedFile,
     moved: checkMovedDevices, samsung: checkSamsung,
   };

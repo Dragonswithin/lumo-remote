@@ -43,9 +43,9 @@
     <string name="choose_home_by_holding">Hold Home to choose a Home input for this button.</string>
     <string name="guide_home">Hold Home to choose what it opens: a TV app, web shortcut or input.</string>
     <string name="guide_soundbar">Hold Current input to rename inputs. Tap Soundbar settings below Soundbar tuning for network, pairing and system controls.</string>
-    <string name="guide_apps">Tap the grid at the top left to open Apps.</string>
-    <string name="guide_shortcuts">Hold a shortcut button to edit, move or remove it. Tap the grid at the top left to add more.</string>
-    <string name="guide_settings">Tap the gear at the top right to add devices or change app settings.</string>
+    <string name="guide_apps">Tap the grid at the top of the remote to open Apps.</string>
+    <string name="guide_shortcuts">Hold a shortcut button to edit, move or remove it. Tap the grid at the top of the remote to add more.</string>
+    <string name="guide_settings">Tap the gear at the top of the remote to add devices or change app settings.</string>
     <string name="stop_tv_back">Stop (sends Back on TV)</string>
     <string name="guide_cast_shortcut">Keep Lumo open while casting a page. Use Tab or Shift+Tab to move between controls and OK to select.</string>
     <string name="guide_cast_app">With Cast an app, you pick an app in Android each time. Sound stays on your phone. Stop from Android’s sharing indicator or in Lumo.</string>

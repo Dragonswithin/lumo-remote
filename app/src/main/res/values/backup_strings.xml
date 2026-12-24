@@ -49,7 +49,7 @@
     <string name="backup_verifying">Verifying settings · Read %1$d</string>
     <string name="backup_reset_incomplete">Only part of the backup could be saved. Lumo cancelled the reset. Check the saved copy before trying again.</string>
     <string name="backup_no_copies">No copies saved on this phone yet.</string>
-    <string name="backup_file_hint">Save your copies to a file outside Lumo, such as a cloud folder, to load them after reinstalling or clearing app storage. The file holds TV and soundbar settings, input names, your shortcuts and server addresses, and each TV’s pinned buttons. It never holds pairing codes, passwords or API keys. Loading a file adds what’s missing and removes nothing.</string>
+    <string name="backup_file_hint">Save your copies to a file outside Lumo, such as a cloud folder, to load them after reinstalling or clearing app storage. The file holds TV and soundbar settings, input names, your shortcuts and server addresses, each TV’s pinned buttons, and app settings such as your theme. It never holds pairing codes, passwords or API keys. Loading a file adds what’s missing and removes nothing.</string>
     <string name="backup_file_save">Save copies to a file</string>
     <string name="backup_file_load">Load copies from a file</string>
     <string name="backup_file_working">Working with the settings file…</string>
@@ -78,6 +78,8 @@
     </plurals>
     <string name="backup_file_pins_saved">Saved your pinned buttons to the file.</string>
     <string name="backup_file_pins_loaded">Updated your pinned buttons.</string>
+    <string name="backup_file_preferences_saved">Saved your app settings.</string>
+    <string name="backup_file_preferences_loaded">Updated your app settings.</string>
     <string name="backup_file_keys_needed">For playback controls, open Shortcuts, tap the pencil and enter the API key for %1$s.</string>
     <string name="backup_saved">Saved a copy on this phone.</string>
     <plurals name="backup_count">

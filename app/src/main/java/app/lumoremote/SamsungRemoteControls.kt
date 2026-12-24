@@ -27,10 +27,10 @@ private val sideKey = 48.dp
 internal fun SamsungRemoteControls(model: SamsungRemoteModel, tv: RemoteDevice, layout: HandsetLayout) {
     val enabled = model.power == DevicePower.ON
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(layout.gap)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        SidesRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             PowerKey(model.power, model.changingPower, checking = false, tv = true, model::togglePower)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SidesRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val menu = listOf("menu" to R.string.key_menu, "exit" to R.string.key_exit, "info" to R.string.key_info)
             for ((key, label) in menu) {
                 RemoteKey(stringResource(label), Modifier.weight(1f), enabled = enabled, largeLabel = true) {
@@ -40,7 +40,7 @@ internal fun SamsungRemoteControls(model: SamsungRemoteModel, tv: RemoteDevice, 
         }
         // D-pad left and right must stay physical even under a right-to-left system locale.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
+            SidesRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,

@@ -113,6 +113,9 @@ internal data class RemoteDevice(
  */
 internal const val FULL_SCREEN_API = 30
 
+internal const val FULL_SCREEN = "full_screen"
+internal const val AUTO_DIM = "auto_dim"
+
 internal fun fullScreenAvailable(api: Int) = api >= FULL_SCREEN_API
 
 internal data class DeviceRoster(
@@ -127,6 +130,7 @@ internal data class DeviceRoster(
     val groups: List<DeviceGroup> = emptyList(),
     val groupId: String = "all",
     val appearance: RemoteAppearance = RemoteAppearance(),
+    val placement: RemotePlacement = RemotePlacement(),
 ) {
     val groupAvailable get() = showAllDevices && devices.size > 1
     val groupTarget: DeviceGroup?
@@ -202,14 +206,15 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
         state.opt("selected") as? String,
         state.optBoolean("setup_complete"),
         state.opt("last_tv") as? String,
-        autoDim = state.optBoolean("auto_dim", true),
-        fullScreen = state.optBoolean("full_screen", true),
+        autoDim = state.optBoolean(AUTO_DIM, true),
+        fullScreen = state.optBoolean(FULL_SCREEN, true),
         autoDimLevel =
             state.optInt(DarkRoom.LEVEL, DarkRoom.DEFAULT_LEVEL).coerceIn(DarkRoom.LEVELS),
         showAllDevices = state.showAllDevices,
         groups = state.groups(),
         groupId = state.activeGroupId(),
         appearance = RemoteAppearance.read(state),
+        placement = RemotePlacement.read(state),
     )
 }
 

@@ -88,6 +88,7 @@ internal class RemoteBackend(context: Context) {
         PrivateFile(File(filesDir, "soundbar-settings.json")),
         PrivateFile(File(filesDir, "settings-import.json")),
         ShortcutBackup(store, ::refreshArtwork),
+        PreferenceBackup(store),
     )
     val tvBackups = SettingsBackups(store, net, library.tv, settingsLock)
     private val soundbarBackups = SettingsBackups(store, net, library.bar, settingsLock) { host ->
@@ -343,6 +344,8 @@ internal class RemoteBackend(context: Context) {
     fun autoDimLevel(level: Int) = store.saveAutoDimLevel(level)
 
     fun fullScreen(enabled: Boolean) = store.saveFullScreen(enabled)
+
+    fun placement(choice: RemotePlacement) = store.savePlacement(choice)
 
     fun appearance(choice: RemoteAppearance) = store.saveAppearance(choice)
 

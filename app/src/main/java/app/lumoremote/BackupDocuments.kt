@@ -1,7 +1,8 @@
 /**
  * Owns settings-document activity results across rotation and remote reconnects. Each URI is used
  * once on the serial backup worker. Loading changes only the private archives and, through
- * ShortcutBackup, the saved shortcuts and pins. Saving changes only the chosen document.
+ * ShortcutBackup and PreferenceBackup, the saved shortcuts, pins and app settings. Saving
+ * changes only the chosen document.
  * File errors surface independently of device status, including when no device is online.
  */
 package app.lumoremote
@@ -73,17 +74,21 @@ internal class BackupDocuments(app: Application) : AndroidViewModel(app) {
     private fun saved(result: BackupInventory) = listOfNotNull(
         counted(R.plurals.backup_file_saved, result.count),
         counted(R.plurals.backup_file_links_saved, result.shortcuts.links.size),
-        uiString(R.string.backup_file_pins_saved).takeIf { result.count + result.shortcuts.links.size == 0 },
+        uiString(R.string.backup_file_pins_saved).takeIf {
+            result.count + result.shortcuts.links.size == 0 && result.shortcuts.pins.isNotEmpty()
+        },
+        uiString(R.string.backup_file_preferences_saved).takeIf { !result.preferences.empty },
         counted(R.plurals.backup_file_links_skipped, result.shortcuts.skipped),
     ).joinToString(" ")
 
     private fun loaded(result: BackupImport): String {
         val links = result.shortcuts
         return listOfNotNull(
-            uiString(R.string.backup_file_nothing_new).takeIf { result.added == 0 && !links.changed },
+            uiString(R.string.backup_file_nothing_new).takeIf { !result.changed },
             counted(R.plurals.backup_file_loaded, result.added),
             counted(R.plurals.backup_file_links_loaded, links.added),
             uiString(R.string.backup_file_pins_loaded).takeIf { links.pinned },
+            uiString(R.string.backup_file_preferences_loaded).takeIf { result.preferences },
             links.keyless.takeIf { it.isNotEmpty() }
                 ?.let { uiString(R.string.backup_file_keys_needed, it.joinToString()) },
         ).joinToString(" ")
@@ -102,7 +107,8 @@ internal class BackupDocuments(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun importFrom(document: Uri) {
+    /** [refresh] runs on the main thread when the file changed an app setting. */
+    fun importFrom(document: Uri, refresh: () -> Unit) {
         pending++
         message = ""
         val resolver = getApplication<Application>().contentResolver
@@ -110,6 +116,7 @@ internal class BackupDocuments(app: Application) : AndroidViewModel(app) {
             pending--
             message = result.fold({
                 inventory = it.inventory
+                if (it.preferences) refresh()
                 loaded(it)
             }, { display(it.userMessage()) })
         }

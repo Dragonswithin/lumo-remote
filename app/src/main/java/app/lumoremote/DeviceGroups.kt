@@ -12,12 +12,12 @@ internal data class DeviceGroup(val id: String, val name: String, val members: S
     val everyone get() = id == "all"
 }
 
-private const val VISIBLE = "show_all_devices"
+internal const val SHOW_ALL_DEVICES = "show_all_devices"
 private const val GROUPS = "device_groups"
 private const val ACTIVE = "active_group"
 private const val PREVIOUS = "before_group"
 
-internal val JSONObject.showAllDevices get() = opt(VISIBLE) == true
+internal val JSONObject.showAllDevices get() = opt(SHOW_ALL_DEVICES) == true
 
 internal fun JSONObject.groupAvailable() = showAllDevices && rows("devices").size > 1
 
@@ -77,7 +77,7 @@ internal fun JSONObject.recoverGroupSelection(): Boolean {
 }
 
 internal fun setGroupVisible(state: JSONObject, show: Boolean) {
-    state.put(VISIBLE, show)
+    state.put(SHOW_ALL_DEVICES, show)
     state.leaveHiddenGroup()
 }
 

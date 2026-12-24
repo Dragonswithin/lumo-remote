@@ -278,15 +278,22 @@ internal class DeviceStore(
         Unit
     }
 
-    fun saveAutoDim(enabled: Boolean) = saveDisplaySwitch("auto_dim", enabled)
+    fun saveAutoDim(enabled: Boolean) = saveDisplaySwitch(AUTO_DIM, enabled)
 
-    fun saveFullScreen(enabled: Boolean) = saveDisplaySwitch("full_screen", enabled)
+    fun saveFullScreen(enabled: Boolean) = saveDisplaySwitch(FULL_SCREEN, enabled)
 
-    // A color change cannot affect a pairing or route. Leave pending keys and the monitor alone.
+    // A color or placement change cannot affect a pairing or route. Leave pending keys and the monitor alone.
     @Synchronized
     fun saveAppearance(appearance: RemoteAppearance) = write {
         it.put(RemoteAppearance.THEME, appearance.theme.id)
         it.put(RemoteAppearance.BLACK, appearance.trueBlack)
+        publicDevices(it)
+    }
+
+    @Synchronized
+    fun savePlacement(placement: RemotePlacement) = write {
+        it.put(RemotePlacement.FLIPPED, placement.flipped)
+        it.put(RemotePlacement.BOTTOM, placement.bottom)
         publicDevices(it)
     }
 

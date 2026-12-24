@@ -435,6 +435,59 @@ export async function waitForSystemApp(nodes, touch) {
   return true;
 }
 
+// Flip controls swaps the sides of the remote, and Align remote to the bottom moves all of it down.
+export async function checkPlacement(context) {
+  const {ui, tap, until, devices, reveal, capture, labelMatches} = context;
+  const keys = devices.keys.length;
+  const names = ['Shortcuts','Settings','TV power · Turn off','Volume up','Up','Left','Right','Back on TV','Menu','Info',
+    'Backspace on the TV'];
+  const places = async () => {
+    const nodes = await until('remote keys', async () => {
+      const rows = await ui();
+      return names.every(name => rows.some(n => labelMatches(n,name,true))) && rows;
+    });
+    return Object.fromEntries(names.map(name => {
+      const [l,t,r,b] = nodes.find(n => labelMatches(n,name,true)).bounds.match(/\d+/g).map(Number);
+      return [name,{x:(l+r)/2, y:(t+b)/2}];
+    }));
+  };
+  const change = async (toggle, checked) => {
+    await tap('Settings');
+    await reveal(toggle,true);
+    await tap(toggle);
+    await until(toggle+': '+checked,async () => switchState(await ui(),toggle) === String(checked));
+    await tap('Back to Remote');
+  };
+  const near = (a, b, message) => assert(Math.abs(a-b) <= 2,message+': '+a+' and '+b);
+  const start = await places();
+  await capture('placement-default');
+  await change('Flip controls',true);
+  const flipped = await places();
+  await capture('placement-flipped');
+  const middle = start.Up.x;
+  for (const name of names) {
+    near(flipped[name].y,start[name].y,name+' changed rows');
+    // The arrows keep their physical direction.
+    const mirrored = !['Up','Left','Right'].includes(name);
+    near(flipped[name].x,mirrored ? 2*middle-start[name].x : start[name].x,name+' is on the wrong side');
+  }
+  await change('Align remote to the bottom',true);
+  const low = await places();
+  await capture('placement-flipped-bottom');
+  const drop = low.Settings.y-flipped.Settings.y;
+  assert(drop > 0,'The remote did not move down');
+  for (const name of names) {
+    near(low[name].x,flipped[name].x,name+' moved sideways');
+    near(low[name].y-flipped[name].y,drop,name+' moved within the remote');
+  }
+  await change('Flip controls',false);
+  await capture('placement-bottom','Keyboard');
+  await change('Align remote to the bottom',false);
+  assert.deepEqual(await places(),start,'The remote did not return to its place');
+  assert.equal(devices.keys.length,keys,'A placement choice sent a device command');
+  console.log('PASS: controls flip sides, the remote aligns to the bottom, and both turn off again.');
+}
+
 export async function checkFullScreen(context) {
   const {shell, ui, tap, until, pkg, devices, reveal, capture, api} = context;
   const toggle = 'Full screen';

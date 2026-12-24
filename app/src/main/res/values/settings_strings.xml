@@ -63,6 +63,10 @@
     <string name="auto_dim_level_value">%1$d%%</string>
     <string name="auto_dim_level_detail">How bright Lumo stays in a dark room. Drag to preview it here. A phone already set dimmer than this keeps its own brightness.</string>
     <string name="auto_dim_unavailable">Lumo can’t use a light sensor on this phone. Your normal brightness stays in effect.</string>
+    <string name="flip_controls">Flip controls</string>
+    <string name="flip_controls_detail">Swap the left and right sides of the remote. Settings and power move to the left, and volume moves to the right.</string>
+    <string name="align_bottom">Align remote to the bottom</string>
+    <string name="align_bottom_detail">Leave any empty space above the remote, so its buttons are easier to reach with one hand.</string>
     <string name="full_screen">Full screen</string>
     <string name="full_screen_detail">Hide Android’s status and navigation bars in Lumo. Swipe in from the top or bottom to show them briefly.</string>
     <string name="label_apply">Apply</string>

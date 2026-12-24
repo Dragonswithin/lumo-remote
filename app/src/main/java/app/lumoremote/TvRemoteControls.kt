@@ -103,7 +103,7 @@ internal fun TvRemoteControls(
         @Composable { Box(if (pins.editing) Modifier.switchedOff() else Modifier) { PlaybackControls(model) } }
     val columnSpacing = Arrangement.spacedBy(layout.gap)
     if (layout.split) {
-        Row(horizontalArrangement = Arrangement.spacedBy(layout.columnGap)) {
+        SidesRow(horizontalArrangement = Arrangement.spacedBy(layout.columnGap)) {
             Column(Modifier.weight(1f), verticalArrangement = columnSpacing) {
                 source()
                 if (website != null) PageFocusKeys(website.display)
@@ -173,12 +173,12 @@ private fun TvSource(
         }
     var showInputs by remember(model.target, enabled) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        Row(
+        SidesRow(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f).padding(end = 10.dp)) {
+            Box(Modifier.weight(1f)) {
                 InputDisplay(
                     source,
                     website != null || enabled && !model.changingInput && hasInputs,
@@ -263,7 +263,7 @@ private fun EcoModeWarning(model: DeviceRemoteModel) {
 
 @Composable
 private fun MenuKeys(model: DeviceRemoteModel, enabled: Boolean) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    SidesRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((key, label, hold) in
             listOf(
                 Triple("menu", R.string.key_menu, RemoteAction.TV_MENU),
@@ -316,7 +316,7 @@ internal fun KeyboardRow(keyboard: RemoteTyping, enabled: Boolean, onClosed: (()
     }
     if (focused) SettingsNote(stringResource(R.string.keyboard_hint))
     StatusMessage(keyboard.problem?.text().orEmpty())
-    Row(
+    SidesRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

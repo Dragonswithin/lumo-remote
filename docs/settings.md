@@ -235,6 +235,12 @@ you can change how Lumo works on this phone.
 - **True black background** in **Appearance** switches off the scenery and turns the background
   and idle keys pure black (`#000000`). The theme still sets the accent colors. Mute and Screen Off
   still turn red. Turn True black off to bring back your theme’s background.
+- **Flip controls** swaps the left and right sides of the remote. Settings, the key guide and power
+  move to the left, and volume moves to the right. The arrow keys, playback keys, channel keys and
+  your shortcut buttons keep their order.
+- **Align remote to the bottom** puts any empty space above the remote instead of below it, within
+  reach of the hand that holds the phone. The scenery turns upside down to fill that space. A remote
+  that already fills the screen keeps its place. Flip controls and this option both start off.
 - **Auto dim** uses the light sensor to dim Lumo in a dark room. Drag **Dark-room brightness** to
   preview a level from 1% to 30%. It starts at 3%. Lumo keeps a dimmer system setting and leaves
   brightness alone on phones without a light sensor. If you leave during a preview or the phone

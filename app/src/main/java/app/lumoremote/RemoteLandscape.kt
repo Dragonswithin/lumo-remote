@@ -1,5 +1,6 @@
 /**
- * Draws the remote's lake and sky, including the small preview in Appearance. All geometry and
+ * Draws the remote's lake and sky, including the small preview in Appearance. A mirrored scene is
+ * turned upside down, to fill the space above a remote at the bottom of the screen. All geometry and
  * gradient brushes are cached on the UI thread by size and palette. No clock, bitmap, external
  * assets, I/O or persistent state. Plain backgrounds and empty bounds skip the drawing.
  */
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 
 private data class Sky(
@@ -53,7 +55,7 @@ private fun HandsetTheme.sky(): Sky? = when (this) {
 }
 
 @Composable
-internal fun Modifier.remoteLandscape(appearance: RemoteAppearance): Modifier {
+internal fun Modifier.remoteLandscape(appearance: RemoteAppearance, mirrored: Boolean = false): Modifier {
     if (!appearance.scenic) return this
     val theme = appearance.theme
     val base = MaterialTheme.colorScheme.surface
@@ -61,7 +63,9 @@ internal fun Modifier.remoteLandscape(appearance: RemoteAppearance): Modifier {
     return drawWithCache {
         if (size.isEmpty()) return@drawWithCache onDrawBehind {}
         val lake = Lake(size, theme, sky, base)
-        onDrawBehind { lake.draw(this) }
+        onDrawBehind {
+            if (mirrored) scale(1f, -1f) { lake.draw(this) } else lake.draw(this)
+        }
     }
 }
 

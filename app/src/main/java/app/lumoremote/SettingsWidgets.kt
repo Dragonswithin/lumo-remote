@@ -406,6 +406,18 @@ internal fun SettingsDirectory(
                 enabled = !shell.switching,
             )
             PreferenceSwitch(
+                stringResource(R.string.flip_controls),
+                stringResource(R.string.flip_controls_detail),
+                roster.placement.flipped,
+                !shell.switching,
+            ) { shell.setPlacement(roster.placement.copy(flipped = it)) }
+            PreferenceSwitch(
+                stringResource(R.string.align_bottom),
+                stringResource(R.string.align_bottom_detail),
+                roster.placement.bottom,
+                !shell.switching,
+            ) { shell.setPlacement(roster.placement.copy(bottom = it)) }
+            PreferenceSwitch(
                 stringResource(R.string.show_all_devices),
                 stringResource(R.string.show_all_devices_detail),
                 roster.showAllDevices,

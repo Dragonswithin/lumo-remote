@@ -51,7 +51,7 @@ internal fun AppearanceScreen(
         back,
         backLabel = stringResource(R.string.label_settings),
     ) {
-        // Match the physical orientation of the real volume buttons and navigation disc.
+        // Match the physical sides of the real volume buttons, which Flip controls swaps.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             AppearancePreview(current)
         }
@@ -143,7 +143,7 @@ private fun AppearancePreview(appearance: RemoteAppearance) {
         contentAlignment = if (appearance.scenic) Alignment.CenterStart else Alignment.Center,
     ) {
         val diameter = minOf(maxWidth * .34f, 120.dp)
-        Row(
+        SidesRow(
             Modifier.padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(if (appearance.scenic) 6.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically,

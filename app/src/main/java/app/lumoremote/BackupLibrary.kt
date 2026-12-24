@@ -5,8 +5,9 @@
  * recovery blocks archive access until the files can be checked without affecting remote controls.
  *
  * Shortcuts belong to DeviceStore, so ShortcutBackup commits them in a separate atomic write after the
- * archives. Their limits are checked before either archive changes. If that last write fails, loading the
- * same file again adds only what is missing. No archive lock is held while DeviceStore is in use.
+ * archives, followed by PreferenceBackup for the app settings. Shortcut limits are checked before
+ * either archive changes. If a later write fails, loading the same file again adds only what is missing.
+ * No archive lock is held while DeviceStore is in use.
  */
 package app.lumoremote
 
@@ -17,13 +18,15 @@ internal data class BackupInventory(
     val tv: List<SettingsCopy> = emptyList(),
     val bar: List<SettingsCopy> = emptyList(),
     val shortcuts: ShortcutCopy = ShortcutCopy(),
+    val preferences: PreferenceCopy = PreferenceCopy(),
 ) {
     val count get() = tv.size + bar.size
-    val empty get() = count == 0 && shortcuts.empty
+    val empty get() = count == 0 && shortcuts.empty && preferences.empty
 
     fun copies(type: WifiDevice) = if (type == WifiDevice.TV) tv else bar
 
-    fun encode() = encodeBackupFile(mapOf(WifiDevice.TV to tv, WifiDevice.SOUNDBAR to bar), shortcuts)
+    fun encode() =
+        encodeBackupFile(mapOf(WifiDevice.TV to tv, WifiDevice.SOUNDBAR to bar), shortcuts, preferences)
 }
 
 internal data class BackupImport(
@@ -31,8 +34,10 @@ internal data class BackupImport(
     val bars: Int,
     val tvs: Int,
     val shortcuts: ShortcutImport = ShortcutImport(),
+    val preferences: Boolean = false,
 ) {
     val added get() = bars + tvs
+    val changed get() = added > 0 || shortcuts.changed || preferences
 }
 
 internal class BackupLibrary(
@@ -40,6 +45,7 @@ internal class BackupLibrary(
     private val second: SavedFile,
     private val journal: SavedFile,
     private val shortcuts: ShortcutBackup? = null,
+    private val preferences: PreferenceBackup? = null,
 ) {
     private var checked = false
     val tv = SettingsArchive(first, WifiDevice.TV) { recover() }
@@ -47,8 +53,9 @@ internal class BackupLibrary(
 
     fun inventory(): BackupInventory {
         val saved = shortcuts?.copy() ?: ShortcutCopy()
+        val choices = preferences?.copy() ?: PreferenceCopy()
         return synchronized(tv) {
-            synchronized(bar) { BackupInventory(tv.all(), bar.all(), saved) }
+            synchronized(bar) { BackupInventory(tv.all(), bar.all(), saved, choices) }
         }
     }
 
@@ -66,7 +73,8 @@ internal class BackupLibrary(
             }
         }
         val links = shortcuts?.load(incoming.shortcuts) ?: ShortcutImport()
-        return BackupImport(inventory(), bars, tvs, links)
+        val choices = preferences?.load(incoming.preferences) == true
+        return BackupImport(inventory(), bars, tvs, links, choices)
     }
 
     private fun combined(a: ArchiveMerge, b: ArchiveMerge) {

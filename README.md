@@ -23,6 +23,7 @@ The other 229 models in the list are untested. Features can vary by model and fi
 
 Choose a theme in **Settings → Appearance**. Lumo TV is the default. You can also choose
 Aurora, Moonrise, Daylight or Evergreen and use a true black background with any theme.
+For one-handed use, **Settings** can also [flip the controls or align the remote to the bottom](docs/settings.md#phone-preferences).
 
 <p align="center">
   <a href="docs/screenshots/remote.png">
@@ -78,7 +79,7 @@ Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy o
 | --- | --- |
 | [Switch inputs](docs/settings.md#inputs-and-hdmi) | Tap **Current input** to switch. Hold it to rename or hide a port. |
 | [Link a soundbar](docs/settings.md#volume-and-power) | Hold the volume meter and choose **TV**, **Soundbar** or **Both**. |
-| [Add or edit shortcut buttons](docs/apps.md) | Tap the grid at the top left to add. Hold a button to move, rename or remove it. |
+| [Add or edit shortcut buttons](docs/apps.md) | Tap the grid at the top of the remote to add. Hold a button to move, rename or remove it. |
 | [Adjust the picture](docs/settings.md#picture-and-sleep-timer) | Tap **PIC** to pick a mode. Hold it for adjustments. |
 | [Back up settings](docs/backups.md) | Open **Settings** on the device’s remote and select its backups. |
 | [Group devices](docs/settings.md#optional-group-remote) | Turn on **Show All devices remote** in **Settings**. |
