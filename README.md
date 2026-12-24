@@ -11,8 +11,8 @@ Switch to a game console, open Jellyfin or turn down the soundbar from one scree
 
 **[Check your Vizio TV model](https://dragonswithin.github.io/lumo-remote/)** · [Model guide on lumotv.org](https://lumotv.org/remote/compatibility/) · [Model list and sources](docs/tv-models.csv)
 
-**The Vizio M60-D1 is the only TV tested and confirmed with Lumo Remote.**
-The other 220 models in the guide are untested. Features can vary by model and firmware.
+**The Vizio M60-D1 and V555-H1 are confirmed with Lumo Remote.** A tester reported that the V555-H1 works.
+The other 229 models in the list are untested. Features can vary by model and firmware.
 
 **Does Lumo work with your TV?** Open **Settings → Feedback** or **? → Give feedback** to
 [report your model and what worked](docs/settings.md#feedback). You can also report a failed pairing.
