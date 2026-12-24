@@ -67,12 +67,12 @@ internal fun HandsetGuide(features: TvHandsetFeatures?) {
                             GuideItem(R.string.guide_sleep) { RemoteIcon(R.drawable.remote_sleep) }
                         if (features.screen)
                             GuideItem(R.string.guide_screen) { RemoteIcon(R.drawable.remote_screen) }
-                        GuideItem(R.string.guide_tv_shortcut) { ShortcutBadge(ShortcutDestination.TV) }
-                        GuideItem(R.string.guide_cast_shortcut) { ShortcutBadge(ShortcutDestination.CAST) }
-                        GuideItem(R.string.guide_cast_app) { ShortcutBadge(ShortcutDestination.CAST) }
-                        GuideItem(R.string.guide_phone) { ShortcutBadge(ShortcutDestination.PHONE) }
+                        GuideItem(R.string.guide_cast_shortcut) { RemoteIcon(R.drawable.shortcut_cast) }
+                        GuideItem(R.string.guide_cast_app) { RemoteIcon(R.drawable.shortcut_cast) }
                     } else SettingsNote(stringResource(R.string.guide_soundbar))
-                    GuideItem(R.string.guide_apps) { RemoteIcon(R.drawable.remote_apps) }
+                    GuideItem(if (features != null) R.string.guide_shortcuts else R.string.guide_apps) {
+                        RemoteIcon(R.drawable.remote_apps)
+                    }
                     GuideItem(R.string.guide_settings) { RemoteIcon(R.drawable.remote_settings) }
                 }
             }

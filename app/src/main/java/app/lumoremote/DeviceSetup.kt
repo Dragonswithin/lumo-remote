@@ -310,6 +310,7 @@ internal class DeviceSetup(
                     .apply {
                         recordTvTerms(terms)
                         if (optBoolean(TV_TERMS_PENDING)) startHomeInput(inputs)
+                        if (previous == null) startWithTvAppsOff()
                     }
             }
         }

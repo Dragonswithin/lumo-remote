@@ -39,13 +39,13 @@ On either backup page, tap **Save copies to a file** and choose a location in An
 such as a cloud folder. One file holds:
 
 - every saved TV and soundbar copy, including input names
-- your shortcuts from **Apps → Shortcuts**, with their web addresses
+- your **Shortcuts**, with their web addresses
 - each TV’s pinned buttons, in order
 - each Jellyfin server’s addresses, including extra TV addresses
 
 It never holds pairing codes, passwords or API keys. The counts show all three kinds even if there are none.
 Lumo leaves out a shortcut whose address it can’t use, such as one with `http://` or a password in it, and
-says how many. Fix it under **Apps → Shortcuts → Edit**, then save the file again.
+says how many. Fix it with the pencil under **Shortcuts**, then save the file again.
 Files saved by version 1.3.1 or earlier hold TV and soundbar copies only.
 
 The file operation can finish while a remote reconnects. Check its result on either backup page.
@@ -63,7 +63,7 @@ or load the file again after pairing another one. If you haven’t changed a TV�
 saved order. Otherwise the missing ones go at the end.
 
 Jellyfin shortcuts return without their API key. They open on the TV right away. For playback controls, open
-**Apps → Shortcuts → Edit** and enter the key again.
+**Shortcuts**, tap the pencil and enter the key again.
 
 ## Restore a copy
 

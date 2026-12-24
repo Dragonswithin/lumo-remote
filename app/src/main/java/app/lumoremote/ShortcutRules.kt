@@ -130,11 +130,12 @@ internal fun ShortcutList.withoutShortcut(id: String) =
     ShortcutList(pins.filterNot { it.app == id }, custom.filterNot { it.id == id })
 
 /**
- * Apps manages every saved pin. The handset shows only usable destinations, which leaves out
- * Cast an app on a phone whose Android version cannot offer it.
+ * The Shortcuts page manages every saved pin. The handset shows only usable destinations, which
+ * leaves out Cast an app on a phone whose Android version cannot offer it. Each pin keeps its
+ * index in the saved list, so an edit reaches the right one while others are hidden.
  */
-internal fun ShortcutList.remotePins(tvReady: Boolean, appCast: Boolean = true): List<PinnedShortcut> =
-    pins.filter { pin ->
+internal fun ShortcutList.remotePins(tvReady: Boolean, appCast: Boolean = true): List<IndexedValue<PinnedShortcut>> =
+    pins.withIndex().filter { (_, pin) ->
         val shortcut = custom.find { it.id == pin.app }
         when (shortcut?.opens) {
             null -> tvReady && (appCast || pin.app != CAST_APP_ID)
@@ -145,9 +146,13 @@ internal fun ShortcutList.remotePins(tvReady: Boolean, appCast: Boolean = true):
         }
     }
 
-internal fun ShortcutList.moved(from: Int, to: Int): ShortcutList {
-    if (from !in pins.indices || to !in pins.indices || from == to) return this
-    return copy(pins = pins.toMutableList().apply { add(to, removeAt(from)) })
+/** Puts the visible pins, given by saved index, in a new [order]. Hidden pins keep their places. */
+internal fun ShortcutList.reordered(order: List<Int>): ShortcutList {
+    if (order.distinct().size != order.size || order.any { it !in pins.indices }) return this
+    val places = order.sorted()
+    val updated = pins.toMutableList()
+    order.forEachIndexed { i, from -> updated[places[i]] = pins[from] }
+    return copy(pins = updated)
 }
 
 internal fun ShortcutList.toggled(id: String, label: String) =

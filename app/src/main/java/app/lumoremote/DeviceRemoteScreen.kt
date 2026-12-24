@@ -5,8 +5,10 @@
  */
 package app.lumoremote
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -35,6 +37,7 @@ import kotlin.math.abs
 internal fun DeviceRemoteScreen(
     roster: DeviceRoster,
     model: DeviceRemoteModel,
+    pins: RemotePinsModel,
     samsung: SamsungRemoteModel,
     shell: RemoteShellModel,
     navigate: (String) -> Unit,
@@ -44,6 +47,7 @@ internal fun DeviceRemoteScreen(
     val selected = roster.current
     val all = roster.selected == "all" && roster.groupAvailable
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    BackHandler(enabled = pins.editing) { pins.finishEditing() }
     val swipe =
         Modifier.pointerInput(roster.selected, roster.devices, rtl) {
             var dx = 0f
@@ -69,7 +73,7 @@ internal fun DeviceRemoteScreen(
             else stringResource(R.string.app_name)
     CompositionLocalProvider(LocalRemoteNavigation provides navigate) {
         PageFrame(remote = true) {
-            BoxWithConstraints(Modifier.fillMaxSize().then(swipe)) {
+            BoxWithConstraints(Modifier.fillMaxSize().then(if (pins.editing) Modifier.finishOnTap(pins) else swipe)) {
                 val layout =
                     HandsetLayout(
                         maxWidth,
@@ -88,6 +92,7 @@ internal fun DeviceRemoteScreen(
                 ) {
                     RemoteHeader(title, roster, shell, model)
                     StatusMessage(shell.message)
+                    StatusMessage(pins.message)
                     StatusMessage(if (selected?.smartCast == false) samsung.message else model.message)
                     when {
                         shell.switching -> Text(stringResource(R.string.label_switching_remote))
@@ -105,6 +110,7 @@ internal fun DeviceRemoteScreen(
                         selected.kind == "tv" -> {
                             TvRemoteControls(
                                 model,
+                                pins,
                                 selected,
                                 shell,
                                 checkNotNull(selected.volume),
@@ -118,9 +124,27 @@ internal fun DeviceRemoteScreen(
                         else -> SoundbarControls(model, navigate)
                     }
                 }
+                UndoRemove(pins, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
+}
+
+/** A tap anywhere but on a button ends editing, as on a phone's home screen. */
+private fun Modifier.finishOnTap(pins: RemotePinsModel) =
+    pointerInput(pins) { detectTapGestures { pins.finishEditing() } }
+
+@Composable
+private fun UndoRemove(pins: RemotePinsModel, modifier: Modifier) {
+    val removed = pins.removed ?: return
+    val host = remember { SnackbarHostState() }
+    val text = stringResource(R.string.pin_removed, removed.pin.label)
+    val undo = stringResource(R.string.pin_undo)
+    LaunchedEffect(removed) {
+        val result = host.showSnackbar(text, undo, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) pins.undoRemove() else pins.forgetRemoved()
+    }
+    SnackbarHost(host, modifier)
 }
 
 @Composable
@@ -151,7 +175,9 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
             IconButton(onClick = { navigate("apps") }, enabled = !shell.switching) {
                 Icon(
                     painterResource(R.drawable.remote_apps),
-                    stringResource(R.string.shortcut_apps),
+                    stringResource(
+                        if (device?.smartCast == false) R.string.shortcut_apps else R.string.label_shortcuts
+                    ),
                     tint = litInk,
                 )
             }

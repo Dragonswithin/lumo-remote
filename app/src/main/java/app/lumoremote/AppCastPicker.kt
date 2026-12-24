@@ -72,7 +72,7 @@ internal fun AppCastPanel() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ShortcutBadge(ShortcutDestination.CAST)
+        ShortcutBadge(ShortcutKind.CAST)
         if (request != null) {
             val detail = if (request.receiving) R.string.cast_app_active else R.string.cast_app_connecting
             Text(stringResource(detail), Modifier.weight(1f), color = keyInk)

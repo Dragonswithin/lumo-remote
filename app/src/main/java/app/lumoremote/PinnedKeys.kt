@@ -1,20 +1,26 @@
 /**
- * Lays out every available pin in the remote's scrolling content on the UI thread. Filtering
- * leaves saved pins untouched. The remote model handles launches and failures on its workers.
+ * Presents the shortcut buttons on the remote, their name dialog and the box that offers the first
+ * shortcut, on the UI thread. Filtering leaves saved pins untouched. PinGrid places and drags the
+ * buttons, RemotePinsModel saves edits and the remote model launches apps on its workers.
  */
 package app.lumoremote
 
 import android.os.Build
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -64,44 +70,140 @@ private fun pinColumns(pins: List<PinnedShortcut>, width: Dp): Int {
 
 @Composable
 internal fun PinnedKeys(
+    pins: RemotePinsModel,
     model: DeviceRemoteModel,
+    tv: RemoteDevice,
     state: TvState?,
     tvReady: Boolean,
     web: WebsiteActions,
     website: TvPageControls?,
 ) {
-    val pins = remember(model.buttons, tvReady) {
-        model.buttons.remotePins(tvReady, appCastAvailable(Build.VERSION.SDK_INT))
-    }
-    if (pins.isEmpty()) {
-        if (!tvReady || model.buttons.pins.isNotEmpty()) return
-        val navigate = LocalRemoteNavigation.current
-        TextButton(onClick = { navigate("apps") }) { Text(stringResource(R.string.label_pin_apps)) }
+    if (!pins.loaded) return
+    val appCast = appCastAvailable(Build.VERSION.SDK_INT)
+    val shown = remember(pins.buttons, tvReady) { pins.buttons.remotePins(tvReady, appCast) }
+    if (shown.isEmpty()) {
+        LaunchedEffect(Unit) { pins.finishEditing() }
+        // An allowed TV's buttons only wait for the TV to answer, so the remote isn't empty for good.
+        val waiting = tv.appsAllowed && pins.buttons.remotePins(true, appCast).isNotEmpty()
+        if (!waiting && pins.offerAdd) AddShortcutOffer(pins)
         return
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = pinColumns(pins, maxWidth)
-        val rows = remember(pins, columns) { pins.chunked(columns) }
-        Column(verticalArrangement = Arrangement.spacedBy(pinGap)) {
-            for (row in rows) {
-                Row(
-                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(pinGap),
+    val navigate = LocalRemoteNavigation.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(pinGap)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val labels = shown.map { it.value }
+            // Dragging can't change the number of columns, because it only reorders the same labels.
+            PinGrid(pins, shown, pinColumns(labels, maxWidth), pinGap) { pin, modifier ->
+                val casting = website?.shortcut == pin.app
+                PinKey(
+                    pin,
+                    pins,
+                    model,
+                    casting || website == null && state?.app == pin.app,
+                    modifier,
                 ) {
-                    for (pin in row) {
-                        val casting = website?.shortcut == pin.app
-                        PinKey(
-                            pin,
-                            model,
-                            casting || website == null && state?.app == pin.app,
-                            Modifier.weight(1f).fillMaxHeight(),
-                        ) {
-                            if (casting) website.options() else model.openApp(pin.app, web)
-                        }
+                    when {
+                        pins.editing -> Unit
+                        casting -> website.options()
+                        else -> model.openApp(pin, pins.buttons, web)
                     }
                 }
             }
         }
+        if (pins.editing) AddShortcutButton(Modifier.fillMaxWidth()) { navigate("apps") }
+        else if (pins.hint) SettingsNote(stringResource(R.string.pins_hint))
+    }
+    pins.renaming?.let { RenamePin(pins, it) }
+}
+
+@Composable
+private fun AddShortcutButton(modifier: Modifier, open: () -> Unit) {
+    ConsoleButton(open, modifier.heightIn(min = 48.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RemoteIcon(R.drawable.shortcut_add, litInk, 18.dp)
+            KeyLabel(stringResource(R.string.label_add_shortcut), color = litInk)
+        }
+    }
+}
+
+/** Removing the box first shows where shortcuts can still be added. */
+@Composable
+private fun AddShortcutOffer(pins: RemotePinsModel) {
+    val navigate = LocalRemoteNavigation.current
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    if (!leaving) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AddShortcutButton(Modifier.weight(1f)) { navigate("apps") }
+            IconButton(onClick = { leaving = true }) {
+                Icon(
+                    painterResource(R.drawable.remote_close),
+                    stringResource(R.string.add_box_remove),
+                    Modifier.size(18.dp),
+                )
+            }
+        }
+        return
+    }
+    SettingsPanel {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            RemoteIcon(R.drawable.remote_apps, litInk)
+            StatusMessage(stringResource(R.string.add_box_where), Modifier.weight(1f))
+        }
+        Row(Modifier.align(Alignment.End)) {
+            TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.add_box_keep)) }
+            TextButton(onClick = pins::hideAdd) { Text(stringResource(R.string.add_box_confirm)) }
+        }
+    }
+}
+
+@Composable
+private fun RenamePin(pins: RemotePinsModel, index: Int) {
+    val pin = pins.buttons.pins.getOrNull(index) ?: return
+    val navigate = LocalRemoteNavigation.current
+    val custom = pins.buttons.custom.find { it.id == pin.app }
+    AlertDialog(
+        onDismissRequest = pins::closeName,
+        title = { Text(stringResource(R.string.edit_name, pin.label)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    pins.label,
+                    pins::label,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.label_name_on_remote)) },
+                    isError = pins.labelError != null,
+                )
+                pins.labelError?.let { StatusMessage(it.text()) }
+                if (custom != null)
+                    TextButton(
+                        onClick = {
+                            pins.closeName()
+                            navigate(if (custom.jellyfin) "jellyfin/edit/${custom.id}" else "apps/edit/${custom.id}")
+                        }
+                    ) {
+                        Text(stringResource(R.string.edit_shortcut))
+                    }
+            }
+        },
+        confirmButton = { TextButton(onClick = pins::saveName) { Text(stringResource(R.string.label_save)) } },
+        dismissButton = { TextButton(onClick = pins::closeName) { Text(stringResource(R.string.label_cancel)) } },
+    )
+}
+
+/** Covers the input display while the buttons are edited, so nothing below it moves. */
+@Composable
+internal fun PinEditBar(pins: RemotePinsModel, modifier: Modifier) {
+    Row(
+        // The keys behind this bar must not receive a tap that misses Done.
+        modifier.pointerInput(Unit) { detectTapGestures {} },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsNote(stringResource(R.string.pins_drag))
+        Button(onClick = pins::finishEditing) { Text(stringResource(R.string.label_done)) }
     }
 }
 
@@ -140,20 +242,22 @@ private fun Modifier.pinIcon(label: String, opening: Boolean): Modifier {
 @Composable
 private fun PinKey(
     pin: PinnedShortcut,
+    pins: RemotePinsModel,
     model: DeviceRemoteModel,
     active: Boolean,
     modifier: Modifier,
     click: () -> Unit,
 ) {
-    val custom = model.buttons.custom.find { it.id == pin.app }
-    val destination = model.buttons.destination(pin.app)
+    val custom = pins.buttons.custom.find { it.id == pin.app }
+    val destination = pins.buttons.destination(pin.app)
     val onPhone = destination == ShortcutDestination.PHONE
     val opening = model.launching == pin.app
     ConsoleButton(
         click,
-        modifier.heightIn(min = 48.dp).shortTapOnly().semantics { if (!onPhone) selected = active },
+        modifier.heightIn(min = 48.dp).semantics { if (!onPhone) selected = active },
         onPhone || model.launching == null,
-        description = model.buttons.openLabel(pin.app, pin.label).text(),
+        description = pins.buttons.openLabel(pin.app, pin.label).text() + ", " +
+            stringResource(pins.kind(pin.app).title),
         fill = if (active) litFill else keyFill,
     ) {
         Row(Modifier.pinContent().padding(pinPadding), verticalAlignment = Alignment.CenterVertically) {
@@ -168,6 +272,7 @@ private fun PinKey(
                 StatusMessage(stringResource(R.string.label_opening), Modifier.weight(1f))
             else KeyLabel(pin.label, Modifier.weight(1f, fill = active).clearAndSetSemantics {})
         }
-        ShortcutBadge(destination, Modifier.align(Alignment.TopEnd).padding(1.dp))
+        if (!pins.editing)
+            ShortcutBadge(pins.kind(pin.app), Modifier.align(Alignment.TopEnd).padding(1.dp))
     }
 }

@@ -81,11 +81,16 @@ class CatalogCacheTest {
         )
 
     @Test
-    fun everyBuiltInCommandIsLocalUniqueSearchableAndRecognizable() {
+    fun everyBuiltInCommandIsLocalUniqueListedAndRecognizable() {
         val catalog = catalog()
         val apps = catalog.apps()
         assertEquals(167, apps.size)
-        val search = AppSearch(catalog.list().apps, ShortcutList(emptyList(), emptyList()))
+        val listed = catalog.list().apps
+        val installed = listed.filter { it.installed }
+        assertEquals(listOf("Apple TV+", "Netflix", "YouTube", "YouTube TV"), installed.map { it.name })
+        val webApps = webAppCategories(listed).values.flatten()
+        assertEquals(listed.toSet() + jellyfinListing, installed.toSet() + webApps)
+        assertEquals(listed.size + 1, installed.size + webApps.size)
         for ((id, app) in apps) {
             assertTrue(id.all(Char::isDigit))
             assertTrue(app.payload.appId.all(Char::isDigit))
@@ -93,7 +98,7 @@ class CatalogCacheTest {
             assertNull(app.icon)
             assertNotNull(categoryById[id])
             assertEquals(id, identifyApp(app.payload.toWire(), apps))
-            assertTrue(search.results(app.name).tv.any { it.id == id })
+            assertTrue(listed.any { it.id == id && it.name == app.name })
         }
         assertEquals(0, fetches)
     }

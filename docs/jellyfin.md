@@ -8,7 +8,7 @@ pause, stop and seeking on the remote.
 
 ## Open Jellyfin with the TV keys
 
-1. Select the TV and open **Apps → Shortcuts → Add shortcut**.
+1. Select the TV, tap the grid on its remote and open **Add shortcut**.
 2. Choose **TV web page**. Enter a name and your Jellyfin Web address, including `/web/`.
 3. Choose **Pin to Remote** if you want a button, then tap **Save shortcut**.
    Open the shortcut and [sign in on the TV](#sign-in-on-the-tv).
@@ -17,7 +17,7 @@ If you want playback controls from the start, follow the next section. You only 
 
 ## Connect playback controls
 
-Open **Apps → Streaming services → Jellyfin** and give the shortcut a name.
+Open **Add shortcut → Web apps → Streaming services → Jellyfin** and give the shortcut a name.
 The two address fields have different jobs. Use your own server in place of the examples.
 
 | Field | Example | What it opens |
@@ -50,7 +50,7 @@ Start a video. Once Jellyfin reports playback on that TV, Lumo shows the title a
 Drag the slider to jump to a scene. If the player was paused, it stays paused. **Stop** ends the video.
 Switching inputs clears the playback panel.
 
-If several servers share the same TV page, open the intended server from **Apps**. Lumo waits for a
+If several servers share the same TV page, open the intended server from **Shortcuts**. Lumo waits for a
 confirmed player before sending playback commands. You can choose **Use TV keys** instead. With
 TV keys selected, **Stop** sends the TV’s Back command.
 
@@ -72,12 +72,12 @@ addresses stay inactive until you assign them to the right TV.
 
 ## Change or disconnect a server
 
-Open **Apps → Shortcuts → Edit** for the Jellyfin shortcut. Leave **API key** blank to keep the
+Open **Shortcuts** and tap the pencil beside the Jellyfin shortcut. Leave **API key** blank to keep the
 existing key for the same server address. Choose **Add Jellyfin server** to make a separate shortcut
 for another server.
 
 A [settings file](backups.md#keep-copies-outside-lumo) keeps the server’s addresses but never its key. After
-loading one, open **Edit** and enter the key again. Until then the shortcut opens Jellyfin like any TV web page.
+loading one, tap the pencil and enter the key again. Until then the shortcut opens Jellyfin like any TV web page.
 
 **Remove server from this phone** deletes the shortcut and saved key from Lumo. To invalidate the key
 on the server, revoke it in Jellyfin’s **Dashboard → API Keys**.

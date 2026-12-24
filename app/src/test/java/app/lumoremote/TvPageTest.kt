@@ -31,7 +31,7 @@ class TvPageTest {
         assertTrue(launchable(emptyMap(), state).isEmpty())
         assertNull(stored.phoneUrl(link.id))
         assertTrue(stored.remotePins(false).isEmpty())
-        assertEquals(listOf(pin), stored.remotePins(true))
+        assertEquals(listOf(pin), stored.remotePins(true).map { it.value })
         assertEquals(guidance(R.string.cast_name, pin.label), stored.openLabel(pin.app, pin.label))
         assertEquals(link.url, TvPage.from(stored, link.id).address)
     }
@@ -52,7 +52,7 @@ class TvPageTest {
         assertTrue(saved.custom.single().jellyfin)
         assertFalse(saved.custom.single().canCast)
         assertThrows(IllegalArgumentException::class.java) { TvPage.from(saved, site.id) }
-        assertEquals(listOf(pin), saved.remotePins(true))
+        assertEquals(listOf(pin), saved.remotePins(true).map { it.value })
         assertEquals(guidance(R.string.launch_on_tv, pin.label), saved.openLabel(pin.app, pin.label))
         assertEquals(site.url, launchable(emptyMap(), state)[site.id]?.payload?.message)
         assertEquals(before, state.toString())
@@ -65,7 +65,7 @@ class TvPageTest {
         val edited = saved.editShortcut(link.copy(opens = "tv"), false)
         assertFalse(edited.custom.single().canCast)
         assertThrows(IllegalArgumentException::class.java) { TvPage.from(edited, link.id) }
-        assertEquals(listOf(pin), edited.remotePins(true))
+        assertEquals(listOf(pin), edited.remotePins(true).map { it.value })
         assertEquals(guidance(R.string.launch_on_tv, pin.label), edited.openLabel(pin.app, pin.label))
         val state = json()
         saveShortcuts(state, edited, emptySet())

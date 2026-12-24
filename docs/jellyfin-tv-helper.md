@@ -64,6 +64,6 @@ Keep the scheme, hostname, port and any prefix before `/web/`. Replace everythin
 | Optional API address for the phone | `https://media.example.org/jellyfin` |
 
 1. Open **your server’s helper address** in a private window. Expect Jellyfin’s sign-in or server selection screen. A 404 usually means the file is in the wrong directory. For a blank page, check the regular player and whether the reverse proxy permits it to load in a frame on the same site.
-2. In Lumo, open **Apps → Shortcuts → Edit** for the shortcut. Replace the TV web address with the helper address on your server. Leave the phone’s API address unchanged. Save and open the shortcut on the TV.
+2. In Lumo, open **Shortcuts** and tap the pencil beside the shortcut. Replace the TV web address with the helper address on your server. Leave the phone’s API address unchanged. Save and open the shortcut on the TV.
 3. If the TV shows a code, open **Settings → Quick Connect** in a Jellyfin client where you’re already signed in. Enter the TV’s code there. If Quick Connect is unavailable, sign in normally. See [Jellyfin Quick Connect](https://jellyfin.org/docs/general/server/quick-connect/).
 4. Use the arrows and **OK** to navigate. If you want to switch back, restore your normal Jellyfin Web address in the shortcut. If you copied the file into the web directory, check the helper address again after upgrades.

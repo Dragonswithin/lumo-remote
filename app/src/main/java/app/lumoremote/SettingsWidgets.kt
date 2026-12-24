@@ -37,13 +37,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.roundToInt
 
+internal val panelShape = RoundedCornerShape(16.dp)
+
 @Composable
 internal fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth()
-            .background(panelFill, shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .background(panelFill, panelShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, panelShape)
             .padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
         content = content,

@@ -109,11 +109,24 @@ class ShortcutRulesTest {
                 PinnedShortcut(tv.id, "TV page"),
             )
         val saved = ShortcutList(pins, listOf(phone, tv, server))
-        assertEquals(listOf(pins[1], pins[3]), saved.remotePins(false))
+        assertEquals(listOf(pins[1], pins[3]), saved.remotePins(false).map { it.value })
         assertEquals(pins, saved.pins)
-        assertEquals(pins, saved.remotePins(true))
+        assertEquals(pins, saved.remotePins(true).map { it.value })
         assertTrue(saved.copy(pins = pins.take(1)).remotePins(false).isEmpty())
         assertTrue(blank.remotePins(true).isEmpty())
+    }
+
+    @Test
+    fun reorderingVisiblePinsLeavesHiddenOnesInPlace() {
+        val phone = listOf("one", "two", "three").map { site.copy(id = it) }
+        val pins = listOf("44", "one", "34", "two", "three").map { PinnedShortcut(it, it) }
+        val saved = ShortcutList(pins, phone)
+        val visible = saved.remotePins(false).map { it.index }
+        assertEquals(listOf(1, 3, 4), visible)
+        val moved = saved.reordered(listOf(4, 1, 3))
+        assertEquals(listOf("44", "three", "34", "one", "two"), moved.pins.map { it.app })
+        assertEquals(phone, moved.custom)
+        assertEquals(saved, saved.reordered(visible))
     }
 
     @Test
@@ -213,17 +226,17 @@ class ShortcutRulesTest {
     }
 
     @Test
-    fun supportsFullListsAndMoveBoundariesWithoutLosingOrder() {
+    fun supportsFullListsAndNewOrdersWithoutLosingPins() {
         val slots = (1..100).map { PinnedShortcut(it.toString(), "Item $it") }
         val full = ShortcutList(slots, (1..50).map { site.copy(id = "entry-$it") })
         assertNull(full.limitError())
         assertNotNull(full.copy(pins = slots + slots.first()).limitError())
         assertNotNull(full.copy(custom = full.custom + site).limitError())
-        val changed = full.moved(0, 99)
+        val changed = full.reordered((1..99) + 0)
         assertEquals(slots.first(), changed.pins.last())
-        assertEquals(full, changed.moved(99, 0))
-        assertEquals(full, full.moved(-1, 2))
-        assertEquals(full, full.moved(1, 100))
+        assertEquals(full, changed.reordered(listOf(99) + (0..98)))
+        assertEquals(full, full.reordered(listOf(1, 100)))
+        assertEquals(full, full.reordered(listOf(1, 1)))
         assertEquals(2, pinKeys(listOf(slots.first(), slots.first())).distinct().size)
         val saved = json()
         saveShortcuts(saved, changed, slots.map { it.app }.toSet())

@@ -58,10 +58,10 @@ Apps on the TV have their own privacy settings. See [Lumo’s privacy policy](..
 ### Review SmartCast terms on a TV
 
 If the TV says its terms are pending, Lumo pauses TV apps, TV web pages and your custom Home app.
-It keeps your pins in **Apps → On the Remote** and restores them in order when the TV is ready.
+It lists your hidden pins under **Shortcuts** and restores them in order when the TV is ready.
 Phone links, HDMI, volume and your other TVs still work.
 
-1. In setup or **Apps**, tap **Review terms on TV**.
+1. In setup or **Shortcuts → Add shortcut**, tap **Review terms on TV**.
 2. Tap **Show SmartCast**. When it loads, tap **Menu**, then use the arrows and **OK** to choose
    **Network** on the TV. Review the terms and privacy choices there. You decide what to accept.
 3. Tap **Check again**. When the TV confirms acceptance and **Allow TV apps in Lumo** is on,

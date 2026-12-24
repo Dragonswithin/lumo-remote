@@ -44,6 +44,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private val shell by lazy { ViewModelProvider(this)[RemoteShellModel::class.java] }
     private val remote by lazy { ViewModelProvider(this)[DeviceRemoteModel::class.java] }
+    private val pins by lazy { ViewModelProvider(this)[RemotePinsModel::class.java] }
     private val samsung by lazy { ViewModelProvider(this)[SamsungRemoteModel::class.java] }
     private val feedback by lazy { ViewModelProvider(this)[FeedbackModel::class.java] }
     private val setup by lazy { ViewModelProvider(this)[SetupModel::class.java] }
@@ -158,7 +159,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleShortcut(intent: Intent) {
         when (intent.action?.removePrefix("app.lumoremote.shortcut.")) {
-            "apps" -> route = "apps"
+            "apps" -> {
+                apps.start()
+                route = "apps"
+            }
             "controls" -> route = "monitor"
             "devices" -> route = "welcome"
         }
@@ -307,7 +311,20 @@ class MainActivity : ComponentActivity() {
             ready = false
             route = to
             load()
-        } else route = to
+        } else {
+            if (route == "remote") apps.castReviewed()
+            // The remote's grid opens the first page, or the editor for one of its buttons.
+            if (route == "remote" && to.substringBefore('/') in setOf("apps", "jellyfin"))
+                apps.start(to.substringAfter("apps/edit/", ""))
+            route = to.takeUnless { it.startsWith("apps/") } ?: "apps"
+        }
+    }
+
+    /** Cast settings opened from Add shortcut return there. */
+    private fun leaveMenu(to: String) {
+        val back = to == "remote" && apps.reviewingCast
+        apps.castReviewed()
+        navigate(if (back) "apps" else to)
     }
 
     @Composable
@@ -384,6 +401,10 @@ class MainActivity : ComponentActivity() {
                 val current = shell.roster?.current
                 if (tv && current?.id == id && current.appsAllowed && lanAllowed) {
                     when {
+                        shell.castReading(current)?.allowed == false -> {
+                            navigate("apps")
+                            apps.show(AppsPage.ADD)
+                        }
                         AppCastService.state.session != null || shortcut == CAST_APP_ID && casting != null ->
                             Toast.makeText(this, R.string.cast_app_busy, Toast.LENGTH_SHORT).show()
                         shortcut == CAST_APP_ID -> picker.open(current)
@@ -411,6 +432,7 @@ class MainActivity : ComponentActivity() {
                 remote.enter(id, row?.kind.orEmpty(), row?.volume, powerOnly = !fullRemote)
             else remote.leave()
             if (inForeground && samsungPage && lanAllowed) samsung.enter(id) else samsung.leave()
+            if (inForeground && fullRemote && lanAllowed && tv) pins.enter(id) else pins.leave()
         }
         // Retain editor state during the power check on resume, until the route or device changes.
         val settings =
@@ -666,7 +688,7 @@ class MainActivity : ComponentActivity() {
                     if (inForeground) menu.enter(id, row.kind, route)
                 }
                 positions.SaveableStateProvider("menu") {
-                    MenuSettingsScreen(menu, roster.label(row), ::navigate, row, shell::updateTerms) {
+                    MenuSettingsScreen(menu, roster.label(row), ::leaveMenu, row, shell::updateTerms) {
                         openPhone(GOOGLE_POLICY_URL)
                     }
                 }
@@ -683,7 +705,7 @@ class MainActivity : ComponentActivity() {
                     { level, preview -> dimmer?.show(level, preview) },
                     ::navigate,
                 )
-            else -> DeviceRemoteScreen(roster, remote, samsung, shell, ::navigate, web, website)
+            else -> DeviceRemoteScreen(roster, remote, pins, samsung, shell, ::navigate, web, website)
         }
     }
 

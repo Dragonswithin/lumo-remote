@@ -96,9 +96,6 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     var barOffline by mutableStateOf(false)
         private set
 
-    var buttons by mutableStateOf(ShortcutList(emptyList(), emptyList()))
-        private set
-
     val sleep = HandsetOption()
     val mode = HandsetOption()
     private val blank = HandsetOption()
@@ -185,7 +182,6 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         if (powerOnly) return
         if (device == "tv") {
             panel = RemoteMonitor.volumePanel(getApplication()).attach(id, checkNotNull(volumeRoute), levels)
-            run(RemoteWorker.READ, { shortcuts() }) { buttons = it }
         } else if (device == "soundbar") loadOptions()
         refresh()
     }
@@ -208,7 +204,6 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         bar = null
         readingBarInputs = false
         barOffline = false
-        buttons = ShortcutList(emptyList(), emptyList())
         mode.clear()
         sleep.clear()
         blank.clear()
@@ -801,11 +796,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         )
     }
 
-    fun openApp(id: String, web: WebsiteActions) {
-        if (!web.open(buttons, id) && !tvControlsLocked) {
-            val name = buttons.pins.find { it.app == id }?.label ?: return
+    fun openApp(pin: PinnedShortcut, buttons: ShortcutList, web: WebsiteActions) {
+        if (!web.open(buttons, pin.app) && !tvControlsLocked) {
             usedRemote()
-            launchApp(target, id, name, ::refresh, diagnostics)
+            launchApp(target, pin.app, pin.label, ::refresh, diagnostics)
         }
     }
 }

@@ -1,9 +1,9 @@
 /**
  * Resolves remote changes from the current selection on the main thread. Workers load and save
- * DeviceStore pairing and handset preferences. TV shortcuts
- * respect the local switch and wait for a terms check. Missing firmware support retains the last
- * known state. An unreachable remote or linked volume soundbar gets a foreground address
- * check. The shell reports storage errors.
+ * DeviceStore pairing and handset preferences. TV shortcuts respect the local switch and wait for
+ * a terms check. Missing firmware support retains the last known state. The same check reads the
+ * TV's Google privacy opt-in, which casting needs. An unreachable remote or linked volume soundbar
+ * gets a foreground address check. The shell reports storage errors.
  */
 package app.lumoremote
 
@@ -20,25 +20,34 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
 
     private var termsRequest = 0
     private var checkedTv by mutableStateOf<String?>(null)
+    private var castRead by mutableStateOf<CastReading?>(null)
 
     fun appsAvailable(tv: RemoteDevice) = checkedTv == tv.id && tv.appsAllowed
+
+    /** Null until this TV has answered, so a page never reports a choice it hasn't read. */
+    fun castReading(tv: RemoteDevice) = castRead?.takeIf { it.tv == tv.id }
 
     fun checkTerms(tvId: String) {
         val ticket = ++termsRequest
         run(
             RemoteWorker.READ,
             {
-                tvApps.check(tvId)
+                val terms = tvApps.check(tvId)
+                val cast = runCatching { CastReading(tvId, castSetup(tvId, terms).googleOptIn) }.getOrNull()
                 val current = roster()
                 val tv = current.activeTv
-                if (tv?.id == tvId && !tv.appsAllowed && tv.homeInput == null) {
+                val seen = if (tv?.id == tvId && !tv.appsAllowed && tv.homeInput == null) {
                     runCatching { tvHome.inputs(tvId) }
                     roster()
                 } else current
+                seen to cast
             },
             { if (ticket == termsRequest) message = display(it.userMessage()) },
-        ) { saved ->
-            if (ticket == termsRequest && roster?.activeTv?.id == tvId) updateTerms(saved)
+        ) { (saved, cast) ->
+            if (ticket == termsRequest && roster?.activeTv?.id == tvId) {
+                if (cast != null) castRead = cast
+                updateTerms(saved)
+            }
         }
     }
 
@@ -81,6 +90,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         if (saved.selected != roster?.selected || saved.groupTarget != roster?.groupTarget) {
             termsRequest++
             checkedTv = null
+            castRead = null
         }
         roster = saved
         for (row in listOfNotNull(saved.current, saved.volumeBar)) {
@@ -212,6 +222,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
         super.leave()
         identified.clear()
         checkedTv = null
+        castRead = null
         switching = false
     }
 }

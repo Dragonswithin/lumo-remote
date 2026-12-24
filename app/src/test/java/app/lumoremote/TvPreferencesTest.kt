@@ -45,7 +45,7 @@ class TvPreferencesTest {
         val buttons = shortcuts(open().snapshot())
         assertEquals(ShortcutList(expectedPins, emptyList()), buttons)
         assertTrue(buttons.remotePins(false).isEmpty())
-        assertEquals(expectedPins, buttons.remotePins(true))
+        assertEquals(expectedPins, buttons.remotePins(true).map { it.value })
         assertTrue(buttons.pins.all { buttons.destination(it.app) == ShortcutDestination.TV })
     }
 

@@ -2,42 +2,74 @@
 
 [Back to Lumo Remote](../README.md) · [Remote controls](settings.md) · [Jellyfin](jellyfin.md) · [Casting](casting.md)
 
-Select a TV and tap the **grid** at the top left of the remote. It opens **Apps** even when you
-haven’t pinned anything yet. Each TV has its own buttons, labels, order and Home choice.
+Select a TV and tap the **grid** at the top left of the remote. It opens **Shortcuts**, with the
+websites and servers you saved. **Add shortcut** is where you find TV apps and everything else.
+Each TV has its own buttons, labels, order and Home choice.
 
-If you haven’t saved a pin list for a TV, its remote starts with **YouTube**, **Prime Video**,
-**Netflix** and **Tubi**, in that order. Lumo keeps your saved choices, even if you’ve unpinned
-every app. [Jellyfin](jellyfin.md) is optional and only gets a button when you pin it.
+If you haven’t changed a TV’s buttons, its remote starts with **YouTube**, **Prime Video**,
+**Netflix** and **Tubi**, in that order. They appear once [TV apps are allowed](#allow-tv-apps).
+Lumo keeps your saved choices, even if you’ve removed every button.
 
-## Put a favorite on the remote
+## Edit the buttons on the remote
 
-1. Tap **Search**. Enter the name of a TV app, suggested site or saved shortcut. Search also finds custom
-   button names and built-in [Chromecast suggestions](casting.md#suggested-sites).
-2. For a TV app, tap **Pin**. For a suggested site, tap **Add**, review the address and leave
-   **Pin to Remote** on when saving.
-3. Return to the remote and tap the new button to open it.
+Hold any shortcut button. The buttons start to wiggle and the other keys switch off.
 
-Open **Apps → On the Remote** to change a button’s name or unpin it. Choose **Reorder pins** and
-drag the handles or use **Move up** and **Move down**, then tap **Done**. Extra pins add rows.
-Swipe up if the lower controls move off the screen.
+- **Move:** drag a button to its new place.
+- **Remove:** tap **×**. **Undo** puts it back.
+- **Rename:** tap the pencil. The name changes on this remote only. For your own shortcuts,
+  **Edit shortcut** opens the address and type.
+- **Add:** tap **Add shortcut** below the buttons.
+
+Tap **Done** or anywhere outside the buttons to finish. With TalkBack, the same changes are in each
+button’s actions menu.
+
+A remote without buttons shows one **Add shortcut** box. Tap **×** if you don’t want it. The grid
+always leads to the same place.
+
+## Allow TV apps
+
+**Allow TV apps in Lumo** is at the top of **Add shortcut**. It starts off for a TV you pair now. TVs
+paired with an earlier version keep their setting. While it’s off, only **Phone browser** is
+offered, and TV buttons stay hidden on the remote. **Shortcuts** lists those hidden buttons so
+you can still remove them. The switch leaves the TV’s own SmartCast preferences alone.
+
+If the TV hasn’t accepted its SmartCast terms, **Review terms on TV** appears here.
+See [Review SmartCast terms](setup.md#review-smartcast-terms-on-a-tv).
+
+## What you can add
+
+The badge in the corner of a button shows its type. **Shortcuts → What the symbols mean** explains them too.
+
+| Type | Where to add it | What happens |
+| --- | --- | --- |
+| Installed app | **Installed apps** | The TV starts a program of its own: Apple TV+, Netflix, YouTube or YouTube TV. |
+| Web app | **Web apps**, by category | The TV’s browser opens a streaming site made for TVs. |
+| Website | **TV web page** | The TV’s browser opens a page you enter. |
+| Phone | **Phone browser** | The link opens on your phone, even when the TV is off. |
+| Cast | **TV mode via Cast** | The phone runs the page and [sends it to the TV](casting.md#cast-a-website). This is experimental. |
+
+Tap **Pin** beside an app to put it on the remote, or its name to open it. Which apps work depends
+on the TV and its firmware, and Lumo can’t check which programs are installed.
+
+**TV mode via Cast** needs [Google’s privacy opt-in](casting.md#google-privacy-choice) on the TV. Until
+then, **Review and opt in** appears in its place. A TV that doesn’t report the choice can still try.
 
 ## App downloads
 
-Set up apps entirely on your phone. Search 167 built-in TV apps and pin them without
-downloading anything. The default YouTube, Prime Video, Netflix and Tubi buttons use built-in launch commands.
-Support varies by TV and firmware. The TV may need internet access to stream.
+Lumo comes with its own list of 167 TV apps, so you can pin them without downloading anything.
+The TV may need internet access to stream.
 
-For more apps, choose **Apps → Download full app list → Download once**. This downloads the U.S.
+For more apps, choose **Add shortcut → Web apps → Download full app list → Download once**. This downloads the U.S.
 SmartCast directory from Vizio. It does not check which apps are installed on your TV. The list
 is shared across TVs on this phone. Choose **Update app list** to request a new copy. Lumo asks
 each time, keeps the last working copy if an update fails and never schedules a retry.
 
-After you download the full app list, **Apps → App download settings** appears below it. There you
+After you download the full app list, **App download settings** appears below it. There you
 can separately allow TV app icons and website icons. Without a downloaded list, both stay off.
 Both start off, including after an upgrade. When enabled, displaying a pin or browsing a list
 can fetch missing or stale artwork. Website icons can also involve loading the saved page.
 Turning downloads off keeps existing icons. TV app icons need the downloaded app list, because
-the built-in list has no artwork. Until an icon arrives, a pin shows just the app's name.
+Lumo’s own list has no artwork. Until an icon arrives, a pin shows just the app's name.
 
 **Clear downloads** removes the downloaded list and artwork and turns both icon options off.
 Your pins, shortcuts and Home choices stay saved. A pin or Home app that needs the full list
@@ -45,21 +77,15 @@ may stop working until you download that list again.
 
 ## Add a website
 
-Open **Apps → Shortcuts → Add shortcut**. Give the button a name and choose where the page opens.
-The badge in the corner of the button shows the destination.
-
-| Badge | Choose | What happens |
-| --- | --- | --- |
-| Screen in your theme’s accent color | **TV web page** | The TV opens the link directly. TV apps also use this badge. |
-| Amber screen with waves | **TV mode via Cast** | The phone loads the page and [sends it to the TV](casting.md#cast-a-website). This is experimental. |
-| Blue phone | **Phone browser** | The link opens on your phone, even when the TV is off. |
-
-Enter the domain and path or paste a full address. **Web address** starts with `https://`.
+Open **Add shortcut** and choose **TV web page**, **Phone browser** or **TV mode via Cast**.
+Enter a name, then the domain and path, or paste a full address. **Web address** starts with `https://`.
 TV pages, phone links and Cast pages require HTTPS. Edit any older HTTP links before opening them.
 Leave passwords and API keys out of links. Choose whether to pin the button, then tap **Save shortcut**.
 
+To change or remove a shortcut later, tap its pencil in **Shortcuts**.
+
 Shortcuts are saved on this phone and can be used on several TVs. Unpinning removes the button
-from one remote. Deleting a shared shortcut also removes its pins and Home references on other TVs.
+from one remote. Removing a shared shortcut also removes its pins and Home references on other TVs.
 
 For a playback timeline and seeking, use [Jellyfin setup](jellyfin.md). To share an Android app
 instead of a website, choose [Cast an app](casting.md#sharing-an-android-app) on Android 17 or newer.
@@ -79,12 +105,11 @@ to resume. Lumo keeps each port’s Full UHD Color setting.
 
 ### If you see Home input instead
 
-**Allow TV apps in Lumo** starts on for each TV. Turn it off to hide TV pins and prevent Lumo
-from launching TV apps and web pages on that TV. Your shortcuts and Home app stay saved.
-The switch leaves the TV’s own SmartCast preferences alone.
+A TV you just paired opens SmartCast Home until you [allow TV apps](#allow-tv-apps) or choose a Home input.
 
 With TV apps off or [SmartCast terms pending](setup.md#review-smartcast-terms-on-a-tv),
-holding **Home** opens **Home input** instead of **Home app**. Lumo starts with the current input if it qualifies.
+holding **Home** opens **Home input** instead of **Home app**. If you turn TV apps off yourself or the terms
+are pending, Lumo starts with the current input if it qualifies.
 If you’re on SmartCast with no input saved, choose one first. This fallback is separate from the
 usual Home choice. Changing or disabling it leaves your usual input or app saved.
 

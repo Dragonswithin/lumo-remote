@@ -5,7 +5,7 @@
 Tap the device name or swipe left or right to switch remotes. Choose an individual device to change
 its settings. If two devices share a model name, Lumo shows their network addresses to tell them apart.
 
-Tap the **grid** for [Apps](apps.md), **?** for the button guide or the **gear** for Settings.
+Tap the **grid** for [Shortcuts](apps.md), **?** for the button guide or the **gear** for Settings.
 
 ## TV
 
@@ -42,7 +42,7 @@ Hold **Current input** to edit a port.
   lock this setting while you can still select the input. Changing it can briefly interrupt the picture.
 
 The **Chromecast** input opens the built-in wallpaper. To share a website or an app, use
-[Apps → Chromecast](casting.md).
+[Add shortcut → TV mode via Cast](casting.md).
 
 ### Picture and sleep timer
 

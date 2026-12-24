@@ -1,7 +1,8 @@
 /**
  * Lays out the TV remote, SmartCast playback row, pins and input picker on the UI thread. While a
  * TV page is cast, the arrows, Back and the keyboard drive that page, and the source shows its name
- * and opens the page options. The input display includes the detected HDMI signal.
+ * and opens the page options. The input display includes the detected HDMI signal. While the user
+ * edits the shortcut buttons, the other keys are off and the edit bar covers the input display.
  * Focus and popovers are transient. The model sends commands and reports errors. No I/O or persistence.
  */
 package app.lumoremote
@@ -25,10 +26,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -48,6 +52,7 @@ internal val DevicePower.tvControlsNotice: String?
 @Composable
 internal fun TvRemoteControls(
     model: DeviceRemoteModel,
+    pins: RemotePinsModel,
     tv: RemoteDevice,
     shell: RemoteShellModel,
     route: VolumeRoute,
@@ -56,11 +61,12 @@ internal fun TvRemoteControls(
     web: WebsiteActions,
     website: TvPageControls?,
 ) {
-    val enabled = !model.tvControlsLocked
+    val answering = !model.tvControlsLocked
+    val enabled = answering && !pins.editing
     val appsAvailable = shell.appsAvailable(tv)
-    val state = model.tv.takeIf { enabled }
+    val state = model.tv.takeIf { answering }
     val keyboard = website?.display?.keyboard ?: model.keyboard
-    val typing = website?.display?.ready ?: enabled
+    val typing = !pins.editing && (website?.display?.ready ?: enabled)
     val navigationPad =
         @Composable {
             TvNavigationPad(
@@ -75,20 +81,33 @@ internal fun TvRemoteControls(
     val apps =
         @Composable {
             PinnedKeys(
+                pins,
                 model,
+                tv,
                 state,
-                enabled && appsAvailable,
+                answering && appsAvailable,
                 web,
                 website,
             )
         }
+    val source =
+        @Composable {
+            Box {
+                Box(if (pins.editing) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier) {
+                    TvSource(model, state, enabled, website, appsAvailable)
+                }
+                if (pins.editing) PinEditBar(pins, Modifier.matchParentSize())
+            }
+        }
+    val playback =
+        @Composable { Box(if (pins.editing) Modifier.switchedOff() else Modifier) { PlaybackControls(model) } }
     val columnSpacing = Arrangement.spacedBy(layout.gap)
     if (layout.split) {
         Row(horizontalArrangement = Arrangement.spacedBy(layout.columnGap)) {
             Column(Modifier.weight(1f), verticalArrangement = columnSpacing) {
-                TvSource(model, state, enabled, website, appsAvailable)
+                source()
                 if (website != null) PageFocusKeys(website.display)
-                if (model.showPlayback) PlaybackControls(model)
+                if (model.showPlayback) playback()
                 KeyboardRow(keyboard, typing)
                 apps()
             }
@@ -100,7 +119,7 @@ internal fun TvRemoteControls(
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = columnSpacing) {
-            TvSource(model, state, enabled, website, appsAvailable)
+            source()
             if (website != null) PageFocusKeys(website.display)
             apps()
             MenuKeys(model, enabled)
@@ -110,11 +129,19 @@ internal fun TvRemoteControls(
             KeyboardRow(keyboard, typing)
             if (model.showPlayback) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                PlaybackControls(model)
+                playback()
             }
         }
     }
 }
+
+/** Dims a section and keeps every touch from its controls. */
+private fun Modifier.switchedOff() =
+    alpha(.35f).clearAndSetSemantics {}.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
 
 @Composable
 private fun PageFocusKeys(display: TvPageDisplay) {

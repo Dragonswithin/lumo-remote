@@ -116,12 +116,15 @@ class PairingRecoveryTest {
     }
 
     @Test
-    fun repeatPairingNeverChangesDeliberateEcoOrPrivacyChoices() {
+    fun repeatPairingNeverChangesDeliberateEcoPrivacyOrTvAppChoices() {
         fun pair() = setup.finishTv(setup.startTv("screen", "").session, "0123")
         val id = pair()
+        assertFalse(publicDevices(store.snapshot()).activeTv!!.appsEnabled)
+        TvAppAccess(store, display).setEnabled(id, true)
         display.powerMode = "Eco Mode"
         display.viewing = "On"
         assertEquals(id, pair())
+        assertTrue(publicDevices(store.snapshot()).activeTv!!.appsEnabled)
         assertEquals("Eco Mode", display.powerMode)
         assertEquals("On", display.viewing)
         assertEquals(1, display.writes)

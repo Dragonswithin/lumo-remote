@@ -182,6 +182,22 @@ class TvAppAccessTest {
     }
 
     @Test
+    fun aNewTvStartsWithTvAppsOffAndSmartCastHomeUntilTheyAreAllowed() {
+        val id = add("new")
+        store.update { state -> state.rows("devices").first { it.string("id") == id }.startWithTvAppsOff() }
+        val fresh = publicDevices(open().snapshot()).activeTv!!
+        assertFalse(fresh.appsAllowed)
+        assertEquals("", fresh.homeInput)
+        assertNull(fresh.returnInput)
+        val allowed = access.setEnabled(id, true).activeTv!!
+        assertTrue(allowed.appsAllowed)
+        assertNull(allowed.homeInput)
+        val waiting = json(TV_TERMS_PENDING to true)
+        waiting.startWithTvAppsOff()
+        assertNull(waiting.effectiveHomeInput())
+    }
+
+    @Test
     fun onlySelectedPairedTvsCanChangeTheSwitchAndFailedSavesDoNotUpdateIt() {
         val first = add("first")
         file.fail = true

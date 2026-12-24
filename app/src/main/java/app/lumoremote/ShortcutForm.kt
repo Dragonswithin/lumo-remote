@@ -1,7 +1,7 @@
 /**
- * Renders the shortcut and pin dialogs on the UI thread. The Apps ViewModel keeps private drafts in
- * memory, validates before saving and reports field and storage errors. The address field keeps the
- * text as typed, while the draft holds the cleaned-up address. No I/O runs here.
+ * Renders the form for a new website and the shortcut dialogs on the UI thread. AppsModel keeps
+ * private drafts in memory, validates before saving and reports field and storage errors. The address
+ * field keeps the text as typed, while the draft holds the cleaned-up address. No I/O runs here.
  */
 package app.lumoremote
 
@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
 @Composable
-internal fun ShortcutDialogs(model: AppsModel) {
-    model.draft?.let { ShortcutForm(model, it) }
+internal fun ShortcutDialogs(model: AppsModel, tvApps: Boolean, cast: Boolean, navigate: (String) -> Unit) {
+    model.draft?.takeIf { it.id.isNotEmpty() }?.let { ShortcutEditor(model, it, tvApps, cast, navigate) }
     model.removing?.let { row ->
         RemoveShortcut(
             row.name,
@@ -32,46 +32,6 @@ internal fun ShortcutDialogs(model: AppsModel) {
             model.message,
             model::closeEditor,
             model::remove,
-        )
-    }
-    model.rename?.let { index ->
-        val pin = model.buttons.pins.getOrNull(index) ?: return@let
-        AlertDialog(
-            onDismissRequest = { if (!model.saving) model.closeEditor() },
-            title = { Text(stringResource(R.string.edit_name, pin.label)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    OutlinedTextField(
-                        model.label,
-                        model::label,
-                        singleLine = true,
-                        enabled = !model.saving,
-                        label = { Text(stringResource(R.string.label_name_on_remote)) },
-                        isError = model.labelError != null,
-                    )
-                    model.labelError?.let { StatusMessage(it.text()) }
-                    StatusMessage(model.message)
-                    TextButton(
-                        enabled = !model.saving,
-                        onClick = {
-                            model.closeEditor()
-                            model.toggle(pin.app, pin.label)
-                        },
-                    ) {
-                        Text(stringResource(R.string.label_unpin_from_remote))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = model::saveName, enabled = !model.saving) {
-                    Text(stringResource(R.string.label_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = model::closeEditor, enabled = !model.saving) {
-                    Text(stringResource(R.string.label_cancel))
-                }
-            },
         )
     }
 }
@@ -117,96 +77,115 @@ internal fun RemoveShortcut(
     )
 }
 
+/** A new website, on its own page because its kind is already chosen. */
 @Composable
-private fun ShortcutForm(model: AppsModel, entry: CustomShortcut) {
-    val creating = entry.id.isEmpty()
+internal fun NewShortcutForm(model: AppsModel, entry: CustomShortcut, navigate: (String) -> Unit) {
+    val enabled = !model.saving
+    ShortcutFields(model, entry)
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = model.pinNew,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = model::pin,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Checkbox(model.pinNew, null, enabled = enabled)
+        Text(stringResource(R.string.label_pin_to_remote))
+    }
+    StatusMessage(model.message)
+    SettingsButton(
+        stringResource(R.string.label_save_shortcut),
+        { model.submit(navigate) },
+        Modifier.fillMaxWidth(),
+        enabled,
+        active = true,
+    )
+}
+
+@Composable
+private fun ShortcutFields(model: AppsModel, entry: CustomShortcut) {
     val enabled = !model.saving
     val problems = model.errors
+    OutlinedTextField(
+        entry.name,
+        { model.edit(entry.copy(name = it)) },
+        Modifier.fillMaxWidth(),
+        singleLine = true,
+        enabled = enabled,
+        label = { Text(stringResource(R.string.label_name)) },
+        shape = keyShape,
+        isError = problems.name != null,
+        supportingText = {
+            Text(problems.name?.text() ?: stringResource(R.string.label_up_to_30_characters))
+        },
+    )
+    ShortcutAddressField(entry, enabled, problems.address != null) { model.edit(entry.copy(url = it)) }
+    problems.address?.let { StatusMessage(it.text()) }
+    SettingsNote(
+        stringResource(
+            when (entry.opens) {
+                "cast" -> R.string.cast_hint
+                "phone" -> R.string.phone_opener_hint
+                else -> R.string.tv_opener_hint
+            }
+        )
+    )
+}
+
+@Composable
+private fun ShortcutEditor(
+    model: AppsModel,
+    entry: CustomShortcut,
+    tvApps: Boolean,
+    cast: Boolean,
+    navigate: (String) -> Unit,
+) {
+    val enabled = !model.saving
+    val original = model.buttons.custom.find { it.id == entry.id } ?: return
     var warn by remember { mutableStateOf(false) }
     val cancel = {
         if (enabled) {
             if (model.dirty) warn = true else model.closeEditor()
         }
     }
-    val original = model.buttons.custom.find { it.id == entry.id }
     AlertDialog(
         onDismissRequest = cancel,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         // As wide as a standard dialog. Narrower, "Phone browser" needs a second line on a 411 dp screen.
         modifier = Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-        title = {
-            Text(
-                if (creating) stringResource(R.string.label_add_shortcut)
-                else stringResource(R.string.edit_name, original?.name.orEmpty())
-            )
-        },
+        title = { Text(stringResource(R.string.edit_name, original.name)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                val modes =
-                    mapOf(
-                        "tv" to stringResource(R.string.label_tv_web_page),
-                        "phone" to stringResource(R.string.label_phone_browser),
-                        "cast" to stringResource(R.string.cast_mode),
-                    )
-                Text(stringResource(R.string.label_open_with_required))
+                // The saved kind always stays available, so an edit never changes it by accident.
+                val modes = buildMap {
+                    if (tvApps || original.opens == "tv") put("tv", stringResource(R.string.label_tv_web_page))
+                    put("phone", stringResource(R.string.label_phone_browser))
+                    if (tvApps && cast || original.opens == "cast") put("cast", stringResource(R.string.cast_mode))
+                }
                 SettingsChoices(modes.values.toList(), modes[entry.opens], enabled) { label ->
                     model.edit(entry.copy(opens = modes.entries.first { it.value == label }.key))
                 }
-                problems.destination?.let { StatusMessage(it.text()) }
-                OutlinedTextField(
-                    entry.name,
-                    { model.edit(entry.copy(name = it)) },
-                    Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = enabled,
-                    label = { Text(stringResource(R.string.label_name)) },
-                    shape = keyShape,
-                    isError = problems.name != null,
-                    supportingText = {
-                        Text(
-                            problems.name?.text()
-                                ?: stringResource(R.string.label_up_to_30_characters)
-                        )
-                    },
-                )
-                ShortcutAddressField(entry, enabled, problems.address != null) { model.edit(entry.copy(url = it)) }
-                problems.address?.let { StatusMessage(it.text()) }
-                SettingsNote(
-                    stringResource(
-                        if (entry.opens == "cast") R.string.cast_hint
-                        else R.string.shortcut_opener_hint
-                    )
-                )
-                if (creating)
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .toggleable(
-                                value = model.pinNew,
-                                enabled = enabled,
-                                role = Role.Checkbox,
-                                onValueChange = model::pin,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Checkbox(model.pinNew, null, enabled = enabled)
-                        Text(stringResource(R.string.label_pin_to_remote))
-                    }
-                if (!creating && model.home == entry.id && entry.opens != "tv")
+                model.errors.destination?.let { StatusMessage(it.text()) }
+                ShortcutFields(model, entry)
+                if (model.home == entry.id && entry.opens != "tv")
                     SettingsNote(stringResource(R.string.shortcut_clears_home))
+                TextButton(onClick = { model.askRemove(original) }, enabled = enabled) {
+                    Text(stringResource(R.string.label_remove), color = MaterialTheme.colorScheme.error)
+                }
                 StatusMessage(model.message)
             }
         },
         confirmButton = {
-            TextButton(onClick = model::submit, enabled = enabled) {
-                Text(
-                    if (creating) stringResource(R.string.label_save_shortcut)
-                    else stringResource(R.string.label_save)
-                )
+            TextButton(onClick = { model.submit(navigate) }, enabled = enabled) {
+                Text(stringResource(R.string.label_save))
             }
         },
         dismissButton = {
@@ -215,16 +194,19 @@ private fun ShortcutForm(model: AppsModel, entry: CustomShortcut) {
             }
         },
     )
-    if (warn)
-        ConfirmAction(
-            stringResource(R.string.label_discard_shortcut_changes),
-            stringResource(R.string.discard_shortcut_detail),
-            stringResource(R.string.label_discard),
-            { warn = false },
-            model::closeEditor,
-            stringResource(R.string.label_keep_editing),
-        )
+    if (warn) DiscardShortcut({ warn = false }, model::closeEditor)
 }
+
+@Composable
+internal fun DiscardShortcut(keep: () -> Unit, discard: () -> Unit) =
+    ConfirmAction(
+        stringResource(R.string.label_discard_shortcut_changes),
+        stringResource(R.string.discard_shortcut_detail),
+        stringResource(R.string.label_discard),
+        keep,
+        discard,
+        stringResource(R.string.label_keep_editing),
+    )
 
 @Composable
 private fun ShortcutAddressField(

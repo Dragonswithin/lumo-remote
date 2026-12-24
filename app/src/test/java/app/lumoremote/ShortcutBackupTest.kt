@@ -51,7 +51,7 @@ class ShortcutBackupTest {
         val a = old.pair("192.0.2.1", "SERIAL-A")
         old.edit { it.editShortcut(site, pin = true) }
         val server = old.servers.save(null, "Library", player, JellyfinForm(api, key, "192.0.2.23"), true)
-        old.edit { it.moved(it.pins.lastIndex, 0) }
+        old.edit { it.reordered(listOf(it.pins.lastIndex) + (0 until it.pins.lastIndex)) }
         val pinsA = old.pinsOn(a)
         assertEquals(server, pinsA.first().app)
         val b = old.pair("192.0.2.2", "SERIAL-B")

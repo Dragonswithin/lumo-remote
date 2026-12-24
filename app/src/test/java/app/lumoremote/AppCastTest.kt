@@ -1,5 +1,5 @@
 /**
- * Checks app picker discovery, pin routing and cancellation on the JVM. Uses only in-memory
+ * Checks app picker pins, their routing and cancellation on the JVM. Uses only in-memory
  * records, with no Android prompts, stored grants or receiver I/O. JUnit reports stale sessions.
  */
 package app.lumoremote
@@ -13,29 +13,12 @@ class AppCastTest {
     private val tv = RemoteDevice("one", "tv", "display", "TV", false, null, null)
 
     @Test
-    fun appPickerAppearsUnderChromecastAndMatchesSearchAndRenamedPins() {
-        val index = AppSearch(emptyList(), blank.toggled(CAST_APP_ID, "Watch together"))
-        val searches =
-            listOf("", "Chromecast", "CaSt an ApP", "cast any app", "mirror", "share android", "watch together")
-        for (term in searches) {
-            assertTrue(term, index.results(term).appPicker)
-        }
-        assertFalse(index.results("plex").appPicker)
-        assertFalse(index.results("jellyfin").appPicker)
-        assertFalse(AppSearch(emptyList(), blank).results("watch together").appPicker)
-    }
-
-    @Test
     fun androidBefore17HidesThePickerAndItsPinWithoutRemovingTheSavedPin() {
         assertTrue(appCastAvailable(APP_CAST_API))
         assertFalse(appCastAvailable(APP_CAST_API - 1))
         val saved = blank.toggled(CAST_APP_ID, "Watch together").toggled("42", "Films")
-        val index = AppSearch(emptyList(), saved, appCast = false)
-        for (term in listOf("", "cast an app", "watch together")) {
-            assertFalse(term, index.results(term).appPicker)
-        }
-        assertEquals(listOf("42"), saved.remotePins(true, appCast = false).map { it.app })
-        assertEquals(saved.pins, saved.remotePins(true))
+        assertEquals(listOf("42"), saved.remotePins(true, appCast = false).map { it.value.app })
+        assertEquals(saved.pins, saved.remotePins(true).map { it.value })
         assertEquals(listOf(CAST_APP_ID, "42"), saved.pins.map { it.app })
     }
 
@@ -55,7 +38,7 @@ class AppCastTest {
         assertEquals(ShortcutDestination.CAST, stored.destination(CAST_APP_ID))
         assertEquals(guidance(R.string.cast_app_action, label), stored.openLabel(CAST_APP_ID, label))
         assertNull(stored.phoneUrl(CAST_APP_ID))
-        assertEquals(stored.pins, stored.remotePins(true))
+        assertEquals(stored.pins, stored.remotePins(true).map { it.value })
         assertTrue(stored.remotePins(false).isEmpty())
         assertTrue(launchable(emptyMap(), state).isEmpty())
         assertEquals("", state.homeApp())

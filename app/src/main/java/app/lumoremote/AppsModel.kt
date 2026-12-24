@@ -1,18 +1,36 @@
 /**
- * Owns app browsing, shortcut edits, pin order and server selection on the main thread. Drafts stay
- * in memory for this TV. DeviceStore commits validated edits on a worker. A saved edit or pin
+ * Owns the Shortcuts pages, shortcut edits, pins and server selection on the main thread. Drafts
+ * stay in memory for this TV. DeviceStore commits validated edits on a worker. A saved edit or pin
  * change shows no confirmation. Failed saves leave the editor open, report why and reload the list, in
- * case a settings file changed it. Catalog and launch checks run independently of remote commands.
+ * case a settings file changed it. Catalog, launch and Cast checks run independently of remote commands.
+ * RemotePinsModel owns the order and names of the buttons on the remote.
  */
 package app.lumoremote
 
 import android.app.Application
 import androidx.compose.runtime.*
 
+/** The pages behind the remote's grid button. FORM holds a new website, before it is saved. */
 internal enum class AppsPage {
-    CATALOG,
-    PINNED,
     SHORTCUTS,
+    ADD,
+    INSTALLED,
+    WEB_APPS,
+    CATEGORY,
+    CAST,
+    FORM,
+}
+
+/** The page to show: one that needs TV apps or casting falls back to where they are allowed. */
+internal fun AppsPage.available(tvApps: Boolean, cast: Boolean, opens: String?): AppsPage {
+    val usable =
+        when (this) {
+            AppsPage.SHORTCUTS, AppsPage.ADD -> true
+            AppsPage.INSTALLED, AppsPage.WEB_APPS, AppsPage.CATEGORY -> tvApps
+            AppsPage.CAST -> tvApps && cast
+            AppsPage.FORM -> opens == "phone" || opens != null && tvApps && (cast || opens != "cast")
+        }
+    return if (usable) this else AppsPage.ADD
 }
 
 internal enum class ServerPicker {
@@ -42,16 +60,10 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     var home by mutableStateOf("")
         private set
 
-    var page by mutableStateOf(AppsPage.CATALOG)
+    var page by mutableStateOf(AppsPage.SHORTCUTS)
         private set
 
-    var query by mutableStateOf("")
-        private set
-
-    var expanded by mutableStateOf(emptySet<Int>())
-        private set
-
-    var reorder by mutableStateOf(false)
+    var category by mutableIntStateOf(R.string.category_streaming_services)
         private set
 
     var serverPicker by mutableStateOf<ServerPicker?>(null)
@@ -66,28 +78,28 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     var errors by mutableStateOf(ShortcutErrors())
         private set
 
-    var rename by mutableStateOf<Int?>(null)
-        private set
-
-    var label by mutableStateOf("")
-        private set
-
-    var labelError by mutableStateOf<Guidance?>(null)
-        private set
-
     var removing by mutableStateOf<CustomShortcut?>(null)
         private set
 
     var scrollTo by mutableStateOf<Int?>(null)
         private set
 
-    var savedId by mutableStateOf("")
+    var checkingCast by mutableStateOf(false)
+        private set
+
+    /** The Cast settings page was opened from here, so leaving it returns here. */
+    var reviewingCast = false
         private set
 
     val servers
         get() = buttons.custom.filter { it.jellyfin }
 
+    fun kind(id: String) =
+        buttons.kind(id, listing?.apps.orEmpty().filter { it.installed }.map { it.id }.toSet())
+
     private var target = ""
+    private var savedId = ""
+    private var editId = ""
     private var original: CustomShortcut? = null
     val dirty
         get() = draft != original || draft != null && !pinNew
@@ -96,12 +108,9 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         if (target == id && loaded) return
         if (target != id) {
             closeEditor()
-            page = AppsPage.CATALOG
+            page = AppsPage.SHORTCUTS
             loaded = false
-            query = ""
-            expanded = emptySet()
             serverPicker = null
-            reorder = false
             buttons = ShortcutList(emptyList(), emptyList())
             target = id
         }
@@ -118,12 +127,14 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
             val edit = draft?.id
             if (edit != null && edit.isNotBlank() && saved.custom.none { it.id == edit })
                 closeEditor()
+            saved.custom.find { it.id == editId }?.let(::begin)
+            editId = ""
             val position = saved.custom.indexOfFirst { it.id == savedId }
             if (position >= 0) {
                 page = AppsPage.SHORTCUTS
                 scrollTo = position + 1
             }
-            if (saved.pins.size < 2) reorder = false
+            savedId = ""
         }
         foreground()
     }
@@ -174,27 +185,62 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
 
     fun show(next: AppsPage) {
         page = next
-        reorder = false
         scrollTo = null
-        savedId = ""
         dismiss()
     }
 
-    fun search(text: String) {
-        query = text.take(128)
-        scrollTo = 0
+    /** Opens the first page, and the editor for [shortcut] when the remote asks for it. */
+    fun start(shortcut: String = "") {
+        closeEditor()
+        show(AppsPage.SHORTCUTS)
+        editId = shortcut
     }
 
-    fun expand(@androidx.annotation.StringRes category: Int) {
-        expanded = if (category in expanded) expanded - category else expanded + category
+    fun browse(@androidx.annotation.StringRes id: Int) {
+        category = id
+        show(AppsPage.CATEGORY)
     }
+
+    /** The page behind this one, or null for the remote. */
+    fun parent(from: AppsPage): AppsPage? =
+        when (from) {
+            AppsPage.SHORTCUTS -> null
+            AppsPage.ADD -> AppsPage.SHORTCUTS
+            AppsPage.INSTALLED, AppsPage.WEB_APPS, AppsPage.CAST -> AppsPage.ADD
+            AppsPage.CATEGORY -> AppsPage.WEB_APPS
+            AppsPage.FORM -> if (draft?.opens == "cast") AppsPage.CAST else AppsPage.ADD
+        }
 
     fun scrolled() {
         scrollTo = null
     }
 
-    fun toggleReorder() {
-        reorder = !reorder
+    fun reviewCast(navigate: (String) -> Unit) {
+        reviewingCast = true
+        navigate(TV_CAST_MENU)
+    }
+
+    fun castReviewed() {
+        reviewingCast = false
+    }
+
+    fun checkCast() {
+        if (checkingCast) return
+        val id = target
+        val active = operationActive()
+        dismiss()
+        checkingCast = true
+        run(
+            RemoteWorker.READ,
+            { checkCastReceiver(id, active) },
+            {
+                checkingCast = false
+                message = display(it.userMessage())
+            },
+        ) { mirroring ->
+            checkingCast = false
+            message = uiString(if (mirroring) R.string.cast_receiver_busy else R.string.cast_receiver_ready)
+        }
     }
 
     private fun save(updated: ShortcutList, done: () -> Unit = {}) {
@@ -218,7 +264,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         ) {
             buttons = it
             saving = false
-            if (it.pins.size < 2) reorder = false
             if (
                 home.any(Char::isLetter) &&
                     it.custom.none { row -> row.id == home && row.opens == "tv" }
@@ -226,12 +271,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
                 home = ""
             done()
         }
-    }
-
-    fun move(from: Int, to: Int) {
-        val updated = buttons.moved(from, to)
-        if (updated == buttons) return
-        save(updated)
     }
 
     fun toggle(id: String, name: String) {
@@ -243,36 +282,19 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         save(buttons.toggled(id, name)) { serverPicker = null }
     }
 
-    fun rename(index: Int) {
-        label = buttons.pins.getOrNull(index)?.label ?: return
-        labelError = null
-        rename = index
-        dismiss()
-    }
-
-    fun label(value: String) {
-        label = value.take(128)
-        labelError = null
-    }
-
-    fun saveName() {
-        val index = rename ?: return
-        labelError = shortcutNameError(label)
-        if (labelError != null) return
-        val pins =
-            buttons.pins.mapIndexed { i, pin ->
-                if (i == index) pin.copy(label = shortcutName(label)) else pin
-            }
-        save(buttons.copy(pins = pins)) { closeEditor() }
-    }
-
-    fun begin(row: CustomShortcut? = null) {
-        if (row?.jellyfin == true) return
-        original = (row ?: CustomShortcut("", "", "", "")).editorDraft()
+    fun begin(row: CustomShortcut) {
+        if (row.jellyfin) return
+        original = row.editorDraft()
         draft = original
-        if (row != null) errors = row.errors()
+        errors = row.errors()
         pinNew = true
         dismiss()
+    }
+
+    fun create(row: CustomShortcut) {
+        show(AppsPage.FORM)
+        begin(row)
+        errors = ShortcutErrors()
     }
 
     fun edit(value: CustomShortcut) {
@@ -298,31 +320,27 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         draft = null
         pinNew = true
         errors = ShortcutErrors()
-        rename = null
-        label = ""
-        labelError = null
         removing = null
         dismiss()
     }
 
-    fun submit() {
+    fun submit(navigate: (String) -> Unit) {
         val form = draft ?: return
         errors = form.errors()
         if (errors.first != null) return
+        val creating = form.id.isEmpty()
+        val toRemote = creating && pinNew
         val updated = buttons.editShortcut(form, pinNew)
-        val index =
-            updated.custom.indexOfFirst { it.id == form.id }.takeIf { it >= 0 }
-                ?: updated.custom.lastIndex
         save(updated) {
             closeEditor()
-            if (page == AppsPage.CATALOG) show(AppsPage.SHORTCUTS)
-            scrollTo = index + 1
+            if (creating) show(AppsPage.SHORTCUTS)
+            if (toRemote) navigate("remote") else if (creating) scrollTo = updated.custom.lastIndex + 1
         }
     }
 
     fun askRemove(row: CustomShortcut) {
+        closeEditor()
         removing = row
-        dismiss()
     }
 
     fun remove() {
@@ -330,7 +348,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         if (row !in buttons.custom) return
         save(buttons.withoutShortcut(row.id)) {
             closeEditor()
-            savedId = ""
         }
     }
 
@@ -351,7 +368,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
 
     fun serverSaved(id: String) {
         savedId = id
-        dismiss()
+        show(AppsPage.SHORTCUTS)
     }
 
     fun open(id: String, name: String, web: WebsiteActions) {
@@ -365,7 +382,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         saving = false
         refreshing = false
         active = null
-        savedId = ""
+        checkingCast = false
         removing = null
     }
 }

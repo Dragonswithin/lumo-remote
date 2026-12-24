@@ -18,7 +18,7 @@ Lumo leaves an existing cast alone. Choose **SmartCast** to open the TV’s usua
 **Cast an app** needs Android 17 or newer. Only there can Android’s prompt offer a single app and
 nothing else, so earlier versions don’t show the option.
 
-1. Open **Apps → Chromecast** and find **Cast an app**. Tap **Pin** if you want it on this remote.
+1. Open **Add shortcut → TV mode via Cast** and find **Cast an app**. Tap **Pin** if you want it on this remote.
 2. Tap **Cast an app**. Choose one app in Android’s prompt and approve sharing. Android asks each time.
    Canceling leaves the TV alone.
 3. Use the shared app on your phone. The TV shows its picture. Portrait apps can have borders and
@@ -31,8 +31,11 @@ nothing else, so earlier versions don’t show the option.
 **TV mode via Cast** is experimental. It can help when a site is too demanding for the TV’s own
 browser. The phone loads the page and sends the picture and supported audio to the TV.
 
-1. Choose a [suggested site](#suggested-sites) under **Apps → Chromecast**, or open
-   **Apps → Shortcuts → Add shortcut**. Choose **TV mode via Cast** for your own HTTPS link.
+Lumo offers casting once the TV has accepted its Cast terms and
+[Google’s privacy opt-in](#google-privacy-choice). A TV that doesn’t report the opt-in can still try.
+
+1. Tap the grid on the remote, then **Add shortcut → TV mode via Cast**. Choose a
+   [suggested site](#suggested-sites) or **Cast your own website** for your own HTTPS link.
    Sites with keyboard navigation work best.
 2. Save the shortcut and open it. Lumo checks the selected receiver before loading the site.
    The remote stays on the phone. Use the arrows, **OK**, **Back** and the keyboard.
@@ -76,7 +79,8 @@ and [Google’s Cast setup guide](https://support.google.com/googlecast/answer/7
 connection failure. **Opting in may share data with Google and may not fix Cast. Lumo can’t undo it.**
 See [Google’s privacy guide](https://support.google.com/googlecast/answer/6076570).
 
-If you decide to opt in, open **Cast Settings** on the selected TV.
+If you decide to opt in, tap **Review and opt in** under **Add shortcut**, or hold **Menu** and open
+**Cast Settings** on the selected TV.
 
 1. Tap **Review Google’s Privacy Policy** to open [the policy](https://policies.google.com/privacy)
    in the phone browser. Returning leaves the choice unchanged.
@@ -88,7 +92,7 @@ If you decide to opt in, open **Cast Settings** on the selected TV.
 
 ## Suggested sites
 
-Open **Apps → Chromecast** or use **Search** to look up a name or topic. A native TV app and a Cast page can both appear for the same service. The amber badge identifies Cast. Tap **Add**, review the shortcut, then save it. A saved Cast link takes the place of its suggestion. You can find it again by its original site name or your own label.
+Open **Add shortcut → TV mode via Cast**. Tap **Add**, review the shortcut, then save it. A saved Cast link takes the place of its suggestion and moves to **Shortcuts**.
 
 These sites loaded in desktop browser checks. Playback, sound and controls can vary on your phone and by region. For interactive sites, try **Tab** or **Shift+Tab** to move focus, then **OK** to select.
 

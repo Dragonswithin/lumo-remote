@@ -226,6 +226,20 @@ internal class RemoteBackend(context: Context) {
 
     fun homeId() = store.snapshot().homeApp()
 
+    fun remotePins() = store.snapshot().let { state ->
+        RemotePins(
+            shortcuts(state),
+            catalog.apps().filterValues { it.payload.installed }.keys,
+            hint = !state.optBoolean(PINS_EDITED),
+            offerAdd = !state.optBoolean(ADD_SHORTCUT_HIDDEN),
+        )
+    }
+
+    /** Remembers one of the remote's one-time tips as done, for every TV on this phone. */
+    fun finishTip(name: String) {
+        store.update { it.put(name, true) }
+    }
+
     fun saveApps(target: String, shown: ShortcutList, draft: ShortcutList): ShortcutList =
         store.update { state ->
             selectedDeviceRecord(state, target)

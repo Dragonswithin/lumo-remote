@@ -30,6 +30,15 @@ internal data class GoogleOptIn(val tvId: String, val host: String) {
     fun matches(tv: RemoteDevice) = tv.kind == "tv" && tv.id == tvId && tv.host == host
 }
 
+/**
+ * One TV's Google opt-in as last read. Casting needs it. A TV that doesn't report the choice may
+ * still cast, and the Cast page explains what to check.
+ */
+internal data class CastReading(val tv: String, val optIn: Boolean?) {
+    val allowed
+        get() = optIn != false
+}
+
 internal data class TvCastSetup(
     val terms: TvTerms,
     val googleOptIn: Boolean?,

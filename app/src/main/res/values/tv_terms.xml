@@ -48,7 +48,6 @@
     <string name="tv_terms_ready">The TV confirmed acceptance. TV apps are available.</string>
     <string name="tv_apps_switch">Allow TV apps in Lumo</string>
     <string name="tv_apps_paused">TV apps are off for this TV in Lumo. Phone links still work.</string>
-    <string name="tv_terms_reset">Some TVs require a factory reset to show the SmartCast terms again.</string>
     <string name="tv_terms_accepted">The TV confirmed acceptance. TV apps are still off in Lumo.</string>
     <string name="home_input">Home input</string>
     <string name="home_input_detail">Home goes to this input. Lumo also returns here when SmartCast opens, except while you review the terms.</string>

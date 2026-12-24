@@ -1,7 +1,8 @@
 /**
  * Gates app launches on the per-TV Lumo switch and the TV's read-only terms status. Workers use
- * DeviceStore for both preferences and propagate save failures. Missing firmware support keeps the
- * last known restriction. Lumo never writes a terms choice to the TV.
+ * DeviceStore for both preferences and propagate save failures. A newly paired TV starts with the
+ * switch off. Missing firmware support keeps the last known restriction. Lumo never writes a terms
+ * choice to the TV.
  */
 package app.lumoremote
 
@@ -41,6 +42,16 @@ internal fun JSONObject.recordTvTerms(terms: TvTerms) {
         TvTerms.ACCEPTED -> remove(TV_TERMS_PENDING)
         TvTerms.UNKNOWN -> Unit
     }
+}
+
+/**
+ * A newly paired TV offers no TV apps until the user allows them. Home then stays SmartCast Home,
+ * because only a user who restricts a TV expects it to return to an input. A TV that still waits
+ * for its terms keeps the automatic Home input.
+ */
+internal fun JSONObject.startWithTvAppsOff() {
+    put(TV_APPS_ENABLED, false)
+    if (!optBoolean(TV_TERMS_PENDING)) put(HOME_FALLBACK, "")
 }
 
 internal class TvAppAccess(private val store: DeviceStore, private val network: DeviceTransport) {

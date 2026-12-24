@@ -41,7 +41,7 @@ internal fun JellyfinSettingsScreen(
         if (editingServer) stringResource(R.string.label_edit_jellyfin_server)
         else stringResource(R.string.label_add_jellyfin_server),
         back = { leave("apps") },
-        backLabel = stringResource(R.string.shortcut_apps),
+        backLabel = stringResource(R.string.label_shortcuts),
         card = true,
     ) {
         if (!model.ready) {

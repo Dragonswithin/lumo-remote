@@ -78,18 +78,18 @@ Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy o
 | --- | --- |
 | [Switch inputs](docs/settings.md#inputs-and-hdmi) | Tap **Current input** to switch. Hold it to rename or hide a port. |
 | [Link a soundbar](docs/settings.md#volume-and-power) | Hold the volume meter and choose **TV**, **Soundbar** or **Both**. |
-| [Pin apps or set Home](docs/apps.md) | Tap the grid at the top left to open **Apps**. |
+| [Add or edit shortcut buttons](docs/apps.md) | Tap the grid at the top left to add. Hold a button to move, rename or remove it. |
 | [Adjust the picture](docs/settings.md#picture-and-sleep-timer) | Tap **PIC** to pick a mode. Hold it for adjustments. |
 | [Back up settings](docs/backups.md) | Open **Settings** on the device’s remote and select its backups. |
 | [Group devices](docs/settings.md#optional-group-remote) | Turn on **Show All devices remote** in **Settings**. |
-| [Cast a site or app](docs/casting.md) | Open **Apps → Chromecast**. |
+| [Cast a site or app](docs/casting.md) | Open **Add shortcut → TV mode via Cast**. |
 
 See the [button and settings guide](docs/settings.md) for channel keys, typing and sleep timers.
 
 ## Jellyfin setup
 
 - **Use the TV keys** — Add a [TV web page shortcut](docs/jellyfin.md#open-jellyfin-with-the-tv-keys) to Jellyfin Web. No API key is needed.
-- **See what’s playing and seek from your phone** — Open **Apps → Streaming services → Jellyfin** and [connect your server](docs/jellyfin.md#connect-playback-controls).
+- **See what’s playing and seek from your phone** — Open **Add shortcut → Web apps → Streaming services → Jellyfin** and [connect your server](docs/jellyfin.md#connect-playback-controls).
 
 ## Privacy
 

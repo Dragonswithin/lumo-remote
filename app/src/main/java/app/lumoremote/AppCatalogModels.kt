@@ -11,9 +11,16 @@ internal data class AppPayload(val namespace: Int, val appId: String, val messag
     val webPage
         get() = namespace == 4 && appId == "17"
 
+    /** Programs the TV starts from its own storage. The YouTube player then loads YouTube's site. */
+    val installed
+        get() = namespace == NATIVE_APP || namespace == YOUTUBE_PLAYER
+
     fun toWire() = json("NAME_SPACE" to namespace, "APP_ID" to appId, "MESSAGE" to message)
 
     companion object {
+        private const val NATIVE_APP = 3
+        private const val YOUTUBE_PLAYER = 5
+
         fun fromCatalog(row: JSONObject): AppPayload? {
             val space = row.opt("NAME_SPACE") as? Int ?: return null
             val id = row.opt("APP_ID") as? String ?: return null
@@ -57,6 +64,9 @@ internal data class CustomShortcut(
 
 internal enum class ShortcutDestination { TV, CAST, PHONE }
 
+/** What a button opens, as its badge shows it. TV apps differ only in how the TV starts them. */
+internal enum class ShortcutKind { INSTALLED, WEB_APP, WEBSITE, CAST, PHONE }
+
 /** A per-TV pin for the system app picker. Never a catalog ID, URL or launch payload. */
 internal const val CAST_APP_ID = "local:cast-app"
 
@@ -76,6 +86,19 @@ internal data class PinnedShortcut(val app: String, val label: String) {
 internal data class ShortcutList(val pins: List<PinnedShortcut>, val custom: List<CustomShortcut>) {
     fun destination(id: String): ShortcutDestination =
         if (id == CAST_APP_ID) ShortcutDestination.CAST else custom.firstOrNull { it.id == id }.destination
+
+    /** [installed] holds the catalog IDs that the TV starts as programs of its own. */
+    fun kind(id: String, installed: Set<String>): ShortcutKind =
+        when (destination(id)) {
+            ShortcutDestination.PHONE -> ShortcutKind.PHONE
+            ShortcutDestination.CAST -> ShortcutKind.CAST
+            ShortcutDestination.TV ->
+                when {
+                    custom.any { it.id == id } -> ShortcutKind.WEBSITE
+                    id in installed -> ShortcutKind.INSTALLED
+                    else -> ShortcutKind.WEB_APP
+                }
+        }
 
     fun phoneUrl(id: String): String? =
         custom
@@ -130,6 +153,7 @@ internal data class ListedApp(
     val id: String,
     val name: String,
     @param:androidx.annotation.StringRes val category: Int,
+    val installed: Boolean = false,
 )
 
 internal val jellyfinListing =
