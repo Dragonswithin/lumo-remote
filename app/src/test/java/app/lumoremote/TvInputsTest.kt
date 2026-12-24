@@ -105,9 +105,9 @@ class TvInputsTest {
                             if (method == "GET") currentReads++
                             if (method == "PUT") {
                                 assertEquals(59, body!!.getInt("HASHVAL"))
-                                val name = body.getString("VALUE")
-                                writes += key to name
-                                if (acceptInput) selected = name.lowercase()
+                                val id = body.getString("VALUE")
+                                writes += key to id
+                                if (acceptInput) selected = id
                             }
                             listing(json("VALUE" to (currentName ?: selected.uppercase()), "HASHVAL" to 59))
                         }
@@ -279,7 +279,7 @@ class TvInputsTest {
         assertTrue(tv.selectInput(button.id))
         assertEquals(button.id, selected)
         assertEquals(button.id, options().single { it.selected }.id)
-        assertEquals(listOf("current_input" to "HDMI1"), writes)
+        assertEquals(listOf("current_input" to "hdmi1"), writes)
         assertEquals("On", colors["hdmi1"])
         assertEquals(0, portReads)
     }
@@ -305,7 +305,7 @@ class TvInputsTest {
         assertTrue(writes.isEmpty())
         acceptInput = false
         assertFalse(tv.selectInput("hdmi3"))
-        assertEquals(listOf("current_input" to "HDMI3"), writes)
+        assertEquals(listOf("current_input" to "hdmi3"), writes)
         assertEquals(0, portReads)
     }
 

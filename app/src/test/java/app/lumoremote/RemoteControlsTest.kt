@@ -117,7 +117,7 @@ class RemoteControlsTest {
     }
 
     @Test
-    fun inputChangesUseTheFirmwareNameAndRequireSelectionOnReadback() {
+    fun inputChangesSendTheFixedIdAndRequireSelectionOnReadback() {
         var selected = false
         var accept = false
         val tv = mock { method, path, body ->
@@ -140,7 +140,7 @@ class RemoteControlsTest {
                     )
                 INPUT -> {
                     if (method == "PUT") {
-                        assertEquals("HDMI-1", body!!.getString("VALUE"))
+                        assertEquals("hdmi1", body!!.getString("VALUE"))
                         assertEquals(83, body.getInt("HASHVAL"))
                         selected = accept
                     }

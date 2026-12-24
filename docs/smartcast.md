@@ -49,7 +49,10 @@ flag removes a port from the input picker and Home choices. Firmware that omits 
 the existing choices. The active input can still report its name and signal while hidden.
 
 SmartCast can hide an HDMI port’s Full UHD Color switch while that port remains available.
-Each visible HDMI port has one button. Selecting it sends only the input command. The visible remote
+Each visible HDMI port has one button. Selecting it sends only the input command, with the port's fixed
+`CNAME` (`hdmi1`) as the value. Newer firmware refuses the `NAME` (`HDMI-1`). Firmware 11.0.120.1-1
+accepts either, as [tests on two TV generations](https://github.com/openhab/openhab-addons/issues/21237)
+show. The visible remote
 reads the active HDMI signal separately from display information. It shows recognized resolution,
 refresh rate and dynamic range values, and drops late replies after a source change. An unknown
 signal leaves the input name and button usable. Signal detection never changes a port setting.

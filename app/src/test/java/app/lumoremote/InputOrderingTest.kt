@@ -43,7 +43,7 @@ class InputOrderingTest {
             }
             INPUT -> {
                 if (method == "PUT") {
-                    val choice = inputs.entries.single { it.value == body!!.string("VALUE") }.key
+                    val choice = inputs.keys.single { it == body!!.string("VALUE") }
                     if (confirm) selected = choice
                     writes.add(choice)
                 }

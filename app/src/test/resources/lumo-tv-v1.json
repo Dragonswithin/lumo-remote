@@ -208,7 +208,7 @@
   "modify": {
     "HASHVAL": 2,
     "REQUEST": "MODIFY",
-    "VALUE": "HDMI-5"
+    "VALUE": "hdmi5"
   },
   "ok": {
     "KEYLIST": [

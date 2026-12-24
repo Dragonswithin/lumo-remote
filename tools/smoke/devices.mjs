@@ -9,6 +9,7 @@ import { createPicture, pictureItems, picturePresets, signalInfo } from './pictu
 import { controlFixture } from './controlFixture.mjs';
 
 const tvInputs = ['HDMI-1', 'HDMI-2', 'HDMI-3', 'Antenna', 'SmartCast'];
+const inputId = (name, i) => name === 'SmartCast' ? 'cast' : name === 'Antenna' ? 'tuner' : 'hdmi'+(i+1);
 const barInputs = ['AUX 1', 'AUX 2', 'Digital', 'Optical', 'Bluetooth', 'USB'];
 const privacyDefaults = {smart_interactivity:'On', limit_ad_tracking:'Off', ad_replacement:'On'};
 const barDefaults = {vizio_tv_remote:'On', eco_power:'On'};
@@ -277,11 +278,12 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
       return items({ CNAME: 'power_mode', VALUE: bar ? barPower : tvPower });
     }
     if (path.endsWith('/current_inputs')) return value(tvInputs.map((name, i) => ({
-      CNAME:name === 'SmartCast' ? 'cast' : name === 'Antenna' ? 'tuner' : 'hdmi'+(i+1),
+      CNAME:inputId(name, i),
       NAME:name, ENABLED:true, SELECTED:source === name
     })));
     if (path.endsWith('/devices/current_input')) {
-      if (method === 'PUT') selectSource(body.VALUE);
+      // Like current TVs, take only the fixed ID over the network.
+      if (method === 'PUT') selectSource(tvInputs.find((name, i) => inputId(name, i) === body.VALUE));
       return items({CNAME:'current_input', VALUE:source, HASHVAL:47});
     }
     if (!bar && path.endsWith('/tv_settings/devices')) {

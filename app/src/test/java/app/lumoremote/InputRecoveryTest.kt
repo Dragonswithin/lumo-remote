@@ -36,7 +36,7 @@ class InputRecoveryTest {
             }
             INPUT -> {
                 if (method == "PUT") {
-                    selected = names.entries.single { it.value == body!!.string("VALUE") }.key
+                    selected = names.keys.single { it == body!!.string("VALUE") }
                     writes.add(selected)
                 }
                 json("HASHVAL" to 7, "VALUE" to names.getValue(selected))

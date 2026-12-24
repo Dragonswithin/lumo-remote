@@ -69,8 +69,7 @@ class TvHomeTest {
                         val edit = checkNotNull(body)
                         assertEquals(51, edit.getInt("HASHVAL"))
                         assertEquals("MODIFY", edit.string("REQUEST"))
-                        val source = ports.entries.single { it.value == edit.string("VALUE") }
-                        selected = source.key
+                        selected = ports.keys.single { it == edit.string("VALUE") }
                         writes.add(selected)
                     } else beforeHash()
                     json("HASHVAL" to 51, "VALUE" to ports[selected])

@@ -195,7 +195,7 @@ test('antenna tunes direct channels, toggles previous and ignores keys on other 
     {VALUE:source, HASHVAL:47}, token);
   const up = [8,1], down = [8,0], previous = [8,2], dash = [0,45], ok = [3,2];
   assert.equal(await send(up,down,[0,55]),'');
-  await select('Antenna');
+  await select('tuner');
   assert.equal(devices.panel().channel,'5-1');
   assert.equal(await send(previous),'5-1');
   assert.equal(await send(down,down),'23-1');
@@ -208,9 +208,9 @@ test('antenna tunes direct channels, toggles previous and ignores keys on other 
   assert.equal(await send([0,57],[4,3]),'12-1');
   assert.equal(await send([0,55],dash,ok),'12-1');
   assert.equal(await send([0,57]),'9');
-  await select('HDMI-2');
+  await select('hdmi2');
   assert.equal(await send(up),'');
-  await select('Antenna');
+  await select('tuner');
   assert.equal(devices.panel().channel,'12-1');
   devices.press('tv','power');
   devices.press('tv','power');
@@ -564,9 +564,9 @@ test('picture comparison reads live signal flags, respects locked controls and r
   }
   assert.equal((await call(more+'/game_low_latency',change(45,'Off'))).STATUS.RESULT, 'INVALID_PARAMETER');
   assert.equal((await read('game_low_latency')).VALUE, 'On');
-  await call('devices/current_input',change(47,'SmartCast'));
+  await call('devices/current_input',change(47,'cast'));
   assert.deepEqual(await signal(), {source_type:'CAST'});
-  await call('devices/current_input',change(47,'HDMI-1'));
+  await call('devices/current_input',change(47,'hdmi1'));
   assert.equal((await signal()).resolution,'1080p');
   devices.factoryReset('tv');
   assert.equal(devices.picture.latency, null);

@@ -1,6 +1,6 @@
 /**
  * Reads TV ports and confirms source changes on a worker. Hidden inputs still report status
- * but cannot be selected. Switching only writes the current input and never reads or changes
+ * but cannot be selected. Switching writes the input's fixed ID once and never reads or changes
  * HDMI color settings. No persistence. Missing ports fail validation, and an unconfirmed switch
  * returns false.
  */
@@ -65,10 +65,14 @@ internal fun Device.currentInputs(cached: List<TvInput>?): List<TvInput> {
     return cached.map { if (it.selected == (it == match)) it else it.copy(selected = it == match) }
 }
 
+/**
+ * Sends the input's fixed ID, such as hdmi1. Newer TVs refuse the firmware name HDMI-1, while the
+ * tested older firmware accepts both, so no model check or second attempt is needed.
+ */
 internal fun Device.switchInput(input: TvInput, ready: () -> Boolean = { true }): Boolean {
     val current = leaf(INPUT)
     if (!ready()) return false
-    modify(INPUT, current, input.name)
+    modify(INPUT, current, input.id)
     val selected = inputs().singleOrNull { it.selected }
     return selected?.id == input.id && selected.enabled
 }
