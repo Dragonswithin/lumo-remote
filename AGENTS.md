@@ -134,7 +134,8 @@ No behaviour changes during the refactor unless Ken approves them.
   - the optional TV helper guide on GitHub, opened in an external handler only when tapped
   - the Lumo TV project page on GitHub, from a TV model's setup note, opened in an external
     handler only when tapped
-  - `https://policies.google.com/privacy` in the phone browser only when the user taps the policy link
+  - `https://policies.google.com/privacy` in the phone browser only when the user taps the policy link,
+    and `https://policies.google.com/terms` the same way, only for a TV that runs Lumo TV
   - the Jellyfin server the user configured
   - sites the user added as custom shortcuts (icon fetch, opening the link on
     request, and the page with its HTTPS resources when the user casts it)

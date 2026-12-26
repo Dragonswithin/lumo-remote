@@ -165,6 +165,7 @@ input-list read for a TV. The move preserves the device ID, volume links and set
 | Get resolution, refresh rate and HDR | TV `system/system_information/tv_information` | HdmiSignal, DeviceMenus |
 | Read paired mobile devices | TV `system/mobile_devices` | DeviceMenus |
 | Read or apply TV privacy choices | TV `system/reset_and_admin` and its `advertising` submenu | PrivacyControls |
+| Accept or withdraw Google’s terms for Chromecast, and its two reports, on Lumo TV only | TV `cast/google_terms`, `cast/google_usage_statistics`, `cast/google_crash_reports`, if `tv_information/software` is `Lumo TV` | LumoTvPrivacy |
 | Return from SmartCast to a saved input | TV `devices/current_inputs`, `devices/current_input` | TvHome, TvInputs |
 | Check whether TV apps require a terms review | TV `cast/tos_accepted` (read only) | TvAppAccess |
 | Read Cast setup and optionally confirm Google’s privacy opt-in | TV `cast/google_privacy_policy` and read-only `cast/tos_accepted` | TvCastSetup, TvTermsModel |

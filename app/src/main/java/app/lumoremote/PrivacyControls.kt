@@ -1,6 +1,7 @@
 /**
  * Reads privacy choices and reset availability and verifies privacy writes on workers. Setup saves
- * the control states through DeviceStore. Terms are separate from those choices. Unsupported
+ * the control states through DeviceStore. Terms are separate from those choices. A TV with Lumo TV
+ * has none of these controls and brings its own choices from LumoTvPrivacy. Unsupported
  * controls and unconfirmed readings have distinct outcomes.
  */
 package app.lumoremote
@@ -86,6 +87,7 @@ internal data class PrivacySnapshot(
     val terms: TvTerms,
     val resetAvailable: Boolean,
     val resetAdvertisingId: Boolean,
+    val lumoTv: LumoTvPrivacy? = null,
 ) {
     val canClearTerms
         get() = terms == TvTerms.ACCEPTED && resetAvailable

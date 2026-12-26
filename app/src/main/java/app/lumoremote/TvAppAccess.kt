@@ -1,8 +1,8 @@
 /**
  * Gates app launches on the per-TV Lumo switch and the TV's read-only terms status. Workers use
  * DeviceStore for both preferences and propagate save failures. A newly paired TV starts with the
- * switch off. Missing firmware support keeps the last known restriction. Lumo never writes a terms
- * choice to the TV.
+ * switch off. Missing firmware support keeps the last known restriction. Lumo never writes this
+ * terms choice to the TV. Google's terms on Lumo TV are another one, see LumoTvPrivacy.
  */
 package app.lumoremote
 

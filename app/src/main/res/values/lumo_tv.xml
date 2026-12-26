@@ -1,0 +1,21 @@
+<resources>
+    <string name="lumo_tv_private">Lumo TV has no viewing data, ad tracking or ad replacement, so there’s nothing to turn off here.</string>
+    <string name="lumo_tv_cast">Google Chromecast</string>
+    <string name="lumo_tv_cast_missing">Chromecast isn’t installed on this TV. Without it, there are no terms from Google to accept.</string>
+    <string name="google_terms_accepted">Google’s terms · Accepted</string>
+    <string name="google_terms_open">Google’s terms · Not accepted</string>
+    <string name="google_terms_on">Chromecast can run on this TV. It is Google’s software and connects to Google.</string>
+    <string name="google_terms_off">Chromecast stays off and nothing goes to Google until you accept its terms. Everything else on this TV works without it.</string>
+    <string name="google_terms_read">Read Google’s Terms of Service</string>
+    <string name="google_terms_start">Accept Google’s terms…</string>
+    <string name="google_terms_withdraw">Withdraw and turn Chromecast off</string>
+    <string name="google_terms_title">Accept Google’s terms for this TV?</string>
+    <string name="google_terms_meaning">Google’s Terms of Service and Privacy Policy then apply to Chromecast on this TV. It starts and registers with Google. You can withdraw here at any time, which turns it off. Data that Google already has stays there.</string>
+    <string name="google_terms_box">I’ve read Google’s Terms of Service and Privacy Policy</string>
+    <string name="google_terms_accept">I accept</string>
+    <string name="google_terms_later">Not now</string>
+    <string name="google_usage">Usage statistics to Google</string>
+    <string name="google_usage_detail">Chromecast may report how it is used. Off unless you turn it on.</string>
+    <string name="google_crashes">Crash reports to Google</string>
+    <string name="google_crashes_detail">Chromecast may send details after a crash. Off unless you turn it on.</string>
+</resources>

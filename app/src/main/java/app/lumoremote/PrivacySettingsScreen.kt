@@ -1,7 +1,8 @@
 /**
  * Displays privacy choices and the current terms status for one TV. A worker verifies writes and
  * checks terms through TvAppAccess, which maintains the saved app restriction. Reset guidance
- * points to the single control under System. Missing settings are omitted and failed reads stay
+ * points to the single control under System. For a TV with Lumo TV, LumoTvPrivacySettings draws the
+ * page's own part and SmartCast's terms are left out. Missing settings are omitted and failed reads stay
  * visible as unconfirmed. No UI state is persisted here.
  */
 package app.lumoremote
@@ -75,7 +76,7 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
                 if (changes.isNotEmpty()) backend.tvBackups.changed(target)
                 val terms =
                     runCatching { backend.tvApps.check(target) }.getOrDefault(TvTerms.UNKNOWN)
-                menu.privacy(terms = terms) to messages
+                menu.privacy(terms = terms).copy(lumoTv = menu.device.lumoTvPrivacy()) to messages
             },
             failed = {
                 snapshot = snapshot?.copy(terms = TvTerms.UNKNOWN)
@@ -87,6 +88,18 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
         }
     }
 
+    fun choose(choice: CastChoice, on: Boolean) {
+        val target = deviceId
+        work(
+            {
+                val menu = RemoteBackend.get(getApplication()).privacyMenu(target)
+                menu.device.choose(choice, on)
+                menu.device.lumoTvPrivacy()
+            },
+            failed = { status = display(it.userMessage()) },
+        ) { updated -> snapshot = snapshot?.copy(lumoTv = updated) }
+    }
+
     override fun clearDraft() {
         snapshot = null
         results = emptyMap()
@@ -94,7 +107,12 @@ internal class PrivacySettingsModel(app: Application) : ScreenWorkerModel(app) {
 }
 
 @Composable
-internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, navigate: (String) -> Unit) {
+internal fun PrivacySettingsScreen(
+    model: PrivacySettingsModel,
+    target: String,
+    open: (String) -> Unit,
+    navigate: (String) -> Unit,
+) {
     NativeSettingsPage(
         stringResource(R.string.label_tv_privacy),
         back = { navigate("settings") },
@@ -105,7 +123,8 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, 
         val snapshot = model.snapshot
         val readings = snapshot?.readings.orEmpty()
         val fixable = readings.filter { it.canMakePrivate }
-        if (readings.isNotEmpty()) {
+        val lumoTv = snapshot?.lumoTv
+        if (lumoTv == null && readings.isNotEmpty()) {
             val report = PrivacyReport(readings.associate { it.control to it.state })
             StatusMessage(
                 when {
@@ -126,6 +145,7 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, 
             )
         if (model.busy) StatusMessage(stringResource(R.string.label_reading_privacy))
         StatusMessage(model.status)
+        if (lumoTv != null) LumoTvPrivacySettings(lumoTv, target, !model.busy, open, model::choose)
         for (reading in readings) {
             val stateLabel = when (reading.state) {
                 PrivacyState.UNAVAILABLE -> continue
@@ -190,7 +210,7 @@ internal fun PrivacySettingsScreen(model: PrivacySettingsModel, target: String, 
                 },
             )
         }
-        if (snapshot != null && !model.busy) PrivacyTerms(snapshot)
+        if (snapshot != null && lumoTv == null && !model.busy) PrivacyTerms(snapshot)
         // Keep the result in view when a refresh adds or removes the reset link.
         val refresh = remember { BringIntoViewRequester() }
         var rechecking by remember { mutableStateOf(false) }

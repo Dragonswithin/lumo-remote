@@ -69,7 +69,7 @@ If the TV is stuck on the language screen after a reset,
 
 After saving a new TV and confirming it is on, Lumo tries **Quick Start** for network wake and
 asks the TV to [limit ad tracking and turn off viewing data collection](docs/setup.md#what-changes-on-the-tv).
-Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy opt-in is separate.
+Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy opt-in is separate. On a TV that runs Lumo TV, the same page is where you accept or withdraw Google’s terms for Chromecast.
 
 [Pairing, Wi-Fi setup and connection help](docs/setup.md)
 

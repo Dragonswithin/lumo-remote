@@ -651,7 +651,7 @@ class MainActivity : ComponentActivity() {
                     privacy.enter(id)
                     onDispose { if (!isChangingConfigurations) privacy.leave() }
                 }
-                PrivacySettingsScreen(privacy, roster.label(row), ::navigate)
+                PrivacySettingsScreen(privacy, roster.label(row), { openPhone(it) }, ::navigate)
             }
             page == "jellyfin" && tv ->
                 key(route) {
