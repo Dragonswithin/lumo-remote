@@ -17,8 +17,9 @@ private const val CAST_CHOICES = "/menu_native/dynamic/tv_settings/cast"
 /** The names are Lumo TV's own. SmartCast's `tos_accepted` also covers its apps, so it stays apart. */
 internal enum class CastChoice(val setting: String) {
     TERMS("google_terms"),
-    USAGE("google_usage_statistics"),
-    CRASHES("google_crash_reports"),
+
+    /** The receiver has one setting for usage statistics and crash reports, so Lumo TV has one, too. */
+    REPORTS("google_reports"),
 }
 
 /** The choices that the TV has. Without the receiver there are none. */
@@ -27,7 +28,7 @@ internal data class LumoTvPrivacy(val choices: Map<CastChoice, Boolean>) {
         get() = choices[CastChoice.TERMS]
 
     val reports
-        get() = choices - CastChoice.TERMS
+        get() = choices[CastChoice.REPORTS]
 }
 
 private fun JSONObject.choice(choice: CastChoice): Boolean? = when {

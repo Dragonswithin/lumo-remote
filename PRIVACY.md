@@ -50,7 +50,7 @@ Those destinations receive ordinary network information, including the connectin
 
 After saving a new pairing and confirming the TV is on, Lumo asks supported TVs to turn off Viewing Data and Ad Replacement and turn on Limit Ad Tracking. Some TVs do not support or confirm every change. If power is uncertain, setup leaves the changes pending. Check the result in Settings → TV privacy. Setup never opts you in to Google’s privacy policy.
 
-A TV that runs Lumo TV has none of these three. If Google Chromecast is installed there, TV privacy shows whether you accepted Google’s terms, and Chromecast stays off until you do. Lumo sends your acceptance to the TV only after you confirm it, and you can withdraw it on the same page. Usage statistics and crash reports to Google are separate and start switched off.
+A TV that runs Lumo TV has none of these three. If Google Chromecast is installed there, TV privacy shows whether you accepted Google’s terms, and Chromecast stays off until you do. Lumo sends your acceptance to the TV only after you confirm it, and you can withdraw it on the same page. Usage statistics and crash reports to Google are a separate switch that starts off.
 
 ## Contact
 

@@ -14,8 +14,6 @@
     <string name="google_terms_box">I’ve read Google’s Terms of Service and Privacy Policy</string>
     <string name="google_terms_accept">I accept</string>
     <string name="google_terms_later">Not now</string>
-    <string name="google_usage">Usage statistics to Google</string>
-    <string name="google_usage_detail">Chromecast may report how it is used. Off unless you turn it on.</string>
-    <string name="google_crashes">Crash reports to Google</string>
-    <string name="google_crashes_detail">Chromecast may send details after a crash. Off unless you turn it on.</string>
+    <string name="google_reports">Usage statistics and crash reports to Google</string>
+    <string name="google_reports_detail">Chromecast may report how it is used and send details after a crash. Off unless you turn it on.</string>
 </resources>

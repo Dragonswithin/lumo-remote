@@ -52,15 +52,14 @@ class LumoTvPrivacyTest {
     fun nothingIsAcceptedOrReportedUntilTheOwnerSaysSo() {
         val privacy = tv.lumoTvPrivacy()!!
         assertEquals(false, privacy.accepted)
-        assertEquals(mapOf(CastChoice.USAGE to false, CastChoice.CRASHES to false), privacy.reports)
+        assertEquals(false, privacy.reports)
         assertTrue(written.isEmpty())
     }
 
     @Test
     fun acceptingAndWithdrawingChangeOnlyTheTerms() {
         tv.choose(CastChoice.TERMS, true)
-        assertEquals(LumoTvPrivacy(mapOf(CastChoice.TERMS to true, CastChoice.USAGE to false,
-            CastChoice.CRASHES to false)), tv.lumoTvPrivacy())
+        assertEquals(LumoTvPrivacy(mapOf(CastChoice.TERMS to true, CastChoice.REPORTS to false)), tv.lumoTvPrivacy())
         tv.choose(CastChoice.TERMS, true)
         tv.choose(CastChoice.TERMS, false)
         assertEquals(listOf("google_terms=On", "google_terms=Off"), written)
@@ -81,7 +80,7 @@ class LumoTvPrivacyTest {
         values.clear()
         val privacy = tv.lumoTvPrivacy()!!
         assertNull(privacy.accepted)
-        assertTrue(privacy.reports.isEmpty())
+        assertNull(privacy.reports)
     }
 
     @Test

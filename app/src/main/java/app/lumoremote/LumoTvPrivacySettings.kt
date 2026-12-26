@@ -55,12 +55,11 @@ internal fun LumoTvPrivacySettings(
         asking = false
         choose(CastChoice.TERMS, true)
     }
-    for ((choice, on) in privacy.reports) {
-        val (title, detail) = when (choice) {
-            CastChoice.USAGE -> R.string.google_usage to R.string.google_usage_detail
-            else -> R.string.google_crashes to R.string.google_crashes_detail
+    privacy.reports?.let { on ->
+        val detail = stringResource(R.string.google_reports_detail)
+        PreferenceSwitch(stringResource(R.string.google_reports), detail, on, enabled) {
+            choose(CastChoice.REPORTS, it)
         }
-        PreferenceSwitch(stringResource(title), stringResource(detail), on, enabled) { choose(choice, it) }
     }
 }
 
