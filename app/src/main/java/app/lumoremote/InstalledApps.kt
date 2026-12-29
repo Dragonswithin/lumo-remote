@@ -169,10 +169,24 @@ private fun lumoApps(data: JSONObject): InstalledApps {
 internal class StockPrograms {
     private val sessions = mutableMapOf<String, MutableSet<String>>()
 
+    // A service may be launched as 2 and reported as 4. Keep only IDs with
+    // a known message-free catalog launch. Home and the browser share no
+    // such identity. Never turn these services into generic native pins.
+    private val services = builtInApps.entries
+        .filter { (_, row) -> row.payload.namespace == 2 && row.payload.message == null }
+        .associate { (id, row) -> "2/${row.payload.appId}" to id }
+
     @Synchronized
     fun observe(tv: String, app: JSONObject): String? {
-        val key = "${app.string("NAME_SPACE")}/${app.string("APP_ID")}"
-        if (!stockProgram.matches(key)) return null
+        val namespace = app.string("NAME_SPACE")
+        val number = app.string("APP_ID")
+        val raw = "$namespace/$number"
+        val key = when {
+            stockProgram.matches(raw) -> raw
+            namespace != "2" && namespace != "4" -> return null
+            number == "1" || number == "17" -> return null
+            else -> "2/$number".takeIf { it in services } ?: return null
+        }
         val known = sessions.getOrPut(tv) { linkedSetOf() }
         if (known.size >= 64 && key !in known) known.remove(known.first())
         known.add(key)
@@ -197,13 +211,23 @@ internal class StockPrograms {
         val unique = sources.filter { app -> sources.count { it.id == app.id } == 1 }
         val selected = inputs.singleOrNull { it.selected }
         val running = if (selected?.smartCast == true) observe(tv, foreground) else null
-        val programs = keys(tv).associateWith { key ->
-            val entry = catalog.entries.find {
-                val app = it.value.payload
-                app.installed && "${app.namespace}/${app.appId}" == key
+        val programs = buildMap {
+            for (key in keys(tv)) {
+                val service = services[key]
+                if (service != null) {
+                    val row = catalog[service] ?: continue
+                    if (row.payload == builtInApps.getValue(service).payload) {
+                        put(key, InstalledApp(service, row.name))
+                    }
+                    continue
+                }
+                val entry = catalog.entries.find {
+                    val app = it.value.payload
+                    app.installed && "${app.namespace}/${app.appId}" == key
+                }
+                val row = entry?.let { InstalledApp(it.key, it.value.name) }
+                put(key, row ?: InstalledApp(STOCK + key, "#$key"))
             }
-            if (entry == null) InstalledApp(STOCK + key, "#$key")
-            else InstalledApp(entry.key, entry.value.name)
         }
         // A source and a native app are different launch targets even when the labels match.
         val active = selected?.program()?.id ?: programs[running]?.id

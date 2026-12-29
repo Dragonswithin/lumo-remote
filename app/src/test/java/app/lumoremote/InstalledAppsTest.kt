@@ -519,6 +519,56 @@ class InstalledAppsTest {
     }
 
     @Test
+    fun stockShowsAKnownStreamingServiceOnlyAsSeenAndUsesItsCatalogButton() {
+        onStock()
+        foreground = AppPayload(2, "75", "unused").toWire()
+        assertTrue(read().seen.isEmpty())
+        selected = "cast"
+        val service = InstalledApp("76", "Disney+")
+        for (space in listOf(2, 4)) {
+            foreground = AppPayload(space, "75", "ignored").toWire()
+            val list = read()
+            assertEquals(service.id, list.active)
+            assertEquals(listOf(service), list.seen)
+            assertFalse(list.complete || list.lumo || service in list.programs)
+            assertTrue(list.belowSaved(setOf(service.id)).seen.isEmpty())
+        }
+        assertEquals(listOf("2/75"), stock.keys("a"))
+        assertFalse(isTvAppId("stock:2/75"))
+        selected = "hdmi1"
+        val previous = read()
+        assertEquals(listOf(service), previous.seen)
+        assertNull(previous.active)
+        assertTrue(read("b").seen.isEmpty())
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun stockServicesNeverUseAnArbitrarySiteOrChangedLaunchTarget() {
+        onStock()
+        selected = "cast"
+        for (app in listOf(
+            AppPayload(4, "1", null),
+            AppPayload(4, "17", "https://tv.invalid/"),
+            AppPayload(2, "900001", null),
+            AppPayload(0, "75", null),
+        )) {
+            foreground = app.toWire()
+            assertTrue(read().seen.isEmpty())
+        }
+        assertTrue(stock.keys("a").isEmpty())
+        // A regular screen status poll can recognize a service before the list opens.
+        stock.observe("a", AppPayload(4, "75", "ignored").toWire())
+        selected = "hdmi1"
+        val changed = builtInApps + ("76" to CatalogApp("Another", AppPayload(2, "75", "other")))
+        assertTrue(device.installedApps("a", stock, changed).seen.isEmpty())
+        assertEquals("76", read().seen.single().id)
+        stock.forget("a")
+        assertTrue(read().seen.isEmpty())
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
     fun aRenamedAppInputCannotHideTheActualSmartCastProgram() {
         onStock()
         sources.single { it.string("CNAME") == "music" }.put("CUSTOM_NAME", "Netflix")
