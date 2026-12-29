@@ -52,11 +52,17 @@ internal fun Device.inputs() =
         )
     }
 
-/** Keep the selection live between menu opens without fetching the whole input list.
- * A renamed or ambiguous source needs the TV's own selected flags. Writes always use inputs().
+/**
+ * On stock sets that list SmartCast as an app input the quick name can still say HDMI
+ * after an app opens. Read SELECTED on the same poll so the app can be identified.
+ * Other sets need the full list only for unknown or ambiguous names. Writes use inputs().
  */
 internal fun Device.currentInputs(cached: List<TvInput>?): List<TvInput> {
     if (cached.isNullOrEmpty()) return inputs()
+    if (cached.any { it.smartCast && it.appInput } && cached.none { it.id == HUB_INPUT }) {
+        val current = inputs()
+        return if (current == cached) cached else current
+    }
     val name = try {
         value(INPUT) as? String
     } catch (_: RemoteException) {

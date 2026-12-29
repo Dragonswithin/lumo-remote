@@ -78,8 +78,10 @@ works without a catalog download.
 - Stock SmartCast can report app inputs and a running app. App inputs stay visible if
   the TV lacks a current-app report. If the TV lists AirPlay or WatchFree+ as a visible
   app input, it appears here without Open or Pin. **Seen running on this TV**
-  lists native apps the remote has seen during this session. Lumo remembers only their
-  numeric app IDs for this pairing in memory. Renaming an input to match an app keeps both
+  lists native apps the remote has seen during this session. On TVs that list SmartCast as
+  an app input, the remote checks the selected row during normal status reads. The short
+  input name can stay on HDMI after an app opens. Lumo remembers only the numeric app IDs
+  for this pairing in memory. Renaming an input to match an app keeps both
   entries. Use **On this TV** for the input and **Seen running on this TV** for the app.
   Some models cannot supply a complete list.
 - **SmartCast suggestions** come from the catalog. Some may be unavailable on this model.

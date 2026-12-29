@@ -20,6 +20,7 @@ class InstalledAppsTest {
     private val calls = mutableListOf<String>()
     private val writes = mutableListOf<JSONObject>()
     private var selected = "hdmi1"
+    private var quickName: String? = null
     private var foreground = JSONObject()
     private var failure: RemoteException? = null
     private var foregroundFailure: RemoteException? = null
@@ -74,7 +75,8 @@ class InstalledAppsTest {
                     afterLaunch?.invoke()
                     JSONObject()
                 }
-                "GET $INPUT" -> json("ITEMS" to JSONArray().put(json("HASHVAL" to 41, "VALUE" to selected)))
+                "GET $INPUT" ->
+                    json("ITEMS" to JSONArray().put(json("HASHVAL" to 41, "VALUE" to (quickName ?: selected))))
                 "PUT $INPUT" -> {
                     assertEquals(41, body!!.getInt("HASHVAL"))
                     selected = body.getString("VALUE")
@@ -432,6 +434,44 @@ class InstalledAppsTest {
             assertEquals(result, assertThrows(RemoteException::class.java) { read() }.result)
         }
         assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun anAppOpeningAfterHdmiUsesSelectedEvenWhileTheQuickNameIsStale() {
+        onStock()
+        val hdmi = device.currentInputs(null)
+        quickName = "hdmi1"
+        selected = "cast"
+        foreground = AppPayload(3, "1", null).toWire()
+        calls.clear()
+
+        val running = device.currentInputs(hdmi)
+        val shown = device.visibleApp(running)
+        assertEquals("34", stock.directory("a", running, shown, builtInApps).active)
+        assertEquals(listOf("GET ${INPUT}s", "GET /app/current"), calls)
+        assertSame(running, device.currentInputs(running))
+
+        // A later return to HDMI must not attribute a stale app report to this input.
+        selected = "hdmi1"
+        quickName = "cast"
+        foreground = AppPayload(3, "901", null).toWire()
+        calls.clear()
+        val restored = device.currentInputs(running)
+        val result = stock.directory("a", restored, device.visibleApp(restored), builtInApps)
+        assertEquals(hdmi, restored)
+        assertEquals(listOf("GET ${INPUT}s"), calls)
+        assertNull(result.active)
+        assertEquals(listOf("34"), result.seen.map { it.id })
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun aHubKeepsTheShortReadEvenWithAnAppTypeCastInput() {
+        sources = listOf(source("hdmi1"), source("cast", 1), source(HUB_INPUT, 1))
+        val cached = device.currentInputs(null)
+        calls.clear()
+        assertSame(cached, device.currentInputs(cached))
+        assertEquals(listOf("GET $INPUT"), calls)
     }
 
     @Test
