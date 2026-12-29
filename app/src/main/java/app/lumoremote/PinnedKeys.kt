@@ -99,7 +99,7 @@ internal fun PinnedKeys(
                     pin,
                     pins,
                     model,
-                    casting || website == null && state?.app == pin.app,
+                    casting || website == null && state?.shortcut == pin.app,
                     modifier,
                 ) {
                     when {

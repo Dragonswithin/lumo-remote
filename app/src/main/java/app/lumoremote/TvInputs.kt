@@ -15,6 +15,7 @@ internal data class TvInput(
     val enabled: Boolean,
     val selected: Boolean,
     val visible: Boolean = true,
+    val appInput: Boolean = false,
 ) {
     val label
         get() = customName.ifBlank { name }
@@ -44,6 +45,7 @@ internal fun Device.inputs() =
             it.flag("ENABLED"),
             it.flag("SELECTED"),
             it.optBoolean("VISIBLE", true),
+            it.opt("INPUT_TYPE") == 1,
         )
     }
 

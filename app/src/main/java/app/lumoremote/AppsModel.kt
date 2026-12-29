@@ -108,6 +108,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     fun enter(id: String) {
         if (target == id && loaded) return
         if (target != id) {
+            stopReadingApps()
             closeEditor()
             page = AppsPage.SHORTCUTS
             loaded = false
@@ -141,7 +142,50 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
 
     private fun foreground() {
         val id = target
-        run(RemoteWorker.READ, { tvState(id).app }, { active = null }) { active = it }
+        val valid = operationActive()
+        run(RemoteWorker.READ, { tvState(id, active = valid).shortcut }, { active = null }) { active = it }
+    }
+
+    var installedApps by mutableStateOf<InstalledApps?>(null)
+        private set
+
+    var listIssue by mutableStateOf<String?>(null)
+        private set
+
+    private val readingApps = RequestLifetime()
+    private val readAgain = Runnable { readInstalled() }
+
+    /** Read on entry and resume. Schedule from completion so slow sets never queue extra polls. */
+    fun readInstalled() {
+        main.removeCallbacks(readAgain)
+        readingApps.end()
+        val visible = readingApps.capture()
+        val id = target
+        val probe = installedApps?.lumo != false
+        listIssue = null
+        run(
+            RemoteWorker.READ,
+            { installed(id, probe, visible) },
+            {
+                if (visible()) {
+                    listIssue = display(it.userMessage())
+                    installedApps = null
+                }
+            },
+        ) { rows ->
+            if (visible()) {
+                installedApps = rows
+                active = rows.active
+                main.postDelayed(readAgain, 10_000)
+            }
+        }
+    }
+
+    fun stopReadingApps() {
+        readingApps.end()
+        main.removeCallbacks(readAgain)
+        installedApps = null
+        listIssue = null
     }
 
     fun downloadList() = changeCatalog {
@@ -378,6 +422,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
 
     override fun leave() {
         super.leave()
+        stopReadingApps()
         loaded = false
         saving = false
         refreshing = false

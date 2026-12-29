@@ -1,0 +1,217 @@
+/**
+ * Discovers installed programs on a paired TV. All device calls block on workers. Only public
+ * program identities and labels leave this reader. A pin stores its typed ID and label through
+ * Shortcuts. Missing or locked programs cannot be launched from a stale list or saved pin.
+ */
+package app.lumoremote
+
+import org.json.JSONObject
+
+private const val LUMO = "lumo:"
+private const val INPUT_APP = "input:"
+private const val STOCK = "stock:"
+private val inputName = Regex("[a-zA-Z][a-zA-Z0-9_-]{0,47}")
+private val stockProgram = Regex("[35]/[0-9]{1,10}")
+
+internal data class InstalledApp(
+    val id: String,
+    val name: String,
+    val enabled: Boolean = true,
+    val locked: Boolean = false,
+) {
+    val available get() = enabled && !locked
+
+    // Web titles allow 32 characters. The remote accepts at most 30 per button.
+    val pinLabel: String
+        get() {
+            val count = name.codePointCount(0, name.length)
+            return name.substring(0, name.offsetByCodePoints(0, minOf(30, count))).trimEnd()
+        }
+}
+
+internal data class InstalledApps(
+    val programs: List<InstalledApp>,
+    val lumo: Boolean,
+    val complete: Boolean,
+    val active: String? = null,
+    val seen: List<InstalledApp> = emptyList(),
+) {
+    fun suggestions(listing: List<ListedApp>): List<ListedApp> {
+        if (lumo || complete) return emptyList()
+        val reported = programs + seen
+        return listing.filter { entry ->
+            entry.installed && reported.none { it.id == entry.id || it.name.equals(entry.name, true) }
+        }
+    }
+}
+
+// These prefixes cannot be assigned to a website, catalog entry or Cast shortcut.
+internal fun isTvAppId(id: String) =
+    when {
+        id.startsWith(LUMO) -> lumoProgram(id.removePrefix(LUMO)) != null
+        id.startsWith(INPUT_APP) -> inputName.matches(id.removePrefix(INPUT_APP))
+        id.startsWith(STOCK) -> stockProgram.matches(id.removePrefix(STOCK))
+        else -> false
+    }
+
+private fun TvInput.program(): InstalledApp? {
+    if (!appInput || smartCast || id == HUB_INPUT || !visible || !inputName.matches(id)) return null
+    if (id.lowercase().startsWith("hdmi") || id.lowercase() in setOf("airplay", "watchfree")) return null
+    val title = label.trim().takeIf { it.length <= 64 && shortcutNameError(it) == null } ?: id
+    return InstalledApp(INPUT_APP + id, title, enabledOnRemote)
+}
+
+/** Active is separate from the SmartCast app used for Jellyfin playback and automatic Home. */
+internal val TvState.shortcut: String?
+    get() {
+        if (selected?.id == HUB_INPUT) {
+            val id = foregroundApp?.substringAfter('/') ?: return null
+            val program = lumoProgram(id) ?: return null
+            return (LUMO + id).takeIf { foregroundApp == "${program.namespace}/$id" }
+        }
+        if (!smartCast) return selected?.program()?.id
+        return app ?: foregroundApp?.takeIf(stockProgram::matches)?.let { STOCK + it }
+    }
+
+private fun invalidList(): Nothing = unavailable(Guidance(R.string.app_list_invalid))
+
+private fun lumoApps(data: JSONObject): InstalledApps {
+    val complete = data.opt("COMPLETE") as? Boolean ?: invalidList()
+    val items = data.optJSONArray("ITEMS") ?: invalidList()
+    // One Player, twelve Hub packages and eight Web apps.
+    if (items.length() > 21) invalidList()
+    val rows = List(items.length()) { index ->
+        val row = items.optJSONObject(index) ?: invalidList()
+        val value = row.optJSONObject("VALUE") ?: invalidList()
+        val id = value.opt("APP_ID") as? String ?: invalidList()
+        val payload = lumoProgram(id) ?: invalidList()
+        val name = row.opt("NAME") as? String ?: invalidList()
+        if (row.opt("TYPE") != "T_APP_V1" || value.opt("NAME_SPACE") != payload.namespace ||
+            value.opt("MESSAGE") !== JSONObject.NULL || name.isBlank() || name.trim() != name
+        ) invalidList()
+        val named = when {
+            id == "lumoplayer" -> name == "Lumo Player"
+            payload.namespace == 3 -> name.length <= 24 && name.all { it in ' '..'~' }
+            else -> name.codePointCount(0, name.length) <= 32 &&
+                name.codePoints().allMatch { Character.isLetterOrDigit(it) || it in 0..127 && it.toChar() in " ._+-()" }
+        }
+        if (!named) invalidList()
+        InstalledApp(
+            LUMO + id,
+            name,
+            row.opt("ENABLED") as? Boolean ?: invalidList(),
+            row.opt("LOCKED") as? Boolean ?: invalidList(),
+        )
+    }
+    if (rows.distinctBy { it.id }.size != rows.size) invalidList()
+    return InstalledApps(rows, lumo = true, complete = complete)
+}
+
+/**
+ * A SmartCast TV can identify a running program even when it has no list. Remember just its
+ * numeric namespace and app ID per pairing for this process. Never cache a title, URL or MESSAGE.
+ */
+internal class StockPrograms {
+    private val sessions = mutableMapOf<String, MutableSet<String>>()
+
+    @Synchronized
+    fun observe(tv: String, app: JSONObject): String? {
+        val key = "${app.string("NAME_SPACE")}/${app.string("APP_ID")}"
+        if (!stockProgram.matches(key)) return null
+        val known = sessions.getOrPut(tv) { linkedSetOf() }
+        if (known.size >= 64 && key !in known) known.remove(known.first())
+        known.add(key)
+        return key
+    }
+
+    @Synchronized
+    fun forget(tv: String) {
+        sessions.remove(tv)
+    }
+
+    @Synchronized
+    fun keys(tv: String) = sessions[tv].orEmpty().toList()
+
+    fun directory(
+        tv: String,
+        inputs: List<TvInput>,
+        foreground: JSONObject,
+        catalog: Map<String, CatalogApp>,
+    ): InstalledApps {
+        val sources = inputs.mapNotNull { it.program() }
+        val unique = sources.filter { app -> sources.count { it.id == app.id } == 1 }
+        val selected = inputs.singleOrNull { it.selected }
+        val running = if (selected?.smartCast == true) observe(tv, foreground) else null
+        val programs = keys(tv).associateWith { key ->
+            val entry = catalog.entries.find {
+                val app = it.value.payload
+                app.installed && "${app.namespace}/${app.appId}" == key
+            }
+            if (entry == null) InstalledApp(STOCK + key, "#$key")
+            else InstalledApp(entry.key, entry.value.name)
+        }
+        val seen = programs.values.filter { app -> unique.none { it.name.equals(app.name, true) } }
+        val current = programs[running]
+        val active = selected?.program()?.id ?: unique.find { it.name.equals(current?.name, true) }?.id
+            ?: current?.id
+        return InstalledApps(unique, lumo = false, complete = false, active, seen)
+    }
+}
+
+private fun Device.report(): JSONObject? =
+    try {
+        get("/app/list")
+    } catch (e: RemoteException) {
+        // Some versions of SmartCast answer an unknown app request with FAILURE.
+        if (e.result !in setOf("URI_NOT_FOUND", "INVALID_PARAMETER", "NOT_SUPPORTED", "FAILURE")) throw e
+        null
+    }
+
+/** Never ask for current app data on HDMI, where the last SmartCast app may still be reported. */
+internal fun Device.installedApps(
+    tv: String,
+    stock: StockPrograms,
+    catalog: Map<String, CatalogApp>,
+    checkList: Boolean = true,
+): InstalledApps {
+    val inputs = inputs()
+    val hub = inputs.any { it.id == HUB_INPUT }
+    val data = if (hub || checkList) report() else null
+    if (data != null || hub) {
+        val list = data?.let(::lumoApps) ?: InstalledApps(emptyList(), lumo = true, complete = false)
+        return list.copy(active = hubState(inputs)?.shortcut)
+    }
+    return stock.directory(tv, inputs, visibleApp(inputs), catalog)
+}
+
+/** A pin is a request, never permission to launch an app. Resolve it again on this pairing. */
+internal fun Device.openInstalled(id: String, ready: () -> Boolean): Boolean {
+    fun missing(): Nothing = unavailable(Guidance(R.string.installed_app_missing))
+    fun checkChoice() = requireInput(ready()) { Guidance(R.string.issue_remote_changed) }
+    if (!isTvAppId(id)) missing()
+    if (id.startsWith(LUMO)) {
+        val entry = report()?.let(::lumoApps)?.programs?.singleOrNull { it.id == id } ?: missing()
+        if (!entry.enabled) unavailable(Guidance(R.string.installed_app_disabled))
+        if (entry.locked) unavailable(Guidance(R.string.installed_app_locked))
+        val payload = lumoProgram(id.removePrefix(LUMO)) ?: missing()
+        checkChoice()
+        put("/app/launch", json("VALUE" to payload.toWire()))
+        return awaitPresentation(4) { hubState(inputs())?.shortcut == id }
+    }
+    val sources = inputs()
+    if (sources.any { it.id == HUB_INPUT }) missing()
+    if (id.startsWith(INPUT_APP)) {
+        val input = sources.singleOrNull { it.id == id.removePrefix(INPUT_APP) } ?: missing()
+        if (input.program()?.available != true) missing()
+        return switchInput(input) {
+            checkChoice()
+            true
+        }
+    }
+    // Unknown stock native program observed on this TV. Never replay a message from the TV.
+    val key = id.removePrefix(STOCK)
+    val payload = AppPayload(key.substringBefore('/').toInt(), key.substringAfter('/'), null)
+    checkChoice()
+    put("/app/launch", json("VALUE" to payload.toWire()))
+    return awaitApp(4, payload::matches)
+}

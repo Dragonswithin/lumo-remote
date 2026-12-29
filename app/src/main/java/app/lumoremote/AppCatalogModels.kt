@@ -95,7 +95,7 @@ internal data class ShortcutList(val pins: List<PinnedShortcut>, val custom: Lis
             ShortcutDestination.TV ->
                 when {
                     custom.any { it.id == id } -> ShortcutKind.WEBSITE
-                    id in installed -> ShortcutKind.INSTALLED
+                    id in installed || isTvAppId(id) -> ShortcutKind.INSTALLED
                     else -> ShortcutKind.WEB_APP
                 }
         }

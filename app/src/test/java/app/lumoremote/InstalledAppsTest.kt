@@ -1,0 +1,247 @@
+/**
+ * Drives the paired app list, pin and launch paths on a fake worker transport. No device, network
+ * or persistent files are used. Each unexpected request fails the test immediately.
+ */
+package app.lumoremote
+
+import java.util.concurrent.CancellationException
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class InstalledAppsTest {
+    private val stock = StockPrograms()
+    private val calls = mutableListOf<String>()
+    private val writes = mutableListOf<JSONObject>()
+    private var selected = "hdmi1"
+    private var foreground = JSONObject()
+    private var failure: RemoteException? = null
+    private var sources = listOf(source("hdmi1"), source("cast"), source(HUB_INPUT))
+    private val player = program(3, "lumoplayer", "Lumo Player")
+    private val notes = program(3, "app.notes", "Notes")
+    private val weather = program(4, "web.weather-2", "Weather")
+    private var report = report(player, notes, weather)
+
+    private fun program(space: Int, id: String, name: String) =
+        json(
+            "TYPE" to "T_APP_V1",
+            "NAME" to name,
+            "ENABLED" to true,
+            "LOCKED" to false,
+            "VALUE" to AppPayload(space, id, null).toWire(),
+        )
+
+    private fun report(vararg entries: JSONObject) =
+        json("ITEMS" to JSONArray(entries.toList()), "URI" to "/app/list", "COMPLETE" to true)
+
+    private fun source(id: String, type: Int = 0, name: String = id) =
+        json("CNAME" to id, "INPUT_TYPE" to type, "NAME" to name, "ENABLED" to true)
+
+    private val device = Device(
+        DeviceTransport { _, method, path, body ->
+            val call = "$method $path"
+            calls.add(call)
+            if (method == "PUT") writes.add(checkNotNull(body)) else assertNull(body)
+            val data = when (call) {
+                "GET ${INPUT}s" -> {
+                    val ports = sources.map { it.put("SELECTED", it.string("CNAME") == selected) }
+                    json("ITEMS" to JSONArray().put(json("VALUE" to JSONArray(ports))))
+                }
+                "GET /app/list" -> failure?.let { throw it } ?: report
+                "GET /app/current" -> json("ITEM" to json("TYPE" to "T_APP_V1", "VALUE" to foreground))
+                "PUT /app/launch" -> {
+                    val value = body!!.getJSONObject("VALUE")
+                    selected = if (value.string("APP_ID").all(Char::isDigit)) "cast" else HUB_INPUT
+                    foreground = value
+                    JSONObject()
+                }
+                "GET $INPUT" -> json("ITEMS" to JSONArray().put(json("HASHVAL" to 41, "VALUE" to selected)))
+                "PUT $INPUT" -> {
+                    assertEquals(41, body!!.getInt("HASHVAL"))
+                    selected = body.getString("VALUE")
+                    JSONObject()
+                }
+                else -> error(call)
+            }
+            DeviceReply(data, "")
+        },
+        Endpoint("tv.invalid", 7345),
+    )
+
+    private fun read(id: String = "a", probe: Boolean = true) =
+        device.installedApps(id, stock, builtInApps, probe)
+
+    private fun open(id: String) = device.openInstalled(id) { true }
+
+    @Test
+    fun coldListIncludesEveryKindAndRemovalsWithoutCatalogOrCurrentApp() {
+        notes.put("LOCKED", true)
+        weather.put("ENABLED", false)
+        val list = read()
+        assertEquals(listOf("GET ${INPUT}s", "GET /app/list"), calls)
+        assertTrue(list.lumo && list.complete)
+        assertEquals(listOf("lumo:lumoplayer", "lumo:app.notes", "lumo:web.weather-2"), list.programs.map { it.id })
+        assertTrue(list.programs.first().available)
+        assertTrue(list.programs[1].locked && !list.programs[1].available)
+        assertFalse(list.programs[2].available)
+        assertNull(list.active)
+        val netflix = ListedApp("34", "Netflix", 0, true)
+        assertTrue(list.suggestions(listOf(netflix)).isEmpty())
+        report = report(notes).put("COMPLETE", false)
+        val partial = read()
+        assertFalse(partial.complete)
+        assertEquals("Notes", partial.programs.single().name)
+        assertTrue(partial.suggestions(listOf(netflix)).isEmpty())
+        report = report()
+        assertTrue(read().programs.isEmpty())
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun privateAndMalformedReportsAreNeverReplayed() {
+        val bad = listOf(
+            report(player, player),
+            report(*Array(22) { program(3, "app.n$it", "N") }),
+            report(program(3, HUB_INPUT, "Home")),
+            report(program(4, "web.screen", "Browser")),
+            report(program(3, "web.notes", "Wrong type")),
+            report(program(4, "lumoplayer", "Lumo Player")),
+            report(program(3, "lumoplayer", "Other app")),
+            report(program(3, "app.a", "a\nsecret")),
+            report(program(4, "web.work", "https://tv.invalid")),
+            report(program(4, "web.work", "Work").put("ENABLED", "TRUE")),
+            report(program(3, "app.a", "A").put("LOCKED", JSONObject.NULL)),
+            report(program(3, "app.a", "A").put("TYPE", "other")),
+            report().put("COMPLETE", "true"),
+            report(player.copyJson().apply { getJSONObject("VALUE").remove("MESSAGE") }),
+            report(player.copyJson().apply { getJSONObject("VALUE").put("MESSAGE", "private") }),
+        )
+        for (invalid in bad) {
+            report = invalid
+            assertThrows(IllegalStateException::class.java) { read() }
+        }
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun threeTypesLaunchWithNullMessagesAndConfirmOnTheHub() {
+        for (entry in read().programs) {
+            assertTrue(open(entry.id))
+            val body = writes.last()
+            val payload = body.getJSONObject("VALUE")
+            val id = entry.id.substringAfter(':')
+            assertEquals(1, body.length())
+            assertEquals(3, payload.length())
+            assertEquals(id, payload.getString("APP_ID"))
+            assertEquals(if (id.startsWith("web.")) 4 else 3, payload.getInt("NAME_SPACE"))
+            assertSame(JSONObject.NULL, payload.get("MESSAGE"))
+            assertEquals(entry.id, read().active)
+        }
+        assertEquals(3, writes.size)
+    }
+
+    @Test
+    fun aLockRemovalOrChangedSelectionStopsASavedButton() {
+        val id = read().programs.first().id
+        player.put("LOCKED", true)
+        assertThrows(IllegalStateException::class.java) { open(id) }
+        player.put("LOCKED", false).put("ENABLED", false)
+        assertThrows(IllegalStateException::class.java) { open(id) }
+        player.put("ENABLED", true)
+        assertThrows(IllegalArgumentException::class.java) { device.openInstalled(id) { false } }
+        report = report()
+        assertThrows(IllegalStateException::class.java) { open(id) }
+        assertTrue(writes.isEmpty())
+    }
+
+    private fun onStock() {
+        sources = listOf(
+            source("hdmi1"), source("cecbox", 2), source("cast", 1),
+            source("music", 1, "Music"), source("hidden", 1).put("VISIBLE", false),
+            source("player", 1, "Player").put("ENABLED", false),
+        )
+        failure = RemoteException("Unavailable", "URI_NOT_FOUND")
+    }
+
+    @Test
+    fun stockOnlyOffersRealAppInputsAndRechecksVisibility() {
+        onStock()
+        val rows = read()
+        assertFalse(rows.lumo)
+        assertEquals(listOf("input:music", "input:player"), rows.programs.map { it.id })
+        assertFalse(rows.programs.last().available)
+        assertFalse("GET /app/current" in calls)
+        assertTrue(open("input:music"))
+        assertEquals("input:music", read(probe = false).active)
+        assertEquals("music", writes.single().getString("VALUE"))
+        for (id in listOf("input:player", "input:hidden", "input:hdmi1", "input:cecbox", "input:cast"))
+            assertThrows(IllegalStateException::class.java) { open(id) }
+        sources = listOf(source("music", 0))
+        assertThrows(IllegalStateException::class.java) { open("input:music") }
+        assertEquals(1, writes.size)
+    }
+
+    @Test
+    fun stockOnlyRemembersNativeProgramsSeenOnThisPairing() {
+        onStock()
+        foreground = AppPayload(3, "1", null).toWire()
+        assertTrue(read().seen.isEmpty())
+        selected = "cast"
+        val list = read()
+        assertEquals("34", list.active)
+        assertEquals("Netflix", list.seen.single().name)
+        val netflix = ListedApp("34", "Netflix", 0, true)
+        val youtube = ListedApp("44", "YouTube", 0, true)
+        assertEquals(listOf(youtube), list.suggestions(listOf(netflix, youtube, ListedApp("76", "Web", 0))))
+        foreground = AppPayload(4, "17", "https://tv.invalid/").toWire()
+        assertEquals(list.seen, read().seen)
+        selected = "hdmi1"
+        assertNull(read().active)
+        assertTrue(read("b").seen.isEmpty())
+        assertEquals(list.seen, read().seen)
+        stock.forget("a")
+        assertTrue(read().seen.isEmpty())
+    }
+
+    @Test
+    fun unknownStockNumericAppsDoNotReplayMessages() {
+        onStock()
+        selected = "cast"
+        foreground = AppPayload(3, "901", "private").toWire()
+        val list = read()
+        assertEquals("stock:3/901", list.active)
+        assertTrue(open(list.seen.single().id))
+        assertSame(JSONObject.NULL, writes.single().getJSONObject("VALUE").get("MESSAGE"))
+        assertTrue(TvState(device.inputs(), null, "", null, "3/901").shortcut == list.active)
+        for (bad in listOf("stock:4/17", "lumo:web.screen", "input:../bad", "lumo:lumohub", "3/1"))
+            assertFalse(isTvAppId(bad))
+    }
+
+    @Test
+    fun buttonsSurviveReorderingAndNeverBecomeWebsites() {
+        val item = read().programs.first()
+        val state = json("selected" to "a", "devices" to JSONArray().put(json("kind" to "tv", "id" to "a")))
+        val draft = shortcuts(state).toggled(item.id, item.pinLabel)
+        val saved = saveShortcuts(state, draft, setOf(item.id))
+        assertEquals(ShortcutKind.INSTALLED, saved.kind(item.id, emptySet()))
+        assertNull(saved.phoneUrl(item.id))
+        val changed = saved.copy(pins = saved.pins.reversed())
+        assertEquals(changed.pins, saveShortcuts(state, changed, emptySet()).pins)
+        assertTrue(shortcuts(state).pins.any { it.app == item.id })
+        assertEquals(30, item.copy(name = "X".repeat(32)).pinLabel.length)
+    }
+
+    @Test
+    fun unsupportedFirmwareIsSeparateFromPairingAndCancellation() {
+        failure = RemoteException("Older TV", "NOT_SUPPORTED")
+        assertTrue(read().lumo)
+        assertFalse(read().complete)
+        failure = RemoteException("New pairing needed", "REQUIRES_PAIRING")
+        assertThrows(RemoteException::class.java) { read() }
+        calls.clear()
+        val stale = device.whileActive { calls.isEmpty() }
+        assertThrows(CancellationException::class.java) { stale.installedApps("a", stock, builtInApps) }
+        assertEquals(listOf("GET ${INPUT}s"), calls)
+    }
+}

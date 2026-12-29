@@ -101,7 +101,7 @@ internal fun saveShortcuts(
                     original[id]?.optJSONObject("jellyfin")?.let { put("jellyfin", it) }
             }
         }
-    val kept = prior.pins.map { it.app }.filter { it.matches(Regex("[0-9]+")) }
+    val kept = prior.pins.map { it.app }.filter { it.matches(Regex("[0-9]+")) || isTvAppId(it) }
     val pins = draft.pins
     val normalized =
         pins.map { row ->
@@ -236,11 +236,14 @@ internal fun Device.launch(id: String, apps: Map<String, CatalogApp>): Boolean {
     return awaitApp(4, wanted::matches)
 }
 
-internal fun Device.awaitApp(seconds: Int, matches: (JSONObject) -> Boolean): Boolean {
+internal fun Device.awaitApp(seconds: Int, matches: (JSONObject) -> Boolean) =
+    awaitPresentation(seconds) { matches(visibleApp()) }
+
+internal fun awaitPresentation(seconds: Int, matches: () -> Boolean): Boolean {
     val deadline = System.nanoTime() + seconds * 1_000_000_000L
     while (true) {
         try {
-            val confirmed = matches(visibleApp())
+            val confirmed = matches()
             if (confirmed || System.nanoTime() >= deadline) return confirmed
         } catch (e: java.util.concurrent.CancellationException) {
             throw e

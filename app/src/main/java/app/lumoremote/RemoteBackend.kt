@@ -107,6 +107,7 @@ internal class RemoteBackend(context: Context) {
 
     fun backupsFor(type: WifiDevice) = if (type == WifiDevice.TV) tvBackups else soundbarBackups
     private val launchLock = Any()
+    private val stockPrograms = StockPrograms()
     private var nextHome = 0L
     private val playerHints = PlayerHints()
     private val lastInput = LastInput(store, tvApps, RemoteMonitor.lifetime)
@@ -279,11 +280,26 @@ internal class RemoteBackend(context: Context) {
         store.update { it.put(name, true) }
     }
 
+    fun installed(target: String, checkList: Boolean, active: () -> Boolean): InstalledApps {
+        val selected = selection(target)
+        val tv = selected.row("tv")
+        fun current(): Boolean {
+            if (!active()) return false
+            val latest = selection(target)
+            return latest.row("tv") == tv && publicDevices(latest.state).activeTv?.appsAllowed == true
+        }
+        val device = selected.tv.whileActive(::current)
+        val list = device.installedApps(tv.id, stockPrograms, catalog.apps(), checkList)
+        requireInput(current()) { Guidance(R.string.issue_remote_changed) }
+        return list
+    }
+
     fun saveApps(target: String, shown: ShortcutList, draft: ShortcutList): ShortcutList =
         store.update { state ->
             selectedDeviceRecord(state, target)
             requireCurrentShortcuts(state, shown)
-            saveShortcuts(state, draft, catalog.apps().keys)
+            val programs = draft.pins.map { it.app }.filter(::isTvAppId)
+            saveShortcuts(state, draft, catalog.apps().keys + programs)
         }.also { refreshArtwork() }
 
     private fun checkedLaunch(target: String): Selection {
@@ -311,7 +327,18 @@ internal class RemoteBackend(context: Context) {
     }
 
     fun launch(target: String, id: String): Boolean =
-        manualLaunch(target) { current, choice -> launchOnTv(choice.device(net), id, current.apps()) }
+        manualLaunch(target) { current, choice ->
+            val device = choice.device(net)
+            if (!isTvAppId(id)) launchOnTv(device, id, current.apps())
+            else {
+                playerHints.forget(device.peer)
+                device.openInstalled(id) {
+                    val latest = selection(target)
+                    choice.current() && latest.members == current.members &&
+                        publicDevices(latest.state).activeTv?.appsAllowed == true
+                }
+            }
+        }
 
     fun openWallpaper(target: String, inputId: String): Boolean =
         manualLaunch(target) { before, choice ->
@@ -402,7 +429,7 @@ internal class RemoteBackend(context: Context) {
         store.update {
             removeDevice(it, id)
             publicDevices(it)
-        }
+        }.also { stockPrograms.forget(id) }
 
     fun finishSetup(id: String?) =
         store.update {
@@ -583,6 +610,8 @@ internal class RemoteBackend(context: Context) {
             return state
         }
         val observed = tv.visibleApp(inputs)
+        if (observed.length() > 0 && publicDevices(s.state).activeTv?.appsAllowed == true)
+            stockPrograms.observe(s.row("tv").id, observed)
         val apps = if (observed.length() == 0 || observed.isBackdrop()) emptyMap() else s.apps()
         val app = identifyApp(observed, apps)
         val appId = observed.string("APP_ID")

@@ -42,14 +42,32 @@ The badge in the corner of a button shows its type. **Shortcuts → What the sym
 
 | Type | Where to add it | What happens |
 | --- | --- | --- |
-| Installed app | **Installed apps** | The TV starts a program of its own: Apple TV+, Netflix, YouTube or YouTube TV. |
+| Installed app | **Installed apps** | Open a program reported by this TV, including Lumo Player. |
 | Web app | **Web apps**, by category | The TV’s browser opens a streaming site made for TVs. |
 | Website | **TV web page** | The TV’s browser opens a page you enter. |
 | Phone | **Phone browser** | The link opens on your phone, even when the TV is off. |
 | Cast | **TV mode via Cast** | The phone runs the page and [sends it to the TV](casting.md#cast-a-website). This is experimental. |
 
-Tap **Pin** beside an app to put it on the remote, or its name to open it. Which apps work depends
-on the TV and its firmware, and Lumo can’t check which programs are installed.
+Tap **Pin** beside an app to put it on the remote, or its name to open it.
+
+### Find apps on this TV
+
+Open **Shortcuts → Add shortcut → Installed apps**. The page reads the selected TV when
+it opens and refreshes ten seconds after each successful read while the page stays visible.
+It works without a catalog download. Changing TVs starts a fresh list.
+
+- **On this TV** shows programs reported by the TV. With a current Lumo TV build, this
+  includes Lumo Player, installed Hub packages and installed Web apps, even before first
+  launch. An app that is off or locked shows how to make it available. Lumo checks the TV
+  again when you tap its button. An old pin cannot open an app that has been removed.
+- Stock SmartCast can report app inputs and a running app. **Seen running on this TV**
+  lists native apps the remote has seen during this session. Lumo remembers only their
+  numeric app IDs for this pairing in memory. Some models cannot supply a complete list.
+- **SmartCast suggestions** come from the catalog. Some may be unavailable on this model.
+
+Pins stay with the selected TV. Buttons for TV-specific identifiers are local to this phone
+and are omitted from exported settings. No sign-in, service address or launch message is
+copied from the TV. Removing a pin leaves the app on the TV.
 
 **TV mode via Cast** needs [Google’s privacy opt-in](casting.md#google-privacy-choice) on the TV. Until
 then, **Review and opt in** appears in its place. A TV that doesn’t report the choice can still try.

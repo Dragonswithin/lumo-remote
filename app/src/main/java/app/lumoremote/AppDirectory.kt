@@ -74,3 +74,66 @@ internal fun LazyListScope.appRows(
         )
     }
 }
+
+/** Only the device can put a program in the first section. Catalog rows are offline suggestions. */
+internal fun LazyListScope.installedPage(
+    model: AppsModel,
+    tvReady: Boolean,
+    navigate: (String) -> Unit,
+    web: WebsiteActions,
+) {
+    val list = model.installedApps
+    val issue = model.listIssue
+    if (tvReady && list == null && issue == null) {
+        item("loading") { StatusMessage(stringResource(R.string.label_loading_apps)) }
+        return
+    }
+    if (tvReady && issue != null) {
+        item("retry") {
+            SettingsNote(issue)
+            SettingsButton(stringResource(R.string.label_retry), model::readInstalled)
+        }
+    }
+    if (list != null) {
+        programRows(list.programs, R.string.apps_on_tv, model, tvReady, web)
+        programRows(list.seen, R.string.apps_seen, model, tvReady, web)
+        if (list.lumo && !list.complete)
+            item("partial") { SettingsNote(stringResource(R.string.app_list_partial)) }
+        if (list.complete && list.programs.isEmpty())
+            item("empty") { SettingsNote(stringResource(R.string.no_apps_installed)) }
+    }
+    val apps = model.listing?.apps.orEmpty()
+    val suggestions = list?.suggestions(apps) ?: apps.filter { it.installed }
+    if (suggestions.isNotEmpty()) {
+        item("catalog") {
+            SectionTitle(R.string.apps_suggested)
+            SettingsNote(stringResource(R.string.installed_apps_note))
+        }
+        appRows(suggestions, model, tvReady, navigate, web)
+    }
+}
+
+private fun LazyListScope.programRows(
+    programs: List<InstalledApp>,
+    @androidx.annotation.StringRes title: Int,
+    model: AppsModel,
+    tvReady: Boolean,
+    web: WebsiteActions,
+) {
+    if (programs.isEmpty()) return
+    item("title:$title") { SectionTitle(title) }
+    items(programs, key = { "program:" + it.id }) { app ->
+        LaunchAndPin(
+            model,
+            app.id,
+            app.name,
+            tvReady && app.available,
+            { model.open(app.id, app.name, web) },
+            { model.toggle(app.id, app.pinLabel) },
+        )
+        if (!app.available)
+            SettingsNote(
+                stringResource(if (!app.enabled) R.string.installed_app_disabled else R.string.installed_app_locked)
+            )
+    }
+}

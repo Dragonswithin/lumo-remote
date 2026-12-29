@@ -12,6 +12,14 @@ internal const val HUB_INPUT = "lumohub"
 private val localId = Regex("app\\.[a-z0-9]{1,22}")
 private val webId = Regex("web\\.[a-z][a-z0-9-]{0,31}")
 
+/** Only these Hub programs have a shortcut. Home and the private browser are display-only. */
+internal fun lumoProgram(id: String): AppPayload? =
+    when {
+        id == "lumoplayer" || localId.matches(id) -> AppPayload(3, id, null)
+        id != "web.screen" && webId.matches(id) -> AppPayload(4, id, null)
+        else -> null
+    }
+
 internal fun Device.hubState(inputs: List<TvInput>): TvState? {
     val source = inputs.singleOrNull { it.selected } ?: return null
     if (source.id != HUB_INPUT || !source.enabledOnRemote) return null
@@ -26,13 +34,15 @@ internal fun Device.hubState(inputs: List<TvInput>): TvState? {
     val id = app?.opt("APP_ID") as? String ?: ""
     val namespace = app?.opt("NAME_SPACE")
     // A Lumo report never contains a URL. Only the stable app ID is public.
+    val program = lumoProgram(id)?.takeIf { it.namespace == namespace }
     val name =
         when {
             app == null || app.opt("MESSAGE") !== JSONObject.NULL -> null
             namespace == 3 && id == HUB_INPUT -> source.label
-            namespace == 3 && id == "lumoplayer" -> "Lumo Player"
-            namespace == 3 && localId.matches(id) -> "${source.label} · ${id.substringAfter('.')}"
-            namespace == 4 && id != "web.screen" && webId.matches(id) -> "Web · ${id.substringAfter('.')}"
+            program == null -> null
+            id == "lumoplayer" -> "Lumo Player"
+            program.namespace == 3 -> "${source.label} · ${id.substringAfter('.')}"
+            program.namespace == 4 -> "Web · ${id.substringAfter('.')}"
             else -> null
         }
     return TvState(
