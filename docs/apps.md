@@ -67,6 +67,9 @@ Changing TVs starts a fresh list.
   includes Lumo Player, installed Hub packages and installed Web apps, even before first
   launch. An app that is off or locked shows how to make it available. Lumo checks the TV
   again when you tap its button. An old pin cannot open an app that has been removed.
+  If an installed Web app is still opening when the TV reports busy, the remote checks
+  for its first picture for up to four more seconds. It sends the launch only once.
+  Another app or a different input cannot confirm the shortcut.
 - Stock SmartCast can report app inputs and a running app. App inputs stay visible if
   the TV lacks a current-app report. If the TV lists AirPlay or WatchFree+ as a visible
   app input, it appears here without Open or Pin. **Seen running on this TV**

@@ -23,6 +23,8 @@ class InstalledAppsTest {
     private var foreground = JSONObject()
     private var failure: RemoteException? = null
     private var foregroundFailure: RemoteException? = null
+    private var afterLaunch: (() -> Unit)? = null
+    private var pendingPictures = 0
     private var sources = listOf(source("hdmi1"), source("cast"), source(HUB_INPUT))
     private val player = program(3, "lumoplayer", "Lumo Player")
     private val notes = program(3, "app.notes", "Notes")
@@ -56,11 +58,20 @@ class InstalledAppsTest {
                 }
                 "GET /app/list" -> failure?.let { throw it } ?: report
                 "GET /app/current" -> foregroundFailure?.let { throw it }
-                    ?: json("ITEM" to json("TYPE" to "T_APP_V1", "VALUE" to foreground))
+                    ?: json(
+                        "ITEM" to json(
+                            "TYPE" to "T_APP_V1",
+                            "VALUE" to if (pendingPictures > 0) {
+                                pendingPictures--
+                                JSONObject.NULL
+                            } else foreground,
+                        ),
+                    )
                 "PUT /app/launch" -> {
                     val value = body!!.getJSONObject("VALUE")
                     selected = if (value.string("APP_ID").all(Char::isDigit)) "cast" else HUB_INPUT
                     foreground = value
+                    afterLaunch?.invoke()
                     JSONObject()
                 }
                 "GET $INPUT" -> json("ITEMS" to JSONArray().put(json("HASHVAL" to 41, "VALUE" to selected)))
@@ -240,6 +251,63 @@ class InstalledAppsTest {
             assertEquals(entry.id, read().active)
         }
         assertEquals(3, writes.size)
+    }
+
+    @Test
+    fun aWebPictureCanArriveAfterBusyWithoutLaunchingTwice() {
+        afterLaunch = {
+            pendingPictures = 1
+            throw RemoteException("Still opening", "BUSY")
+        }
+        assertTrue(open("lumo:web.weather-2"))
+        assertEquals(1, writes.size)
+        assertEquals(
+            listOf("GET /app/list", "PUT /app/launch", "GET ${INPUT}s", "GET /app/current",
+                "GET /app/current", "GET ${INPUT}s"),
+            calls,
+        )
+    }
+
+    @Test
+    fun aBusyWebLaunchCannotAcceptADifferentAppOrInput() {
+        val busy = RemoteException("Busy", "BUSY")
+        afterLaunch = {
+            foreground = AppPayload(4, "web.other", null).toWire()
+            throw busy
+        }
+        assertSame(busy, assertThrows(RemoteException::class.java) { open("lumo:web.weather-2") })
+        afterLaunch = {
+            selected = "hdmi1"
+            throw busy
+        }
+        assertSame(busy, assertThrows(RemoteException::class.java) { open("lumo:web.weather-2") })
+        assertEquals(1, calls.count { it == "GET /app/current" })
+        assertEquals(2, writes.size)
+    }
+
+    @Test
+    fun blockedWebAndBusyNativeLaunchesNeverEnterTheWait() {
+        for ((id, result) in listOf("web.weather-2" to "BLOCKED", "lumoplayer" to "BUSY")) {
+            val failure = RemoteException("Refused", result)
+            afterLaunch = { throw failure }
+            assertSame(failure, assertThrows(RemoteException::class.java) { open("lumo:$id") })
+        }
+        assertEquals(listOf("GET /app/list", "PUT /app/launch").let { it + it }, calls)
+    }
+
+    @Test
+    fun aWebWaitStopsWhenTheSelectionOrPairingChanges() {
+        val busy = RemoteException("Busy", "BUSY")
+        afterLaunch = { throw busy }
+        assertThrows(CancellationException::class.java) {
+            device.openInstalled("lumo:web.weather-2") { writes.isEmpty() }
+        }
+        assertEquals(listOf("GET /app/list", "PUT /app/launch"), calls)
+        val denied = RemoteException("Pair again", "REQUIRES_PAIRING")
+        foregroundFailure = denied
+        assertSame(denied, assertThrows(RemoteException::class.java) { open("lumo:web.weather-2") })
+        assertEquals(2, writes.size)
+        assertEquals(1, calls.count { it == "GET /app/current" })
     }
 
     @Test

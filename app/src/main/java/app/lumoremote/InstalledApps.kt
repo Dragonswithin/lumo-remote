@@ -9,6 +9,7 @@ import java.io.EOFException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 /** Delay from completion. Only retry a lost connection or an explicit request to wait. */
@@ -219,6 +220,26 @@ internal fun Device.installedApps(
     return stock.directory(tv, inputs, running, catalog)
 }
 
+/**
+ * A Web app may draw its first frame after Phone Control's four-second wait. Allow the
+ * same four seconds as a normal confirmation. Only read the app while waiting, then
+ * recheck the Hub input. A different app or input leaves the original refusal intact.
+ */
+private fun Device.finishWebLaunch(id: String, busy: RemoteException): Boolean {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4)
+    val initial = inputs()
+    while (System.nanoTime() < deadline) {
+        val shown = hubState(initial) ?: throw busy
+        if (shown.foregroundApp != null) {
+            if (shown.shortcut != id || inputs().selectedHub() == null) throw busy
+            return true
+        }
+        val remaining = deadline - System.nanoTime()
+        if (remaining > 0) TimeUnit.NANOSECONDS.sleep(minOf(remaining, TimeUnit.MILLISECONDS.toNanos(500)))
+    }
+    throw busy
+}
+
 /** A pin is a request, never permission to launch an app. Resolve it again on this pairing. */
 internal fun Device.openInstalled(id: String, ready: () -> Boolean): Boolean {
     fun missing(): Nothing = unavailable(Guidance(R.string.installed_app_missing))
@@ -230,7 +251,12 @@ internal fun Device.openInstalled(id: String, ready: () -> Boolean): Boolean {
         if (entry.locked) unavailable(Guidance(R.string.installed_app_locked))
         val payload = lumoProgram(id.removePrefix(LUMO)) ?: missing()
         checkChoice()
-        put("/app/launch", json("VALUE" to payload.toWire()))
+        try {
+            put("/app/launch", json("VALUE" to payload.toWire()))
+        } catch (e: RemoteException) {
+            if (payload.namespace != 4 || e.result != "BUSY") throw e
+            return whileActive(ready).finishWebLaunch(id, e)
+        }
         return awaitPresentation(4) { hubState(inputs())?.shortcut == id }
     }
     val sources = inputs()

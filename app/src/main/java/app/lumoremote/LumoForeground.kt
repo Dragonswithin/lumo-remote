@@ -20,9 +20,11 @@ internal fun lumoProgram(id: String): AppPayload? =
         else -> null
     }
 
+internal fun List<TvInput>.selectedHub(): TvInput? =
+    singleOrNull { it.selected }?.takeIf { it.id == HUB_INPUT && it.enabledOnRemote }
+
 internal fun Device.hubState(inputs: List<TvInput>): TvState? {
-    val source = inputs.singleOrNull { it.selected } ?: return null
-    if (source.id != HUB_INPUT || !source.enabledOnRemote) return null
+    val source = inputs.selectedHub() ?: return null
     val item =
         try {
             get("/app/current").optJSONObject("ITEM")
