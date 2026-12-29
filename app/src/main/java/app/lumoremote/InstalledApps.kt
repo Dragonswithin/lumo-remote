@@ -75,6 +75,13 @@ internal val TvState.shortcut: String?
 
 private fun invalidList(): Nothing = unavailable(Guidance(R.string.app_list_invalid))
 
+// Web app titles use Unicode alphabetic and numeric characters. The digit
+// test alone leaves out number forms such as superscripts and fractions.
+private fun webTitleCharacter(code: Int): Boolean =
+    Character.isAlphabetic(code) || Character.isDigit(code) ||
+        Character.getType(code) == Character.OTHER_NUMBER.toInt() ||
+        code in 0..127 && code.toChar() in " ._+-()"
+
 private fun lumoApps(data: JSONObject): InstalledApps {
     val complete = data.opt("COMPLETE") as? Boolean ?: invalidList()
     val items = data.optJSONArray("ITEMS") ?: invalidList()
@@ -93,7 +100,7 @@ private fun lumoApps(data: JSONObject): InstalledApps {
             id == "lumoplayer" -> name == "Lumo Player"
             payload.namespace == 3 -> name.length <= 24 && name.all { it in ' '..'~' }
             else -> name.codePointCount(0, name.length) <= 32 &&
-                name.codePoints().allMatch { Character.isLetterOrDigit(it) || it in 0..127 && it.toChar() in " ._+-()" }
+                name.codePoints().allMatch(::webTitleCharacter)
         }
         if (!named) invalidList()
         InstalledApp(
@@ -158,14 +165,16 @@ internal class StockPrograms {
     }
 }
 
-private fun Device.report(): JSONObject? =
+private inline fun optionalAppReport(read: () -> JSONObject): JSONObject? =
     try {
-        get("/app/list")
+        read()
     } catch (e: RemoteException) {
         // Some versions of SmartCast answer an unknown app request with FAILURE.
         if (e.result !in setOf("URI_NOT_FOUND", "INVALID_PARAMETER", "NOT_SUPPORTED", "FAILURE")) throw e
         null
     }
+
+private fun Device.report() = optionalAppReport { get("/app/list") }
 
 /** Never ask for current app data on HDMI, where the last SmartCast app may still be reported. */
 internal fun Device.installedApps(
@@ -181,7 +190,9 @@ internal fun Device.installedApps(
         val list = data?.let(::lumoApps) ?: InstalledApps(emptyList(), lumo = true, complete = false)
         return list.copy(active = hubState(inputs)?.shortcut)
     }
-    return stock.directory(tv, inputs, visibleApp(inputs), catalog)
+    // A stock TV can support app inputs without reporting the foreground program.
+    val running = optionalAppReport { visibleApp(inputs) } ?: JSONObject()
+    return stock.directory(tv, inputs, running, catalog)
 }
 
 /** A pin is a request, never permission to launch an app. Resolve it again on this pairing. */

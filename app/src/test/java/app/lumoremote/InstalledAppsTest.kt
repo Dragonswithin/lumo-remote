@@ -17,6 +17,7 @@ class InstalledAppsTest {
     private var selected = "hdmi1"
     private var foreground = JSONObject()
     private var failure: RemoteException? = null
+    private var foregroundFailure: RemoteException? = null
     private var sources = listOf(source("hdmi1"), source("cast"), source(HUB_INPUT))
     private val player = program(3, "lumoplayer", "Lumo Player")
     private val notes = program(3, "app.notes", "Notes")
@@ -49,7 +50,8 @@ class InstalledAppsTest {
                     json("ITEMS" to JSONArray().put(json("VALUE" to JSONArray(ports))))
                 }
                 "GET /app/list" -> failure?.let { throw it } ?: report
-                "GET /app/current" -> json("ITEM" to json("TYPE" to "T_APP_V1", "VALUE" to foreground))
+                "GET /app/current" -> foregroundFailure?.let { throw it }
+                    ?: json("ITEM" to json("TYPE" to "T_APP_V1", "VALUE" to foreground))
                 "PUT /app/launch" -> {
                     val value = body!!.getJSONObject("VALUE")
                     selected = if (value.string("APP_ID").all(Char::isDigit)) "cast" else HUB_INPUT
@@ -99,6 +101,18 @@ class InstalledAppsTest {
     }
 
     @Test
+    fun numericWebTitlesDoNotHidePlayerOrOtherApps() {
+        val title = "Étage Ⅳ (m²) + ½"
+        val longTitle = "𝟙".repeat(32)
+        report = report(player, program(4, "web.tiles", title), program(4, "web.clock", longTitle))
+        val list = read()
+        assertEquals(listOf("Lumo Player", title, longTitle), list.programs.map { it.name })
+        assertEquals("𝟙".repeat(30), list.programs.last().pinLabel)
+        assertTrue(open("lumo:lumoplayer"))
+        assertTrue(open("lumo:web.tiles"))
+    }
+
+    @Test
     fun privateAndMalformedReportsAreNeverReplayed() {
         val bad = listOf(
             report(player, player),
@@ -110,6 +124,9 @@ class InstalledAppsTest {
             report(program(3, "lumoplayer", "Other app")),
             report(program(3, "app.a", "a\nsecret")),
             report(program(4, "web.work", "https://tv.invalid")),
+            report(program(4, "web.work", "Ⅳ".repeat(33))),
+            report(program(4, "web.work", "Work\u202e")),
+            report(program(4, "web.work", "Work!")),
             report(program(4, "web.work", "Work").put("ENABLED", "TRUE")),
             report(program(3, "app.a", "A").put("LOCKED", JSONObject.NULL)),
             report(program(3, "app.a", "A").put("TYPE", "other")),
@@ -180,6 +197,25 @@ class InstalledAppsTest {
         sources = listOf(source("music", 0))
         assertThrows(IllegalStateException::class.java) { open("input:music") }
         assertEquals(1, writes.size)
+    }
+
+    @Test
+    fun stockAppInputsStillAppearWhenASetCannotNameTheCurrentApp() {
+        onStock()
+        selected = "cast"
+        for (result in listOf("URI_NOT_FOUND", "NOT_SUPPORTED", "INVALID_PARAMETER", "FAILURE")) {
+            foregroundFailure = RemoteException("No foreground entry", result)
+            val rows = read()
+            assertFalse(rows.lumo || rows.complete)
+            assertEquals(listOf("input:music", "input:player"), rows.programs.map { it.id })
+            assertTrue(rows.seen.isEmpty())
+            assertNull(rows.active)
+        }
+        for (result in listOf("REQUIRES_PAIRING", "AUTH_TOKEN_INVALID", "BLOCKED", "BUSY")) {
+            foregroundFailure = RemoteException("Unavailable", result)
+            assertEquals(result, assertThrows(RemoteException::class.java) { read() }.result)
+        }
+        assertTrue(writes.isEmpty())
     }
 
     @Test
