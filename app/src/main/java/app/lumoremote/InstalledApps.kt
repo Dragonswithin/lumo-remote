@@ -53,6 +53,16 @@ internal data class InstalledApps(
     val active: String? = null,
     val seen: List<InstalledApp> = emptyList(),
 ) {
+    /** A short sample of the current report. Keep history and catalog suggestions on the full page. */
+    fun preview(): String? {
+        val foreground = seen.firstOrNull { it.id == active }
+        return (listOfNotNull(foreground) + programs)
+            .map { it.name }
+            .distinct()
+            .joinToString(" · ", limit = 3, truncated = "…")
+            .ifEmpty { null }
+    }
+
     fun suggestions(listing: List<ListedApp>): List<ListedApp> {
         if (lumo || complete) return emptyList()
         // A stock input can have any owner-chosen name, including a catalog title.

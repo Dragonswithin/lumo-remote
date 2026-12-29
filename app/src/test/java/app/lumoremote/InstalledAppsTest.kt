@@ -82,6 +82,48 @@ class InstalledAppsTest {
     private fun open(id: String) = device.openInstalled(id) { true }
 
     @Test
+    fun onlyTheTwoVisibleAppListsReadFromAnAvailableTv() {
+        for (page in AppsPage.entries) {
+            assertFalse(page.showsInstalledApps(loaded = false, tvReady = true))
+            assertFalse(page.showsInstalledApps(loaded = true, tvReady = false))
+        }
+        assertEquals(
+            setOf(AppsPage.ADD, AppsPage.INSTALLED),
+            AppsPage.entries.filter { it.showsInstalledApps(loaded = true, tvReady = true) }.toSet(),
+        )
+    }
+
+    @Test
+    fun addShortcutNamesPlayerBeforeOpeningTheFullListAndFollowsChanges() {
+        assertEquals("Lumo Player · Notes · Weather", read().preview())
+        notes.put("ENABLED", false)
+        weather.put("LOCKED", true)
+        report = report(player, notes, weather, program(3, "app.score", "Score"))
+        val list = read()
+        assertEquals("Lumo Player · Notes · Weather · …", list.preview())
+        assertEquals(4, list.programs.size)
+        report = report(notes, weather)
+        assertEquals("Notes · Weather", read().preview())
+        report = report()
+        assertNull(read().preview())
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun thePreviewNeverFillsGapsWithStockSuggestionsOrOldForegroundReports() {
+        onStock()
+        assertEquals("Music · Player", read().preview())
+        selected = "cast"
+        foreground = AppPayload(3, "1", null).toWire()
+        assertEquals("Netflix · Music · Player", read().preview())
+        selected = "hdmi1"
+        val later = read()
+        assertEquals("Netflix", later.seen.single().name)
+        assertEquals("Music · Player", later.preview())
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
     fun aBusyTvRecoversWithoutPinningOrOpeningAnything() {
         val interval = PollInterval(10_000)
         failure = RemoteException("Wait", "BUSY")

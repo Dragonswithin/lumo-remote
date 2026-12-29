@@ -52,11 +52,16 @@ Tap **Pin** beside an app to put it on the remote, or its name to open it.
 
 ### Find apps on this TV
 
-Open **Shortcuts → Add shortcut → Installed apps**. The page reads the selected TV when
-it opens and refreshes ten seconds after each successful read while the page stays visible.
-If the TV is busy or the connection drops, the page tries again after 20 seconds, then
-every 30 seconds until the TV answers. Tap **Retry** to check sooner. Leaving the page
-stops the checks. It works without a catalog download. Changing TVs starts a fresh list.
+Open **Shortcuts → Add shortcut**. The **Installed apps** row previews up to three names
+from the selected TV, including Lumo Player when the TV reports it first. Tap the row to
+see the full list, open an app or pin a button. On stock SmartCast, the preview can show
+app inputs and the current app. Older sightings stay on the full page.
+
+The two pages share a read and refresh ten seconds after each successful response while
+either page is visible. If the TV is busy or the connection drops, Lumo tries again after
+20 seconds, then every 30 seconds until the TV answers. Tap **Retry** in Installed apps
+to check sooner. Leaving both pages stops the checks. It works without a catalog download.
+Changing TVs starts a fresh list.
 
 - **On this TV** shows programs reported by the TV. With a current Lumo TV build, this
   includes Lumo Player, installed Hub packages and installed Web apps, even before first

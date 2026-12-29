@@ -18,6 +18,8 @@ TV and soundbar settings backups stay on this phone unless you save them to a fi
 
 Auto dim uses the phone’s light sensor while you use Lumo. The app saves your on or off preference and the dark-room brightness you choose. It never stores or sends light readings or changes your phone’s system brightness setting. You can turn Auto dim off in Settings → Appearance.
 
+While **Add shortcut** or **Installed apps** is visible and TV apps are enabled, the remote asks the paired TV which apps it can report. For stock SmartCast, it remembers numeric IDs of native apps seen running for that pairing in memory. These readings stay local. Pinning a shortcut saves its ID and label with that TV’s buttons.
+
 ## Optional feedback
 
 For TV models this version has yet to confirm, Lumo counts up to three different days of remote use on your phone. It keeps the model number, count and most recent day until the question is due, then only the model and reminder status. This lets Lumo ask once per model, even after re-pairing. This history stays on the phone and is excluded from reports. Clearing app storage removes it.

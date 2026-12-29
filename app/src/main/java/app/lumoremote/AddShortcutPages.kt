@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
@@ -30,6 +31,7 @@ internal fun LazyListScope.addShortcutPage(
     canReview: Boolean,
     reviewTerms: () -> Unit,
     navigate: (String) -> Unit,
+    installed: String?,
 ) {
     val cast = shell.castReading(tv)
     item("switch") {
@@ -56,7 +58,7 @@ internal fun LazyListScope.addShortcutPage(
             }
         }
     if (tv.appsAllowed) {
-        kindRow(ShortcutKind.INSTALLED, R.string.installed_apps, R.string.installed_apps_detail) {
+        kindRow(ShortcutKind.INSTALLED, R.string.installed_apps, R.string.installed_apps_detail, installed) {
             model.show(AppsPage.INSTALLED)
         }
         kindRow(ShortcutKind.WEB_APP, R.string.web_apps, R.string.web_apps_detail) { model.show(AppsPage.WEB_APPS) }
@@ -84,7 +86,13 @@ internal fun LazyListScope.addShortcutPage(
         }
 }
 
-private fun LazyListScope.kindRow(kind: ShortcutKind, title: Int, detail: Int, open: () -> Unit) {
+private fun LazyListScope.kindRow(
+    kind: ShortcutKind,
+    title: Int,
+    detail: Int,
+    preview: String? = null,
+    open: () -> Unit,
+) {
     item(kind) {
         Row(
             Modifier.fillMaxWidth()
@@ -100,7 +108,15 @@ private fun LazyListScope.kindRow(kind: ShortcutKind, title: Int, detail: Int, o
             ShortcutSymbol(kind)
             Column(Modifier.weight(1f)) {
                 Text(stringResource(title), fontWeight = FontWeight.SemiBold)
-                SettingsNote(stringResource(detail))
+                if (preview == null) SettingsNote(stringResource(detail))
+                else
+                    Text(
+                        preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
             }
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             RemoteIcon(R.drawable.remote_chevron, keyInk, 16.dp, if (rtl) -90f else 90f)

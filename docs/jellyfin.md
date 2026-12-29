@@ -2,9 +2,28 @@
 
 [Back to Lumo Remote](../README.md) · [Apps and shortcuts](apps.md) · [Optional TV helper](jellyfin-tv-helper.md)
 
-You can open Jellyfin Web on the TV and navigate with the arrow keys without giving Lumo an API key.
+On Lumo TV, open Lumo Player from the list of installed apps. It has its own Jellyfin sign-in.
+You can also open Jellyfin Web on the TV and navigate with the arrow keys without giving Lumo an API key.
 Connect the phone to your Jellyfin server if you also want a playback timeline, episode details,
 pause, stop and seeking on the remote.
+
+## Use Lumo Player on Lumo TV
+
+1. Select the TV in Lumo Remote. Tap the grid, then **Add shortcut → Installed apps**.
+   Find **Lumo Player** under **On this TV**. Tap **Pin** to keep the button on the remote
+   or tap the app name to open it now. You can also open **Home → Apps → Lumo Player** on the TV.
+2. In Player, press **OK** on **Find Servers**. Choose a server you recognize. If yours
+   is missing, choose **Server Address**. Type the host name or IP address with Lumo
+   Remote’s keyboard. With no scheme or port, Player uses HTTP on port 8096. For a
+   secure server or a subfolder, enter the full address, such as
+   `https://media.example.org/jellyfin`.
+3. In a Jellyfin client where you are signed in, open your profile, choose **Quick Connect**
+   and enter the six digits shown by the TV. Player opens your library. You can leave the
+   server settings in Lumo Remote empty.
+
+Lumo Player, Litefin and Jellyfin Web each keep a separate sign-in. Stock SmartCast
+does not include Lumo Player. On Lumo TV, check that networking, Lumo Hub and Player
+are enabled in System. A locked app needs to be unlocked on the TV.
 
 ## Open Jellyfin with the TV keys
 

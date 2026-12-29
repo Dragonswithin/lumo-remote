@@ -90,6 +90,7 @@ See the [button and settings guide](docs/settings.md) for channel keys, typing a
 
 ## Jellyfin setup
 
+- **Use Lumo Player on Lumo TV** — Open **Shortcuts → Add shortcut → Installed apps**. Choose **Lumo Player**, then [find your server and use Quick Connect](docs/jellyfin.md#use-lumo-player-on-lumo-tv).
 - **Use the TV keys** — Add a [TV web page shortcut](docs/jellyfin.md#open-jellyfin-with-the-tv-keys) to Jellyfin Web. No API key is needed.
 - **See what’s playing and seek from your phone** — Open **Add shortcut → Web apps → Streaming services → Jellyfin** and [connect your server](docs/jellyfin.md#connect-playback-controls).
 

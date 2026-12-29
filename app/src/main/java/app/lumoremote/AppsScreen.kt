@@ -39,8 +39,8 @@ internal fun AppsScreen(
     // An unread opt-in keeps an open page. Only a TV that says no closes it.
     val page = model.page.available(tv.appsAllowed, reading?.allowed != false, draft?.opens)
     val tvReady = tvNotice == null && shell.appsAvailable(tv)
-    DisposableEffect(model.loaded, tv.id, tvReady, page) {
-        val visible = model.loaded && tvReady && page == AppsPage.INSTALLED
+    val visible = page.showsInstalledApps(model.loaded, tvReady)
+    DisposableEffect(model, tv.id, visible) {
         if (visible) model.readInstalled()
         onDispose { if (visible) model.stopReadingApps() }
     }
@@ -101,7 +101,10 @@ internal fun AppsScreen(
                 when (page) {
                     AppsPage.SHORTCUTS -> savedShortcuts(model, listed, tv, tvNotice, tvReady, navigate, web)
                     AppsPage.ADD ->
-                        addShortcutPage(model, tv, target, shell, tvNotice == null, review, navigate)
+                        addShortcutPage(
+                            model, tv, target, shell, tvNotice == null, review, navigate,
+                            if (visible) model.installedApps?.preview() else null,
+                        )
                     AppsPage.INSTALLED -> installedPage(model, tvReady, navigate, web)
                     AppsPage.WEB_APPS -> webAppPage(model, categories)
                     AppsPage.CATEGORY ->
