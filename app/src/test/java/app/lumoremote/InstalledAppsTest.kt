@@ -301,6 +301,28 @@ class InstalledAppsTest {
     }
 
     @Test
+    fun aRenamedAppInputCannotHideTheActualSmartCastProgram() {
+        onStock()
+        sources.single { it.string("CNAME") == "music" }.put("CUSTOM_NAME", "Netflix")
+        val netflix = ListedApp("34", "Netflix", 0, true)
+        assertEquals(listOf(netflix), read().suggestions(listOf(netflix)))
+
+        selected = "cast"
+        foreground = AppPayload(3, "1", null).toWire()
+        val rows = read()
+        assertEquals("34", rows.active)
+        assertEquals("34", rows.seen.single().id)
+        assertEquals("input:music", rows.programs.single { it.name == "Netflix" }.id)
+        assertTrue(rows.suggestions(listOf(netflix)).isEmpty())
+
+        selected = "music"
+        val selectedInput = read()
+        assertEquals("input:music", selectedInput.active)
+        assertEquals(rows.seen, selectedInput.seen)
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
     fun unknownStockNumericAppsDoNotReplayMessages() {
         onStock()
         selected = "cast"

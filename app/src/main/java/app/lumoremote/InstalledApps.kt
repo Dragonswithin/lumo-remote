@@ -55,10 +55,9 @@ internal data class InstalledApps(
 ) {
     fun suggestions(listing: List<ListedApp>): List<ListedApp> {
         if (lumo || complete) return emptyList()
-        val reported = programs + seen
-        return listing.filter { entry ->
-            entry.installed && reported.none { it.id == entry.id || it.name.equals(entry.name, true) }
-        }
+        // A stock input can have any owner-chosen name, including a catalog title.
+        val known = seen.map { it.id }.toSet()
+        return listing.filter { it.installed && it.id !in known }
     }
 }
 
@@ -174,11 +173,9 @@ internal class StockPrograms {
             if (entry == null) InstalledApp(STOCK + key, "#$key")
             else InstalledApp(entry.key, entry.value.name)
         }
-        val seen = programs.values.filter { app -> unique.none { it.name.equals(app.name, true) } }
-        val current = programs[running]
-        val active = selected?.program()?.id ?: unique.find { it.name.equals(current?.name, true) }?.id
-            ?: current?.id
-        return InstalledApps(unique, lumo = false, complete = false, active, seen)
+        // A source and a native app are different launch targets even when the labels match.
+        val active = selected?.program()?.id ?: programs[running]?.id
+        return InstalledApps(unique, lumo = false, complete = false, active, programs.values.toList())
     }
 }
 

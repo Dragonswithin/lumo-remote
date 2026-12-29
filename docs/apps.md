@@ -66,7 +66,9 @@ stops the checks. It works without a catalog download. Changing TVs starts a fre
   the TV lacks a current-app report. If the TV lists AirPlay or WatchFree+ as a visible
   app input, it appears here without Open or Pin. **Seen running on this TV**
   lists native apps the remote has seen during this session. Lumo remembers only their
-  numeric app IDs for this pairing in memory. Some models cannot supply a complete list.
+  numeric app IDs for this pairing in memory. Renaming an input to match an app keeps both
+  entries. Use **On this TV** for the input and **Seen running on this TV** for the app.
+  Some models cannot supply a complete list.
 - **SmartCast suggestions** come from the catalog. Some may be unavailable on this model.
 
 Pins stay with the selected TV. Buttons for TV-specific identifiers are local to this phone
