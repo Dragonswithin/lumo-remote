@@ -18,8 +18,9 @@ internal data class InstalledApp(
     val name: String,
     val enabled: Boolean = true,
     val locked: Boolean = false,
+    val tvOnly: Boolean = false,
 ) {
-    val available get() = enabled && !locked
+    val available get() = enabled && !locked && !tvOnly
 
     // Web titles allow 32 characters. The remote accepts at most 30 per button.
     val pinLabel: String
@@ -56,9 +57,9 @@ internal fun isTvAppId(id: String) =
 
 private fun TvInput.program(): InstalledApp? {
     if (!appInput || smartCast || id == HUB_INPUT || !visible || !inputName.matches(id)) return null
-    if (id.lowercase().startsWith("hdmi") || id.lowercase() in setOf("airplay", "watchfree")) return null
+    if (id.startsWith("hdmi", ignoreCase = true)) return null
     val title = label.trim().takeIf { it.length <= 64 && shortcutNameError(it) == null } ?: id
-    return InstalledApp(INPUT_APP + id, title, enabledOnRemote)
+    return InstalledApp(INPUT_APP + id, title, enabled, tvOnly = tvOnly)
 }
 
 /** Active is separate from the SmartCast app used for Jellyfin playback and automatic Home. */

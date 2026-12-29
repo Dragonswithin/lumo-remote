@@ -200,6 +200,24 @@ class InstalledAppsTest {
     }
 
     @Test
+    fun stockReportsVisibleTvOnlyAppsWithoutOfferingAnInputSwitch() {
+        onStock()
+        sources += listOf(source("watchfree", 1, "WatchFree+"), source("AirPlay", 1))
+        selected = "watchfree"
+        val list = read()
+        assertEquals("input:watchfree", list.active)
+        assertEquals(listOf("WatchFree+", "AirPlay"), list.programs.filter { it.tvOnly }.map { it.name })
+        for (app in list.programs.filter { it.tvOnly }) {
+            assertFalse(app.available)
+            assertThrows(IllegalStateException::class.java) { open(app.id) }
+        }
+        sources = listOf(source("AirPlay", 1).put("VISIBLE", false), source("watchfree", 2))
+        assertTrue(read(probe = false).programs.isEmpty())
+        assertTrue(writes.isEmpty())
+        assertFalse("GET /app/current" in calls)
+    }
+
+    @Test
     fun stockAppInputsStillAppearWhenASetCannotNameTheCurrentApp() {
         onStock()
         selected = "cast"

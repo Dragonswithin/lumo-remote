@@ -141,6 +141,7 @@
     <string name="app_list_invalid">The TV sent an unreadable app list. Try again.</string>
     <string name="installed_app_locked">Unlock this app on the TV to open it.</string>
     <string name="installed_app_disabled">Turn this app on in the TV settings to open it.</string>
+    <string name="installed_app_tv_only">%1$s appears on this TV. Lumo Remote can’t switch to this input.</string>
     <string name="installed_app_missing">This app is no longer available. Check Installed apps on this TV.</string>
     <string name="no_apps_installed">No apps are installed on this TV.</string>
     <string name="web_apps">Web apps</string>

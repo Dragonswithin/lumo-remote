@@ -61,7 +61,8 @@ It works without a catalog download. Changing TVs starts a fresh list.
   launch. An app that is off or locked shows how to make it available. Lumo checks the TV
   again when you tap its button. An old pin cannot open an app that has been removed.
 - Stock SmartCast can report app inputs and a running app. App inputs stay visible if
-  the TV lacks a current-app report. **Seen running on this TV**
+  the TV lacks a current-app report. If the TV lists AirPlay or WatchFree+ as a visible
+  app input, it appears here without Open or Pin. **Seen running on this TV**
   lists native apps the remote has seen during this session. Lumo remembers only their
   numeric app IDs for this pairing in memory. Some models cannot supply a complete list.
 - **SmartCast suggestions** come from the catalog. Some may be unavailable on this model.

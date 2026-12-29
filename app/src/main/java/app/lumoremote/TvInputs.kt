@@ -20,8 +20,11 @@ internal data class TvInput(
     val label
         get() = customName.ifBlank { name }
 
+    val tvOnly
+        get() = id.equals("airplay", true) || id.equals("watchfree", true)
+
     val enabledOnRemote
-        get() = enabled && id.lowercase() !in listOf("airplay", "watchfree")
+        get() = enabled && !tvOnly
 
     val availableOnRemote
         get() = enabledOnRemote && visible

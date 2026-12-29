@@ -123,6 +123,10 @@ private fun LazyListScope.programRows(
     if (programs.isEmpty()) return
     item("title:$title") { SectionTitle(title) }
     items(programs, key = { "program:" + it.id }) { app ->
+        if (app.tvOnly) {
+            SettingsNote(stringResource(R.string.installed_app_tv_only, app.name))
+            return@items
+        }
         LaunchAndPin(
             model,
             app.id,
