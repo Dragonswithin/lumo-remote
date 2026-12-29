@@ -267,7 +267,11 @@ internal fun Device.openInstalled(id: String, ready: () -> Boolean): Boolean {
     fun checkChoice() = requireInput(ready()) { Guidance(R.string.issue_remote_changed) }
     if (!isTvAppId(id)) missing()
     if (id.startsWith(LUMO)) {
-        val entry = report()?.let(::lumoApps)?.programs?.singleOrNull { it.id == id } ?: missing()
+        val list = report()?.let(::lumoApps)
+        val entry = list?.programs?.singleOrNull { it.id == id } ?: run {
+            if (list?.complete == true) missing()
+            unavailable(Guidance(R.string.app_list_partial))
+        }
         entry.problem?.let { unavailable(it) }
         val payload = lumoProgram(id.removePrefix(LUMO)) ?: missing()
         checkChoice()

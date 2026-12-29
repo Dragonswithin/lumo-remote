@@ -96,8 +96,12 @@ internal fun LazyListScope.reportedApps(
         val rows = if (shown.isEmpty()) list else list.belowSaved(shown)
         programRows(rows.programs, R.string.apps_on_tv, model, web)
         programRows(rows.seen, R.string.apps_seen, model, web)
-        if (list.lumo && !list.complete)
-            item("partial") { SettingsNote(stringResource(R.string.app_list_partial)) }
+        if (list.lumo && !list.complete) {
+            item("partial") {
+                SettingsNote(stringResource(R.string.app_list_partial))
+                SettingsButton(stringResource(R.string.label_retry), model::readInstalled)
+            }
+        }
         if (list.complete && list.programs.isEmpty())
             item("empty") { SettingsNote(stringResource(R.string.no_apps_installed)) }
     }

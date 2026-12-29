@@ -372,6 +372,28 @@ class InstalledAppsTest {
         assertTrue(writes.isEmpty())
     }
 
+    @Test
+    fun aPartialListCannotConfirmRemovalOrAuthorizeAnUnlistedPin() {
+        val pin = "lumo:lumoplayer"
+        fun reason() = assertThrows(IllegalStateException::class.java) { open(pin) }.userMessage().id
+
+        report = report(notes).put("COMPLETE", false)
+        assertEquals(R.string.app_list_partial, reason())
+        failure = RemoteException("List unavailable", "FAILURE")
+        assertEquals(R.string.app_list_partial, reason())
+        failure = null
+        report = report(notes)
+        assertEquals(R.string.installed_app_missing, reason())
+        report = report(player.put("LOCKED", true)).put("COMPLETE", false)
+        assertEquals(R.string.installed_app_locked, reason())
+        assertEquals(List(4) { "GET /app/list" }, calls)
+        assertTrue(writes.isEmpty())
+
+        player.put("LOCKED", false)
+        assertTrue(open(pin))
+        assertEquals(1, writes.size)
+    }
+
     private fun onStock() {
         sources = listOf(
             source("hdmi1"), source("cecbox", 2), source("cast", 1),

@@ -72,6 +72,8 @@ works without a catalog download.
   includes Lumo Player, installed Hub packages and installed Web apps, even before first
   launch. An app that is off or locked shows how to make it available. Lumo checks the TV
   again when you tap its button. An old pin cannot open an app that has been removed.
+  If the TV returns only part of its list, the remote keeps your pins. It can open the
+  available apps in that reply. Tap **Retry** to look for a missing entry right away.
   If an installed Web app is still opening when the TV reports busy, the remote checks
   for its first picture for up to four more seconds. It sends the launch only once.
   Another app or a different input cannot confirm the shortcut.
