@@ -153,16 +153,26 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         private set
 
     private val readingApps = RequestLifetime()
-    private val readAgain = Runnable { readInstalled() }
+    private val appInterval = PollInterval(10_000)
+    private val readAgain = Runnable { refreshInstalled(automatic = true) }
+
+    fun readInstalled() {
+        appInterval.reset()
+        refreshInstalled(automatic = false)
+    }
+
+    private fun scheduleAppRead(error: Throwable? = null) {
+        appInterval.nextAppRead(error)?.let { main.postDelayed(readAgain, it) }
+    }
 
     /** Read on entry and resume. Schedule from completion so slow sets never queue extra polls. */
-    fun readInstalled() {
+    private fun refreshInstalled(automatic: Boolean) {
         main.removeCallbacks(readAgain)
         readingApps.end()
         val visible = readingApps.capture()
         val id = target
         val probe = installedApps?.lumo != false
-        listIssue = null
+        if (!automatic) listIssue = null
         run(
             RemoteWorker.READ,
             { installed(id, probe, visible) },
@@ -170,13 +180,15 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
                 if (visible()) {
                     listIssue = display(it.userMessage())
                     installedApps = null
+                    scheduleAppRead(it)
                 }
             },
         ) { rows ->
             if (visible()) {
+                listIssue = null
                 installedApps = rows
                 active = rows.active
-                main.postDelayed(readAgain, 10_000)
+                scheduleAppRead()
             }
         }
     }

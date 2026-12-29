@@ -4,7 +4,12 @@
  */
 package app.lumoremote
 
+import java.io.EOFException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.CancellationException
+import javax.net.ssl.SSLHandshakeException
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -75,6 +80,43 @@ class InstalledAppsTest {
         device.installedApps(id, stock, builtInApps, probe)
 
     private fun open(id: String) = device.openInstalled(id) { true }
+
+    @Test
+    fun aBusyTvRecoversWithoutPinningOrOpeningAnything() {
+        val interval = PollInterval(10_000)
+        failure = RemoteException("Wait", "BUSY")
+        val busy = assertThrows(RemoteException::class.java) { read() }
+        assertEquals(20_000L, interval.nextAppRead(busy))
+        assertEquals(30_000L, interval.nextAppRead(busy))
+        failure = null
+        assertEquals("lumo:lumoplayer", read().programs.first().id)
+        assertEquals(10_000L, interval.nextAppRead())
+        assertEquals(20_000L, interval.nextAppRead(busy))
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun retryOnlyWhenTheDeviceOrNetworkMayRecover() {
+        val interval = PollInterval(10_000)
+        for (error in listOf(
+            SocketTimeoutException(), SocketException(), EOFException(), UnknownHostException(),
+            ConnectionProblem(Guidance(R.string.issue_connect_lan)),
+        )) {
+            interval.reset()
+            assertEquals(20_000L, interval.nextAppRead(error))
+        }
+        report.remove("COMPLETE")
+        val malformed = assertThrows(IllegalStateException::class.java) { read() }
+        for (error in listOf(
+            malformed, CancellationException(), SecurityException(), SSLHandshakeException("Untrusted"),
+            UnreadableRemotes(), ConnectionProblem(Guidance(R.string.issue_join_setup_wifi)),
+            RemoteException("Pair", "REQUIRES_PAIRING"), RemoteException("Denied", "BLOCKED"),
+            RemoteException("Unknown"),
+        )) {
+            assertNull(interval.nextAppRead(error))
+        }
+        assertTrue(writes.isEmpty())
+    }
 
     @Test
     fun coldListIncludesEveryKindAndRemovalsWithoutCatalogOrCurrentApp() {

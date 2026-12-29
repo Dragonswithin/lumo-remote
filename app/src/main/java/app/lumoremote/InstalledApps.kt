@@ -5,7 +5,23 @@
  */
 package app.lumoremote
 
+import java.io.EOFException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import org.json.JSONObject
+
+/** Delay from completion. Only retry a lost connection or an explicit request to wait. */
+internal fun PollInterval.nextAppRead(error: Throwable? = null): Long? {
+    val retry = when (error) {
+        null -> return next(true)
+        is RemoteException -> error.result == "BUSY"
+        is ConnectionProblem -> error.reason.id == R.string.issue_connect_lan
+        is EOFException, is SocketException, is SocketTimeoutException, is UnknownHostException -> true
+        else -> false
+    }
+    return if (retry) next(false) else null
+}
 
 private const val LUMO = "lumo:"
 private const val INPUT_APP = "input:"

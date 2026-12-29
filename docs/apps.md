@@ -54,7 +54,9 @@ Tap **Pin** beside an app to put it on the remote, or its name to open it.
 
 Open **Shortcuts → Add shortcut → Installed apps**. The page reads the selected TV when
 it opens and refreshes ten seconds after each successful read while the page stays visible.
-It works without a catalog download. Changing TVs starts a fresh list.
+If the TV is busy or the connection drops, the page tries again after 20 seconds, then
+every 30 seconds until the TV answers. Tap **Retry** to check sooner. Leaving the page
+stops the checks. It works without a catalog download. Changing TVs starts a fresh list.
 
 - **On this TV** shows programs reported by the TV. With a current Lumo TV build, this
   includes Lumo Player, installed Hub packages and installed Web apps, even before first
