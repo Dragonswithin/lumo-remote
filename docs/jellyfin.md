@@ -9,9 +9,10 @@ pause, stop and seeking on the remote.
 
 ## Use Lumo Player on Lumo TV
 
-1. Select the TV in Lumo Remote. Tap the grid, then **Add shortcut → Installed apps**.
-   Find **Lumo Player** under **On this TV**. Tap **Pin** to keep the button on the remote
-   or tap the app name to open it now. You can also open **Home → Apps → Lumo Player** on the TV.
+1. Select the TV in Lumo Remote and tap the grid. Tap **Lumo Player** under **On this TV**
+   to open it. Tap **Pin** to keep a button on the remote. If you already pinned it,
+   use your saved button or **Add shortcut → Installed apps** to see the full list.
+   On the TV, you can also open **Home → Apps → Lumo Player**.
 2. In Player, press **OK** on **Find Servers**. Choose a server you recognize. If yours
    is missing, choose **Server Address**. Type the host name or IP address with Lumo
    Remote’s keyboard. With no scheme or port, Player uses HTTP on port 8096. For a

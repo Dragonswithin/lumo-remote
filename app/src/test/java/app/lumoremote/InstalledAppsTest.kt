@@ -93,15 +93,61 @@ class InstalledAppsTest {
     private fun open(id: String) = device.openInstalled(id) { true }
 
     @Test
-    fun onlyTheTwoVisibleAppListsReadFromAnAvailableTv() {
+    fun onlyVisibleAppListsReadFromAnAvailableTv() {
         for (page in AppsPage.entries) {
             assertFalse(page.showsInstalledApps(loaded = false, tvReady = true))
             assertFalse(page.showsInstalledApps(loaded = true, tvReady = false))
         }
         assertEquals(
-            setOf(AppsPage.ADD, AppsPage.INSTALLED),
+            setOf(AppsPage.SHORTCUTS, AppsPage.ADD, AppsPage.INSTALLED),
             AppsPage.entries.filter { it.showsInstalledApps(loaded = true, tvReady = true) }.toSet(),
         )
+    }
+
+    @Test
+    fun shortcutsFollowsInstallationWithoutMovingOrRenamingSavedButtons() {
+        val saved = listOf(PinnedShortcut("lumo:app.notes", "Things"), PinnedShortcut("website", "Notes"))
+        val shown = saved.map { it.app }.toSet()
+        fun names() = read().belowSaved(shown).programs.map { it.name }
+
+        assertEquals(listOf("Lumo Player", "Weather"), names())
+        report = report(notes, program(3, "app.clock", "Things"))
+        assertEquals(listOf("Things"), names())
+        report = report(player, notes)
+        assertEquals(listOf("Lumo Player"), names())
+        assertEquals(listOf("Things", "Notes"), saved.map { it.label })
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun aSavedProgramExplainsAConfirmedProblemButKeepsItsPin() {
+        val id = "lumo:lumoplayer"
+        assertNull(read().pinProblem(id))
+        player.put("LOCKED", true)
+        assertEquals(R.string.installed_app_locked, read().pinProblem(id)?.id)
+        player.put("ENABLED", false)
+        assertEquals(R.string.installed_app_disabled, read().pinProblem(id)?.id)
+        report = report(notes)
+        assertEquals(R.string.installed_app_missing, read().pinProblem(id)?.id)
+        assertNull(read().pinProblem("website"))
+        report.put("COMPLETE", false)
+        assertNull(read().pinProblem(id))
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun stockShortcutsKeepRealInputsAndSeenProgramsSeparate() {
+        onStock()
+        sources.single { it.string("CNAME") == "music" }.put("CUSTOM_NAME", "Netflix")
+        selected = "cast"
+        foreground = AppPayload(3, "1", null).toWire()
+        val rows = read()
+        assertEquals(listOf("34"), rows.belowSaved(setOf("input:music")).seen.map { it.id })
+        assertTrue(rows.belowSaved(setOf("34")).seen.isEmpty())
+        assertEquals("Netflix", rows.belowSaved(setOf("34")).programs.first().name)
+        assertEquals(R.string.installed_app_disabled, rows.pinProblem("input:player")?.id)
+        assertNull(rows.pinProblem("stock:3/901"))
+        assertTrue(writes.isEmpty())
     }
 
     @Test

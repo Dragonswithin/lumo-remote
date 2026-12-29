@@ -3,7 +3,8 @@
 [Back to Lumo Remote](../README.md) · [Remote controls](settings.md) · [Jellyfin](jellyfin.md) · [Casting](casting.md)
 
 Select a TV and tap the **grid** at the top of the remote. It opens **Shortcuts**, with every
-button on this remote, followed by saved websites and servers that aren’t pinned. **Add shortcut** is where you find TV apps and everything else.
+button on this remote, followed by saved websites and servers that aren’t pinned. Apps
+reported by the TV appear below them. **Add shortcut** also offers websites and casting.
 Each TV has its own buttons, labels, order and Home choice.
 
 If you haven’t changed a TV’s buttons, its remote starts with **YouTube**, **Prime Video**,
@@ -52,16 +53,20 @@ Tap **Pin** beside an app to put it on the remote, or its name to open it.
 
 ### Find apps on this TV
 
-Open **Shortcuts → Add shortcut**. The **Installed apps** row previews up to three names
-from the selected TV, including Lumo Player when the TV reports it first. Tap the row to
-see the full list, open an app or pin a button. On stock SmartCast, the preview can show
-app inputs and the current app. Older sightings stay on the full page.
+Tap the grid. In **Shortcuts**, scroll past your saved buttons to **On this TV**.
+Tap a name to open it or **Pin** to put it on the remote. A saved button stays
+in its place with your label. Unpin it and the app returns to the TV list.
 
-The two pages share a read and refresh ten seconds after each successful response while
-either page is visible. If the TV is busy or the connection drops, Lumo tries again after
-20 seconds, then every 30 seconds until the TV answers. Tap **Retry** in Installed apps
-to check sooner. Leaving both pages stops the checks. It works without a catalog download.
-Changing TVs starts a fresh list.
+For a separate list that also includes pinned apps, open **Add shortcut → Installed apps**.
+The **Installed apps** row previews up to three names from the selected TV. SmartCast
+catalog suggestions appear only in the full list.
+
+The three pages share one read and refresh ten seconds after each successful response
+while visible. If the TV is busy or the connection drops, Lumo tries again after
+20 seconds, then every 30 seconds until the TV answers. Tap **Retry** on Shortcuts
+or Installed apps to check sooner. Leaving these pages or putting Lumo in the
+background stops the checks. Changing TVs starts a fresh list. App discovery
+works without a catalog download.
 
 - **On this TV** shows programs reported by the TV. With a current Lumo TV build, this
   includes Lumo Player, installed Hub packages and installed Web apps, even before first

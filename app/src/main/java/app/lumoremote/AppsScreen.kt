@@ -1,5 +1,5 @@
 /**
- * Hosts the Shortcuts pages on the main thread and lists the pinned buttons and saved shortcuts.
+ * Hosts Shortcuts on the main thread and lists saved buttons followed by apps from this TV.
  * Each page keeps its scroll position. AddShortcutPages and AppDirectory present what can be added.
  * The ViewModel handles I/O, saves and launch errors.
  */
@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 
 @Composable
 internal fun AppsScreen(
@@ -40,9 +41,9 @@ internal fun AppsScreen(
     val page = model.page.available(tv.appsAllowed, reading?.allowed != false, draft?.opens)
     val tvReady = tvNotice == null && shell.appsAvailable(tv)
     val visible = page.showsInstalledApps(model.loaded, tvReady)
-    DisposableEffect(model, tv.id, visible) {
+    LifecycleStartEffect(model, tv.id, visible) {
         if (visible) model.readInstalled()
-        onDispose { if (visible) model.stopReadingApps() }
+        onStopOrDispose { if (visible) model.stopReadingApps() }
     }
     var discarding by remember { mutableStateOf(false) }
     val parent = model.parent(page)
@@ -164,8 +165,8 @@ private fun LazyListScope.savedShortcuts(
                 active = true,
             )
             tvNotice?.let { SettingsNote(it) }
-            SectionTitle(R.string.your_shortcuts)
-            if (listed.isEmpty() && hidden.isEmpty()) SettingsNote(stringResource(R.string.shortcut_summary))
+            if (listed.isNotEmpty()) SectionTitle(R.string.your_shortcuts)
+            else if (hidden.isEmpty() && !tvReady) SettingsNote(stringResource(R.string.shortcut_summary))
         }
     }
     items(listed, key = { "shortcut:" + it.app }) { ShortcutRow(it, model, tv, tvReady, navigate, web) }
@@ -183,6 +184,7 @@ private fun LazyListScope.savedShortcuts(
             }
         }
     }
+    reportedApps(model, tvReady, web, listed.map { it.app }.toSet())
     item("legend") { ShortcutLegend() }
 }
 
@@ -211,7 +213,9 @@ private fun ShortcutRow(
     val needsTv = model.buttons.destination(id) != ShortcutDestination.PHONE
     // While TV apps aren't allowed, a tap leads to the page that explains and allows them.
     val blocked = needsTv && !tv.appsAllowed
-    val enabled = !model.saving && !broken && (!needsTv || blocked || tvReady && model.launching == null)
+    val problem = if (tvReady) model.installedApps?.pinProblem(id) else null
+    val enabled = !model.saving && !broken && problem == null &&
+        (!needsTv || blocked || tvReady && model.launching == null)
     val pin = @Composable { PinButton(model, id, name) { model.toggle(id, name) } }
     val stacked = LocalDensity.current.fontScale > 1.4f
     SettingsPanel {
@@ -234,7 +238,8 @@ private fun ShortcutRow(
                     if (model.launching == id) StatusMessage(stringResource(R.string.opening_app, name))
                     else Text(name, fontWeight = FontWeight.SemiBold)
                     SettingsNote(
-                        if (broken) stringResource(R.string.label_edit_to_fix_this_address)
+                        if (problem != null) problem.text()
+                        else if (broken) stringResource(R.string.label_edit_to_fix_this_address)
                         else if (shortcut == null) stringResource(model.kind(id).title)
                         else
                             stringResource(

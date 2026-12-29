@@ -1,6 +1,6 @@
 # Privacy policy for Lumo Remote
 
-Last updated December 24, 2026 at 9:32 a.m. Pacific
+Last updated December 29, 2026 at 4:45 a.m. Pacific
 
 Lumo Remote collects no personal information automatically. The app contains no analytics, ads, crash reporting, or tracking SDK. You can use the remote without an account.
 
@@ -18,7 +18,7 @@ TV and soundbar settings backups stay on this phone unless you save them to a fi
 
 Auto dim uses the phone’s light sensor while you use Lumo. The app saves your on or off preference and the dark-room brightness you choose. It never stores or sends light readings or changes your phone’s system brightness setting. You can turn Auto dim off in Settings → Appearance.
 
-While **Add shortcut** or **Installed apps** is visible and TV apps are enabled, the remote asks the paired TV which apps it can report. For stock SmartCast, it remembers numeric IDs of native apps seen running for that pairing in memory. These readings stay local. Pinning a shortcut saves its ID and label with that TV’s buttons.
+While **Shortcuts**, **Add shortcut** or **Installed apps** is visible and TV apps are enabled, Lumo asks the paired TV which apps it can report. On stock SmartCast it remembers the numeric IDs of native apps it sees running, in memory for that pairing. These readings stay on your phone. Pinning an app saves its ID and label with the buttons for that TV.
 
 ## Optional feedback
 

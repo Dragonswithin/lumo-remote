@@ -75,6 +75,34 @@ internal fun LazyListScope.appRows(
     }
 }
 
+/** The same TV rows serve Shortcuts and Installed apps. Suggestions stay on the full page. */
+internal fun LazyListScope.reportedApps(
+    model: AppsModel,
+    tvReady: Boolean,
+    web: WebsiteActions,
+    shown: Set<String> = emptySet(),
+) {
+    if (!tvReady) return
+    val list = model.installedApps
+    val issue = model.listIssue
+    if (issue != null) {
+        item("retry") {
+            SettingsNote(issue)
+            SettingsButton(stringResource(R.string.label_retry), model::readInstalled)
+        }
+    } else if (list == null) {
+        item("loading") { StatusMessage(stringResource(R.string.label_loading_apps)) }
+    } else {
+        val rows = if (shown.isEmpty()) list else list.belowSaved(shown)
+        programRows(rows.programs, R.string.apps_on_tv, model, web)
+        programRows(rows.seen, R.string.apps_seen, model, web)
+        if (list.lumo && !list.complete)
+            item("partial") { SettingsNote(stringResource(R.string.app_list_partial)) }
+        if (list.complete && list.programs.isEmpty())
+            item("empty") { SettingsNote(stringResource(R.string.no_apps_installed)) }
+    }
+}
+
 /** Only the device can put a program in the first section. Catalog rows are offline suggestions. */
 internal fun LazyListScope.installedPage(
     model: AppsModel,
@@ -82,26 +110,9 @@ internal fun LazyListScope.installedPage(
     navigate: (String) -> Unit,
     web: WebsiteActions,
 ) {
-    val list = model.installedApps
-    val issue = model.listIssue
-    if (tvReady && list == null && issue == null) {
-        item("loading") { StatusMessage(stringResource(R.string.label_loading_apps)) }
-        return
-    }
-    if (tvReady && issue != null) {
-        item("retry") {
-            SettingsNote(issue)
-            SettingsButton(stringResource(R.string.label_retry), model::readInstalled)
-        }
-    }
-    if (list != null) {
-        programRows(list.programs, R.string.apps_on_tv, model, tvReady, web)
-        programRows(list.seen, R.string.apps_seen, model, tvReady, web)
-        if (list.lumo && !list.complete)
-            item("partial") { SettingsNote(stringResource(R.string.app_list_partial)) }
-        if (list.complete && list.programs.isEmpty())
-            item("empty") { SettingsNote(stringResource(R.string.no_apps_installed)) }
-    }
+    reportedApps(model, tvReady, web)
+    val list = model.installedApps.takeIf { tvReady }
+    if (tvReady && list == null && model.listIssue == null) return
     val apps = model.listing?.apps.orEmpty()
     val suggestions = list?.suggestions(apps) ?: apps.filter { it.installed }
     if (suggestions.isNotEmpty()) {
@@ -117,27 +128,19 @@ private fun LazyListScope.programRows(
     programs: List<InstalledApp>,
     @androidx.annotation.StringRes title: Int,
     model: AppsModel,
-    tvReady: Boolean,
     web: WebsiteActions,
 ) {
     if (programs.isEmpty()) return
     item("title:$title") { SectionTitle(title) }
     items(programs, key = { "program:" + it.id }) { app ->
-        if (app.tvOnly) {
-            SettingsNote(stringResource(R.string.installed_app_tv_only, app.name))
-            return@items
-        }
-        LaunchAndPin(
+        if (!app.tvOnly) LaunchAndPin(
             model,
             app.id,
             app.name,
-            tvReady && app.available,
+            app.available,
             { model.open(app.id, app.name, web) },
             { model.toggle(app.id, app.pinLabel) },
         )
-        if (!app.available)
-            SettingsNote(
-                stringResource(if (!app.enabled) R.string.installed_app_disabled else R.string.installed_app_locked)
-            )
+        app.problem?.let { SettingsNote(it.text()) }
     }
 }

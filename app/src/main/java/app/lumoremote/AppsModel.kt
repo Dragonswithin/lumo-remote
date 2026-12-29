@@ -21,9 +21,9 @@ internal enum class AppsPage {
     FORM,
 }
 
-/** Both views share the same read while visible. A TV change or a closed page ends it. */
+/** The three app views share one read. Leaving them or changing TVs ends it. */
 internal fun AppsPage.showsInstalledApps(loaded: Boolean, tvReady: Boolean) =
-    loaded && tvReady && (this == AppsPage.ADD || this == AppsPage.INSTALLED)
+    loaded && tvReady && (this == AppsPage.SHORTCUTS || this == AppsPage.ADD || this == AppsPage.INSTALLED)
 
 /** The page to show: one that needs TV apps or casting falls back to where they are allowed. */
 internal fun AppsPage.available(tvApps: Boolean, cast: Boolean, opens: String?): AppsPage {

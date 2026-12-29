@@ -37,7 +37,15 @@ internal data class InstalledApp(
     val locked: Boolean = false,
     val tvOnly: Boolean = false,
 ) {
-    val available get() = enabled && !locked && !tvOnly
+    val problem: Guidance?
+        get() = when {
+            tvOnly -> guidance(R.string.installed_app_tv_only, name)
+            !enabled -> Guidance(R.string.installed_app_disabled)
+            locked -> Guidance(R.string.installed_app_locked)
+            else -> null
+        }
+
+    val available get() = problem == null
 
     // Web titles allow 32 characters. The remote accepts at most 30 per button.
     val pinLabel: String
@@ -54,6 +62,19 @@ internal data class InstalledApps(
     val active: String? = null,
     val seen: List<InstalledApp> = emptyList(),
 ) {
+    /** Keep the remote's own labels and order. An input and an app may share a name. */
+    fun belowSaved(shown: Set<String>): InstalledApps = copy(
+        programs = programs.filterNot { it.id in shown },
+        seen = seen.filterNot { it.id in shown },
+    )
+
+    /** A partial answer or a SmartCast sighting cannot establish removal. */
+    fun pinProblem(id: String): Guidance? {
+        programs.firstOrNull { it.id == id }?.let { return it.problem }
+        if (lumo && complete && id.startsWith(LUMO)) return Guidance(R.string.installed_app_missing)
+        return null
+    }
+
     /** A short sample of the current report. Keep history and catalog suggestions on the full page. */
     fun preview(): String? {
         val foreground = seen.firstOrNull { it.id == active }
@@ -247,8 +268,7 @@ internal fun Device.openInstalled(id: String, ready: () -> Boolean): Boolean {
     if (!isTvAppId(id)) missing()
     if (id.startsWith(LUMO)) {
         val entry = report()?.let(::lumoApps)?.programs?.singleOrNull { it.id == id } ?: missing()
-        if (!entry.enabled) unavailable(Guidance(R.string.installed_app_disabled))
-        if (entry.locked) unavailable(Guidance(R.string.installed_app_locked))
+        entry.problem?.let { unavailable(it) }
         val payload = lumoProgram(id.removePrefix(LUMO)) ?: missing()
         checkChoice()
         try {
