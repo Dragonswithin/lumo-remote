@@ -1,6 +1,7 @@
 /**
  * Supplies device domains to native ViewModels and the monitor on workers. Rechecks the selected TV
- * and reports the active input and app for launches, Home, seeking and player commands. DeviceStore
+ * and reports the active input and app for launches, Home, seeking and player commands.
+ * Lumo Hub supplies its own foreground label independently of the SmartCast catalog. DeviceStore
  * persists state. Groups use the exact approved membership. PowerLinks switches the devices linked to
  * a Power button and turns on those chosen for when Lumo opens. Selecting a source leaves per-port
  * settings alone. A monitor session checks the saved route and runs Home through a cancellable transport. Power, restart and input changes here
@@ -577,6 +578,10 @@ internal class RemoteBackend(context: Context) {
         val s = selection(target)
         val tv = s.tv.whileActive(active)
         val inputs = tv.currentInputs(cachedInputs)
+        tv.hubState(inputs)?.let { state ->
+            playerHints.forget(tv.peer)
+            return state
+        }
         val observed = tv.visibleApp(inputs)
         val apps = if (observed.length() == 0 || observed.isBackdrop()) emptyMap() else s.apps()
         val app = identifyApp(observed, apps)
@@ -752,6 +757,8 @@ internal data class TvState(
 ) {
     val selected = inputs.singleOrNull { it.selected }?.takeIf { it.enabledOnRemote }
     val smartCast = selected?.smartCast == true
+    val sourceLabel
+        get() = if (smartCast || (selected?.id == HUB_INPUT && foregroundApp != null)) appName else selected?.label
     // Keep the long press for input settings available even if every port is hidden.
     val hasInputs = inputs.any { it.enabledOnRemote }
 }

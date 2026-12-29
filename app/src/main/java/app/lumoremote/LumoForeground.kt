@@ -1,0 +1,45 @@
+/**
+ * Reads one foreground report on a worker for a selected Lumo Hub input. The TV confirms an app
+ * after its first frame. Older builds, covers and inconsistent replies keep the input label.
+ * Connection and pairing failures propagate. No persistence or shortcut catalog lookup.
+ */
+package app.lumoremote
+
+import org.json.JSONObject
+
+internal const val HUB_INPUT = "lumohub"
+
+private val localId = Regex("app\\.[a-z0-9]{1,22}")
+private val webId = Regex("web\\.[a-z][a-z0-9-]{0,31}")
+
+internal fun Device.hubState(inputs: List<TvInput>): TvState? {
+    val source = inputs.singleOrNull { it.selected } ?: return null
+    if (source.id != HUB_INPUT || !source.enabledOnRemote) return null
+    val item =
+        try {
+            get("/app/current").optJSONObject("ITEM")
+        } catch (e: RemoteException) {
+            if (!e.notOffered && e.result != "NOT_SUPPORTED") throw e
+            null
+        }
+    val app = item?.takeIf { it.opt("TYPE") == "T_APP_V1" }?.optJSONObject("VALUE")
+    val id = app?.opt("APP_ID") as? String ?: ""
+    val namespace = app?.opt("NAME_SPACE")
+    // A Lumo report never contains a URL. Only the stable app ID is public.
+    val name =
+        when {
+            app == null || app.opt("MESSAGE") !== JSONObject.NULL -> null
+            namespace == 3 && id == HUB_INPUT -> source.label
+            namespace == 3 && id == "lumoplayer" -> "Lumo Player"
+            namespace == 3 && localId.matches(id) -> "${source.label} · ${id.substringAfter('.')}"
+            namespace == 4 && id != "web.screen" && webId.matches(id) -> "Web · ${id.substringAfter('.')}"
+            else -> null
+        }
+    return TvState(
+        inputs,
+        app = null,
+        appName = name ?: source.label,
+        playbackProfileId = null,
+        foregroundApp = name?.let { "$namespace/$id" },
+    )
+}

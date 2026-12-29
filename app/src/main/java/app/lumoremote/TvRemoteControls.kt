@@ -1,7 +1,7 @@
 /**
  * Lays out the TV remote, SmartCast playback row, pins and input picker on the UI thread. While a
  * TV page is cast, the arrows, Back and the keyboard drive that page, and the source shows its name
- * and opens the page options. The input display includes the detected HDMI signal. While the user
+ * and opens the page options. The display includes the HDMI signal or presented Hub app. While the user
  * edits the shortcut buttons, the other keys are off and the edit bar covers the input display.
  * Focus and popovers are transient. The model sends commands and reports errors. No I/O or persistence.
  */
@@ -166,8 +166,7 @@ private fun TvSource(
     val hasInputs = state?.hasInputs == true
     val source =
         when {
-            website == null ->
-                if (state?.smartCast == true) state.appName else state?.selected?.label
+            website == null -> state?.sourceLabel
             website.display.ready -> website.title
             else -> stringResource(R.string.cast_loading)
         }

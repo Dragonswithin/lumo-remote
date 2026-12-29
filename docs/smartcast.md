@@ -165,6 +165,7 @@ input-list read for a TV. The move preserves the device ID, volume links and set
 | Get resolution, refresh rate and HDR | TV `system/system_information/tv_information` | HdmiSignal, DeviceMenus |
 | Read paired mobile devices | TV `system/mobile_devices` | DeviceMenus |
 | Read or apply TV privacy choices | TV `system/reset_and_admin` and its `advertising` submenu | PrivacyControls |
+| Identify the foreground app on a selected Lumo Hub input | `GET /app/current` returns `T_APP_V1` with a null message. Program IDs identify Hub, Player and local apps in namespace 3. Web apps use namespace 4. Keep the source label if the TV has no report or the screen is covered. | LumoForeground |
 | Accept or withdraw Google’s terms for Chromecast, and its reports, on Lumo TV only | TV `cast/google_terms`, `cast/google_reports`, if `tv_information/software` is `Lumo TV` | LumoTvPrivacy |
 | Return from SmartCast to a saved input | TV `devices/current_inputs`, `devices/current_input` | TvHome, TvInputs |
 | Check whether TV apps require a terms review | TV `cast/tos_accepted` (read only) | TvAppAccess |
