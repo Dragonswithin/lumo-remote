@@ -11,27 +11,30 @@ import org.junit.Test
 
 class ShortcutPagesTest {
     @Test
-    fun lumoOnlyBlocksTheStockBrowserAndKeepsAllSavedButtons() {
+    fun lumoHidesStockProgramsWithoutMovingTheSavedPinsOrDroppingWebsiteControls() {
         val rows = listOf("tv", "phone", "cast").map { CustomShortcut(it, it, "https://example.org/", it) }
-        val pins = rows.map { PinnedShortcut(it.id, it.name) }
+        val ids = listOf("33", "tv", "44", "phone", "stock:3/99", "cast", "lumo:lumoplayer", "input:page",
+            "lumo:web.photos", "99999", CAST_APP_ID)
+        val pins = ids.map { PinnedShortcut(it, "Same name") }
         val buttons = ShortcutList(pins, rows)
-        assertTrue(buttons.lumoWebsite("tv"))
-        assertTrue(buttons.lumoWebsite("42", catalogWebPage = true))
-        for (id in listOf("phone", "cast", CAST_APP_ID, "lumo:web.photos", "lumo:lumoplayer")) {
-            assertFalse(buttons.lumoWebsite(id, catalogWebPage = true))
-        }
-        assertFalse(buttons.lumoWebsite("33"))
+        val visible = buttons.remotePins(true, lumo = true)
+        assertEquals(listOf(1, 3, 5, 6, 8, 10), visible.map { it.index })
+        assertEquals(visible.dropLast(1), buttons.remotePins(true, appCast = false, lumo = true))
+        assertEquals(listOf(3), buttons.remotePins(false, lumo = true).map { it.index })
+        assertEquals(visible.map { it.value.app }, buttons.listed(visible.map { it.index }.toSet()).map { it.app })
+        assertTrue(ShortcutList(defaultPins, emptyList()).remotePins(true, lumo = true).isEmpty())
         assertEquals(pins, buttons.remotePins(true).map { it.value })
         assertEquals(rows, buttons.custom)
     }
 
     @Test
-    fun lumoDirectoryOmitsBrowserPayloadsAndCreatingTvWebsitesOnlyOnThatTv() {
-        val website = ListedApp("42", "Page", R.string.category_other, webPage = true)
-        val fixed = ListedApp("33", "Fixed app", R.string.category_other)
-        val apps = listOf(website, fixed)
-        assertEquals(listOf(fixed), webAppCategories(apps, lumo = true).values.flatten())
-        assertEquals(setOf(fixed, website, jellyfinListing), webAppCategories(apps).values.flatten().toSet())
+    fun switchingToLumoClosesAnOpenStockDirectoryAndKeepsTheTvList() {
+        for (page in listOf(AppsPage.WEB_APPS, AppsPage.CATEGORY)) {
+            assertEquals(AppsPage.ADD, page.available(true, true, null, lumo = true))
+            assertEquals(page, page.available(true, true, null, lumo = false))
+        }
+        assertEquals(AppsPage.INSTALLED, AppsPage.INSTALLED.available(true, true, null, lumo = true))
+        assertEquals(AppsPage.CAST, AppsPage.CAST.available(true, true, null, lumo = true))
     }
 
     @Test

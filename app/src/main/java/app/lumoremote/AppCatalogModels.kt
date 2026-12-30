@@ -84,14 +84,6 @@ internal data class PinnedShortcut(val app: String, val label: String) {
 }
 
 internal data class ShortcutList(val pins: List<PinnedShortcut>, val custom: List<CustomShortcut>) {
-    /** Only the stock browser payload needs a general browser. A fixed Web program installed
-     * on Lumo TV has its own ID, even if its badge resembles a website. */
-    fun lumoWebsite(id: String, catalogWebPage: Boolean = false): Boolean {
-        if (id == CAST_APP_ID || isTvAppId(id)) return false
-        val entry = custom.firstOrNull { it.id == id }
-        return if (entry == null) catalogWebPage else entry.opens == "tv"
-    }
-
     fun destination(id: String): ShortcutDestination =
         if (id == CAST_APP_ID) ShortcutDestination.CAST else custom.firstOrNull { it.id == id }.destination
 
@@ -162,7 +154,6 @@ internal data class ListedApp(
     val name: String,
     @param:androidx.annotation.StringRes val category: Int,
     val installed: Boolean = false,
-    val webPage: Boolean = false,
 )
 
 internal val jellyfinListing =

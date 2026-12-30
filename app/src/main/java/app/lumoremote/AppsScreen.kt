@@ -37,12 +37,14 @@ internal fun AppsScreen(
 ) {
     val reading = shell.castReading(tv)
     val draft = model.draft
+    val knownLumo = LocalLumoTv.current
+    val lumo = knownLumo || model.installedApps?.lumo == true
     // An unread opt-in keeps an open page. Only a TV that says no closes it.
-    val page = model.page.available(tv.appsAllowed, reading?.allowed != false, draft?.opens)
+    val page = model.page.available(tv.appsAllowed, reading?.allowed != false, draft?.opens, lumo)
     val tvReady = tvNotice == null && shell.appsAvailable(tv)
     val visible = page.showsInstalledApps(model.loaded, tvReady)
-    LifecycleStartEffect(model, tv.id, visible) {
-        if (visible) model.readInstalled()
+    LifecycleStartEffect(model, tv.id, visible, knownLumo) {
+        if (visible) model.watchDirectory(tv.id, knownLumo)
         onStopOrDispose { if (visible) model.stopReadingApps() }
     }
     var discarding by remember { mutableStateOf(false) }
@@ -54,11 +56,12 @@ internal fun AppsScreen(
     }
     val back = { if (page == AppsPage.FORM && model.dirty) discarding = true else leave() }
     BackHandler(onBack = back)
-    val shown =
-        model.buttons.remotePins(tv.appsAllowed, appCastAvailable(Build.VERSION.SDK_INT)).map { it.index }.toSet()
+    val shown = model.buttons.remotePins(tv.appsAllowed, appCastAvailable(Build.VERSION.SDK_INT), lumo)
+        .map { it.index }.toSet()
     val listed = model.buttons.listed(shown)
-    val lumo = LocalLumoTv.current
-    val categories = remember(model.listing, lumo) { webAppCategories(model.listing?.apps.orEmpty(), lumo) }
+    val categories = remember(model.listing, lumo) {
+        if (lumo) emptyMap() else webAppCategories(model.listing?.apps.orEmpty())
+    }
     val positions = rememberSaveableStateHolder()
     NativeSettingsPage(
         pageTitle(page, model.category, draft),
@@ -107,7 +110,7 @@ internal fun AppsScreen(
                             model, tv, target, shell, lumo, tvNotice == null, review, navigate,
                             if (visible) model.installedApps?.preview() else null,
                         )
-                    AppsPage.INSTALLED -> installedPage(model, tvReady, navigate, web)
+                    AppsPage.INSTALLED -> installedPage(model, tvReady, lumo, navigate, web)
                     AppsPage.WEB_APPS -> webAppPage(model, categories)
                     AppsPage.CATEGORY ->
                         appRows(categories[model.category].orEmpty(), model, tvReady, navigate, web)
@@ -177,7 +180,8 @@ private fun LazyListScope.savedShortcuts(
         item("hidden") {
             Column {
                 SectionTitle(R.string.hidden_pins)
-                SettingsNote(stringResource(R.string.hidden_pins_note))
+                val lumo = LocalLumoTv.current || model.installedApps?.lumo == true
+                SettingsNote(stringResource(if (lumo) R.string.hidden_stock_pins else R.string.hidden_pins_note))
             }
         }
         items(hidden, key = { "hidden:" + it.app }) { pin ->
@@ -215,7 +219,7 @@ private fun ShortcutRow(
     val broken = shortcut?.addressError() != null
     val destination = model.buttons.destination(id)
     val needsTv = destination != ShortcutDestination.PHONE
-    val notice = destination.launchNotice { model.lumoWebsite(id) }
+    val notice = destination.launchNotice(id, model)
     // While TV apps aren't allowed, a tap leads to the page that explains and allows them.
     val blocked = needsTv && !tv.appsAllowed
     val problem = if (tvReady) model.installedApps?.pinProblem(id) else null
@@ -312,7 +316,7 @@ private fun ServerDialog(
                             model.toggle(server.id, server.name)
                         }
                     else {
-                        val notice = model.buttons.destination(server.id).launchNotice { model.lumoWebsite(server.id) }
+                        val notice = model.buttons.destination(server.id).launchNotice(server.id, model)
                         SettingsButton(
                             notice ?: stringResource(R.string.label_open_on_tv),
                             { model.open(server.id, server.name, web) },

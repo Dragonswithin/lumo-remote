@@ -133,7 +133,7 @@ class InstalledAppsTest {
         assertEquals(R.string.installed_app_missing, read().pinProblem(id)?.id)
         assertNull(read().pinProblem("website"))
         report.put("COMPLETE", false)
-        assertNull(read().pinProblem(id))
+        assertEquals(R.string.app_list_partial, read().pinProblem(id)?.id)
         assertTrue(writes.isEmpty())
     }
 
@@ -159,12 +159,42 @@ class InstalledAppsTest {
         weather.put("LOCKED", true)
         report = report(player, notes, weather, program(3, "app.score", "Score"))
         val list = read()
-        assertEquals("Lumo Player · Notes · Weather · …", list.preview())
+        assertEquals("Lumo Player · Score", list.preview())
         assertEquals(4, list.programs.size)
         report = report(notes, weather)
-        assertEquals("Notes · Weather", read().preview())
+        assertNull(read().preview())
         report = report()
         assertNull(read().preview())
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun knownLumoWithoutHubNeverFallsBackToStockAppsOrSuggestions() {
+        onStock()
+        selected = "cast"
+        foreground = AppPayload(3, "1", null).toWire()
+        assertTrue(read().seen.isNotEmpty())
+        val missing = device.installedApps("a", stock, builtInApps, checkList = false, knownLumo = true)
+        assertTrue(missing.lumo)
+        assertFalse(missing.complete)
+        assertTrue(missing.seen.isEmpty() && missing.offered.isEmpty())
+        assertTrue(missing.suggestions(listOf(ListedApp("34", "Netflix", 0, true))).isEmpty())
+        assertNull(missing.preview())
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun pinReadsUseOneRequestAndOnlyOfferExplicitUnlockedRowsEvenOnPartialReplies() {
+        report = report(player.put("LOCKED", true), notes.put("ENABLED", false), weather).put("COMPLETE", false)
+        val list = device.lumoPrograms()
+        assertEquals(listOf("GET /app/list"), calls)
+        assertEquals(listOf("lumo:web.weather-2"), list.offered.map { it.id })
+        assertNull(list.pinProblem("lumo:web.weather-2"))
+        assertEquals(R.string.installed_app_locked, list.pinProblem("lumo:lumoplayer")?.id)
+        assertEquals(R.string.installed_app_disabled, list.pinProblem("lumo:app.notes")?.id)
+        assertEquals(R.string.app_list_partial, list.pinProblem("lumo:app.other")?.id)
+        failure = RemoteException("Unavailable", "URI_NOT_FOUND")
+        assertTrue(device.lumoPrograms().offered.isEmpty())
         assertTrue(writes.isEmpty())
     }
 

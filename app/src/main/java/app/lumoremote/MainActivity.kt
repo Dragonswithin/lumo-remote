@@ -168,6 +168,8 @@ class MainActivity : ComponentActivity() {
                         LocalFeedback provides ::openFeedback,
                         LocalTvBluetooth provides usingBluetooth,
                         LocalLumoTv provides (shell.lumoTv ||
+                            remote.target == shell.roster?.selected &&
+                            remote.tv?.inputs?.any { it.id == HUB_INPUT } == true ||
                             bluetooth.state?.let { it.id == shell.roster?.selected && it.lumo } == true),
                         LocalControlsFlipped provides (shell.roster?.placement?.flipped == true),
                     ) {

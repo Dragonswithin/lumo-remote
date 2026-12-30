@@ -20,10 +20,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun ShortcutDestination.launchNotice(website: () -> Boolean): String? = when {
-    this == ShortcutDestination.TV && LocalLumoTv.current && website() -> stringResource(R.string.website_not_on_lumo)
-    this == ShortcutDestination.CAST && LocalTvBluetooth.current -> stringResource(R.string.bluetooth_needs_wifi)
-    else -> null
+internal fun ShortcutDestination.launchNotice(id: String, model: AppListModel): String? {
+    if (this == ShortcutDestination.CAST && LocalTvBluetooth.current)
+        return stringResource(R.string.bluetooth_needs_wifi)
+    val list = model.installedApps
+    if (this != ShortcutDestination.TV || !LocalLumoTv.current && list?.lumo != true) return null
+    if (!isLumoAppId(id)) return stringResource(R.string.website_not_on_lumo)
+    if (list?.lumo != true) return stringResource(
+        if (model.listIssue != null) R.string.app_list_partial else R.string.label_loading_apps
+    )
+    return list.pinProblem(id)?.text()
 }
 
 @Composable
@@ -40,7 +46,7 @@ internal fun AppLaunch(
     val custom = model.buttons.custom.find { it.id == id }
     val destination = model.buttons.destination(id)
     val phone = destination == ShortcutDestination.PHONE
-    val notice = destination.launchNotice { model.lumoWebsite(id) }
+    val notice = destination.launchNotice(id, model)
     val current = model.active == id
     val pending = model.launching == id
     val enabled =
@@ -89,7 +95,10 @@ internal fun AppLaunch(
 internal fun PinButton(model: AppsModel, id: String, name: String, action: () -> Unit) {
     val resources = LocalResources.current
     val pinned = model.buttons.pins.any { it.app == id }
-    if (!pinned && LocalLumoTv.current && model.lumoWebsite(id)) return
+    if (!pinned && model.buttons.destination(id) == ShortcutDestination.TV &&
+        (LocalLumoTv.current || model.installedApps?.lumo == true) &&
+        model.installedApps?.offered?.none { it.id == id } != false
+    ) return
     Box(
         Modifier.heightIn(min = 50.dp)
             .widthIn(min = 70.dp)

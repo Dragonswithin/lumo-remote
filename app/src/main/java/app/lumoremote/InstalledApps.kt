@@ -68,17 +68,21 @@ internal data class InstalledApps(
         seen = seen.filterNot { it.id in shown },
     )
 
-    /** A partial answer or a SmartCast sighting cannot establish removal. */
+    /** A partial answer cannot establish removal or authorize a missing button. */
     fun pinProblem(id: String): Guidance? {
         programs.firstOrNull { it.id == id }?.let { return it.problem }
-        if (lumo && complete && id.startsWith(LUMO)) return Guidance(R.string.installed_app_missing)
+        if (lumo && isLumoAppId(id))
+            return Guidance(if (complete) R.string.installed_app_missing else R.string.app_list_partial)
         return null
     }
+
+    /** Keep unavailable Lumo rows for explaining a saved pin, never as a new choice. */
+    val offered get() = if (lumo) programs.filter { it.available } else programs
 
     /** A short sample of the current report. Keep history and catalog suggestions on the full page. */
     fun preview(): String? {
         val foreground = seen.firstOrNull { it.id == active }
-        return (listOfNotNull(foreground) + programs)
+        return (listOfNotNull(foreground) + offered)
             .map { it.name }
             .distinct()
             .joinToString(" · ", limit = 3, truncated = "…")
@@ -94,9 +98,11 @@ internal data class InstalledApps(
 }
 
 // These prefixes cannot be assigned to a website, catalog entry or Cast shortcut.
+internal fun isLumoAppId(id: String) = id.startsWith(LUMO) && lumoProgram(id.removePrefix(LUMO)) != null
+
 internal fun isTvAppId(id: String) =
     when {
-        id.startsWith(LUMO) -> lumoProgram(id.removePrefix(LUMO)) != null
+        id.startsWith(LUMO) -> isLumoAppId(id)
         id.startsWith(INPUT_APP) -> inputName.matches(id.removePrefix(INPUT_APP))
         id.startsWith(STOCK) -> stockProgram.matches(id.removePrefix(STOCK))
         else -> false
@@ -246,20 +252,22 @@ private inline fun optionalAppReport(read: () -> JSONObject): JSONObject? =
 
 private fun Device.report() = optionalAppReport { get("/app/list") }
 
+/** Buttons on the handset need only this one read, with no foreground or input polling. */
+internal fun Device.lumoPrograms() =
+    report()?.let(::lumoApps) ?: InstalledApps(emptyList(), lumo = true, complete = false)
+
 /** Never ask for current app data on HDMI, where the last SmartCast app may still be reported. */
 internal fun Device.installedApps(
     tv: String,
     stock: StockPrograms,
     catalog: Map<String, CatalogApp>,
     checkList: Boolean = true,
+    knownLumo: Boolean = false,
 ): InstalledApps {
     val inputs = inputs()
     val hub = inputs.any { it.id == HUB_INPUT }
-    val data = if (hub || checkList) report() else null
-    if (data != null || hub) {
-        val list = data?.let(::lumoApps) ?: InstalledApps(emptyList(), lumo = true, complete = false)
-        return list.copy(active = hubState(inputs)?.shortcut)
-    }
+    if (hub || knownLumo) return lumoPrograms().copy(active = hubState(inputs)?.shortcut)
+    if (checkList) report()?.let { return lumoApps(it) }
     // A stock TV can support app inputs without reporting the foreground program.
     val running = optionalAppReport { visibleApp(inputs) } ?: JSONObject()
     return stock.directory(tv, inputs, running, catalog)
@@ -291,9 +299,9 @@ internal fun Device.openInstalled(id: String, ready: () -> Boolean): Boolean {
     fun checkChoice() = requireInput(ready()) { Guidance(R.string.issue_remote_changed) }
     if (!isTvAppId(id)) missing()
     if (id.startsWith(LUMO)) {
-        val list = report()?.let(::lumoApps)
-        val entry = list?.programs?.singleOrNull { it.id == id } ?: run {
-            if (list?.complete == true) missing()
+        val list = lumoPrograms()
+        val entry = list.programs.singleOrNull { it.id == id } ?: run {
+            if (list.complete) missing()
             unavailable(Guidance(R.string.app_list_partial))
         }
         entry.problem?.let { unavailable(it) }

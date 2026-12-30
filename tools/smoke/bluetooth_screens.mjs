@@ -5,6 +5,7 @@
 // LUMO_POINTER=1 enables the simulated touchpad. Only aggregate counters reach stdout.
 // LUMO_WEBSITE=1 seeds a TV page and a phone link. Create stock-software in scratch,
 // then reopen the remote to check original firmware with the same saved shortcuts.
+// LUMO_CATALOG=1 adds stock pins next to installed programs on a Wi-Fi-only pairing.
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
@@ -22,6 +23,8 @@ const pkg = 'app.lumoremote';
 const pairedBar = process.env.LUMO_BLUETOOTH_BAR === '1';
 const pointer = process.env.LUMO_POINTER === '1' ? pointerFixture() : null;
 const websites = process.env.LUMO_WEBSITE === '1';
+const catalog = process.env.LUMO_CATALOG === '1';
+const wifiOnly = websites || catalog;
 const bluetooth = {ENABLED:true,ADDRESS:'C1:02:03:04:05:06',ADDRESS_TYPE:'random',PSM:128,VERSION:1};
 const serial = 'emulator-5584';
 const owner = process.ppid;
@@ -149,16 +152,37 @@ function pointerFixture() {
 async function prepare(temp, devices, identity, volumeFile) {
   // The same simulated TV answers both the virtual LAN and the pinned LE stream.
   const {request,extend} = devices.controls;
-  const stock = () => websites && existsSync(join(process.env.TMPDIR,'stock-software'));
+  const flag = name => existsSync(join(process.env.TMPDIR,name));
+  const stock = () => wifiOnly && flag('stock-software');
+  const row = (id,NAME,ENABLED = true,LOCKED = false) => ({TYPE:'T_APP_V1',NAME,ENABLED,LOCKED,
+    VALUE:{NAME_SPACE:id.startsWith('web.') ? 4 : 3,APP_ID:id,MESSAGE:null}});
+  const programs = () => [
+    row('lumoplayer','Lumo Player'), row('web.photos','Photos',true,flag('lock-photos')),
+    row('app.notes','Notes'), row('web.locked','Locked demo',true,true), row('app.off','Disabled demo',false),
+  ];
+  let current;
   devices.controls.request = function(bar,path,method,body) {
-    if (websites && !bar && path === '/app/list' && method === 'GET') {
-      if (stock()) return {STATUS:{RESULT:'URI_NOT_FOUND'}};
-      return {COMPLETE:true,ITEMS:[{TYPE:'T_APP_V1',NAME:'Lumo Player',ENABLED:true,LOCKED:false,
-        VALUE:{NAME_SPACE:3,APP_ID:'lumoplayer',MESSAGE:null}}]};
+    if (!bar && path === '/app/list' && method === 'GET') {
+      if (stock() || flag('missing-report')) return {STATUS:{RESULT:'URI_NOT_FOUND'}};
+      return {COMPLETE:!flag('partial-report'),ITEMS:programs()};
     }
-    if (websites && !bar && path === '/app/launch' && method === 'PUT') {
-      console.log(stock() ? 'Stock launch' : 'Unexpected Lumo TV launch');
-      if (!stock()) process.exitCode = 1;
+    if (!bar && path === '/app/current' && devices.panel().source === 'Lumo Hub' && current)
+      return {ITEM:{TYPE:'T_APP_V1',VALUE:current}};
+    if (!bar && path === '/app/launch' && method === 'PUT') {
+      if (stock()) console.log('Stock launch');
+      else {
+        const chosen = programs().find(app => app.ENABLED && !app.LOCKED &&
+          app.VALUE.APP_ID === body.VALUE?.APP_ID && app.VALUE.NAME_SPACE === body.VALUE.NAME_SPACE);
+        if (!chosen || body.VALUE.MESSAGE !== null || flag('missing-report')) {
+          console.log('Unexpected Lumo TV launch');
+          process.exitCode = 1;
+          return {STATUS:{RESULT:'INVALID_PARAMETER'}};
+        }
+        console.log('Installed program launch');
+        current = chosen.VALUE;
+        devices.selectSource('Lumo Hub');
+        return {};
+      }
     }
     if (!bar && path === '/lumo/bluetooth' && method === 'GET') return {ITEM:bluetooth};
     if (!bar && path === '/lumo/volume' && method === 'GET') return volumeReply(volumeFile);
@@ -168,6 +192,8 @@ async function prepare(temp, devices, identity, volumeFile) {
   };
   devices.controls.extend = function(bar,path,items) {
     const rows = extend.call(this,bar,path,items);
+    if (!bar && path.endsWith('/current_inputs') && stock())
+      rows[0].VALUE = rows[0].VALUE.filter(input => input.CNAME !== 'lumohub');
     if (!bar && path === '/menu_native/dynamic/tv_settings/audio') {
       const target = volumeTarget(volumeFile);
       if (target !== 'SOUNDBAR' && target !== 'UNREPORTED') return rows;
@@ -188,8 +214,10 @@ async function prepare(temp, devices, identity, volumeFile) {
   devices.picture.resolution = '1080p';
   devices.tvAudio.volume = 18;
   const shortcuts = [
-    {app:'44',label:'YouTube'}, {app:'33',label:'Prime Video'}, {app:'local:cast-app',label:'Cast an app'},
+    {app:'lumo:lumoplayer',label:'Player'}, {app:'lumo:web.photos',label:'Photos'},
+    {app:'local:cast-app',label:'Cast an app'},
   ];
+  if (catalog) shortcuts.unshift({app:'44',label:'YouTube'}, {app:'33',label:'Prime Video'});
   const customApps = websites ? ['tv','phone'].map(opens => ({
     id:'demo-'+opens, name:opens === 'tv' ? 'TV page' : 'Phone link', opens, url:'https://example.invalid/',
   })) : undefined;
@@ -201,7 +229,7 @@ async function prepare(temp, devices, identity, volumeFile) {
     const state = JSON.parse(await readFile(file,'utf8'));
     const tv = state.devices.find(row => row.id === state.selected);
     Object.assign(tv,{model:'Living Room TV', bluetooth_control:bluetooth});
-    if (websites) delete tv.bluetooth_control;
+    if (wifiOnly) delete tv.bluetooth_control;
     if (pairedBar) {
       const bar = state.devices.find(row => row.kind === 'soundbar');
       Object.assign(tv,{volume_output:'SOUNDBAR', volume_bar:bar.id});
@@ -252,7 +280,7 @@ async function main() {
       const tls = {key:await readFile(key),cert:await readFile(cert)};
       devices = await startDevices(tls,{tv:17345,bar:pairedBar ? 9000 : 0},tls,{player:() => ({ITEM:{state:'idle'}})});
       await prepare(temp,devices,identity,join(scratch,'bluetooth-volume-target'));
-      if (!websites) {
+      if (!wifiOnly) {
         const script = fileURLToPath(new URL('./bluetooth_display.py',import.meta.url));
         peer = spawn('python3',['-I','-B','-u',script,temp],{stdio:'inherit'});
         stopped = new Promise(resolve => {

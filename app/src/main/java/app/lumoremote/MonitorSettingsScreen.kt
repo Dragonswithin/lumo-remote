@@ -2,9 +2,8 @@
  * Presents Home app, input and background controls on the main thread. Holding Home on the TV remote
  * opens the Home choice; other entries open background controls, including the opt-ins for the
  * phone's volume buttons and for the selected TV's return to its last input, which RemoteBackend
- * saves with that TV. Workers check TV app access and save preferences. An allowed TV offers
- * its inputs beside the apps. A restricted TV offers inputs only. On Lumo TV, saved web pages
- * stay visible but cannot be selected. The picker keeps unsaved state in memory on failure.
+ * saves with that TV. Workers check TV app access and save preferences. Only stock Home can
+ * automatically launch a SmartCast app. The picker keeps unsaved state in memory on failure.
  */
 package app.lumoremote
 
@@ -205,7 +204,8 @@ internal fun MonitorSettingsScreen(
             return@NativeSettingsPage
         }
         val app = data.apps.find { it.id == data.selected }
-        val blocked = LocalLumoTv.current && !app?.host.isNullOrEmpty()
+        val lumo = LocalLumoTv.current
+        val blocked = lumo && app != null
         val plan = data.roster.monitorPlan(app != null && !blocked, localAccess, model.volumeKeys)
         if (editHome && data.useInput) HomeInputPanel(model, data, plan)
         else if (editHome)
@@ -223,7 +223,8 @@ internal fun MonitorSettingsScreen(
                         input != null ->
                             data.inputs.firstOrNull { it.id == input.id }?.label
                                 ?: stringResource(R.string.home_input_unavailable)
-                        data.selected.isEmpty() -> stringResource(R.string.label_use_smartcast_home)
+                        data.selected.isEmpty() -> stringResource(if (lumo) R.string.use_tv_home
+                            else R.string.label_use_smartcast_home)
                         else -> app?.displayName ?: stringResource(R.string.app_missing)
                     },
                     { model.pick(true) },
@@ -236,12 +237,13 @@ internal fun MonitorSettingsScreen(
                     if (data.inputs.isEmpty())
                         SettingsNote(stringResource(R.string.home_input_retry))
                 } else if (blocked)
-                    SettingsNote(stringResource(R.string.website_not_on_lumo))
+                    SettingsNote(stringResource(if (app?.host.isNullOrEmpty()) R.string.stock_apps_only
+                        else R.string.website_not_on_lumo))
                 else if (app != null && plan.target.isNotEmpty())
                     SettingsNote(stringResource(R.string.home_app_active, plan.target, app.label))
                 else if (data.selected.isNotEmpty() && app == null)
                     SettingsNote(stringResource(R.string.home_app_missing))
-                SettingsNote(stringResource(R.string.home_app_follows_tv))
+                if (!lumo) SettingsNote(stringResource(R.string.home_app_follows_tv))
             }
         if (!editHome) SettingsPanel {
             val preferred = RemoteMonitor.preferred
@@ -379,10 +381,9 @@ private fun HomePicker(model: MonitorSettingsModel) {
     val choices = model.choices ?: return
     val lumo = LocalLumoTv.current
     val selected = model.selected
-    val blockedSelection = lumo && selected != null && !selected.input &&
-        choices.apps.any { it.id == selected.id && it.host.isNotEmpty() }
+    val blockedSelection = lumo && selected != null && !selected.input && selected.id.isNotEmpty()
     val query = model.search.trim()
-    val results = choices.apps.filter { it.displayName.contains(query, true) }
+    val results = if (lumo) emptyList() else choices.apps.filter { it.displayName.contains(query, true) }
     val inputs = choices.inputs.filter { it.label.contains(query, true) }
     AlertDialog(
         onDismissRequest = { model.pick(false) },
@@ -425,7 +426,7 @@ private fun HomePicker(model: MonitorSettingsModel) {
                         item("stock") {
                             val stock = HomeTarget("")
                             SingleChoice(
-                                stringResource(R.string.label_use_smartcast_home),
+                                stringResource(if (lumo) R.string.use_tv_home else R.string.label_use_smartcast_home),
                                 model.selected == stock,
                                 !model.busy,
                             ) {
@@ -444,23 +445,19 @@ private fun HomePicker(model: MonitorSettingsModel) {
                             model.select(target)
                         }
                     }
-                    if (!choices.useInput) {
+                    if (!choices.useInput && !lumo) {
                         if (results.isEmpty())
                             item("none") {
                                 SettingsNote(stringResource(R.string.label_no_tv_apps_match))
                             }
                         items(results, key = { "home:" + it.id }) { app ->
                             val target = HomeTarget(app.id)
-                            val blocked = lumo && app.host.isNotEmpty()
-                            Box(Modifier.alpha(if (blocked) .6f else 1f)) {
-                                SingleChoice(
-                                    if (blocked) app.displayName + "\n" + stringResource(R.string.website_not_on_lumo)
-                                    else app.displayName,
-                                    selected == target,
-                                    !model.busy && !blocked && choices.roster.activeTv?.appsAllowed == true,
-                                ) {
-                                    model.select(target)
-                                }
+                            SingleChoice(
+                                app.displayName,
+                                selected == target,
+                                !model.busy && choices.roster.activeTv?.appsAllowed == true,
+                            ) {
+                                model.select(target)
                             }
                         }
                     }

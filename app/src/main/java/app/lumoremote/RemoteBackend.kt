@@ -299,7 +299,6 @@ internal class RemoteBackend(context: Context) {
             apps.filterValues { it.payload.installed }.keys,
             hint = !state.optBoolean(PINS_EDITED),
             offerAdd = !state.optBoolean(ADD_SHORTCUT_HIDDEN),
-            webPages = apps.filterValues { it.payload.webPage }.keys,
         )
     }
 
@@ -308,7 +307,7 @@ internal class RemoteBackend(context: Context) {
         store.update { it.put(name, true) }
     }
 
-    fun installed(target: String, checkList: Boolean, active: () -> Boolean): InstalledApps {
+    fun installed(target: String, checkList: Boolean, knownLumo: Boolean, active: () -> Boolean): InstalledApps {
         val selected = selection(target)
         val tv = selected.row("tv")
         fun current(): Boolean {
@@ -317,7 +316,7 @@ internal class RemoteBackend(context: Context) {
             return latest.row("tv") == tv && publicDevices(latest.state).activeTv?.appsAllowed == true
         }
         val device = selected.tv.whileActive(::current)
-        val list = device.installedApps(tv.id, stockPrograms, catalog.apps(), checkList)
+        val list = device.installedApps(tv.id, stockPrograms, catalog.apps(), checkList, knownLumo)
         requireInput(current()) { Guidance(R.string.issue_remote_changed) }
         return list
     }
@@ -359,6 +358,7 @@ internal class RemoteBackend(context: Context) {
             val device = choice.device(net)
             if (!isTvAppId(id)) launchOnTv(device, id, current.apps())
             else {
+                if (!isLumoAppId(id) && device.isLumoTv()) unavailable(Guidance(R.string.stock_apps_only))
                 playerHints.forget(device.peer)
                 device.openInstalled(id) {
                     val latest = selection(target)
@@ -692,8 +692,10 @@ internal class RemoteBackend(context: Context) {
     fun input(target: String, id: String) = lastInput.select(target, id, settingsLock)
 
     private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): Boolean {
-        if (apps[id]?.payload?.webPage == true && tv.isLumoTv())
-            unavailable(Guidance(R.string.website_not_on_lumo))
+        if (tv.isLumoTv()) {
+            val page = apps[id]?.payload?.webPage == true
+            unavailable(Guidance(if (page) R.string.website_not_on_lumo else R.string.stock_apps_only))
+        }
         playerHints.forget(tv.peer)
         val confirmed = tv.launch(id, apps)
         if (confirmed && apps[id]?.payload?.webPage == true) {

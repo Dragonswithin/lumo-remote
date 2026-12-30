@@ -26,11 +26,12 @@ internal fun AppsPage.showsInstalledApps(loaded: Boolean, tvReady: Boolean) =
     loaded && tvReady && (this == AppsPage.SHORTCUTS || this == AppsPage.ADD || this == AppsPage.INSTALLED)
 
 /** The page to show: one that needs TV apps or casting falls back to where they are allowed. */
-internal fun AppsPage.available(tvApps: Boolean, cast: Boolean, opens: String?): AppsPage {
+internal fun AppsPage.available(tvApps: Boolean, cast: Boolean, opens: String?, lumo: Boolean = false): AppsPage {
     val usable =
         when (this) {
             AppsPage.SHORTCUTS, AppsPage.ADD -> true
-            AppsPage.INSTALLED, AppsPage.WEB_APPS, AppsPage.CATEGORY -> tvApps
+            AppsPage.INSTALLED -> tvApps
+            AppsPage.WEB_APPS, AppsPage.CATEGORY -> tvApps && !lumo
             AppsPage.CAST -> tvApps && cast
             AppsPage.FORM -> opens == "phone" || opens != null && tvApps && (cast || opens != "cast")
         }
@@ -49,7 +50,7 @@ private data class ShortcutPage(
     val pendingJellyfin: Boolean,
 )
 
-internal class AppsModel(app: Application) : RemoteScreenModel(app) {
+internal class AppsModel(app: Application) : AppListModel(app) {
     var buttons by mutableStateOf(ShortcutList(emptyList(), emptyList()))
         private set
 
@@ -112,9 +113,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     fun kind(id: String) =
         buttons.kind(id, listing?.apps.orEmpty().filter { it.installed }.map { it.id }.toSet())
 
-    fun lumoWebsite(id: String) =
-        buttons.lumoWebsite(id, listing?.apps?.any { it.id == id && it.webPage } == true)
-
     private var target = ""
     private var savedId = ""
     private var editId = ""
@@ -165,58 +163,8 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         run(RemoteWorker.READ, { tvState(id, active = valid).shortcut }, { active = null }) { active = it }
     }
 
-    var installedApps by mutableStateOf<InstalledApps?>(null)
-        private set
-
-    var listIssue by mutableStateOf<String?>(null)
-        private set
-
-    private val readingApps = RequestLifetime()
-    private val appInterval = PollInterval(10_000)
-    private val readAgain = Runnable { refreshInstalled(automatic = true) }
-
-    fun readInstalled() {
-        appInterval.reset()
-        refreshInstalled(automatic = false)
-    }
-
-    private fun scheduleAppRead(error: Throwable? = null) {
-        appInterval.nextAppRead(error)?.let { main.postDelayed(readAgain, it) }
-    }
-
-    /** Read on entry and resume. Schedule from completion so slow sets never queue extra polls. */
-    private fun refreshInstalled(automatic: Boolean) {
-        main.removeCallbacks(readAgain)
-        readingApps.end()
-        val visible = readingApps.capture()
-        val id = target
-        val probe = installedApps?.lumo != false
-        if (!automatic) listIssue = null
-        run(
-            RemoteWorker.READ,
-            { installed(id, probe, visible) },
-            {
-                if (visible()) {
-                    listIssue = display(it.userMessage())
-                    installedApps = null
-                    scheduleAppRead(it)
-                }
-            },
-        ) { rows ->
-            if (visible()) {
-                listIssue = null
-                installedApps = rows
-                active = rows.active
-                scheduleAppRead()
-            }
-        }
-    }
-
-    fun stopReadingApps() {
-        readingApps.end()
-        main.removeCallbacks(readAgain)
-        installedApps = null
-        listIssue = null
+    fun watchDirectory(id: String, lumo: Boolean) {
+        watchApps({ probe, visible -> installed(id, probe, lumo, visible) }) { active = it.active }
     }
 
     fun downloadList() = changeCatalog {
@@ -453,7 +401,6 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
 
     override fun leave() {
         super.leave()
-        stopReadingApps()
         loaded = false
         saving = false
         refreshing = false

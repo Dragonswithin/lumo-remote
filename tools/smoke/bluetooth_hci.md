@@ -118,10 +118,23 @@ endpoint, then confirm the saved bar returns on Wi-Fi. Send SIGTERM to the launc
 wait for it before disposing of the emulator.
 
 For the tightest layout, use 720 × 1440 at 320 dpi with font scale 1.4 and bottom alignment.
-Compare the bounds of Settings, Menu, Exit, Info, OK, the three volume buttons, Prime Video
+Compare the bounds of Settings, Menu, Exit, Info, OK, the three volume buttons, Photos
 and Keyboard on Wi-Fi, then over LE with `NONE`, `UNREPORTED` and `SOUNDBAR`. All should match.
-Check both lines on the disabled Cast tile. With virtual Wi-Fi off, tap Prime Video and
-YouTube in turn. The simulator should report each as the current TV app.
+Check both lines on the disabled Cast tile. With virtual Wi-Fi off, tap Player and
+Photos in turn. The simulator should report each as the current TV app.
+
+## Installed apps and the stock catalog
+
+Start the screenshot TV with `LUMO_CATALOG=1` on virtual Wi-Fi. The remote shows Player,
+Photos and Cast an app. The two saved stock pins only offer Unpin under hidden buttons.
+**Add shortcut** omits Web apps and TV web page. **Installed apps** offers Lumo Player,
+Photos and Notes. Neither disabled nor locked entries should appear.
+
+Create `lock-photos` and `partial-report` under `$TMPDIR`. The next read drops Photos and
+offers Retry. Create `missing-report` there to remove the whole list. Neither case may show
+SmartCast suggestions. Remove those three flags, create `stock-software` and restart the
+disposable app without clearing its data. Check for the two original stock buttons, Web apps,
+TV web page and the usual suggestions on stock firmware.
 
 ## Saved TV websites
 

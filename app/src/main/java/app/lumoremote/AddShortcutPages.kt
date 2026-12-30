@@ -62,9 +62,11 @@ internal fun LazyListScope.addShortcutPage(
         kindRow(ShortcutKind.INSTALLED, R.string.installed_apps, R.string.installed_apps_detail, installed) {
             model.show(AppsPage.INSTALLED)
         }
-        kindRow(ShortcutKind.WEB_APP, R.string.web_apps, R.string.web_apps_detail) { model.show(AppsPage.WEB_APPS) }
-        if (!lumo) kindRow(ShortcutKind.WEBSITE, R.string.label_tv_web_page, R.string.tv_page_detail) {
-            model.create(CustomShortcut("", "", "", "tv"))
+        if (!lumo) {
+            kindRow(ShortcutKind.WEB_APP, R.string.web_apps, R.string.web_apps_detail) { model.show(AppsPage.WEB_APPS) }
+            kindRow(ShortcutKind.WEBSITE, R.string.label_tv_web_page, R.string.tv_page_detail) {
+                model.create(CustomShortcut("", "", "", "tv"))
+            }
         }
     }
     kindRow(ShortcutKind.PHONE, R.string.label_phone_browser, R.string.phone_browser_detail) {

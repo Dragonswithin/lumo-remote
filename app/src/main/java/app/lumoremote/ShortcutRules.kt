@@ -131,14 +131,18 @@ internal fun ShortcutList.withoutShortcut(id: String) =
 
 /**
  * The Shortcuts page manages every saved pin. The handset shows only usable destinations, which
- * leaves out Cast an app on a phone whose Android version cannot offer it. Each pin keeps its
- * index in the saved list, so an edit reaches the right one while others are hidden.
+ * leaves out stock programs on Lumo TV and Cast an app on a phone that cannot offer it.
+ * Keep saved indices so editing the visible buttons never edits a hidden one.
  */
-internal fun ShortcutList.remotePins(tvReady: Boolean, appCast: Boolean = true): List<IndexedValue<PinnedShortcut>> =
+internal fun ShortcutList.remotePins(
+    tvReady: Boolean,
+    appCast: Boolean = true,
+    lumo: Boolean = false,
+): List<IndexedValue<PinnedShortcut>> =
     pins.withIndex().filter { (_, pin) ->
         val shortcut = custom.find { it.id == pin.app }
         when (shortcut?.opens) {
-            null -> tvReady && (appCast || pin.app != CAST_APP_ID)
+            null -> tvReady && if (pin.app == CAST_APP_ID) appCast else !lumo || isLumoAppId(pin.app)
             "phone" -> webAddressError(shortcut.url) == null
             "tv" -> tvReady && webAddressError(shortcut.url) == null
             "cast" -> tvReady && shortcut.canCast

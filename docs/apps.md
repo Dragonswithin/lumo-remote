@@ -7,9 +7,14 @@ button on this remote, followed by saved websites and servers that aren’t pinn
 reported by the TV appear below them. **Add shortcut** also offers websites and casting.
 Each TV has its own buttons, labels, order and Home choice.
 
-If you haven’t changed a TV’s buttons, its remote starts with **YouTube**, **Prime Video**,
+If you haven’t changed a stock SmartCast TV’s buttons, its remote starts with **YouTube**, **Prime Video**,
 **Netflix** and **Tubi**, in that order. They appear once [TV apps are allowed](#allow-tv-apps).
 Lumo keeps your saved choices, even if you’ve removed every button.
+
+On Lumo TV, use **Add shortcut → Installed apps** for Player, Hub packages and installed Web apps.
+Only apps the TV reports as enabled and unlocked are offered. Stock buttons stay saved under
+**Hidden from the remote for now** and return on stock firmware. **Phone browser** and
+**TV mode via Cast** still run on the phone.
 
 ## Edit the buttons on the remote
 
@@ -62,7 +67,8 @@ The **Installed apps** row previews up to three names from the selected TV. Smar
 catalog suggestions appear only in the full list.
 
 The three pages share one read and refresh ten seconds after each successful response
-while visible. If the TV is busy or the connection drops, Lumo tries again after
+while visible. On the remote, visible Lumo program buttons check the TV’s list at the same
+interval. If the TV is busy or the connection drops, Lumo tries again after
 20 seconds, then every 30 seconds until the TV answers. Tap **Retry** on Shortcuts
 or Installed apps to check sooner. Leaving these pages or putting Lumo in the
 background stops the checks. Changing TVs starts a fresh list. App discovery
@@ -70,10 +76,12 @@ works without a catalog download.
 
 - **On this TV** shows programs reported by the TV. With a current Lumo TV build, this
   includes Lumo Player, installed Hub packages and installed Web apps, even before first
-  launch. An app that is off or locked shows how to make it available. Lumo checks the TV
+  launch. If a pinned app is turned off or locked, its button explains how to make it
+  available. Lumo checks the TV
   again when you tap its button. An old pin cannot open an app that has been removed.
   If the TV returns only part of its list, the remote keeps your pins. It can open the
-  available apps in that reply. Tap **Retry** to look for a missing entry right away.
+  available apps in that reply. A missing list never brings in SmartCast suggestions.
+  Tap **Retry** to look for a missing entry right away.
   If an installed Web app is still opening when the TV reports busy, the remote checks
   for its first picture for up to four more seconds. It sends the launch only once.
   Another app or a different input cannot confirm the shortcut.
@@ -140,7 +148,8 @@ instead of a website, choose [Cast an app](casting.md#sharing-an-android-app) on
 
 ## Choose what Home opens
 
-Hold **Home** on the selected TV’s remote to open **Home app**. Choose a TV app, TV web shortcut or visible
+Hold **Home** on the selected TV’s remote to open **Home app**. On Lumo TV choose an input
+or **Use TV Home**. On stock SmartCast choose a TV app, TV web shortcut or visible
 input and tap **Apply**. Inputs appear above apps while the TV is on.
 To undo the change, choose **Use SmartCast Home** and tap **Apply**.
 

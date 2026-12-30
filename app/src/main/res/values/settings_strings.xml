@@ -177,6 +177,7 @@
     <string name="label_updating_picture_mode">Updating picture mode…</string>
     <string name="label_use_preset">Use preset</string>
     <string name="label_use_smartcast_home">Use SmartCast Home</string>
+    <string name="use_tv_home">Use TV Home</string>
     <string name="label_using_preset">Using preset</string>
     <string name="label_volume_controls">Volume controls</string>
     <string name="label_volume_sync">Volume sync</string>

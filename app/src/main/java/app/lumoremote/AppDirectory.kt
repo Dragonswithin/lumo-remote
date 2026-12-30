@@ -13,11 +13,8 @@ import java.text.DateFormat
 import java.util.Date
 
 /** Web apps by category, in the categories' own order. Installed apps have their own page. */
-internal fun webAppCategories(apps: List<ListedApp>, lumo: Boolean = false): Map<Int, List<ListedApp>> {
-    // The Jellyfin setup row creates a TV website. Installed programs keep their own launch path.
-    val groups = tvAppDirectory(apps)
-        .filterNot { it.installed || lumo && (it.webPage || it == jellyfinListing) }
-        .groupBy { it.category }
+internal fun webAppCategories(apps: List<ListedApp>): Map<Int, List<ListedApp>> {
+    val groups = tvAppDirectory(apps).filterNot { it.installed }.groupBy { it.category }
     return (categoryIds.keys + R.string.category_other).filter { it in groups }.associateWith(groups::getValue)
 }
 
@@ -97,7 +94,7 @@ internal fun LazyListScope.reportedApps(
         item("loading") { StatusMessage(stringResource(R.string.label_loading_apps)) }
     } else {
         val rows = if (shown.isEmpty()) list else list.belowSaved(shown)
-        programRows(rows.programs, R.string.apps_on_tv, model, web)
+        programRows(rows.offered, R.string.apps_on_tv, model, web)
         programRows(rows.seen, R.string.apps_seen, model, web)
         if (list.lumo && !list.complete) {
             item("partial") {
@@ -105,8 +102,11 @@ internal fun LazyListScope.reportedApps(
                 SettingsButton(stringResource(R.string.label_retry), model::readInstalled)
             }
         }
-        if (list.complete && list.programs.isEmpty())
-            item("empty") { SettingsNote(stringResource(R.string.no_apps_installed)) }
+        if (list.complete && list.offered.isEmpty())
+            item("empty") {
+                SettingsNote(stringResource(if (list.programs.isEmpty()) R.string.no_apps_installed
+                    else R.string.no_available_apps))
+            }
     }
 }
 
@@ -114,10 +114,12 @@ internal fun LazyListScope.reportedApps(
 internal fun LazyListScope.installedPage(
     model: AppsModel,
     tvReady: Boolean,
+    lumo: Boolean,
     navigate: (String) -> Unit,
     web: WebsiteActions,
 ) {
     reportedApps(model, tvReady, web)
+    if (lumo) return
     val list = model.installedApps.takeIf { tvReady }
     if (tvReady && list == null && model.listIssue == null) return
     val apps = model.listing?.apps.orEmpty()
