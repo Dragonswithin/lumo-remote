@@ -29,6 +29,8 @@ class BluetoothRouteTest {
     private val links = mutableListOf<Link>()
     private var error: Exception? = null
     private var duringKey: (String) -> Unit = {}
+    private var answer: (Link) -> Unit = {}
+    private val pause = BluetoothPause()
     private var permissionCheck: () -> Unit = {}
     private var connecting: () -> Unit = {}
     private var reading: (String, LanAttempt) -> Unit = { _, _ -> }
@@ -56,6 +58,7 @@ class BluetoothRouteTest {
             if (path == BLUETOOTH_VOLUME_PATH) {
                 return DeviceReply(json("ITEM" to json("VERSION" to 1, "TARGET" to destination)), "pin")
             }
+            answer(this)
             if (method == "PUT") duringKey("bt")
             return reply()
         }
@@ -86,6 +89,7 @@ class BluetoothRouteTest {
         { time },
         { visible },
         { changes++ },
+        pause,
     )
 
     private fun BluetoothRoute.key() = exchange("PUT", KEY_COMMAND, json("CODE" to TvKey.POWER_ON.code))
@@ -408,6 +412,41 @@ class BluetoothRouteTest {
         duringKey = { throw ChannelBusy() }
         assertThrows(ChannelBusy::class.java) { route.key() }
         assertFalse(links.single().closed)
+    }
+
+    @Test
+    fun aTvThatSetsUpAnotherPhoneIsLeftAloneExceptForAKey() {
+        wifi = false
+        val route = route()
+        fun read(of: BluetoothRoute = route) = of.exchange("GET", "/state", null)
+        fun failedRead(of: BluetoothRoute = route) = assertThrows(IOException::class.java) { read(of) }
+        read()
+        // A busy answer on a link that stays up concerns only that request.
+        answer = { throw RemoteException("Busy", "BUSY") }
+        assertThrows(RemoteException::class.java) { read() }
+        answer = {}
+        read()
+        assertEquals(1, links.size)
+        // The same answer before the TV ends the link means that a code is on its screen.
+        answer = { throw RemoteException("Busy", "BUSY") }
+        assertThrows(RemoteException::class.java) { read() }
+        val busy = time
+        answer = { throw IOException("Link ended") }
+        failedRead()
+        answer = {}
+        failedRead()
+        route.networkChanged()
+        // Opening the app again makes a new route for the same pairing.
+        val reopened = route()
+        failedRead(reopened)
+        assertEquals(1, links.size)
+        assertEquals(BluetoothStatus.UNAVAILABLE, reopened.status)
+        reopened.key()
+        assertEquals(2, links.size)
+        reopened.close()
+        time = busy + ControlTime.SETUP_PAUSE
+        read()
+        assertEquals(3, links.size)
     }
 
     @Test

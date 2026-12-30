@@ -193,9 +193,12 @@ about it. Those live in [app/src/codeSetup](../app/src/codeSetup). To turn it on
 text of `app/src/codeSetup/PRIVACY.md` into [PRIVACY.md](../PRIVACY.md) and drop the `codeSetup` input of the
 privacy task.
 
-The TV offers the feature by showing a code, so the phone needs no other sign of support.
+[BluetoothPause](../app/src/main/java/app/lumoremote/BluetoothRoute.kt) keeps a phone that already controls the TV
+away for 30 s while the TV sets up another one. The TV offers the feature by showing a code, so the phone needs no other sign of support.
 A TV saved this way has the host `0.0.0.0` until the app finds its certificate and serial number on the home network.
 Never save a blank host. Earlier versions would then refuse the whole file and show no saved remotes.
+`networkAddress` in [DeviceNetwork](../app/src/main/java/app/lumoremote/DeviceNetwork.kt) refuses that host for every
+connection over the network, because Android would connect to the phone itself.
 
 ZXing core is pinned by version in the [catalog](../gradle/libs.versions.toml) and by SHA-256 in
 [verification-metadata.xml](../gradle/verification-metadata.xml). An update has to change both.

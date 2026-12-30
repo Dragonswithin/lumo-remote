@@ -29,6 +29,18 @@ test('the shared vector', () => {
   const bound = bind(Buffer.from(Array.from({length: 32}, (_, i) => i)), '0b9fd9f2-4f57-4c0e-9e0b-5d2f3c1a7e64', 'Lumo Remote');
   assert.equal(proofOf(secret, bound), '25ed063e34abbcea5a78816c2d184adf32861e8c0efd7cf18a9d5ed04c40d709');
   assert.equal(numberOf(secret, bound), '9124');
+  // The values of docs/bluetooth-setup.md, the last one with a number that starts with zeros.
+  const row = (first, size) => Buffer.from(Array.from({length: size}, (_, i) => first + i));
+  for (const [name, size, proof, number] of [
+    ['Pixel', 58, '4bd8cd7979a57014351882b31e3ee2ebde02cf98251b22cfa48ee5791869b677', '4467'],
+    ['K\u00fcche \u{1f4f1}', 64, '161f08873bc12fee68d1f7a463b75a0943e14ac504cdaf8dd32d1175be758d6f', '1929'],
+    ['Phone 121', 62, '3c26ab0581c495fff7ad8b7d5327a95edc84a9756aca5e9928a1b26a5f223755', '0002'],
+  ]) {
+    const all = bind(row(0x20, 32), 'lumo-remote-test', name);
+    assert.equal(all.length, size);
+    assert.equal(proofOf(row(0, 16), all), proof);
+    assert.equal(numberOf(row(0, 16), all), number);
+  }
   assert.equal(codeBytes({address: 'C1:02:03:04:05:06', psm: 129, secret, certificate: Buffer.of(1)}).length, 60);
 });
 
@@ -70,13 +82,18 @@ test('a code works once, for its time, and ends after three wrong proofs', () =>
 
 test('no answer, a refusal, a cancel, a lost link and a full list save nothing', () => {
   for (const end of [
-    (value, clock) => { clock.time += 60000; },
+    (value, clock, phone) => {
+      for (let second = 0; second < 60; second++) {
+        assert.equal(result(value.request(phone, undefined, say('WAIT'))), 'ASKING');
+        clock.time += 1000;
+      }
+    },
     value => value.answer(false),
   ]) {
     const [value, clock] = rules();
     const phone = link(1);
     value.request(phone, undefined, prove(phone));
-    end(value, clock);
+    end(value, clock, phone);
     assert.equal(result(value.request(phone, undefined, say('WAIT'))), 'PAIRING_DENIED');
     assert.equal(value.open, false);
   }
@@ -98,6 +115,37 @@ test('no answer, a refusal, a cancel, a lost link and a full list save nothing',
   clock.time += 20000;
   assert.equal(result(value.request(phone, key, say('FINISH'))), 'BLOCKED');
   assert.equal(value.phones.get('other').key, 'old');
+});
+
+test('five seconds without a sign of the phone end the question', () => {
+  const [value, clock] = rules();
+  const phone = link(1);
+  value.request(phone, undefined, prove(phone));
+  clock.time += 5000;
+  assert.equal(value.open, false);
+  assert.equal(value.answer(true), false);
+  assert.equal(result(value.request(phone, undefined, say('WAIT'))), 'BLOCKED');
+});
+
+test('an earlier key works until the first ordinary request with the new one', () => {
+  const [value] = rules();
+  const pair = () => {
+    const phone = link(1);
+    value.showCode(secret);
+    value.request(phone, undefined, prove(phone));
+    value.answer(true);
+    const key = value.request(phone, undefined, say('WAIT')).item.AUTH_TOKEN;
+    value.request(phone, key, say('FINISH'));
+    return key;
+  };
+  const old = pair();
+  assert.equal(value.admit(old), null);
+  const unused = pair();
+  const next = pair();
+  assert.equal(value.admit(old), null);
+  assert.equal(value.admit(unused).result, 'REQUIRES_PAIRING');
+  assert.equal(value.admit(next), null);
+  assert.equal(value.admit(old).result, 'REQUIRES_PAIRING');
 });
 
 test('both ends of a TLS 1.3 connection export the same bytes', async () => {

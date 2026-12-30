@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 
@@ -95,9 +96,16 @@ internal fun CodeSetup(model: CodeSetupModel, finished: (DeviceRoster) -> Unit) 
                 view.keepScreenOn = true
                 onDispose { view.keepScreenOn = false }
             }
-            Text(stage.number, style = MaterialTheme.typography.displayMedium)
-            StatusMessage(stringResource(R.string.code_compare, stage.number))
+            // The TV shows its number as large as this.
+            Text(
+                stage.number,
+                Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.displayLarge,
+                textAlign = TextAlign.Center,
+            )
+            StatusMessage(stringResource(R.string.code_compare))
         }
+        CodeStage.Finishing -> StatusMessage(stringResource(R.string.code_finishing))
         is CodeStage.Stopped -> {
             StatusMessage(stage.reason)
             SetupButton(stringResource(R.string.code_scan), true, model::scanAgain)

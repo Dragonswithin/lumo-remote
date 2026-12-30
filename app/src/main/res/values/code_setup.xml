@@ -8,7 +8,8 @@
     <string name="code_camera">Camera picture</string>
     <string name="code_point">Point your phone at the code on the TV.</string>
     <string name="code_connecting">Connecting to your TV…</string>
-    <string name="code_compare">Does your TV show %1$s? Choose Allow on the TV.</string>
+    <string name="code_compare">Check that your TV shows the same number. Then choose Allow on the TV.</string>
+    <string name="code_finishing">Finishing…</string>
     <string name="code_ready">Your phone is ready. It controls this TV without Wi-Fi.</string>
     <string name="code_known">This TV is already set up. Pair again?</string>
     <string name="code_other">That isn’t a Lumo TV code.</string>

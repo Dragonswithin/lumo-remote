@@ -1,9 +1,10 @@
 /**
  * First pairing with a Lumo TV through the code on its screen, as docs/bluetooth-setup.md defines
  * it: prove that the code was read, wait for Allow on the TV, collect the new key and have the TV
- * save it. [run] blocks the setup worker and returns only after the TV confirmed PAIRED, so the
- * caller never saves half a pairing. [cancel] may come from any thread. Failures carry the text
- * for the viewer. Nothing is logged or persisted here except by [saveCodeTv].
+ * save it. [run] blocks the setup worker. It lets the caller save only after the TV confirmed
+ * PAIRED, and uses the new key for the first time only after that. Until then the TV keeps an
+ * earlier key of this phone. [cancel] may come from any thread. Failures carry the text for the
+ * viewer. Nothing is logged or persisted here except by [saveCodeTv].
  */
 package app.lumoremote
 
@@ -41,12 +42,17 @@ internal class CodePairing(
     /** Once the proof is on its way the TV must hear about a cancel, so the link stays up. */
     @Volatile private var interruptible = true
 
-    /** [question] receives the number to compare, on this worker, when the TV starts asking. */
-    fun run(question: (String) -> Unit): CodeTv {
+    /**
+     * All three run on this worker. [question] receives the number to compare when the TV starts
+     * asking, [finishing] follows Allow, and [save] stores the finished pairing.
+     */
+    fun <T> run(question: (String) -> Unit, finishing: () -> Unit, save: (CodeTv) -> T): T {
         try {
             val number = prove()
             question(number)
-            return finish(awaitAllow())
+            val key = awaitAllow()
+            finishing()
+            return save(finish(key)).also { claim(key) }
         } finally {
             disconnect()
         }
@@ -169,6 +175,18 @@ internal class CodePairing(
             }
         }
         unavailable(Guidance(R.string.code_lost))
+    }
+
+    /**
+     * The first ordinary request makes the TV drop an earlier key of this phone. If it fails, the
+     * next request of the app does the same.
+     */
+    private fun claim(key: String) {
+        try {
+            current.get()?.claim(key, timing.reply)
+        } catch (_: IOException) {
+        } catch (_: RemoteException) {
+        }
     }
 
     private fun refused(refusal: RemoteException): Nothing = unavailable(

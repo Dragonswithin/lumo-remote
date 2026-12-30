@@ -29,9 +29,15 @@ const done = item => ({result: 'SUCCESS', item: {VERSION: 1, ...item}, end: fals
 const refuse = result => ({result, end: true});
 
 export class SetupRules {
-  constructor({tv, now = Date.now, codeMs = 120000, questionMs = 60000, claimMs = 20000, most = 100} = {}) {
-    Object.assign(this, {tv, now, codeMs, questionMs, claimMs, most});
-    /** Saved phones by DEVICE_ID. `finished` stays false until the first ordinary request. */
+  constructor({tv, now = Date.now, codeMs = 120000, questionMs = 60000, claimMs = 20000, silenceMs = 5000,
+    most = 100} = {}) {
+    Object.assign(this, {tv, now, codeMs, questionMs, claimMs, silenceMs, most});
+    /** Called by showCode, which ends the link of a phone that controls the TV. */
+    this.shown = () => {};
+    /**
+     * Saved phones by DEVICE_ID. `finished` stays false until the first ordinary request with `key`.
+     * Until then `earlier` holds the key that this one will replace.
+     */
     this.phones = new Map();
     this.code = this.question = this.pending = null;
   }
@@ -46,12 +52,15 @@ export class SetupRules {
   }
 
   asking() {
+    const quiet = this.question && !this.question.answer && this.now() - this.question.heard >= this.silenceMs;
+    if (quiet) this.question = null;
     if (this.question && !this.question.answer && this.now() >= this.question.until) this.question.answer = 'deny';
     return this.question;
   }
 
   showCode(secret = randomBytes(16)) {
     this.close();
+    this.shown();
     this.code = {secret, tries: 0, until: this.now() + this.codeMs};
     return secret;
   }
@@ -106,7 +115,7 @@ export class SetupRules {
     if (this.phones.size >= this.most && !this.phones.has(id)) return refuse('TOO_MANY_PAIRED_DEVICES');
     this.question = {
       link, id, name, number: numberOf(code.secret, bound), known: this.phones.has(id),
-      until: this.now() + this.questionMs, answer: null,
+      until: this.now() + this.questionMs, heard: this.now(), answer: null,
     };
     return done({STATE: 'ASKING'});
   }
@@ -114,6 +123,7 @@ export class SetupRules {
   wait(link) {
     const question = this.asking();
     if (question?.link !== link) return refuse('BLOCKED');
+    question.heard = this.now();
     if (!question.answer) return done({STATE: 'ASKING'});
     if (question.answer === 'allow') return done({STATE: 'ALLOWED', AUTH_TOKEN: this.pending.key});
     this.question = null;
@@ -124,17 +134,22 @@ export class SetupRules {
     const pending = this.pending;
     if (!pending || auth !== pending.key || this.now() >= pending.until) return refuse('BLOCKED');
     this.question = null;
-    this.phones.set(pending.id, {key: pending.key, name: pending.name, finished: false});
+    const before = this.phones.get(pending.id);
+    if (before?.key !== pending.key) this.phones.set(pending.id, {
+      key: pending.key, name: pending.name, finished: false, earlier: before?.finished ? before.key : before?.earlier,
+    });
     return done({STATE: 'PAIRED', ...this.tv});
   }
 
   /** An ordinary request with a saved key. Null means that the phone may go on. */
   admit(auth) {
-    const phone = [...this.phones.values()].find(row => row.key === auth);
+    const phone = auth && [...this.phones.values()].find(row => row.key === auth || row.earlier === auth);
     if (!phone) return refuse('REQUIRES_PAIRING');
     if (this.open) return refuse('BUSY');
-    phone.finished = true;
-    this.pending = null;
+    if (phone.key === auth) {
+      Object.assign(phone, {finished: true, earlier: undefined});
+      this.pending = null;
+    }
     return null;
   }
 }
@@ -145,12 +160,17 @@ export class SetupRules {
  * 'busy' to answer BUSY without applying it. As on the TV, only WAIT then keeps its link.
  */
 export async function startSetupTv({port, key, cert, rules, ordinary, faults = {}, seen = () => {}}) {
+  const controlled = new Set();
+  rules.shown = () => controlled.forEach(socket => socket.destroy());
   const server = createServer({key, cert, minVersion: 'TLSv1.3', maxVersion: 'TLSv1.3'}, socket => {
     const link = {exported: socket.exportKeyingMaterial(32, exportLabel, Buffer.alloc(0))};
     let input = Buffer.alloc(0);
     let work = Promise.resolve();
     socket.on('error', () => {});
-    socket.on('close', () => rules.dropped(link));
+    socket.on('close', () => {
+      controlled.delete(socket);
+      rules.dropped(link);
+    });
     const handle = async (first, headers, body) => {
       const [method, path] = first.split(' ');
       let answer, payload;
@@ -158,18 +178,20 @@ export async function startSetupTv({port, key, cert, rules, ordinary, faults = {
         const message = method === 'PUT' && headers.host === 'lumo' ? JSON.parse(body) : null;
         const fault = faults.next?.(message);
         if (fault === 'drop') return socket.destroy();
-        answer = fault === 'busy' ? {result: 'BUSY', end: message.OP !== 'WAIT'} : rules.request(link, headers.auth, message);
+        answer = fault === 'busy' ? {result: 'BUSY', end: message.OP !== 'WAIT'}
+          : rules.request(link, headers.auth, message);
         seen(message?.OP, answer.item?.STATE ?? answer.result);
         if (fault === 'mute') return socket.destroy();
         payload = {STATUS: {RESULT: answer.result}, ...(answer.item && {ITEM: answer.item})};
       } else {
         answer = rules.admit(headers.auth);
+        if (!answer) controlled.add(socket);
         seen(null, answer?.result ?? 'SUCCESS');
         payload = answer ? {STATUS: {RESULT: answer.result}} : await ordinary(method, path, body);
       }
       const bytes = Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload));
-      const end = answer?.end ? 'Connection: close\r\n' : '';
-      socket.write(`HTTP/1.1 200 OK\r\nContent-Length: ${bytes.length}\r\n${end}\r\n`);
+      // Like the TV, this gives no notice in the headers. The link just ends after the answer.
+      socket.write(`HTTP/1.1 200 OK\r\nContent-Length: ${bytes.length}\r\n\r\n`);
       socket.write(bytes);
       if (answer?.end) socket.end();
     };

@@ -93,6 +93,14 @@ class TvReconnectTest {
         assertEquals(listOf(wired, wifi), authorized)
     }
 
+    /** Every network path takes its address from this function. Linux connects 0.0.0.0 to itself. */
+    @Test
+    fun aTvWithoutANetworkAddressIsNeverConnectedOverTheNetwork() {
+        for (host in listOf(NO_ADDRESS, "127.0.0.1"))
+            assertThrows(ConnectionProblem::class.java) { networkAddress(host) }
+        assertEquals(wired, networkAddress(wired).hostAddress)
+    }
+
     @Test
     fun aTvSetUpWithoutWifiGetsItsAddressOnlyFromItsOwnCertificateAndSerial() {
         store.update { selectedDeviceRecord(it, id).put("host", NO_ADDRESS) }

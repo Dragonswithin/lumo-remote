@@ -28,6 +28,8 @@ internal object ControlTime {
     // Stay within the TV's 30 s idle limit. A missing peer must also release the serial queue.
     const val KEEP_ALIVE = 15_000L
     const val CHANNEL = 3_000
+    // Long enough for a new phone to connect and for its question to be answered.
+    const val SETUP_PAUSE = 30_000L
 }
 
 internal class LanAttempt(

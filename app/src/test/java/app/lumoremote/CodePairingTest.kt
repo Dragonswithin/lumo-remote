@@ -19,6 +19,7 @@ class CodePairingTest {
     private val timing = CodeTiming(reach = 150, link = 50, reply = 1_000, retry = 5, poll = 5, answer = 2_000)
     private val log = mutableListOf<String>()
     private val numbers = mutableListOf<String>()
+    private var claiming: () -> Unit = {}
 
     /** Each step answers one message of one connection. Null means that the link ends instead. */
     private inner class Tv(vararg links: List<Any?>) {
@@ -51,6 +52,11 @@ class CodePairingTest {
                 }
             }
 
+            override fun claim(auth: String, timeoutMs: Int) {
+                log.add("CLAIM $auth")
+                claiming()
+            }
+
             override fun close() {
                 closed = true
             }
@@ -64,7 +70,10 @@ class CodePairingTest {
 
     private fun pairing(tv: Tv) = CodePairing(setupCode(), "phone", "Lumo Remote", timing, tv::connect)
 
-    private fun run(vararg links: List<Any?>) = pairing(Tv(*links)).run(numbers::add)
+    private fun CodePairing.run(question: (String) -> Unit = { numbers.add(it) }) =
+        run(question, { log.add("FINISHING") }) { it.also { log.add("SAVE") } }
+
+    private fun run(vararg links: List<Any?>) = pairing(Tv(*links)).run()
 
     private fun refusal(vararg links: List<Any?>): Int {
         val failure = assertThrows(IllegalStateException::class.java) { run(*links) }
@@ -75,7 +84,7 @@ class CodePairingTest {
     @Test
     fun provesWaitsAndFinishesOnOneConnection() {
         val tv = run(listOf(asking, asking, asking, allowed, paired))
-        assertEquals(listOf("PROVE", "WAIT", "WAIT", "WAIT", "FINISH key-1"), log)
+        assertEquals(listOf("PROVE", "WAIT", "WAIT", "WAIT", "FINISHING", "FINISH key-1", "SAVE", "CLAIM key-1"), log)
         val bound = SetupCode.bind(ByteArray(32) { 1 }, "phone", "Lumo Remote")
         assertEquals(listOf(setupCode().number(bound)), numbers)
         assertEquals(listOf("key-1", "M1", "S-9"), listOf(tv.auth, tv.model, tv.serial))
@@ -105,11 +114,11 @@ class CodePairingTest {
     @Test
     fun anotherTelevisionStopsAtOnceAndAMissingOneAfterTheTimeToReachIt() {
         val other = Tv(listOf(OtherTelevision()), listOf(asking))
-        val failure = assertThrows(IllegalStateException::class.java) { pairing(other).run(numbers::add) }
+        val failure = assertThrows(IllegalStateException::class.java) { pairing(other).run() }
         assertEquals(R.string.code_other_tv, (failure as GuidedFailure).reason.id)
         assertEquals(1, other.opened)
         val none = Tv()
-        val silence = assertThrows(IllegalStateException::class.java) { pairing(none).run(numbers::add) }
+        val silence = assertThrows(IllegalStateException::class.java) { pairing(none).run() }
         assertEquals(R.string.code_unreachable, (silence as GuidedFailure).reason.id)
         assertTrue(none.opened > 2)
         assertEquals(R.string.bluetooth_permission, refusal(listOf(SecurityException())))
@@ -119,7 +128,7 @@ class CodePairingTest {
     @Test
     fun aLinkLostBeforeTheAnswerToTheProofIsReplacedOnce() {
         run(listOf(null), listOf(asking, allowed, paired))
-        assertEquals(listOf("PROVE", "PROVE", "WAIT", "FINISH key-1"), log)
+        assertEquals(listOf("PROVE", "PROVE", "WAIT", "FINISH key-1"), log.take(3) + log[4])
         // The number belongs to the connection that the TV is asking about.
         val bound = SetupCode.bind(ByteArray(32) { 2 }, "phone", "Lumo Remote")
         assertEquals(listOf(setupCode().number(bound)), numbers)
@@ -141,7 +150,7 @@ class CodePairingTest {
     fun finishIsRepeatedWithTheSameKey() {
         val tv = run(listOf(asking, allowed, null), listOf(paired))
         assertEquals("key-1", tv.auth)
-        assertEquals(listOf("PROVE", "WAIT", "FINISH key-1", "FINISH key-1"), log)
+        assertEquals(List(2) { "FINISH key-1" }, log.filter { it.startsWith("FINISH ") })
         val lost = listOf(null)
         assertEquals("key-1", run(listOf(asking, allowed, null), lost, lost, listOf(paired)).auth)
         assertEquals(R.string.code_lost, refusal(listOf(asking, allowed, null), lost, lost, lost, listOf(paired)))
@@ -154,8 +163,22 @@ class CodePairingTest {
         val tv = run(listOf(asking, "BUSY", asking, allowed, "FAILURE", "BUSY", null), listOf(paired))
         assertEquals("key-1", tv.auth)
         assertEquals(List(3) { "WAIT" }, log.filter { it == "WAIT" })
-        assertEquals(List(4) { "FINISH key-1" }, log.filter { it.startsWith("FINISH") })
+        assertEquals(List(4) { "FINISH key-1" }, log.filter { it.startsWith("FINISH ") })
         assertEquals(1, numbers.size)
+    }
+
+    @Test
+    fun theNewKeyIsUsedOnlyAfterItIsSavedAndALostFirstUseDoesNotMatter() {
+        for (failure in listOf(IOException(), RemoteException("Busy", "BUSY"))) {
+            claiming = { throw failure }
+            assertEquals("key-1", run(listOf(asking, allowed, paired)).auth)
+        }
+        log.clear()
+        // Without the claim the TV keeps this phone's earlier key.
+        assertThrows(IllegalStateException::class.java) {
+            pairing(Tv(listOf(asking, allowed, paired))).run({}, {}) { error("The file can't be written.") }
+        }
+        assertEquals("FINISH key-1", log.last())
     }
 
     @Test
@@ -163,7 +186,7 @@ class CodePairingTest {
         val silent = CodeTiming(reach = 150, link = 50, reply = 1_000, retry = 5, poll = 5, answer = 60)
         val tv = Tv(List(1_000) { asking })
         val failure = assertThrows(IllegalStateException::class.java) {
-            CodePairing(setupCode(), "phone", "Lumo Remote", silent, tv::connect).run(numbers::add)
+            CodePairing(setupCode(), "phone", "Lumo Remote", silent, tv::connect).run()
         }
         assertEquals(R.string.code_lost, (failure as GuidedFailure).reason.id)
     }
@@ -185,7 +208,7 @@ class CodePairingTest {
     fun cancellingBeforeTheProofSendsNothingAndAfterFinishChangesNothing() {
         val early = pairing(Tv(listOf(asking)))
         early.cancel()
-        assertThrows(CancellationException::class.java) { early.run(numbers::add) }
+        assertThrows(CancellationException::class.java) { early.run() }
         assertTrue(log.isEmpty())
 
         lateinit var late: CodePairing
@@ -195,6 +218,6 @@ class CodePairingTest {
             if (tv.opened == 1) late.cancel()
             tv.connect()
         }
-        assertEquals("key-1", late.run(numbers::add).auth)
+        assertEquals("key-1", late.run().auth)
     }
 }

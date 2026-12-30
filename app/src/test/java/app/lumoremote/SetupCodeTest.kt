@@ -54,6 +54,28 @@ class SetupCodeTest {
         assertEquals("9124", setupCode().number(bound))
     }
 
+    /** The values that docs/bluetooth-setup.md lists for both sides. */
+    @Test
+    fun theContractVectorsMatch() {
+        val bytes = ("4c554d4f0181c12233445566000102030405060708090a0b0c0d0e0f" +
+            "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f").hexToByteArray()
+        val code = (ScannedCode.read(bytes) as ScannedCode.Lumo).code
+        assertEquals(BluetoothAddress("C1:22:33:44:55:66", 129), code.address)
+        assertEquals((0x40..0x5f).joinToString("") { "%02x".format(it) }, code.pin)
+        val exported = ByteArray(32) { (0x20 + it).toByte() }
+        for ((name, size, values) in listOf(
+            Triple("Pixel", 58, "4bd8cd7979a57014351882b31e3ee2ebde02cf98251b22cfa48ee5791869b677" to "4467"),
+            Triple("K\u00fcche \ud83d\udcf1", 64,
+                "161f08873bc12fee68d1f7a463b75a0943e14ac504cdaf8dd32d1175be758d6f" to "1929"),
+        )) {
+            val bound = SetupCode.bind(exported, "lumo-remote-test", name)
+            assertEquals(size, bound.size)
+            assertEquals(values, code.proof(bound) to code.number(bound))
+        }
+        // Leading zeros stay, so both screens show the same four digits.
+        assertEquals("0002", code.number(SetupCode.bind(exported, "lumo-remote-test", "Phone 121")))
+    }
+
     @Test
     fun everyBoundValueChangesTheProof() {
         val code = setupCode()

@@ -1,9 +1,12 @@
-"""Virtual LE radio for codeSetup.mjs. Carries one channel's bytes to the TLS server on loopback.
+"""Virtual LE radio for codeSetup.mjs and codeJoint.mjs. Carries one channel's bytes to a TV.
 
-The simulated TV in setupTv.mjs ends TLS itself, so nothing here sees requests or keys. When the
-server closes a connection, the LE link is dropped as a real radio loss would do. The file
-setup-radio-off in TMPDIR stops advertising, as if the TV had switched Bluetooth off. Runs only in
-the emulator's loopback-only namespace and ends on SIGTERM.
+By default the TV is the TLS server of setupTv.mjs on loopback. With SETUP_AIR, the path of a Unix
+socket, it is the guest of the Lumo TV project: each channel opens one connection and sends the
+address from SETUP_ADDRESS (six bytes) and the PSM, and one byte 01 says that the TV has opened the
+channel. TLS ends on the TV's side, so nothing here sees requests or keys. When the TV closes a
+connection, the LE link is dropped as a real radio loss would do. The file setup-radio-off in TMPDIR
+stops advertising, as if the TV had switched Bluetooth off. Runs only in the emulator's
+loopback-only namespace and ends on SIGTERM.
 """
 import os
 from pathlib import Path
@@ -20,6 +23,9 @@ from bluetooth_hci import PORT, Peripheral, require
 PSM = 129
 SERVER = 17347
 DISCONNECT = 0x0406
+AIR = os.environ.get("SETUP_AIR")
+ADDRESS = os.environ.get("SETUP_ADDRESS", "C1:02:03:04:05:06")
+OPENING = 11  # Seconds that the guest may need to open its channel.
 
 
 class Channel:
@@ -29,15 +35,30 @@ class Channel:
     complete = False
 
     def __init__(self):
-        self.item = {"ADDRESS": "C1:02:03:04:05:06"}
+        self.item = {"ADDRESS": ADDRESS}
         self.sessions = 0
         self.socket = None
 
     def begin(self, psm):
         require(psm == PSM and self.socket is None)
-        self.socket = socket.create_connection(("127.0.0.1", SERVER), timeout=2)
-        self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.sessions += 1
+        if not AIR:
+            self.socket = socket.create_connection(("127.0.0.1", SERVER), timeout=2)
+            self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            return
+        self.socket = socket.socket(socket.AF_UNIX)
+        self.socket.settimeout(OPENING)
+        try:
+            self.socket.connect(AIR)
+            self.socket.sendall(bytes.fromhex(ADDRESS.replace(":", "")) + bytes([psm]))
+            if self.socket.recv(1) == b"\1":
+                return
+        except OSError:
+            pass
+        # The phone gets its channel and loses the link at once, because the main loop reads the end.
+        self.socket.close()
+        self.socket, other = socket.socketpair()
+        other.close()
 
     def receive(self, data):
         if self.socket:

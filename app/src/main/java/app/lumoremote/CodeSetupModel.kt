@@ -34,6 +34,9 @@ internal sealed interface CodeStage {
 
     data class Asking(val number: String) : CodeStage
 
+    /** Allowed on the TV. The pairing now completes even if the viewer leaves. */
+    data object Finishing : CodeStage
+
     data class Stopped(val reason: String) : CodeStage
 }
 
@@ -90,10 +93,10 @@ internal class CodeSetupModel(app: Application) : ScreenWorkerModel(app, RemoteW
             {
                 val attempt = backend.codePairing(scanned)
                 main.post { if (active()) pairing = attempt else attempt.cancel() }
-                val tv = attempt.run { number ->
-                    main.post { if (active()) stage = CodeStage.Asking(number) }
-                }
-                backend.saveCodeTv(scanned, tv)
+                attempt.run(
+                    { number -> main.post { if (active()) stage = CodeStage.Asking(number) } },
+                    { main.post { if (active()) stage = CodeStage.Finishing } },
+                ) { tv -> backend.saveCodeTv(scanned, tv) }
             },
             ::failed,
         ) {

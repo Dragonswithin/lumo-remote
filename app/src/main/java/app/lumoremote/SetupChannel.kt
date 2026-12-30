@@ -32,6 +32,9 @@ internal interface SetupConnection : AutoCloseable {
 
     /** Returns the ITEM of a successful reply. A refusal is a [RemoteException] with its result. */
     fun exchange(body: JSONObject, auth: String?, timeoutMs: Int): JSONObject
+
+    /** Reads the TV's Bluetooth offer with the new key, like any paired phone. */
+    fun claim(auth: String, timeoutMs: Int)
 }
 
 internal class SetupChannel(
@@ -69,6 +72,15 @@ internal class SetupChannel(
             .optJSONObject("ITEM")
         if (item?.opt("VERSION") != 1) throw IOException("Unknown setup reply.")
         item
+    }
+
+    override fun claim(auth: String, timeoutMs: Int) {
+        within(timeoutMs) {
+            val tls = stream ?: throw IOException("Setup channel closed.")
+            tls.send(BluetoothHttp.request(Endpoint(NO_ADDRESS, 443, pin, auth), "GET", BLUETOOTH_PATH, null))
+            val response = BluetoothHttp.response(tls, BLUETOOTH_PATH)
+            SmartCastClient.readReply(response.status, response.body.inputStream(), MAX_REPLY)
+        }
     }
 
     private fun <T> within(timeoutMs: Int, action: () -> T): T {

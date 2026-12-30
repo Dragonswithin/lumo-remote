@@ -47,6 +47,42 @@ class SetupChannelTest {
     }
 
     @Test
+    fun aRefusalIsReadBeforeTheEndOfItsLink() {
+        val link = MemoryLink(247)
+        val server = link.serve { tls ->
+            BluetoothFixture.request(tls)
+            tls.send(BluetoothFixture.reply("""{"STATUS":{"RESULT":"BUSY"}}"""))
+            // Returning ends the TV's side of the link.
+        }
+        channel(link).use { channel ->
+            channel.open(TIMEOUT)
+            val refusal = assertThrows(RemoteException::class.java) {
+                channel.exchange(json("OP" to "FINISH"), "key-1", TIMEOUT)
+            }
+            assertEquals("BUSY", refusal.result)
+            assertThrows(IOException::class.java) { channel.exchange(json("OP" to "FINISH"), "key-1", 1_000) }
+        }
+        server.get(5, TimeUnit.SECONDS)
+    }
+
+    @Test
+    fun theFirstUseOfTheKeyIsAnOrdinaryRequest() {
+        val link = MemoryLink(247)
+        val seen = mutableListOf<String>()
+        val server = link.serve { tls ->
+            seen.add(BluetoothFixture.request(tls))
+            tls.send(BluetoothFixture.reply("""{"STATUS":{"RESULT":"SUCCESS"},"ITEM":{"VERSION":1}}"""))
+        }
+        channel(link).use { channel ->
+            channel.open(TIMEOUT)
+            channel.claim("key-1", TIMEOUT)
+        }
+        server.get(5, TimeUnit.SECONDS)
+        assertTrue(seen.single().startsWith("GET /lumo/bluetooth HTTP/1.1\r\nHost: lumo\r\n"))
+        assertTrue("\r\nAUTH: key-1\r\n" in seen.single())
+    }
+
+    @Test
     fun anotherCertificateIsRecognizedBeforeAnyRequest() {
         val link = MemoryLink(247)
         val server = link.serve { tls -> tls.read() }

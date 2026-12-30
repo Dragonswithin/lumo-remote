@@ -17,19 +17,28 @@ The rear buttons are enough: Volume moves, Input selects.
 | 1 | **Menu → System → Set Up a Phone → Bluetooth.** “Show Code turns on Bluetooth to set up a phone.” | **Add a TV → Scan Code.** Asks for the camera and Nearby devices, then opens the camera. |
 | 2 | The code, the time left and **Close**. “In Lumo Remote, choose Add a TV, then Scan Code.” | “Point your phone at the code on the TV.” |
 | 3 | No change. | “Connecting to your TV…” |
-| 4 | The code disappears. “Let Lumo Remote control this TV? Your phone shows 4821.” **Don’t Allow** is selected, **Allow** is next to it. | “Does your TV show 4821? Choose Allow on the TV.” |
-| 5 | “Lumo Remote can control this TV now.” | “Your phone is ready. It controls this TV without Wi-Fi.” |
+| 4 | The code disappears. “Let Lumo Remote control this TV? Allow only if your phone shows” and below it, large, **4821**. **Don’t Allow** is selected, **Allow** is below it. | **4821**, just as large. “Check that your TV shows the same number. Then choose Allow on the TV.” |
+| 5 | “Finishing…” | “Finishing…” |
+| 6 | “Lumo Remote can control this TV now.” | “Your phone is ready. It controls this TV without Wi-Fi.” |
 
 Show the code only once the TV has its Bluetooth address and is advertising. After 8 s without both, say
 “Bluetooth isn’t ready. Try again.” The code lasts **120 s** and the question **60 s**. Close, Back, Screen
-Off, standby, another input or a restart ends either one. Every Show Code makes a new secret. The TV keeps it
-in memory only and erases it when the code ends or is used.
+Off, standby, another input or a restart ends either one. After Allow, leaving the page no longer ends the setup.
+Only standby, turning Phone Control off or 20 s without `FINISH` do: “The phone didn’t finish. Show a new code.”
+Every Show Code makes a new secret. The TV keeps it in memory only and erases it when the code ends or is used.
+
+**Who can choose.** Show Code ends the link of a phone that controls the TV over Bluetooth, so Show Code and Allow need
+the buttons on the TV or a phone on Wi-Fi. The page says “Use the buttons on the TV.” Keyboards, mice, assistants
+and held keys can choose neither, and the question takes no keys for its first 0.7 s.
 
 **Bluetooth goes back.** Only `PAIRED` leaves **Control Without Wi-Fi** on. Every other end returns the switch to
 what it was before Show Code: Close, time running out, Don’t Allow, no answer, a lost link, a missing `FINISH`,
 a restart, and a crash of the Bluetooth worker, Phone Control or the menu. Save the earlier setting before
-turning Bluetooth on, so that the next start can restore it. If Phone Control is off or the Bluetooth extra is missing,
-the page says so and shows no code.
+turning Bluetooth on, so that the next start can restore it. After a refusal Bluetooth stays on for 3 s more, so
+that the phone can read the answer.
+
+**No code** appears if Phone Control is off, the Bluetooth extra is missing (the page says so) or the TV cannot save
+a phone: “The TV can’t save a phone right now.”
 
 ## What the code holds
 
@@ -64,28 +73,44 @@ over Bluetooth, and only TLS 1.3. Every body and every `ITEM` has `VERSION` 1.
     X      = TLS exporter, label "EXPERIMENTAL lumo setup 1", empty context, 32 bytes
     BOUND  = 00 | X | length of DEVICE_ID | DEVICE_ID | length of DEVICE_NAME | DEVICE_NAME
     PROOF  = HMAC-SHA-256(secret, "lumo setup proof 1" | BOUND), 64 lowercase hex digits
-    NUMBER = first 4 bytes of HMAC-SHA-256(secret, "lumo setup number 1" | BOUND) mod 10000, 4 digits
+    NUMBER = first 4 bytes of HMAC-SHA-256(secret, "lumo setup number 1" | BOUND) mod 10000, always 4 digits
 
 Text is UTF-8, lengths are two bytes, and numbers are big-endian. Compare proofs in constant time. The secret
 never leaves the code. The exporter ([RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-7.5)) ties the
 proof to this one connection, so a copy of it is worthless on another.
 
+Both sides test these values, with secret `000102…0f`, `X` `202122…3f` and `DEVICE_ID` `lumo-remote-test`:
+
+| `DEVICE_NAME` | `BOUND` | `PROOF` | `NUMBER` |
+| --- | --- | --- | --- |
+| `Pixel` | 58 bytes | `4bd8cd7979a57014351882b31e3ee2ebde02cf98251b22cfa48ee5791869b677` | `4467` |
+| `Küche 📱` (U+00FC, U+1F4F1) | 64 bytes | `161f08873bc12fee68d1f7a463b75a0943e14ac504cdaf8dd32d1175be758d6f` | `1929` |
+| `Phone 121` | 62 bytes | `3c26ab0581c495fff7ad8b7d5327a95edc84a9756aca5e9928a1b26a5f223755` | `0002` |
+
+The code for `C1:22:33:44:55:66`, PSM 129, that secret and the digest `404142…5f` is
+`4c554d4f0181c12233445566000102030405060708090a0b0c0d0e0f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f`.
+
 **No half pairing.** At Allow the TV creates a key but keeps it in memory, where it is good only for `FINISH`.
 `FINISH` saves it in one step and may be repeated. The phone saves the pairing only after `PAIRED`. If the link
 drops in between, the phone reconnects and repeats `FINISH`. Without `PAIRED` it saves nothing. `BUSY` or `FAILURE`
-as the answer to `WAIT` or `FINISH` means that the TV could not do it just now. The phone asks again.
+as the answer to `WAIT` or `FINISH` means that the TV could not do it just now. The phone asks again. After `BUSY` to
+`FINISH` the link ends, so the phone reconnects first and sends the same key. The phone reads the answer before it
+treats an ended link as lost.
+
+**The first normal request.** After `PAIRED` the phone saves the pairing and then reads `GET /lumo/bluetooth` with the
+new key on the same link. That claims the key. Until then an earlier key of the same `DEVICE_ID` keeps working.
 
 **A key nobody has.** If the phone dies after the TV has saved, its key is never used. Paired Devices lists such a
 phone as “Not finished” until its first normal request. After 24 hours of running time without one, the TV removes
-it. If this pairing replaced an earlier key, that key is gone as well.
+the new key. An earlier key of that phone stays.
 
 **A TV without a network address.** The phone saves it with the host `0.0.0.0`, which every earlier app version can
 read. When the phone finds the same certificate and serial number on the home network, it saves the real address.
-Bluetooth stays the way to reach the TV without Wi-Fi.
+Until then the app opens no network connection to this TV, because Android would take that address for the phone itself.
 
 **Existing pairings.** If the phone knows the certificate, it asks “This TV is already set up. Pair again?”
 first. If the TV knows the `DEVICE_ID`, its question adds “This replaces that phone’s earlier key.” The old key
-works until `FINISH` has saved the new one.
+works until the first normal request with the new one.
 
 ## When something goes wrong
 
@@ -99,10 +124,10 @@ works until `FINISH` has saved the new one.
 | Someone else photographs the code and is faster | The TV asks, but your phone shows no number. Choose Don’t Allow. | One of the next two |
 | Second phone while the TV asks | `BUSY` | “The TV is busy with another phone.” |
 | No link for 15 s: another phone holds the TV’s one link, Bluetooth is off again, or the TV is too far away. The phone cannot tell which. | Keep trying, then stop. | “Lumo can’t reach the TV. Show a new code and try again.” |
-| A paired phone connects during setup | `BUSY`. Its key stays valid and it can return afterward. | As for a lost link |
+| A paired phone connects during setup | `BUSY`, and the link ends. Its key stays valid. The phone does not reconnect by itself for 30 s, but a key press may. | As for a lost link |
 | Link lost before the proof | The code stays valid. Reconnect once. | “Connecting to your TV…” |
-| Link lost during the question, or the app closed | The question closes and nothing is saved. | “Connection lost. Show a new code.” |
-| Don’t Allow, or 60 s of silence | `PAIRING_DENIED` | “The TV didn’t allow this phone.” |
+| Link lost during the question, 5 s without `WAIT`, or the app closed | The question closes and nothing is saved. | “Connection lost. Show a new code.” |
+| Don’t Allow, or 60 s without an answer | `PAIRING_DENIED` | “The TV didn’t allow this phone.” |
 | 100 devices already paired | `TOO_MANY_PAIRED_DEVICES` before the question | “Remove a device on the TV first.” |
 
 **Log** only the step reached, the result word, counts and durations. Never log the code, secret, proof, number,

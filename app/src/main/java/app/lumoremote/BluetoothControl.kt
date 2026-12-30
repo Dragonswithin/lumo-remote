@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.SystemClock
 import java.io.IOException
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 internal const val BLUETOOTH_CONTROL = "bluetooth_control"
@@ -49,6 +50,8 @@ internal class BluetoothControl(
     private val discovery = BluetoothDiscovery()
     private val direct = DeviceTransport { peer, method, path, body -> net.lan(peer, method, path, body, null) }
     private val current = AtomicReference<Selection?>()
+    /** Outlives a route, because leaving and reopening the app must not disturb the TV either. */
+    private val pauses = ConcurrentHashMap<Endpoint, BluetoothPause>()
 
     fun route(peer: Endpoint): BluetoothRoute? {
         val selected = current.get() ?: return null
@@ -106,6 +109,7 @@ internal class BluetoothControl(
             SystemClock::elapsedRealtime,
             { !visit.ended },
             RemoteMonitor::volumeChanged,
+            pauses.getOrPut(peer) { BluetoothPause() },
         )
     }
 

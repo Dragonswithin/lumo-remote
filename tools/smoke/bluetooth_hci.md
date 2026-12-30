@@ -413,3 +413,10 @@ node tools/smoke/codeSetup.mjs
 applies the [contract](../../docs/bluetooth-setup.md). The script replaces the picture between steps, so the app’s
 real camera, reader, Bluetooth and TLS code runs each time. Require `PASS`. It lists every step it checked. The
 secret is synthetic and fixed, because the camera shows a fixed picture.
+
+### With the TV’s own programs
+
+[codeJoint.mjs](codeJoint.mjs) takes the place of `codeSetup.mjs` and lets a script of the Lumo TV project lead. That
+script runs Base and Phone Control in a closed guest. The two sides share only the folder `$JOINT` with two Unix
+sockets, one for the virtual radio and one for the orders. The emulator still has no network and reaches nothing
+but this guest. Start both sides with a time limit. Either one ends when the other does.

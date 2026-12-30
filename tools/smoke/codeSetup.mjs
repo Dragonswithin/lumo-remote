@@ -9,23 +9,20 @@
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
-import {copyFile, readFile, rm, writeFile} from 'node:fs/promises';
+import {readFile, rm, writeFile} from 'node:fs/promises';
 import {request} from 'node:https';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {createHash, X509Certificate} from 'node:crypto';
 import {startDevices} from './devices.mjs';
-import {dismissFullScreenTip} from './resilience.mjs';
+import {
+  api, back, draw, here, hits, keep, offline, online, openScan, ready, saved, scratch, scrollTo, see, shell, show,
+  startApp, stopApp, tap, texts, until,
+} from './setupPhone.mjs';
 import {codeBytes, SetupRules, startSetupTv} from './setupTv.mjs';
 
 const exec = promisify(execFile);
-const pkg = 'app.lumoremote';
-const scratch = process.env.TMPDIR;
-assert(scratch?.startsWith('/var/tmp/'));
-const here = name => fileURLToPath(new URL(name, import.meta.url));
-const picture = join(scratch, 'setup-code.png');
 const radioOff = join(scratch, 'setup-radio-off');
 // Synthetic and the same for every Show Code, because the virtual camera shows a fixed picture.
 const secret = createHash('sha256').update('synthetic setup secret').digest().subarray(0, 16);
@@ -38,12 +35,6 @@ async function certificate(name) {
   return {key: await readFile(key), cert: await readFile(cert)};
 }
 
-async function draw(name, content) {
-  const file = join(scratch, `setup-${name}.png`);
-  await exec('java', ['-cp', process.env.ZXING_JAR, here('./SetupPicture.java'), file, content]);
-  return file;
-}
-
 const tls = await certificate('tv');
 const der = new X509Certificate(tls.cert).raw;
 if (process.argv[2] === '--draw') {
@@ -51,57 +42,10 @@ if (process.argv[2] === '--draw') {
   await draw('good', codeBytes(code).toString('hex'));
   await draw('newer', codeBytes({...code, version: 2}).toString('hex'));
   await draw('other', 'text:https://example.com/');
-  await copyFile(join(scratch, 'setup-other.png'), picture);
+  await show('other');
   process.exit(0);
 }
-
-const run = async (...args) => (await exec(join(process.env.ANDROID_HOME, 'platform-tools/adb'),
-  ['-s', 'emulator-5584', ...args], {timeout: 20000, encoding: 'buffer', maxBuffer: 16 << 20})).stdout;
-const shell = async (...args) => (await run('shell', ...args)).toString().trim();
-assert.equal(await shell('getprop', 'ro.kernel.qemu'), '1');
-const api = Number(await shell('getprop', 'ro.build.version.sdk'));
-
-const dump = '/data/local/tmp/lumo-code-setup.xml';
-async function ui() {
-  await shell('rm', '-f', dump);
-  await shell('uiautomator', 'dump', dump).catch(() => {});
-  const xml = await shell('cat', dump).catch(() => '');
-  return [...xml.matchAll(/<node\b[^>]+>/g)].map(([tag]) =>
-    Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value])));
-}
-const matches = (node, label) => label instanceof RegExp ? label.test(node.text) || label.test(node['content-desc'])
-  : node.text === label || node['content-desc'] === label;
-async function see(label, limit = 20000) {
-  const end = Date.now() + limit;
-  let nodes;
-  do {
-    nodes = await ui();
-    if (await dismissFullScreenTip(nodes, touch)) continue;
-    const node = nodes.find(row => matches(row, label));
-    if (node) return node;
-  } while (Date.now() < end);
-  console.error('Shown instead:', nodes.map(row => row.text || row['content-desc']).filter(Boolean).join(' | '));
-  throw Error('Timeout waiting for ' + label);
-}
-async function touch(node) {
-  const [left, top, right, bottom] = node.bounds.match(/\d+/g).map(Number);
-  await shell('input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
-}
-const tap = async (label, limit) => touch(await see(label, limit));
-/** Also finds a row further down a long page. */
-async function scrollTo(label) {
-  for (let i = 0; i < 6; i++) {
-    await delay(500);
-    const node = (await ui()).find(row => matches(row, label));
-    if (node) return touch(node);
-    await shell('input', 'swipe', '540', '1700', '540', '900', '300');
-  }
-  return tap(label);
-}
-async function keep(name) {
-  const folder = process.env.SETUP_PICTURES;
-  if (folder) await writeFile(join(folder, `${api}-${name}.png`), await run('exec-out', 'screencap', '-p'));
-}
+await ready();
 
 const devices = await startDevices(tls, {tv: 17345, bar: 0});
 devices.saveTestWifi('tv');
@@ -129,13 +73,6 @@ const server = await startSetupTv({port: 17347, ...tls, rules, ordinary, faults,
   seen: (op, answer) => seen.push(op ? `${op}:${answer}` : answer)});
 const radio = spawn('python3', ['-I', '-B', '-u', here('./setup_radio.py')], {stdio: 'inherit'});
 
-const texts = Object.fromEntries([...(await readFile(here('../../app/src/main/res/values/code_setup.xml'), 'utf8'))
-  .matchAll(/<string name="(\w+)">([^<]*)/g)].map(([, name, value]) => [name, value]));
-const until = async (label, check, limit = 20000) => {
-  for (const end = Date.now() + limit; Date.now() < end; await delay(50)) if (await check()) return;
-  throw Error('Timeout waiting for ' + label);
-};
-const saved = async () => JSON.parse(await shell('run-as', pkg, 'cat', 'files/remote.json').catch(() => '') || '{}').devices ?? [];
 const steps = [];
 async function step(name, action) {
   seen = [];
@@ -150,52 +87,28 @@ async function attempt(text, limit) {
   await tap(texts.code_scan, limit);
   if (text) await see(text, 40000);
 }
+const phone = () => [...rules.phones.values()][0];
 const asked = () => until('the question', () => rules.question && !rules.question.answer);
 
 let failed = false;
 try {
   await until('the virtual radio', () => existsSync(join(scratch, 'setup-radio-ready')));
   // The whole flow has to work on a phone without any network.
-  await shell('svc', 'wifi', 'disable');
-  await shell('svc', 'data', 'disable');
-  await until('Wi-Fi to end', async () => !(await shell('ip', 'route')));
-  await shell('am', 'start', '-W', '-n', pkg + '/.MainActivity');
-  await step('camera and Nearby devices are asked for only after Scan Code', async () => {
-    await tap('Add a TV');
-    if (api >= 37) {
-      await tap('Allow nearby devices');
-      await tap('Allow');
-    }
-    const row = await see(texts.code_scan);
-    assert(row);
-    const grants = async () => (await shell('dumpsys', 'package', pkg)).match(/(CAMERA|BLUETOOTH_CONNECT): granted=true/g) ?? [];
-    assert(!(await grants()).some(line => line.startsWith('CAMERA')));
-    await keep('add');
-    await tap(texts.code_scan);
-    await tap(/^Don.t allow$/i);
-    if (api < 37) await tap(/^Don.t allow$/i);
-    await see(texts.code_access);
-    await tap(texts.code_allow);
-    await tap(/^While using the app$/i);
-    if (api < 37) await tap(/^Allow$/i);
-    await see(texts.code_point);
-  });
+  await offline();
+  await step('camera and Nearby devices are asked for only after Scan Code', () => openScan(() => keep('add')));
   await step('another QR code keeps the camera open', async () => {
     await see(texts.code_other);
     await see(texts.code_point);
     await keep('other');
     assert.deepEqual(seen, []);
   });
-  const show = async name => {
-    await copyFile(join(scratch, `setup-${name}.png`), picture);
-    await tap(/^(Back|←).*/);
-  };
   await step('a later version asks for an update', async () => {
     await show('newer');
+    await back();
     await attempt(texts.code_newer);
   });
   await step('a closed code', async () => {
-    await copyFile(join(scratch, 'setup-good.png'), picture);
+    await show('good');
     await attempt(texts.code_ended);
     assert.deepEqual(seen, ['PROVE:BLOCKED']);
   });
@@ -245,7 +158,7 @@ try {
     await attempt();
     await asked();
     await see(rules.question.number);
-    await see(texts.code_compare.replace('%1$s', rules.question.number));
+    await see(texts.code_compare);
     await keep('number');
     rules.answer(false);
     await see(texts.code_denied);
@@ -279,7 +192,7 @@ try {
     await asked();
     await shell('input', 'keyevent', 'KEYCODE_HOME');
     await until('CANCEL', () => seen.at(-1) === 'CANCEL:CLOSED');
-    await shell('am', 'start', '-W', '-n', pkg + '/.MainActivity');
+    await startApp();
     await see(texts.code_lost);
   });
   assert.equal(rules.phones.size, 0);
@@ -299,29 +212,46 @@ try {
     const [tv, ...others] = await saved();
     assert.equal(others.length, 0);
     assert.equal(tv.host, '0.0.0.0');
-    assert.equal(tv.auth, [...rules.phones.values()][0].key);
+    assert.equal(tv.auth, phone().key);
     assert.equal(tv.pin, createHash('sha256').update(der).digest('hex'));
+    // The app claims the key on the same link, before the viewer opens the remote.
+    assert(phone().finished);
+    assert.deepEqual(seen.slice(seen.lastIndexOf('FINISH:PAIRED') + 1).slice(0, 1), ['SUCCESS']);
   });
-  await step('the new remote works without Wi-Fi and finishes the key', async () => {
+  await step('the new remote works without Wi-Fi', async () => {
     await tap('Open TV remote');
-    await until('the first ordinary request', () => [...rules.phones.values()][0].finished);
     const before = devices.keys.length;
     await tap('Info');
     await until('the key', () => devices.keys.length > before);
     await keep('remote');
   });
-  await step('a paired phone gets BUSY during setup and returns afterwards', async () => {
+  await step('Wi-Fi without a known address leads to no connection, not even to the phone itself', async () => {
+    const before = devices.keys.length;
+    await hits(async () => {
+      await online();
+      await delay(8000);
+      await tap('Info');
+      await until('the key', () => devices.keys.length > before);
+      await delay(8000);
+    });
+    await offline();
+  });
+  await step('a paired phone gets BUSY during setup and returns after 30 s', async () => {
+    await until('its link', () => seen.includes('SUCCESS'));
+    seen = [];
     rules.showCode(secret);
-    seen = [];
     await until('BUSY', () => seen.includes('BUSY'), 30000);
+    const busy = performance.now();
+    await delay(20000);
+    assert.deepEqual(seen, ['BUSY']);
     rules.close();
-    seen = [];
     await until('its return', () => seen.includes('SUCCESS'), 30000);
+    assert(performance.now() - busy > 28000);
   });
   await step('pairing again asks first and replaces the key only at the end', async () => {
-    const old = [...rules.phones.values()][0].key;
-    await shell('am', 'force-stop', pkg);
-    await shell('am', 'start', '-W', '-n', pkg + '/.MainActivity');
+    const old = phone().key;
+    await stopApp();
+    await startApp();
     await until('the saved pairing', () => seen.includes('SUCCESS'), 30000);
     await tap('Settings');
     await scrollTo('Paired devices');
@@ -333,13 +263,14 @@ try {
     await tap('Pair again');
     await asked();
     assert.equal(rules.question.known, true);
-    assert.equal([...rules.phones.values()][0].key, old);
+    assert.equal(phone().key, old);
     rules.answer(true);
     await see(texts.code_ready);
     const rows = await saved();
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].auth, [...rules.phones.values()][0].key);
+    assert.equal(rows[0].auth, phone().key);
     assert.notEqual(rows[0].auth, old);
+    assert(phone().finished && !phone().earlier);
   });
   console.log(`PASS ${steps.length} steps on API ${api}`);
 } catch (error) {

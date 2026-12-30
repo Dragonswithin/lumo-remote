@@ -4,7 +4,8 @@
  * and requests outside the channel bookkeeping lock. The caller owns saving the address and
  * closing the route on exit. Touchpad priority follows the route across reconnects in memory.
  * A wide library page can only finish on LAN. A handover is reported before any radio send.
- * Other errors propagate to the same callers as ordinary LAN errors.
+ * Other errors propagate to the same callers as ordinary LAN errors. [BluetoothPause] keeps the
+ * radio free while the TV sets up another phone.
  */
 package app.lumoremote
 
@@ -26,6 +27,28 @@ internal enum class BluetoothStatus {
     CHECKING, UNSUPPORTED, TV_OFF, READY, PERMISSION, RADIO_OFF, CONNECTING, CONNECTED, WIFI, UNAVAILABLE,
 }
 
+/**
+ * A TV that shows a setup code answers a paired phone with BUSY and ends the link. The phone then
+ * stays away for a while, so that the new phone can use the TV's only link. A key press may still
+ * try. BUSY on a link that stays up means something else. One pairing shares this across routes.
+ */
+internal class BluetoothPause {
+    @Volatile private var busy: Long? = null
+    @Volatile private var until = 0L
+
+    fun answered(result: String?, now: Long) {
+        busy = if (result == "BUSY") now else null
+    }
+
+    fun linkEnded() {
+        busy?.let { until = it + ControlTime.SETUP_PAUSE }
+        busy = null
+    }
+
+    fun holds(method: String, path: String, now: Long) =
+        now < until && (method == "GET" || path.isLibraryPath())
+}
+
 internal class BluetoothRoute(
     saved: BluetoothAddress?,
     private val lan: (String, String, JSONObject?, LanAttempt?) -> DeviceReply,
@@ -35,6 +58,7 @@ internal class BluetoothRoute(
     private val now: () -> Long,
     private val active: () -> Boolean = { true },
     private val volumeChanged: () -> Unit = {},
+    private val pause: BluetoothPause = BluetoothPause(),
 ) : AutoCloseable {
     private enum class Way { NEW, WIFI, BLUETOOTH }
 
@@ -293,6 +317,10 @@ internal class BluetoothRoute(
             if (volumeOnly && (channel?.connection?.closed != false || !volume.adjustable))
                 throw CancellationException()
             val target = address ?: throw IOException("Bluetooth is disabled.")
+            if (channel?.connection?.closed != false && pause.holds(method, path, now())) {
+                radio = BluetoothStatus.UNAVAILABLE
+                throw IOException("The TV is setting up another phone.")
+            }
             val link = channel?.takeUnless { it.connection.closed } ?: Stream(create(target)).also {
                 if (pointerOpen) it.connection.pointer(true)
                 lastReply = null
@@ -312,6 +340,7 @@ internal class BluetoothRoute(
             // read instead of losing the final release without ever writing a byte.
             val timeout = if (pointing && !body.isPointerRelease()) POINTER_INTERVAL_MS else ControlTime.CHANNEL
             val reply = connection.exchange(method, path, body, timeout)
+            pause.answered(null, now())
             synchronized(guard) {
                 if (stream === channel) {
                     lastReply = now()
@@ -320,6 +349,8 @@ internal class BluetoothRoute(
             }
             return reply
         } catch (error: Exception) {
+            if (error is RemoteException) pause.answered(error.result, now())
+            if (error !is ChannelBusy && (error !is RemoteException || connection.closed)) pause.linkEnded()
             if (error !is ChannelBusy && (error !is RemoteException || error.needsPairing)) {
                 synchronized(guard) {
                     if (stream === channel) {

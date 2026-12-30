@@ -44,6 +44,14 @@ internal fun isLanIpv4(input: String): Boolean {
         first == 169 && second == 254
 }
 
+/**
+ * The address to connect to. Android would take [NO_ADDRESS] for this phone itself, so a TV that is
+ * known only over Bluetooth fails here like one that isn't on the network.
+ */
+internal fun networkAddress(host: String): InetAddress =
+    InetAddress.getByName(host).takeUnless { it.isAnyLocalAddress || it.isLoopbackAddress }
+        ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
+
 /** Android 17 put local network access behind the Nearby devices permission. */
 internal const val LOCAL_ACCESS_API = 37
 
@@ -239,11 +247,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         return AutoCloseable { runCatching { connectivity.unregisterNetworkCallback(callback) } }
     }
 
-    private fun route(device: Endpoint): Network {
-        checkPermission()
-        return networkFor(InetAddress.getByName(device.host))
-            ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
-    }
+    private fun route(device: Endpoint) = lanRoute(device.host)
 
     override fun exchange(device: Endpoint, method: String, path: String, body: JSONObject?) =
         bluetooth?.route(device)?.exchange(method, path, body)
@@ -295,9 +299,10 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         return input
     }
 
+    /** Every connection to a saved device over the network starts here. */
     private fun lanRoute(host: String): Network {
         checkPermission()
-        return networkFor(InetAddress.getByName(host))
+        return networkFor(networkAddress(host))
             ?: throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
     }
 
@@ -321,7 +326,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         }
         val uplink = connectivity.getNetworkCapabilities(route)?.linkUpstreamBandwidthKbps ?: 0
         val encoding = castVideo(receiver.limit, uplink * 1000L, ::castHardwareEncoders)
-        return CastChannel(trust, route, InetAddress.getByName(receiver.host), encoding.video, encoding.encoderName)
+        return CastChannel(trust, route, networkAddress(receiver.host), encoding.video, encoding.encoderName)
     }
 
     /** Collects every announcement that resolves within the budget's one shared search window. */
