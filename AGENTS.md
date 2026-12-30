@@ -149,7 +149,8 @@ No behaviour changes during the refactor unless Ken approves them.
 - Approved runtime dependencies include the Kotlin standard library, AndroidX
   WebKit for per-page muting and the Cast audio channel, and the AndroidX
   Compose stack (Compose BOM, Material 3, `activity-compose`,
-  `lifecycle-viewmodel-compose`). Version them through the Compose BOM and a
+  `lifecycle-viewmodel-compose`). ZXing core is approved only for reading the
+  setup code of a Lumo TV. Version them through the Compose BOM and a
   version catalog. Test-only dependencies (JUnit, `org.json:json` for JVM
   tests, Compose UI test) are allowed. Ask Ken before adding anything else,
   including coroutines, navigation, DI, networking or image libraries.
