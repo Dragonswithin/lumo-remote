@@ -18,7 +18,7 @@ import {createHash, X509Certificate} from 'node:crypto';
 import {startDevices} from './devices.mjs';
 import {
   api, back, draw, here, hits, keep, offline, online, openScan, ready, saved, scratch, scrollTo, see, shell, show,
-  startApp, stopApp, tap, texts, until,
+  startApp, stopApp, tap, texts, ui, until,
 } from './setupPhone.mjs';
 import {codeBytes, SetupRules, startSetupTv} from './setupTv.mjs';
 
@@ -27,6 +27,8 @@ const radioOff = join(scratch, 'setup-radio-off');
 // Synthetic and the same for every Show Code, because the virtual camera shows a fixed picture.
 const secret = createHash('sha256').update('synthetic setup secret').digest().subarray(0, 16);
 const address = 'C1:02:03:04:05:06';
+const pairAgain = 'Pair this device again to restore access.';
+const shows = async label => (await ui()).some(node => node.text === label);
 
 async function certificate(name) {
   const [key, cert] = ['key', 'crt'].map(end => join(scratch, `setup-${name}.${end}`));
@@ -243,23 +245,34 @@ try {
     const busy = performance.now();
     await delay(20000);
     assert.deepEqual(seen, ['BUSY']);
+    assert(!await shows(pairAgain));
     rules.close();
     await until('its return', () => seen.includes('SUCCESS'), 30000);
     assert(performance.now() - busy > 28000);
   });
-  await step('a phone that the TV has removed asks once in 30 s', async () => {
+  await step('a phone that the TV has removed asks once in 30 s and leads to pairing', async () => {
     const phones = [...rules.phones];
+    // After its pause the app reads the power last, up to 30 s later.
+    await until('the power state', async () => !await shows('Unknown'), 40000);
     seen = [];
     rules.phones.clear();
     await until('the refusal', () => seen.includes('REQUIRES_PAIRING'), 30000);
     const refused = performance.now();
-    await delay(20000);
-    assert.deepEqual(seen, ['REQUIRES_PAIRING']);
+    await see(pairAgain);
+    assert(!await shows('Unknown') && !await shows('Info'));
     await keep('removed');
+    await delay(20000 - (performance.now() - refused));
+    assert.deepEqual(seen, ['REQUIRES_PAIRING']);
     phones.forEach(([id, row]) => rules.phones.set(id, row));
     seen = [];
     await until('its return', () => seen.includes('SUCCESS'), 30000);
     assert(performance.now() - refused > 28000);
+    await see('Info', 40000);
+    assert(!await shows(pairAgain));
+    rules.phones.clear();
+    await tap(pairAgain);
+    await see(texts.code_scan);
+    phones.forEach(([id, row]) => rules.phones.set(id, row));
   });
   await step('pairing again asks first and replaces the key only at the end', async () => {
     const old = phone().key;

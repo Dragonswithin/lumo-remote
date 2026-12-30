@@ -547,6 +547,7 @@ class MainActivity : ComponentActivity() {
             when {
                 !tv -> null
                 !controlAccess -> stringResource(R.string.tv_needs_access)
+                remote.target == id && remote.removedByTv -> stringResource(R.string.issue_pair_again)
                 else -> power.tvControlsNotice
             }
         val backupReady = row != null && inForeground && lanAllowed && !overBluetooth && power == DevicePower.ON &&

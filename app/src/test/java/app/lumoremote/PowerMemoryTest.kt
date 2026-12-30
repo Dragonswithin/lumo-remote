@@ -1,7 +1,7 @@
 /**
  * Drives power and per-TV input memory through a worker pool with fake TVs and an in-memory file.
  * A manual scheduler replaces the real wake timers. JUnit rejects duplicate keys, cross-TV inputs
- * and a lost power reading after a storage failure.
+ * and a lost power reading after a storage failure. A refused key is told from every other failure.
  */
 package app.lumoremote
 
@@ -24,13 +24,17 @@ class PowerMemoryTest {
     private val tv = add("first")
     private var powered = false
     private var failRead = false
+    private var powerFailure: Exception? = null
     private val selected = ConcurrentHashMap(mapOf("first" to "hdmi1", "second" to "hdmi2"))
     private val commands = ConcurrentLinkedQueue<String>()
     private val jobs = ConcurrentLinkedQueue<Runnable>()
     private val transport = DeviceTransport { peer, method, path, body ->
         val host = peer.host
         val item = when (path) {
-            "/state/device/power_mode" -> json("CNAME" to "power_mode", "VALUE" to if (powered) 1 else 0)
+            "/state/device/power_mode" -> {
+                powerFailure?.let { throw it }
+                json("CNAME" to "power_mode", "VALUE" to if (powered) 1 else 0)
+            }
             "/key_command/" -> {
                 assertEquals("PUT", method)
                 commands.add(host)
@@ -69,6 +73,16 @@ class PowerMemoryTest {
         assertTrue(power.read(tv).memorySaved)
         assertNull(store.screenOffInput(tv.id))
         assertTrue(commands.isEmpty())
+    }
+
+    @Test
+    fun onlyAnUnknownKeyIsReportedAsRefused() {
+        fun read(failure: Exception?) = power.also { powerFailure = failure }.read(tv)
+        assertEquals(PowerReading(DevicePower.OFF), read(null))
+        for (result in listOf("REQUIRES_PAIRING", "AUTH_TOKEN_INVALID", "UNAUTHORIZED"))
+            assertEquals(PowerReading(DevicePower.UNKNOWN, refused = true), read(RemoteException("", result)))
+        val others = listOf("BUSY", "BLOCKED", "FAILURE", null).map { RemoteException("", it) } + IOException()
+        for (failure in others) assertEquals(PowerReading(DevicePower.UNKNOWN), read(failure))
     }
 
     @Test

@@ -5,8 +5,8 @@ neither has Wi-Fi. The phone half is built. Every row of [the failure table](#wh
 on Android 14 and 17 emulators without Wi-Fi, with a [simulated TV](../tools/smoke/setupTv.mjs), camera and
 radio. The app on Android 17 and the TV’s own programs then passed four steps [together](../tools/smoke/codeJoint.mjs),
 still with a simulated camera and radio: Don’t Allow, a link lost before `FINISH`, a link lost before the answer
-`PAIRED`, and the volume while neither had a network. Release builds leave it out until the TV half exists. It needs
-Android 14. The link, the TLS connection and the saved key are the ones that
+`PAIRED`, and the volume while neither had a network. Release builds leave it out until the first pairing with a real
+TV has passed. It needs Android 14. The link, the TLS connection and the saved key are the ones that
 [Bluetooth control](development.md#bluetooth-control-for-a-paired-lumo-tv) already uses. Pairing with a PIN on the
 home network stays as it is. Here the code’s secret and a question on the TV take the place of the PIN.
 

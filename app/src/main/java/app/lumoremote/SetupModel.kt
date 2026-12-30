@@ -158,6 +158,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
                     restored
                         ?: when (route) {
                             "setup/change" -> SetupStep.BAR
+                            PAIR_TV -> SetupStep.TV
                             else -> SetupStep.DEVICES
                         }
                 )

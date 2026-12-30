@@ -5,6 +5,8 @@
 package app.lumoremote
 
 internal const val CHANGE_TV_WIFI = "tv-setup/change"
+/** Opens Add a TV, for a TV that no longer knows this phone. */
+internal const val PAIR_TV = "setup/tv"
 
 internal enum class SetupStep {
     DEVICES,

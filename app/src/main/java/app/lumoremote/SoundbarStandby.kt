@@ -11,6 +11,8 @@ internal data class PowerReading(
     val state: DevicePower,
     val enteringStandby: Boolean = false,
     val memorySaved: Boolean = true,
+    /** The TV answered that it does not know this phone's key. */
+    val refused: Boolean = false,
 )
 
 internal val DevicePower.command: String

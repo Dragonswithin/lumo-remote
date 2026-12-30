@@ -1,7 +1,8 @@
 /**
  * Fits the selected remote and its key guide to the safe window on the UI thread, at the top or, if
  * the user chose it, at the bottom. A taller remote fills the window and scrolls. A Samsung TV gets
- * [SamsungRemoteControls] and its own model. The desktop editor uses the safe window without
+ * [SamsungRemoteControls] and its own model. A TV that has removed this phone gets only the way to
+ * pair again, except while it shows a cast page, which needs no pairing. The desktop editor uses the safe window without
  * remote swipes or scrolling. The header shows the active link
  * without moving the controls. Layout, gestures and drafts are transient. The
  * ViewModels handle blocking work, saved changes, commands and errors.
@@ -135,6 +136,8 @@ internal fun DeviceRemoteScreen(
                             else Text(stringResource(R.string.label_loading_remote))
                         model.target != selected.id ->
                             Text(stringResource(R.string.label_loading_remote))
+                        model.removedByTv && website == null ->
+                            SettingsLink(stringResource(R.string.issue_pair_again), { navigate(PAIR_TV) })
                         selected.kind == "tv" -> {
                             TvRemoteControls(
                                 model,

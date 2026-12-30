@@ -9,6 +9,7 @@
  * follow the saved TV across restarts. The TV's live picture and timer menus determine optional
  * keys for that input. A separate read detects the HDMI signal without delaying
  * the input picker or changing any port settings. Failed signal reads clear only the caption.
+ * RemovedPhone tells a TV that no longer knows this phone from one that gives no answer.
  * EcoWarning can hold a TV power off until the user confirms it.
  * PowerLinks switches linked devices without waiting for this screen, which only shows their errors.
  * Volume steps update the handset immediately. Only a settled meter or soundbar read replaces
@@ -65,6 +66,9 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     var power by mutableStateOf(DevicePower.UNKNOWN)
         private set
+
+    private val removal = RemovedPhone()
+    val removedByTv get() = removal.confirmed
 
     private var desiredPower by mutableStateOf<DevicePower?>(null)
     val changingPower get() = desiredPower != null
@@ -252,6 +256,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         target = ""
         kind = ""
         power = DevicePower.UNKNOWN
+        removal.clear()
         desiredPower = null
         failedPower = null
         eco.clear()
@@ -332,6 +337,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             if (changingPower || revision != powerRevision) return@run
             diagnostics.record(RemoteCheck.POWER_READ, reading.state != DevicePower.UNKNOWN)
             checkingPower = false
+            removal.read(reading)
             if (!reading.memorySaved) message = uiString(R.string.power_memory_warning)
             if (reading.enteringStandby) {
                 desiredPower = DevicePower.OFF
@@ -350,7 +356,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             else if (deviceKind == "tv" && !powerOnly && !eco.asked) readEcoMode(id)
             if (tvControlsLocked) showTv(null, unavailable = value == DevicePower.UNKNOWN)
             if (wasLocked && !tvControlsLocked && !powerOnly) refresh()
-            schedulePowerRead(value != DevicePower.UNKNOWN)
+            // The first refusal is an answer too. Ask again soon, before telling the viewer to pair again.
+            schedulePowerRead(value != DevicePower.UNKNOWN || reading.refused && !removedByTv)
         }
     }
 
