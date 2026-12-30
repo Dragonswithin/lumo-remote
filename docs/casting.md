@@ -21,7 +21,9 @@ If the receiver declines Full HD or the phone cannot start the larger encoder, L
 
 During a cast, Lumo can reduce picture detail and frame rate without reopening the page. A brief gap in
 the TV’s replies can clear by itself. After seven seconds without video confirmation, Lumo stops the cast
-and shows a connection message. Start a new cast once the connection returns.
+and shows a connection message. Once the connection returns, tap **Retry** to reopen a website
+from its saved address. The site may start over. For an Android app, tap **Cast an app** and
+approve sharing again.
 
 ## Sharing an Android app
 
@@ -35,6 +37,9 @@ nothing else, so earlier versions don’t show the option.
    some apps or protected videos may show a blank screen.
 4. Stop from Android’s sharing indicator, the notification’s **Stop** action or **Stop casting** in Lumo.
    Switching TVs or closing Lumo from Recents also ends sharing.
+
+Only the selected TV on your home network receives the app’s picture. The phone keeps playing the
+sound at the volume you set. Lumo saves no picture or sound from the cast.
 
 ## Cast a website
 
@@ -53,7 +58,9 @@ Lumo offers casting once the TV has accepted its Cast terms and
 3. Keep Lumo open. Tap the page name above the pins or its highlighted pin, then choose
    **Close page** to stop. Leaving Lumo, switching TVs or losing the receiver also ends direct casting.
 
-Lumo mutes just the cast page on the phone. It leaves other apps and phone volume alone. It doesn’t
+Lumo sends the page’s picture and supported sound only to the selected TV on your home network.
+It buffers them briefly in memory and saves no recordings. Lumo mutes just the cast page on the phone.
+It leaves other apps and phone volume alone. It doesn’t
 capture your screen, notifications or microphone when casting a website. The page can save cookies
 and sign-ins on this phone. Leave passwords and keys out of shortcuts. See the
 [privacy policy](../PRIVACY.md#network-destinations).

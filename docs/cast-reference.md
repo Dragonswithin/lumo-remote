@@ -12,6 +12,44 @@ receiver on the selected TV. Only the website path can send sound.
 
 After [Android grants consent](https://developer.android.com/media/grow/media-projection), a foreground service verifies the same paired receiver as a web page, without looking up a web shortcut. The encoder receives the selected app’s picture through Android and sends H.264 video only. The TV may show borders around a portrait app. Control the app on the phone. Closing the app, system revocation, stopping the service or losing the connection ends sharing. A new session requires fresh consent.
 
+### Why app sound stays on the phone
+
+The earlier website experiment (`9136a37`) filtered playback to Lumo’s own Android user ID (UID).
+Lumo knew which app was playing the page. Direct page sound replaced that experiment in `92b94e1`.
+Sharing an arbitrary app through Android’s picker (`7a65590`) is different.
+
+Android’s [single-app picker](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-release/packages/SystemUI/src/com/android/systemui/mediaprojection/appselector/MediaProjectionAppSelectorActivity.kt#270)
+returns a [projection](https://developer.android.com/reference/android/media/projection/MediaProjection).
+Neither the grant nor the public callbacks identify the selected app to Lumo.
+The [audio option](https://developer.android.com/reference/android/media/projection/MediaProjectionConfig.Builder#setAudioRequested(boolean))
+requests consent. It supplies no UID for [addMatchingUid](https://developer.android.com/reference/android/media/AudioPlaybackCaptureConfiguration.Builder#addMatchingUid(int)).
+An app chosen separately or seen in the foreground could differ from the shared app.
+An audio filter based only on media or game usage could include other apps.
+
+[Playback capture](https://developer.android.com/media/platform/av-capture) copies eligible playback
+in the same profile. Apps can opt out and call audio is ineligible. Silent samples alone cannot
+identify a refusal. Lumo leaves media volume alone because Android can
+[kill a process](https://developer.android.com/guide/components/activities/process-lifecycle)
+before it restores a global volume change.
+
+### Release checklist for Cast
+
+- In Play Console, review the [foreground service declaration](https://support.google.com/googleplay/android-developer/answer/13392821)
+  for `mediaProjection`. Describe sharing one app while it is in front, why the stream must run
+  immediately and what the viewer loses if interrupted. Show selection, consent, the ongoing
+  notification and Stop in the demo.
+- Review [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469)
+  for video and supported website audio sent directly to the chosen TV. Record the purpose,
+  encryption, recipients and temporary memory use. Verify the conditions for end-to-end encryption
+  and user-initiated transfers separately before claiming an exception.
+- Update the published [privacy policy](../PRIVACY.md), site and listing together at release.
+  Distinguish shared app pictures from website pictures and sound. Explain who can see or hear
+  the cast, that Lumo saves no recording, what website data can persist, and how to stop.
+- If Android makes a reliable single-app audio filter possible, review [disclosure and consent](https://support.google.com/googleplay/android-developer/answer/10144311)
+  before adding `RECORD_AUDIO`. Explain the selected app, TV destination, no microphone use and
+  retention before the permission prompt. Keep picture-only sharing after denial and make another
+  request only on explicit opt-in. Update the store disclosures and policy for app audio then.
+
 ## Website casting and receiver selection
 
 1. Lumo takes the individual TV from the open remote. It checks power, the TV app switch, terms and the saved shortcut. It reads the Google Cast ID through the paired SmartCast connection.

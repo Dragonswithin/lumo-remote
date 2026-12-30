@@ -5,7 +5,7 @@
     <string name="cast_mode">TV mode via Cast</string>
     <string name="cast_app">Cast an app</string>
     <string name="cast_app_action">%1$s. Choose an app to share with this TV.</string>
-    <string name="cast_app_hint">Choose one app in Android each time. Sound stays on your phone. Some apps block sharing.</string>
+    <string name="cast_app_hint">Choose one app in Android each time. Lumo sends the picture only to the chosen TV on your home network. It saves no video and reads no audio. Sound stays on your phone. Some apps block sharing.</string>
     <string name="cast_app_request">Cast one app to %1$s. Picture only.</string>
     <string name="cast_app_active">Casting one app · Picture only</string>
     <string name="cast_app_connecting">Connecting to cast one app…</string>
@@ -16,7 +16,7 @@
     <string name="cast_next">Tab</string>
     <string name="cast_name">Cast %1$s in TV mode</string>
     <string name="cast_title">TV page</string>
-    <string name="cast_hint">Lumo runs this HTTPS page on your phone and sends the picture and supported sound to the selected TV. Use a site with keyboard navigation. Viewers can see what you enter. Leave out passwords and keys.</string>
+    <string name="cast_hint">Lumo runs this HTTPS page on your phone. It sends the picture and supported sound only to the chosen TV on your home network. Lumo saves no recording and never uses the microphone. Use a site with keyboard navigation. Viewers can see what you enter. Leave out passwords and keys.</string>
     <string name="cast_invalid">Choose a shortcut saved with TV mode via Cast.</string>
     <string name="cast_no_id">This TV didn’t provide a Google Cast ID. Check that Cast is enabled on the TV.</string>
     <string name="cast_not_found">Couldn’t find this TV’s Google Cast receiver on the same network. Check that Cast is enabled and the phone and TV can reach each other.</string>
