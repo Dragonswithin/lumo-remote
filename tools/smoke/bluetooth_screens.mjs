@@ -2,6 +2,7 @@
 // Wait for $TMPDIR/bluetooth-screens-ready before capturing. SIGTERM closes the fixtures.
 // LUMO_BLUETOOTH_BAR=1 keeps the paired Wi-Fi soundbar as the saved volume route.
 // Set $TMPDIR/bluetooth-volume-target to TV, SOUNDBAR, UNREPORTED or NONE. Remove for missing.
+// LUMO_POINTER=1 enables the simulated touchpad. Only aggregate counters reach stdout.
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
 import {readFileSync} from 'node:fs';
@@ -17,6 +18,7 @@ import {dismissFullScreenTip} from './resilience.mjs';
 const exec = promisify(execFile);
 const pkg = 'app.lumoremote';
 const pairedBar = process.env.LUMO_BLUETOOTH_BAR === '1';
+const pointer = process.env.LUMO_POINTER === '1' ? pointerFixture() : null;
 const bluetooth = {ENABLED:true,ADDRESS:'C1:02:03:04:05:06',ADDRESS_TYPE:'random',PSM:128,VERSION:1};
 const serial = 'emulator-5584';
 const owner = process.ppid;
@@ -72,12 +74,83 @@ function volumeReply(file) {
   return {ITEM:{VERSION:1,TARGET:target}};
 }
 
+function pointerFixture() {
+  const counts = {gets:0, packets:0, duplicate:0, invalid:0, starts:0, missingX:0,
+    M:0, W:0, D1:0, U1:0, D2:0, U2:0, X:0, empty:0, expired:0, maxHeldGapMs:0};
+  const exact = (object,...keys) => object && typeof object === 'object' && !Array.isArray(object) &&
+    Object.keys(object).length === keys.length && keys.every(key => Object.hasOwn(object,key));
+  function validEvent(event) {
+    switch (event?.T) {
+      case 'M': case 'W':
+        return exact(event,'T','DX','DY') && Number.isSafeInteger(event.DX) && Number.isSafeInteger(event.DY);
+      case 'D': case 'U':
+        return exact(event,'T','B') && [1,2].includes(event.B);
+      case 'X': return exact(event,'T');
+      default: return false;
+    }
+  }
+  // A single synthetic phone owns the display. Retain only the active visit for deduplication.
+  let visit, sequence = 0, held = 0, lastX = false, previous = 0, timer;
+  function report() {
+    console.log('Pointer',Object.entries({...counts, held:Number(Boolean(held)), lastX:Number(lastX)})
+      .map(([name,value]) => name+'='+value).join(' '));
+  }
+  function invalid() {
+    counts.invalid++;
+    process.exitCode = 1;
+    return {STATUS:{RESULT:'INVALID_PARAMETER'}};
+  }
+  function request(method,body) {
+    if (method === 'GET') {
+      counts.gets++;
+      return {ITEM:{VERSION:1,AVAILABLE:true}};
+    }
+    if (method !== 'PUT' || !exact(body,'VERSION','VISIT','SEQ','EVENTS') || body.VERSION !== 1 ||
+        !Number.isInteger(body.VISIT) || body.VISIT < 0 || body.VISIT > 0xffffffff ||
+        !Number.isSafeInteger(body.SEQ) || body.SEQ < 1 || !Array.isArray(body.EVENTS) ||
+        body.EVENTS.length > 32 || !body.EVENTS.every(validEvent)) return invalid();
+    if (visit !== body.VISIT) {
+      if (body.SEQ !== 1) return invalid();
+      if (sequence && !lastX) counts.missingX++;
+      visit = body.VISIT;
+      sequence = held = 0;
+      lastX = false;
+      counts.starts++;
+    }
+    if (body.SEQ <= sequence) {
+      counts.duplicate++;
+      return {};
+    }
+    if (body.SEQ !== sequence+1) return invalid();
+    sequence = body.SEQ;
+    counts.packets++;
+    clearTimeout(timer);
+    const now = performance.now();
+    if (held) counts.maxHeldGapMs = Math.max(counts.maxHeldGapMs,Math.round(now-previous));
+    previous = now;
+    if (!body.EVENTS.length) counts.empty++;
+    for (const {T,B} of body.EVENTS) {
+      counts[T+(B ?? '')]++;
+      if (T === 'D') held |= B;
+      if (T === 'U') held &= ~B;
+      lastX = T === 'X';
+      if (lastX) held = 0;
+    }
+    if (held) timer = setTimeout(() => { held = 0; counts.expired++; },1000).unref();
+    if (lastX && body.EVENTS.length) report();
+    return {};
+  }
+  return {request,report};
+}
+
 async function prepare(temp, devices, identity, volumeFile) {
   // The same simulated TV answers both the virtual LAN and the pinned LE stream.
   const {request,extend} = devices.controls;
   devices.controls.request = function(bar,path,method,body) {
     if (!bar && path === '/lumo/bluetooth' && method === 'GET') return {ITEM:bluetooth};
     if (!bar && path === '/lumo/volume' && method === 'GET') return volumeReply(volumeFile);
+    if (!bar && path === '/lumo/pointer')
+      return pointer?.request(method,body) ?? {STATUS:{RESULT:'URI_NOT_FOUND'}};
     return request.call(this,bar,path,method,body);
   };
   devices.controls.extend = function(bar,path,items) {
@@ -185,6 +258,7 @@ async function main() {
     if (peer?.pid && peer.exitCode === null && !peer.signalCode) peer.kill('SIGTERM');
     await stopped;
     devices?.close();
+    pointer?.report();
     if (published) await rm(ready,{force:true});
   }
 }

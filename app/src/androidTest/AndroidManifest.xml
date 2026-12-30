@@ -19,6 +19,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.BluetoothWalkCheck"
         android:targetPackage="app.lumoremote" />
+    <!-- Same synthetic pairing as the screenshot TV, inside the isolated virtual radio. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.PointerCheck"
+        android:targetPackage="app.lumoremote" />
     <!-- Android's Nearby devices question on a fresh, isolated virtual phone. -->
     <instrumentation
         android:name="app.lumoremote.testing.BluetoothPermissionCheck"

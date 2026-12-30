@@ -173,6 +173,32 @@ rejoining, Back took 21–27 ms on LE, then 4–11 ms on Wi-Fi. The app closed i
 639 ms after the screen-off request and 430 ms after activity finish. Android’s controller
 reported the physical link gone about 4.03 seconds after each channel close.
 
+### Touchpad for a paired TV
+
+The paired remote offers the touchpad only when `GET /lumo/pointer` returns an item with version 1
+and `AVAILABLE` set to true. The TV controls the pointer. The phone sends relative motion,
+wheel deltas in 120ths of a step, left and right button changes and a release-all event.
+Text uses the existing typing queue. The app saves no touch history and asks for no new permission.
+
+[PointerStream](../app/src/main/java/app/lumoremote/PointerStream.kt) allows one outstanding PUT.
+It combines adjacent motion of the same kind and sends at most 32 events per request. Each
+opening has a fresh 32-bit visit and sequences starting at one. After a lost answer the next
+visit begins with a release. The phone never repeats an uncertain click. With a button held
+and no movement, the phone schedules an empty request 350 ms after the previous send.
+The receiver’s one-second release covers a disconnected or killed sender.
+
+The pad uses the same pinned Wi-Fi and optional Bluetooth connection as keys. It requests high
+priority for the entire time the pad is open. Closing the pad sends a release before restoring
+balanced priority or closing the link. The [virtual radio check](../tools/smoke/bluetooth_hci.md#virtual-touchpad)
+uses a simulated TV. Physical phone and TV behavior remains unverified.
+
+On the isolated Android 17 virtual radio, a six-second swipe delivered 106 movement batches
+at 17.5 updates/s. A separate five-second check sent 1,056 relative movements in 81 batches
+at 16.0 updates/s. The median PUT round trip was 49.9 ms and the 95th percentile was
+119.9 ms. This measures acknowledgement time. A TV's display latency is still unknown.
+The receiver counted four empty heartbeats, at most 351 ms apart, and a release when the app
+went into the background. The controller reported a 15 ms interval during use and 50 ms after.
+
 ## Release builds
 
 The release uses R8 and resource shrinking. With no signing variables set, `assembleRelease` produces

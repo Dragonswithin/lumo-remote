@@ -10,12 +10,68 @@ from pathlib import Path
 import signal
 import socket
 import ssl
-from struct import pack
+from struct import pack, unpack_from
 import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # The launcher uses python3 -I.
 from bluetooth_hci import PORT, WIFI_PORT, Peripheral, Television, require
+
+
+class PointerTiming:
+    """Only counters, durations and the current burst's clock. No coordinates or visit IDs."""
+
+    def __init__(self):
+        self.pending = None
+        self.moves = self.replies = self.dropped = 0
+        self.empty = self.rejected = 0
+        self.actions = dict.fromkeys(("M", "W", "D1", "U1", "D2", "U2", "X"), 0)
+        self.reply_total = self.reply_max = 0
+        self.last_move = self.start = self.samples = 0
+        self.longest = self.longest_samples = 0
+        self.fast_requests = self.fast_updates = 0
+        self.min_interval = self.last_interval = 0
+
+    def move(self, now):
+        self.moves += 1
+        if not self.last_move or now - self.last_move > 0.35:
+            self.start = now
+            self.samples = 0
+        self.samples += 1
+        self.last_move = now
+        if now - self.start >= self.longest:
+            self.longest = now - self.start
+            self.longest_samples = self.samples
+
+    def put(self, started, body, payload):
+        require(self.pending is None)
+        if json.loads(payload)["STATUS"]["RESULT"] != "SUCCESS":
+            self.rejected += 1
+            return
+        # The same TV handler validates both transports. Count movement packets once,
+        # even if a single PUT coalesced several events.
+        events = json.loads(body)["EVENTS"]
+        if not events:
+            self.empty += 1
+        for event in events:
+            self.actions[event["T"] + str(event.get("B", ""))] += 1
+        if any(event["T"] == "M" for event in events):
+            self.move(started)
+        closing = bool(events and events[-1]["T"] == "X")
+        if closing:
+            self.last_move = 0
+        self.pending = started, closing
+
+    def report(self):
+        rate = (self.longest_samples - 1) / self.longest if self.longest else 0
+        print("Virtual LE pointer",
+              " ".join(f"{key}={value}" for key, value in self.actions.items()),
+              f"empty={self.empty} rejected={self.rejected}",
+              f"moves={self.moves} longestSamples={self.longest_samples} longestMs={self.longest * 1000:.0f}",
+              f"updatesPerSec={rate:.2f} replies={self.replies} dropped={self.dropped}",
+              f"peerReplyMeanMs={self.reply_total / max(self.replies, 1):.2f} peerReplyMaxMs={self.reply_max:.2f}",
+              f"fastRequests={self.fast_requests} fastUpdates={self.fast_updates}",
+              f"minIntervalMs={self.min_interval:.2f} lastIntervalMs={self.last_interval:.2f}")
 
 
 class Display(Television):
@@ -31,6 +87,9 @@ class Display(Television):
         self.client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         self.client.load_verify_locations(cafile=str(folder / "cert"))
         self.last_volume_target = None
+        self.pointer = PointerTiming() if os.environ.get("LUMO_POINTER") == "1" else None
+        self.local = HTTPSConnection("127.0.0.1", WIFI_PORT, timeout=1, context=self.client)
+        self.local_last = 0
 
     def request(self, buffer, wifi=False):
         head, split, body = buffer.partition(b"\r\n\r\n")
@@ -47,18 +106,23 @@ class Display(Television):
         if len(body) < size:
             return
         require(len(body) == size)
-        # The fixture's shared handler includes the same endpoint inquiry on either route.
-        local = HTTPSConnection("127.0.0.1", WIFI_PORT, timeout=1, context=self.client)
-        try:
-            local.request(method.decode("ascii"), path.decode("ascii"), bytes(body) if size else None,
-                          {"AUTH": self.auth.decode("ascii"), "Content-Type": "application/json"})
-            response = local.getresponse()
-            payload = response.read(262145)
-            require(response.status == 200 and len(payload) <= 262144)
-        finally:
-            local.close()
+        # Reuse the isolated TV handler for a swipe without an extra TLS handshake per move.
+        started = time.monotonic()
+        if started - self.local_last > 2:
+            self.local.close()
+        self.local.request(method.decode("ascii"), path.decode("ascii"), bytes(body) if size else None,
+                           {"AUTH": self.auth.decode("ascii"), "Content-Type": "application/json"})
+        response = self.local.getresponse()
+        payload = response.read(262145)
+        require(response.status == 200 and len(payload) <= 262144)
+        if self.pointer:
+            self.local_last = time.monotonic()
+        else:
+            self.local.close()
         self.requests += 1
         self.keys += path == b"/key_command/"
+        if self.pointer and method == b"PUT" and path == b"/lumo/pointer":
+            self.pointer.put(started, body, payload)
         if path == b"/lumo/bluetooth":
             require(json.loads(payload)["ITEM"] == self.item)
             print("Virtual LE endpoint confirmed", self.sessions + 1, "requests", self.requests)
@@ -77,8 +141,40 @@ class Display(Television):
 
 
 class DisplayPeer(Peripheral):
+    def packet(self):
+        event, data = super().packet()
+        stats = self.tv.pointer
+        if stats and event == 0x3e:
+            # LE Meta Event. The controller reports intervals in units of 1.25 ms.
+            if data[0] == 6 and len(data) == 11 and unpack_from("<H", data, 1)[0] == self.handle:
+                stats.fast_requests += unpack_from("<H", data, 5)[0] <= 12
+            if data[0] == 3 and data[1] == 0 and unpack_from("<H", data, 2)[0] == self.handle:
+                interval = unpack_from("<H", data, 4)[0] * 1.25
+                stats.fast_updates += interval <= 15
+                stats.min_interval = min(stats.min_interval or interval, interval)
+                stats.last_interval = interval
+        return event, data
+
+    def flush(self):
+        super().flush()
+        stats = self.tv.pointer
+        if stats and stats.pending is not None and not self.data:
+            started, closing = stats.pending
+            stats.pending = None
+            elapsed = (time.monotonic() - started) * 1000
+            stats.replies += 1
+            stats.reply_total += elapsed
+            stats.reply_max = max(stats.reply_max, elapsed)
+            if closing:
+                stats.report()
+
     def finish_channel(self):
         # Rotation and backgrounding can cancel an in-flight poll. Discard its partial data.
+        stats = self.tv.pointer
+        if stats:
+            stats.last_move = 0
+            stats.dropped += stats.pending is not None
+            stats.pending = None
         self.tv.buffer.clear()
         self.data.clear()
         self.sdu.clear()
@@ -101,12 +197,15 @@ def main():
     with socket.create_connection(("127.0.0.1", PORT), timeout=4) as link:
         link.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         peer = DisplayPeer(link, tv, False)
-        peer.deadline = time.monotonic() + 240
+        peer.deadline = time.monotonic() + (480 if tv.pointer else 240)
         peer.advertise()
         (folder / "display-ready").write_text("ready\n")
         try:
             peer.serve(None)
         finally:
+            tv.local.close()
+            if tv.pointer:
+                tv.pointer.report()
             if peer.handle is not None:
                 peer.send_command(0x0406, pack("<HB", peer.handle, 0x13))
             print("Virtual display", peer.counts())

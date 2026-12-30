@@ -12,7 +12,7 @@ The Android Gradle plugin gives the first instrumentation entry the default runn
 ```bash
 test_apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree "$test_apk" AndroidManifest.xml > "$TMPDIR/manifest"
-for check in BluetoothPermissionCheck LanKeyCheck BluetoothCheck BluetoothWalkCheck; do
+for check in BluetoothPermissionCheck LanKeyCheck BluetoothCheck BluetoothWalkCheck PointerCheck; do
     grep -q "app.lumoremote.testing.$check" "$TMPDIR/manifest" || exit 1
 done
 ```
@@ -122,3 +122,55 @@ Compare the bounds of Settings, Menu, Exit, Info, OK, the three volume buttons, 
 and Keyboard on Wi-Fi, then over LE with `NONE`, `UNREPORTED` and `SOUNDBAR`. All should match.
 Check both lines on the disabled Cast tile. With virtual Wi-Fi off, tap Prime Video and
 YouTube in turn. The simulator should report each as the current TV app.
+
+## Virtual touchpad
+
+Use the same isolated emulator with virtual Wi-Fi restored. Start the simulated TV in scratch.
+
+```bash
+LUMO_POINTER=1 node tools/smoke/bluetooth_screens.mjs > "$TMPDIR/pointer.log" 2>&1 &
+display=$!
+```
+
+With the flag omitted, the TV returns `URI_NOT_FOUND` for `/lumo/pointer`. The enabled peer
+has an eight-minute deadline. After readiness, disable virtual Wi-Fi and wait for the Bluetooth
+badge. Open the touchpad, move continuously for at least five seconds, tap, hold for more than
+a second and release. Close the pad and wait for the Bluetooth interval to settle.
+
+After the manual gestures, keep the peer running and virtual Wi-Fi off. Check that the test APK
+contains `app.lumoremote.testing.PointerCheck` in its merged manifest. Run the following on the
+isolated emulator only, using the same guarded adb wrapper. The check opens the seeded remote
+and feeds motion for five seconds. It then holds a button stationary and backgrounds the activity.
+The last pointer request must release the button. A passing run reports all input deltas accounted
+for, with at least three idle heartbeats. The median and p95 measure Android's time from issuing
+the paired PUT until receiving its answer, including any wait for the shared channel.
+
+```bash
+offline_check PointerCheck
+```
+
+Stop the simulated TV and inspect the aggregate counters.
+
+```bash
+kill -TERM "$display"
+wait "$display"
+grep -E '^(Pointer |Virtual LE pointer )' "$TMPDIR/pointer.log"
+```
+
+The fixture prints cumulative totals at a final X event and at shutdown, without coordinates,
+identifiers or request bodies.
+
+* `Pointer` covers both transports. Check `invalid=0`, `missingX=0`, `lastX=1`, `held=0`
+  and `expired=0`. A repeated sequence succeeds without applying its events again.
+  `empty` counts empty batches and `maxHeldGapMs` measures the longest interval between
+  accepted batches with a button down. A second of silence releases held buttons.
+* `Virtual LE pointer` counts received Bluetooth events by kind, including left and right
+  button presses and releases, and X. `moves` counts packets containing movement. The longest
+  continuous burst ends at a gap above 350 ms, a closing X or a channel change. Divide
+  `longestSamples - 1` by the first-to-last arrival span in seconds for `updatesPerSec`.
+  Check `longestMs` alongside that rate to detect a short burst during a longer swipe.
+* `peerReplyMeanMs` and `peerReplyMaxMs` measure each successful Bluetooth PUT from receipt
+  of the full request through handing the reply to the virtual controller. The phone’s
+  round-trip latency also includes radio and Android scheduling. `fastRequests` counts
+  requested maximum intervals up to 15 ms. `fastUpdates` counts completed updates up to
+  15 ms. These are observed intervals. The peer cannot see Android’s requested priority.
