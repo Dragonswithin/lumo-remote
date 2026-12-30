@@ -15,6 +15,7 @@ import select
 import socket
 import ssl
 import stat
+import statistics
 import struct
 import sys
 import time
@@ -190,11 +191,29 @@ def response(read, path):
     return result
 
 
+def status(le, keep=False):
+    item, = le.request(POWER, keep=keep)["ITEMS"]
+    power = item["VALUE"]
+    require(item["CNAME"] == "power_mode" and type(power) is int and power in (0, 1))
+    return power
+
+
+def report(first, warm):
+    def ms(value):
+        return f"{value:.1f}ms" if value is not None else "unavailable"
+
+    median = statistics.median(warm) if warm else None
+    p95 = sorted(warm)[(95 * len(warm) - 1) // 100] if warm else None
+    failures = 30 - len(warm) + int(first is None)
+    print(f"first={ms(first)} median={ms(median)} p95={ms(p95)} failures={failures}")
+
+
 def main(args):
-    if len(args) != 2 or args[1] not in ("status", *KEYS):
-        print("Usage: bluetooth.py PAIRING_FILE status|up|down|left|right|back", file=sys.stderr)
+    if len(args) != 2 or args[1] not in ("status", "measure", *KEYS):
+        print("Usage: bluetooth.py PAIRING_FILE status|measure|up|down|left|right|back", file=sys.stderr)
         return 2
     path, action = args
+    first, warm = None, []
     stage = "private pairing file"
     try:
         device = pairing(path)
@@ -208,16 +227,22 @@ def main(args):
             target = endpoint(wifi.request(BLUETOOTH))
         stage = "LE channel"
         with socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP) as link:
+            start = time.monotonic()
             mtu = connect_le(link, target)
             stage = "LE TLS and pin"
             le = Channel(link, device, mtu)
             stage = "LE Bluetooth identity"
             require(endpoint(le.request(BLUETOOTH, keep=True)) == target)
-            if action == "status":
+            if action == "measure":
+                first = (time.monotonic() - start) * 1000
+                for index in range(30):
+                    start = time.monotonic()
+                    status(le, keep=index < 29)
+                    warm.append((time.monotonic() - start) * 1000)
+                report(first, warm)
+            elif action == "status":
                 stage = "LE power status"
-                item, = le.request(POWER)["ITEMS"]
-                power = item["VALUE"]
-                require(item["CNAME"] == "power_mode" and type(power) is int and power in (0, 1))
+                power = status(le)
                 print("LE status OK, TV on." if power else "LE status OK, TV off.")
             else:
                 stage = "LE key confirmation"
@@ -226,7 +251,10 @@ def main(args):
         return 0
     except (OSError, ValueError, TypeError, KeyError, RecursionError, AttributeError, struct.error):
         # Even exception text could contain credentials, device identifiers or a path.
-        print(f"Check failed during {stage}.", file=sys.stderr)
+        if action == "measure":
+            report(first, warm)
+        else:
+            print(f"Check failed during {stage}.", file=sys.stderr)
         return 1
 
 

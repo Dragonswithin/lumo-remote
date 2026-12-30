@@ -120,7 +120,29 @@ class Check(unittest.TestCase):
             for request in self.wifi.requests + self.le.requests:
                 self.assertIn(b"\r\nHost: 192.168.66.1:7345\r\n", request)
                 self.assertIn(f"\r\nAUTH: {TOKEN}\r\n".encode(), request)
+        self.output = output.getvalue()
         return code
+
+    def test_measure_uses_one_connection_and_only_reads(self):
+        self.assertEqual(self.invoke("measure"), 0)
+        self.assertRegex(self.output, r"^first=[0-9.]+ms median=[0-9.]+ms p95=[0-9.]+ms failures=0\n$")
+        self.assertEqual(len(self.le.requests), 31)
+        self.assertTrue(all(r.startswith(b"GET /state/device/power_mode ") for r in self.le.requests[1:]))
+        self.assertTrue(all(b"Connection: keep-alive" in r for r in self.le.requests[:-1]))
+        self.assertIn(b"Connection: close", self.le.requests[-1])
+
+    def test_measure_never_reconnects_or_prints_device_errors(self):
+        self.le = Peer(self.changed)
+        self.assertEqual(self.invoke("measure"), 1)
+        self.assertEqual(self.output, "first=unavailable median=unavailable p95=unavailable failures=31\n")
+        self.assertFalse(self.le.requests)
+
+    def test_measure_nearest_rank_and_missing_results(self):
+        with contextlib.redirect_stdout(io.StringIO()) as report:
+            phone.report(1500, list(range(30, 0, -1)))
+            phone.report(111, [7, 10])
+        self.assertEqual(report.getvalue(), "first=1500.0ms median=15.5ms p95=29.0ms failures=0\n"
+                         "first=111.0ms median=8.5ms p95=10.0ms failures=28\n")
 
     def test_status(self):
         self.assertEqual(self.invoke(), 0)
