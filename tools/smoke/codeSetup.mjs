@@ -276,7 +276,7 @@ try {
 } catch (error) {
   failed = true;
   console.error('FAIL after', steps.at(-1) ?? 'start', '-', error.message, 'seen', seen.slice(-6).join(' '));
-  await keep('failed');
+  await keep('failed').catch(() => {});
 } finally {
   radio.kill('SIGTERM');
   server.close();

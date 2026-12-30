@@ -46,8 +46,12 @@ async function toCamera() {
   if (words.includes(texts.code_scan)) return tap(texts.code_scan);
   await stopApp();
   await startApp();
-  await tap('Settings');
-  await scrollTo('Paired devices');
+  // The app opens the remote or, if the viewer never opened it, the list of paired devices.
+  const first = await see(/^(Settings|Add a TV)$/);
+  if (first['content-desc'] === 'Settings' || first.text === 'Settings') {
+    await tap('Settings');
+    await scrollTo('Paired devices');
+  }
   await scrollTo('Add a TV');
   await scrollTo(texts.code_scan);
 }
@@ -117,7 +121,7 @@ try {
     } catch (error) {
       failed = true;
       reply = {failed: error.message};
-      await keep('joint-failed');
+      await keep('joint-failed').catch(() => {});
     }
     console.log(reply.failed ? 'failed' : 'done', order.do, Math.round(performance.now() - began), 'ms');
     leader.write(JSON.stringify(reply) + '\n');
