@@ -156,7 +156,7 @@ read-only volume level.
 
 ## Volume and power
 
-On the **TV remote**, hold the vertical volume meter or the small icon above it. On narrow screens,
+On your home network, hold the vertical volume meter or the small icon above it. On narrow screens,
 hold the volume readout below the keys. In **Volume controls**, choose the output and, if needed,
 the soundbar. Tap **Save volume controls**.
 
@@ -165,6 +165,13 @@ the soundbar. Tap **Save volume controls**.
 | Screen · **TV** | TV |
 | Bar with two speakers · **Soundbar** | Selected soundbar |
 | Link · **Both** | TV and selected soundbar |
+
+The label beside the meter names the device supplying the level. With **Both** selected, the
+link icon stays visible and the number comes from the soundbar.
+
+With [Control without Wi-Fi](setup.md#control-without-wi-fi-on-lumo-tv), volume and mute follow
+the active TV or HDMI soundbar. A dash means the level is unknown. The buttons can still work
+if the bar accepts volume steps. A fixed output disables them.
 
 With one paired soundbar, a TV without a saved choice defaults to that bar. Removing the assigned
 bar returns the volume buttons to the TV. A saved **TV** choice stays in place.

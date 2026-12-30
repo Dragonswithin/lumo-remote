@@ -10,11 +10,14 @@ PIN on the TV.
 
 ## Decision
 
-Lumo Remote does not support Bluetooth pairing with stock SmartCast firmware. Bluetooth
-pairing is planned only for TVs running the separate Lumo TV firmware, which defines its own
-protocol. It is on the [backlog](development.md#backlog) and stays disabled in the app until
-Lumo TV is ready to test with. The development build’s stock Bluetooth setup test and its
-offline fixtures were removed after the trials below.
+Lumo Remote does not support Bluetooth pairing with stock SmartCast firmware. The development
+build’s stock Bluetooth setup test and its offline fixtures were removed after the trials below.
+
+On TVs running the separate Lumo TV firmware, [Control without Wi-Fi](setup.md#control-without-wi-fi-on-lumo-tv)
+uses an existing pairing. The phone gets the Bluetooth address and channel number directly from
+the paired TV over the home network. It connects to that address without scanning or advertising,
+then checks the same certificate it saved at pairing. First-time Bluetooth pairing with Lumo TV
+remains on the [backlog](development.md#backlog).
 
 ## How setup changed
 

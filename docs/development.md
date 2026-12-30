@@ -13,6 +13,7 @@ wrapper with JDK 21 and Android SDK Platform 37.1. The minimum phone version is 
 | Responsiveness | [RemoteWorkers](../app/src/main/java/app/lumoremote/RemoteWorkers.kt) keeps button presses and typing in order while setup, app launches, backups and downloads run separately. |
 | Automatic checks | [RemoteMonitor](../app/src/main/java/app/lumoremote/RemoteMonitor.kt) tracks the active screen and optional background service. [MonitorSession](../app/src/main/java/app/lumoremote/MonitorSession.kt) schedules the next check and backs off unreachable devices. |
 | Pairing and discovery | [DeviceSetup](../app/src/main/java/app/lumoremote/DeviceSetup.kt) handles pairing. [DeviceNetwork](../app/src/main/java/app/lumoremote/DeviceNetwork.kt) selects the local network. [SmartCastClient](../app/src/main/java/app/lumoremote/SmartCastClient.kt) checks the paired certificate during the TLS handshake. |
+| Bluetooth control | [BluetoothRoute](../app/src/main/java/app/lumoremote/BluetoothRoute.kt) selects Wi-Fi or Bluetooth for the open TV. [BluetoothChannel](../app/src/main/java/app/lumoremote/BluetoothChannel.kt) owns a single encrypted connection and its deadlines. |
 | Settings | [DeviceMenus](../app/src/main/java/app/lumoremote/DeviceMenus.kt) reads menu data. [SettingsPlacement](../app/src/main/java/app/lumoremote/SettingsPlacement.kt) maps it to screens while preserving the device paths used for reads and writes. |
 | Saved data | [DeviceStore](../app/src/main/java/app/lumoremote/DeviceStore.kt) owns `remote.json` and pairing migration. [SettingsArchive](../app/src/main/java/app/lumoremote/SettingsArchive.kt) manages TV and soundbar copies. |
 | Playback | [Jellyfin](../app/src/main/java/app/lumoremote/Jellyfin.kt) connects to the user’s server. [CastReceiver](../app/src/main/java/app/lumoremote/CastReceiver.kt) matches a Cast receiver to the paired TV. |
@@ -96,8 +97,8 @@ They require no paired hardware.
 [Lumo TV v1](../app/src/test/java/app/lumoremote/LumoTvContractTest.kt) runs against
 [synthetic replies](../app/src/test/resources/lumo-tv-v1.json) from the open firmware's Rust tests.
 It exercises PIN cancellation, pairing, saved controls, unsupported stock settings and HDMI changes.
-The service data check covers the Lumo UUID and dynamic channel number. It makes no radio connection
-and adds no Bluetooth permission to the app. With both projects side by side, run
+The service data check covers the Lumo UUID and dynamic channel number without a radio connection.
+With both projects side by side, run
 `make check-remote` in the firmware project to compare its current replies with this fixture.
 
 [Proximity pairing research](proximity-pairing.md) covers the original phone setup flow, the
@@ -111,6 +112,66 @@ TV’s Bluetooth role and the physical trials. Current pairing uses Wi-Fi or the
 
 The first two observations come from hardware checks. The last uses a simulated TV.
 The earliest wizard screen that accepts a PIN request remains unverified. It may vary by model and firmware.
+
+### Bluetooth control for a paired Lumo TV
+
+[Control without Wi-Fi](setup.md#control-without-wi-fi-on-lumo-tv) needs Android 13 (API 33)
+or newer. The phone requests `BLUETOOTH_CONNECT` when the user enables the feature. Phones without
+Bluetooth Low Energy (BLE) can still install the app and use Wi-Fi. The app requests no scan,
+advertising or location permission.
+
+The phone reads `GET /lumo/bluetooth` over the paired LAN connection. A missing endpoint
+on a Lumo TV is checked again once per Settings visit. A stock TV receives no such request.
+After opt-in,
+[DeviceStore](../app/src/main/java/app/lumoremote/DeviceStore.kt) saves the TV’s static random
+address and dynamic channel number (PSM) with that pairing. [BluetoothOffer](../app/src/main/java/app/lumoremote/BluetoothAddress.kt)
+checks the version, address type and PSM range of 128–255. Disabling the feature removes this entry.
+
+While Lumo is open with that TV selected, it tries Wi-Fi first and checks for its return during
+Bluetooth use. A failed read can move to Bluetooth. A write with a missing reply is never replayed.
+The LE L2CAP channel needs no Bluetooth bond. [PinnedStream](../app/src/main/java/app/lumoremote/PinnedStream.kt)
+runs TLS directly over it, with writes of at most 512 bytes. [PinnedTls](../app/src/main/java/app/lumoremote/PinnedTls.kt)
+checks the saved leaf certificate before any HTTP request carries the TV token. A single channel
+serializes requests and closes on timeout, cancellation or transport failure.
+
+On each new Bluetooth stream and at the ordinary four-second status interval,
+[BluetoothVolume](../app/src/main/java/app/lumoremote/BluetoothVolume.kt) reads
+`GET /lumo/volume`. Version 1 reports `TV`, `SOUNDBAR` or `NONE`. It supplies no level.
+The meter uses the TV’s audio settings. Adjustable outputs take the same relative TV keys.
+An HDMI bar may accept keys without returning a level or mute flag. Ignore each disabled
+field separately since its value may belong to the TV speakers.
+The TV chooses the destination when a key arrives. Only `URI_NOT_FOUND` permits the older
+speaker check. A saved bar-only route, an automatic or disabled speaker setting, or an
+unreadable reply leaves the keys disabled on an older TV.
+
+The temporary output stays in memory. When it changes, discard the previous readback,
+pending display estimates and Android volume provider. Linked adjustments and automatic
+sync stay on the LAN. A change of transport between steps cancels the remaining work.
+
+The [route tests](../app/src/test/java/app/lumoremote/BluetoothRouteTest.kt) use a simulated
+clock and scripted connections. The [channel tests](../app/src/test/java/app/lumoremote/BluetoothChannelTest.kt)
+use two TLS engines and in-memory pipes. The [HTTP tests](../app/src/test/java/app/lumoremote/BluetoothHttpTest.kt)
+cover message boundaries and limits. The [virtual radio check](../tools/smoke/bluetooth_hci.md)
+runs on an isolated Android 17 emulator. A direct L2CAP open used a public address type there.
+Holding a GATT connection to the saved random address first produced type 1 in the controller trace.
+L2CAP used that same link without a scan or GATT service discovery. The first Back reply arrived
+482 ms after opening, including a power read. Its own round trip was 40 ms. When the fixture
+dropped the first link, the first Back reply took 588 ms. No application data reached that first
+link. The app allows one new GATT attempt within the original deadline, before opening L2CAP.
+The virtual advertiser is faster than a standby TV. Android 13–16 and physical devices remain
+unverified for Bluetooth control.
+
+The app requests high priority while sending keys and balanced priority after ten quiet seconds.
+The TV switch is checked again while Settings is visible. Turning it off removes the saved details
+once Wi-Fi confirms the change. Loss of radio contact alone preserves them. The foreground route
+ends on screen off, activity stop, device switch or loss of pairing.
+
+In the Android 17 walk with live volume replies, the peer counted twelve Back presses and
+one relative Volume Up on LE plus five Back presses on reused HTTPS connections. All arrived
+once. The first Back after Wi-Fi loss took 275–371 ms across five trips. While Wi-Fi was
+rejoining, Back took 21–27 ms on LE, then 4–11 ms on Wi-Fi. The app closed its channel
+639 ms after the screen-off request and 430 ms after activity finish. Android’s controller
+reported the physical link gone about 4.03 seconds after each channel close.
 
 ## Release builds
 
@@ -259,8 +320,8 @@ Later, after the Lumo TV Emulator can run a Samsung TV image: pairing without Sa
 without the TV's own remote, including the first Wi-Fi setup of a new TV. Samsung's app has been
 studied. It reaches a TV over Bluetooth, where the phone waits and the TV connects to it, and it
 sets up a new TV's Wi-Fi through a Samsung account. What the TV expects on its side can only be
-learned from a TV image. This route would also be Lumo's first use of Bluetooth, which needs a
-permission and a change to the [Bluetooth rules](proximity-pairing.md#requirements-for-any-future-bluetooth-setup).
+learned from a TV image. A Samsung setup flow would require its own permission review under the
+[Bluetooth setup rules](proximity-pairing.md#requirements-for-any-future-bluetooth-setup).
 Until then a Samsung TV must already be on the home network, and its owner confirms the Allow
 prompt with the TV's remote.
 
@@ -273,10 +334,8 @@ art mode. Reading the volume level, which may be possible through UPnP.
 Each item waits until Lumo TV is installed on a TV to test with.
 
 - Explore controlling the separate Lumo TV project’s browser and media player on older SmartCast TVs.
-- Bluetooth setup with Lumo TV. The app has no Bluetooth code or permission, and Bluetooth stays
-  disabled until then. The
-  [Lumo TV contract test](../app/src/test/java/app/lumoremote/LumoTvContractTest.kt) keeps an
-  offline check of the firmware's advertisement format for when this work resumes. Follow the
+- First-time Bluetooth pairing with Lumo TV. Existing Bluetooth control requires a TV already
+  paired over the home network. Follow the
   [requirements for any future Bluetooth setup](proximity-pairing.md#requirements-for-any-future-bluetooth-setup).
 
 ## Website

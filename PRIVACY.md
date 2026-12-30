@@ -8,6 +8,8 @@ Lumo Remote collects no personal information automatically. The app contains no 
 
 Pairing sends commands directly between your phone and the device you choose on your local network. Your phone stores paired-device addresses, serial numbers, certificate fingerprints, TV authorization tokens, preferences, and cached app listings and artwork in app-private storage. Lumo uses the serial number and certificate to recognize a TV or soundbar when its local address changes. Android backup is disabled for this data. Remove a device in Paired devices to delete its saved pairing. Clearing app storage deletes all local data. The TV may retain its own authorized-device entry, which you can remove in its settings.
 
+If you turn on **Control without Wi-Fi** for a paired TV running Lumo TV, the app saves that TV’s Bluetooth address and channel number in app-private storage. It gets them from the TV over your home network. Turn the switch off in **Settings → Control without Wi-Fi** to remove those details while keeping your Wi-Fi pairing.
+
 Group names, membership and the last selected group stay on this phone. Removing a pairing removes it from all groups.
 
 If a TV reports that its SmartCast terms are pending, Lumo remembers this with the pairing so it can disable TV app launches. It clears the reminder when the TV confirms acceptance. You review and accept the SmartCast terms on the TV. Lumo saves each TV’s app switch, Home choice, fallback input, pin order and button names on your phone.
@@ -37,6 +39,7 @@ If you send email, support receives your message and sender address to respond, 
 The app contacts the following destinations for the features you use.
 
 - **Local network** — discovery advertises a service query and listens for compatible TVs and soundbars. Pairing and controls communicate with the device you select. Turning on a Samsung TV sends a wake-up packet with that TV’s hardware address to every device on your local network. A Wi-Fi password entered during TV or soundbar setup is sent only to the selected device and is never saved by the app.
+- **Bluetooth control** — On Android 13 or newer, Lumo can use Nearby devices access to connect directly to the selected Lumo TV when Wi-Fi is unavailable. This requires your opt-in for that TV. Lumo checks the TV’s saved certificate before sending the pairing token and controls over the encrypted connection. It closes the connection when you leave the app, turn off the screen or switch devices. Lumo does not scan for Bluetooth devices, advertise your phone or request location access.
 - **scfs.vizio.com** — The built-in app list works offline. Only when you confirm a download does the phone request the U.S. app list and launch instructions from Vizio. Vizio can see your public IP address. Lumo sends no pairing credentials or viewing history. There are no automatic catalog updates.
 - **image-api-prod.smartcasttv.com** — TV app icon downloads are off by default. If enabled, viewing apps or pins can request icons from this server, which sees your public IP address and the images requested. Clear downloads in App download settings removes the downloaded list and saved artwork and turns off both icon download options.
 - **Jellyfin servers you add** — Each shortcut stores its API address and key in app-private storage. The phone uses HTTPS to test access, read active sessions and control playback. Lumo refuses API redirects. The TV receives the separate HTTPS player URL you entered. Older HTTP connections remain on the phone for editing or removal. Lumo won’t use them. Removing a server shortcut deletes its saved connection from the phone. You can revoke the key in the server dashboard.
@@ -48,7 +51,7 @@ The app contacts the following destinations for the features you use.
 
 Lumo uses a foreground service to send the shared picture and any approved playback audio over an encrypted connection only to the chosen TV’s verified Cast receiver on your home network. It buffers them briefly in memory and saves no recording. It keeps no list of installed or shared apps. To stop, use Android’s sharing indicator or Stop casting in Lumo. Switching TVs or closing Lumo from Recents also ends sharing. The grant expires with the share.
 
-Those destinations receive ordinary network information, including the connecting IP address. Their operators have their own privacy practices. Pairing tokens are sent only to the pinned TV that issued them. Each Jellyfin API key is sent only to its configured API server.
+Internet and local network destinations receive ordinary network information, including the connecting IP address. Their operators have their own privacy practices. Pairing tokens are sent only to the pinned TV that issued them. Each Jellyfin API key is sent only to its configured API server.
 
 ## TV privacy settings
 

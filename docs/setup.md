@@ -2,7 +2,7 @@
 
 [Back to Lumo Remote](../README.md) · [Remote controls](settings.md) · [Apps and Home](apps.md) · [Backups](backups.md)
 
-Lumo connects to the device over your home network. Use an Android 10 or newer phone on Wi-Fi.
+Pair over Wi-Fi first. Use a phone running Android 10 or newer.
 Your SmartCast TV or soundbar can connect to the same router over Wi-Fi or Ethernet.
 
 [Check your Vizio TV model](https://lumotv.org/remote/compatibility/).
@@ -13,14 +13,15 @@ Only the **M60-D1** has been tested and confirmed with Lumo Remote.
 - **Stuck on the language screen without a remote?** [Start with the buttons on the TV](#set-up-a-tv-without-a-remote).
 - **New or factory-reset device?** [Use its setup Wi-Fi](#use-the-devices-setup-wi-fi).
 - **Already paired?** [Change Wi-Fi](#change-wi-fi) or [get the remote working again](#if-the-remote-stops-responding).
+- **TV running Lumo TV?** [Set up Bluetooth control](#control-without-wi-fi-on-lumo-tv) while Wi-Fi is available.
 
 ## Add a device
 
 1. Turn on the TV or soundbar. Open Lumo and choose **Add a TV** or **Add a soundbar**.
    If you already have a remote, start in **Settings → Paired devices**.
 2. On Android 17 or newer, allow **Nearby devices** so Lumo can find and control devices on your
-   network. Earlier Android versions don’t ask. If you previously denied access, tap
-   **Open app settings → Permissions → Nearby devices → Allow**.
+   network. Earlier Android versions don’t ask during network setup. If you previously denied
+   access, tap **Open app settings → Permissions → Nearby devices → Allow**.
 3. Lumo searches your network for about 15 seconds and lists each device as it answers. Tap your
    TV’s name to ask it to show a PIN. If the device is missing, tap **Search again** or choose
    **Enter IP address**. Use the address from your router’s list of connected devices.
@@ -99,8 +100,8 @@ If your TV has different buttons and the wizard blocks pairing, you may need a c
 Stock M60-D1 firmware disables the Bluetooth proximity service, and Lumo Remote does not pair
 with stock firmware over Bluetooth. When Lumo recognizes this TV, it shows **Pair with Bluetooth**
 turned off, with a **Lumo TV on GitHub** link. [Lumo TV](https://github.com/Dragonswithin/lumo-tv)
-is open-source custom TV software in development that is working to bring Bluetooth pairing back.
-Until then, pair over Wi-Fi using the four-digit PIN on the TV.
+is separate open-source TV software. Its optional [Bluetooth controls](#control-without-wi-fi-on-lumo-tv)
+require an existing pairing. Pair over Wi-Fi using the four-digit PIN on the TV.
 The [proximity pairing research](proximity-pairing.md) explains this decision.
 
 Lumo shows model-specific help when it recognizes your TV. If the TV is still offline, tap
@@ -151,6 +152,48 @@ Lumo asks the TV to show a temporary four-digit code. You don’t need to open a
 
 If the [language screen](#set-up-a-tv-without-a-remote) or a store demo is still showing,
 tap **No PIN on the TV?** for help. To leave a store demo, hold the rear **INPUT** button.
+
+## Control without Wi-Fi on Lumo TV
+
+This feature is in development. It needs Android 13 or newer, Bluetooth Low Energy on your phone
+and a TV running Lumo TV that offers **Control Without Wi-Fi**. Stock SmartCast TVs, Samsung TVs
+and soundbars do not offer this connection. So far, Bluetooth control has been tested only
+with a simulated TV on the Android 17 emulator.
+
+1. [Pair the TV](#add-a-device) using the PIN on its screen. Keep the phone on home Wi-Fi and
+   the TV on the same network.
+2. On the TV, turn on **System → Bluetooth → Control Without Wi-Fi**. Keep **Phone Control**
+   and **Quick Start** on if you want the phone to wake the TV from standby.
+3. On the phone, open that TV’s remote and tap **Settings**. Leave Settings open while
+   Lumo checks the TV. The switch appears only for TVs that offer this feature. After a TV
+   update, close and reopen Settings to check again.
+4. Turn on **Control without Wi-Fi**. Allow **Nearby devices** if Android asks.
+   If Bluetooth is off, tap the message below the switch to open the phone’s Bluetooth settings.
+
+Lumo tries Wi-Fi first. If it loses contact with the TV, it tries Bluetooth and shows
+a small Bluetooth symbol on the Settings button while using it. It switches back automatically
+when Wi-Fi works again.
+If a key press times out, check the TV before tapping again. Lumo won’t repeat the press.
+
+Keep Lumo open with that one TV selected. Power controls that TV. Casting, large pictures and
+soundbar settings are marked **Needs Wi-Fi**. Background controls and the **All devices** remote
+also need the home network. Leaving the app, turning off the screen or choosing another remote
+closes the link.
+
+**Volume and mute** follow the TV’s active output over Bluetooth. The label beside the pad
+shows **TV** for the TV speakers or variable output and **Soundbar** when the TV controls
+an HDMI soundbar. A press sends one step to the TV. Lumo clears the old level when the output
+changes. Your saved volume settings and any volume sync resume on Wi-Fi.
+
+If the TV reports no adjustable output, the buttons turn grey. **Needs Wi-Fi** means you have
+a paired soundbar you can control over the network. Without one, the remote says **Volume is
+fixed on this output**. On older Lumo TVs, Bluetooth volume works only when the TV confirms its
+speakers are on and the saved buttons include the TV.
+
+If the connection fails, move closer to the TV. If you declined access earlier, tap the switch
+again to open Android’s app settings. Choose **Permissions → Nearby devices → Allow**.
+To check the TV’s Bluetooth details again, reconnect both devices to the home network.
+To remove those details from the phone, turn off **Control without Wi-Fi**. The TV stays paired.
 
 ## Change Wi-Fi
 
