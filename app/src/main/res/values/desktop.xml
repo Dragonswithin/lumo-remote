@@ -3,4 +3,6 @@
     <string name="desktop_unsupported">The desktop can’t type that combination.</string>
     <string name="desktop_interrupted">The TV may already have the beginning of your text.</string>
     <string name="desktop_key_lost">The TV may have received that key.</string>
+    <string name="desktop_lost_dropped">Connection lost. Pending keys and text after them were dropped.</string>
+    <string name="desktop_refused_dropped">The TV refused the shortcut. Pending keys and text after them were dropped.</string>
 </resources>

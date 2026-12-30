@@ -7,6 +7,7 @@
 package app.lumoremote
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -51,9 +52,9 @@ internal class DesktopKeyboard(
     private var draft = ""
     var needsSend by mutableStateOf(false)
         private set
-    var draftSize by mutableStateOf(0)
+    var draftSize by mutableIntStateOf(0)
         private set
-    var maskedCount by mutableStateOf(0)
+    var maskedCount by mutableIntStateOf(0)
         private set
     val ready get() = showing && !needsSend
 
@@ -91,6 +92,8 @@ internal class DesktopKeyboard(
 
     fun refresh() {
         if (!fieldOpen && !padOpen) return
+        // Do not drain the next batch into a screen that may have just changed.
+        confirmed = false
         link.cancel(poll)
         if (reading) {
             again = true
@@ -198,14 +201,9 @@ internal class DesktopKeyboard(
         notice = null
         val mods = consume()
         if (name == "BACKSPACE" && mods.isEmpty()) {
-            val tail = queue.lastOrNull() as? DesktopEvent.Text
             maskedCount = (maskedCount - 1).coerceAtLeast(0)
-            if (tail != null) {
-                queue.removeLast()
-                append(tail.value.substring(0, tail.value.offsetByCodePoints(tail.value.length, -1)))
-                return
-            }
         }
+        // Preserve even Backspace as a boundary between two sections of unsent text.
         queue.addLast(DesktopEvent.Key(name, mods))
         drain()
     }
@@ -334,10 +332,16 @@ internal class DesktopKeyboard(
         lift()
         latches.clear()
         lastTap = null
-        edit(queue.filterIsInstance<DesktopEvent.Text>().joinToString("") { it.value })
+        // Adjacent text is already combined by append(). A key can submit a command or
+        // change fields. Never reconstruct a line by joining text from opposite sides.
+        val prefix = (queue.firstOrNull() as? DesktopEvent.Text)?.value.orEmpty()
+        val dropped = queue.any { it is DesktopEvent.Key }
+        edit(prefix)
         queue.clear()
         needsSend = uncertainText || draft.isNotEmpty()
         notice = when {
+            dropped && refused -> R.string.desktop_refused_dropped
+            dropped -> R.string.desktop_lost_dropped
             refused -> R.string.desktop_refused
             needsSend -> R.string.desktop_interrupted
             else -> R.string.desktop_key_lost

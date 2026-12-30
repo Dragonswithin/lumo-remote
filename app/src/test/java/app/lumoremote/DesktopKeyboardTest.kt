@@ -299,6 +299,24 @@ class DesktopKeyboardTest {
     }
 
     @Test
+    fun anInputChangePausesNewWritesUntilTheDesktopIsConfirmedAgain() {
+        open()
+        keyboard.text("first")
+        keyboard.text("tail")
+        link.screen = DesktopStatus.WAITING
+        link.readDelay = 500
+        keyboard.refresh()
+        link.answer()
+        keyboard.text("later")
+        link.advance(500)
+        assertFalse(keyboard.showing || keyboard.ordinary || keyboard.needsSend)
+        assertEquals(0, keyboard.maskedCount)
+        assertEquals(1, exits)
+        assertEquals(1, link.attempts.size)
+        assertEquals(listOf(Text("first")), link.effects)
+    }
+
+    @Test
     fun desktopDisappearingDuringRetryDropsTheBatchAndQueuedText() {
         open()
         keyboard.key("HOME")
@@ -362,7 +380,7 @@ class DesktopKeyboardTest {
     }
 
     @Test
-    fun backspaceConsumesQueuedUnicodeBeforeIssuingAnyDeleteToTheTv() {
+    fun backspaceKeepsItsPlaceInTheQueueAndUpdatesTheMaskByOneCharacter() {
         open()
         keyboard.text("文")
         keyboard.text("字🚀")
@@ -370,12 +388,42 @@ class DesktopKeyboardTest {
         assertEquals(2, keyboard.maskedCount)
         link.answer()
         link.answer()
+        link.answer()
         keyboard.key("BACKSPACE")
         link.answer()
-        assertEquals(listOf(Text("文"), Text("字"), Key("BACKSPACE")), link.effects)
+        assertEquals(listOf(Text("文"), Text("字🚀"), Key("BACKSPACE"), Key("BACKSPACE")), link.effects)
         assertEquals(1, keyboard.maskedCount)
         keyboard.leave()
         assertEquals(0, keyboard.maskedCount)
+    }
+
+    @Test
+    fun interruptedDraftStopsAtTheFirstQueuedKeyEvenWhenItWasBackspace() {
+        for (refused in listOf(false, true)) {
+            for (key in listOf("ENTER", "TAB", "BACKSPACE")) {
+                for (prefix in listOf("", "ls")) {
+                    open()
+                    val sent = link.effects.size
+                    keyboard.text("first")
+                    keyboard.text(prefix)
+                    keyboard.key(key)
+                    keyboard.text("rm x")
+                    link.answer(if (refused) DesktopReply.REFUSED else DesktopReply.LOST)
+                    link.advance(10_000)
+                    assertEquals(
+                        if (refused) R.string.desktop_refused_dropped else R.string.desktop_lost_dropped,
+                        keyboard.notice,
+                    )
+                    assertEquals(prefix.length, keyboard.draftSize)
+                    keyboard.sendRemaining()
+                    if (prefix.isNotEmpty()) link.answer()
+                    link.advance(1_000)
+                    assertEquals(listOfNotNull(prefix.takeIf { it.isNotEmpty() }?.let(::Text)), link.effects.drop(sent))
+                    assertNull(link.attempts.last().request.payload)
+                    keyboard.focus(false)
+                }
+            }
+        }
     }
 
     @Test
