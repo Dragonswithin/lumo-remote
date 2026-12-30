@@ -1,12 +1,25 @@
 /**
  * Interprets one touchpad's contacts in dp on the UI thread. The caller supplies the monotonic
- * clock, deadlines and event sink. Only the second contact of a double tap can hold a button.
+ * clock, deadlines and event sink. A short motion history sets pointer speed independently
+ * of the TV's reply rate. Only the second contact of a double tap can hold a button.
  * An interruption releases the TV's pointer through Cancel. No I/O or persistence.
  */
 package app.lumoremote
 
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+
+/**
+ * At 80 dp/s or below a careful 10 dp adjustment is just 20 pixels. At 600 dp/s a quick
+ * 130 dp stroke traverses over half a Full HD screen even after touch slop. Smoothstep has
+ * zero slope at both ends. One scalar from the length of the vector keeps diagonals true.
+ */
+internal fun pointerGain(dx: Float, dy: Float, elapsedMs: Long): Float {
+    if (elapsedMs <= 0) return 2f
+    val dpPerSecond = hypot(dx, dy) * 1000f / elapsedMs
+    val t = ((dpPerSecond - 80f) / (600f - 80f)).coerceIn(0f, 1f)
+    return 2f + 8f * t * t * (3f - 2f * t)
+}
 
 internal class TouchpadGestures(
     private val slop: Float,
@@ -15,7 +28,9 @@ internal class TouchpadGestures(
     private val send: (PointerEvent) -> Unit,
 ) {
     private enum class Mode { IDLE, TAP, MOVE, DRAG, SCROLL, FINISHED }
+    private data class Sample(val x: Float, val y: Float, val time: Long)
 
+    private val recent = ArrayDeque<Sample>(3)
     private var mode = Mode.IDLE
     private var x = 0f
     private var y = 0f
@@ -46,7 +61,7 @@ internal class TouchpadGestures(
             previousTap = null
             holdAt = null
             mode = Mode.SCROLL
-            origin(centerX, centerY)
+            origin(time, centerX, centerY)
             return
         }
         if (mode == Mode.IDLE) {
@@ -55,8 +70,17 @@ internal class TouchpadGestures(
             previousTap = null
             holdAt = time + longPressMs
             mode = Mode.TAP
-            origin(centerX, centerY)
+            origin(time, centerX, centerY)
             return
+        }
+        val scrolling = mode == Mode.SCROLL
+        val gain = if (scrolling) 3f else {
+            // Measure before subtracting tap slop. Three intervals smooth a noisy
+            // frame while letting the pointer slow down promptly near a target.
+            val start = recent.first()
+            if (recent.size == 3) recent.removeFirst()
+            recent.add(Sample(centerX, centerY, time))
+            pointerGain(centerX - start.x, centerY - start.y, time - start.time)
         }
         var dx = centerX - x
         var dy = centerY - y
@@ -71,10 +95,9 @@ internal class TouchpadGestures(
         }
         x = centerX
         y = centerY
-        val scrolling = mode == Mode.SCROLL
-        // Eight TV pixels per dp. Drag content with both fingers, 120 wheel units per 40 dp.
-        fractionX += dx * if (scrolling) -3f else 8f
-        fractionY += dy * if (scrolling) 3f else 8f
+        // Two fingers drag content at a constant 120 wheel units per 40 dp.
+        fractionX += dx * if (scrolling) -gain else gain
+        fractionY += dy * gain
         val horizontal = fractionX.roundToInt()
         val vertical = fractionY.roundToInt()
         fractionX -= horizontal
@@ -83,7 +106,9 @@ internal class TouchpadGestures(
             send(if (scrolling) PointerEvent.Wheel(horizontal, vertical) else PointerEvent.Move(horizontal, vertical))
     }
 
-    private fun origin(centerX: Float, centerY: Float) {
+    private fun origin(time: Long, centerX: Float, centerY: Float) {
+        recent.clear()
+        recent.add(Sample(centerX, centerY, time))
         x = centerX
         y = centerY
         fractionX = 0f
@@ -117,6 +142,7 @@ internal class TouchpadGestures(
             else -> Unit
         }
         mode = Mode.IDLE
+        recent.clear()
         holdAt = null
     }
 
@@ -141,6 +167,7 @@ internal class TouchpadGestures(
 
     fun cancel() {
         if (mode != Mode.IDLE && mode != Mode.FINISHED) interrupt()
+        recent.clear()
         previousTap = null
         mode = Mode.IDLE
     }
