@@ -1,5 +1,6 @@
 /**
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
+ * An optional touchpad is discovered after power-on and released when leaving that TV.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
  * foreground power polling. Unavailable devices are checked less often until a read succeeds.
  * Confirmed power and source changes update playback. A missed read leaves Lumo Player's
@@ -145,6 +146,30 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     private val meterInterval = PollInterval(4_000)
     private val levels = VolumeFeedback(main::postDelayed, ::readLevels)
     val screenButton = ScreenButton(main)
+    val pointer = PointerModel()
+    private var pointerChecked = false
+    private var pointerRevision = 0
+
+    private fun checkPointer(id: String) {
+        if (pointerChecked || powerOnly || kind != "tv") return
+        pointerChecked = true
+        val revision = ++pointerRevision
+        run(RemoteWorker.READ, {
+            val tv = device(id, "tv")
+            if (tv.offersPointer()) PointerTarget(tv, bluetooth) else null
+        }, failed = {
+            // A transient failure can recover at the next power poll. Missing is definitive for this visit.
+            if (revision == pointerRevision) pointerChecked = false
+        }) {
+            if (revision == pointerRevision) pointer.offer(it)
+        }
+    }
+
+    private fun forgetPointer() {
+        ++pointerRevision
+        pointerChecked = false
+        pointer.offer(null)
+    }
 
     val keyboard =
         RemoteTyping({ kind == "tv" && !powerOnly && !tvControlsLocked }) { (text, back), done ->
@@ -200,6 +225,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     }
 
     override fun leave() {
+        forgetPointer()
         super.leave()
         useDay = null
         feedbackQuestion = null
@@ -243,6 +269,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     fun addressChanged(selected: String, moved: String) {
         if (target != selected) return
+        if (moved == selected) forgetPointer()
         meterInterval.reset()
         if (moved != selected) {
             meter = null
@@ -296,6 +323,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             val wasLocked = tvControlsLocked
             power = value
             screenButton.update(screen)
+            if (value == DevicePower.ON) checkPointer(id)
             if (!wasLocked && tvControlsLocked) keyboard.clear()
             recent.recordPower(id, value)
             if (value != DevicePower.ON) eco.clear()

@@ -75,6 +75,12 @@ used another remote.
 - **Keyboard** — Select a text field on the TV, then tap **Keyboard**. Lumo sends edits as you type,
   up to 200 printable English letters, numbers, spaces or symbols at a time. Backspace can delete on
   the TV even with an empty phone field.
+- **Touchpad** — If your paired TV offers pointer control, tap the touchpad icon beside **Keyboard**.
+  The direction pad becomes a touchpad. Slide one finger to move the pointer, tap to click or hold
+  for a right-click. To drag, tap once, then hold and move on the second tap. Lift to let go.
+  Slide two fingers to scroll. **Back**, **Home**, **Exit** and **Keyboard** still work.
+  Tap the icon again or use the phone’s Back gesture to return to the direction pad.
+  Leaving the remote closes the touchpad. This feature is in development with a simulated TV.
 - **Playback** — On SmartCast, tap **Rewind** or **Fast forward** once, or hold to repeat.
   Release to stop sending presses. If playback stays paused, tap **Play**. The TV app decides the
   speed. The Play/Pause icon follows your taps and **Stop** sends Back, which can leave the screen.

@@ -1,6 +1,6 @@
 /**
  * Runs device work on independent queues and delivers results to the UI thread. Keys and typing
- * stay ordered during scans, launches and downloads. Closing a screen invalidates its pending
+ * stay ordered during scans, pointer movement, launches and downloads. Closing a screen invalidates its pending
  * callbacks and skips queued screen reads. Writes retain their own delivery rules. This layer
  * persists nothing and reports domain failures to the screen.
  */
@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 
 internal enum class RemoteWorker(val executor: ExecutorService) {
     KEY(Executors.newSingleThreadExecutor()),
+    POINTER(Executors.newSingleThreadExecutor()),
     // Serialize opt-out, closing and the next selection. Probes always run on READ.
     BLUETOOTH(Executors.newSingleThreadExecutor()),
     GROUP(Executors.newSingleThreadExecutor()),

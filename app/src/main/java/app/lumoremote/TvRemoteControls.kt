@@ -2,7 +2,8 @@
  * Lays out the TV remote, pins and input picker on the UI thread. In one column the whole playback
  * section follows the keyboard. While casting a page, the arrows, Back and keyboard drive it. The source
  * shows its name and opens its options. The display includes the HDMI signal or presented Hub app. While the user
- * edits the shortcut buttons, the other keys are off and the edit bar covers the input display.
+ * edits shortcut buttons, the other keys are off and the edit bar covers the input display.
+ * Only a supporting TV can offer the touchpad beside the TV keyboard.
  * Focus and popovers are transient. The model sends commands and reports errors. No I/O or persistence.
  */
 package app.lumoremote
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 @get:Composable
@@ -67,6 +70,10 @@ internal fun TvRemoteControls(
     val state = model.tv.takeIf { answering }
     val keyboard = website?.display?.keyboard ?: model.keyboard
     val typing = !pins.editing && (website?.display?.ready ?: enabled)
+    val pointer = model.pointer.takeIf { it.available && enabled && website == null }
+    val pad = pointer?.takeIf { it.open }
+    if (pointer == null && model.pointer.open) SideEffect { model.pointer.close() }
+    BackHandler(enabled = pad != null) { model.pointer.close() }
     val navigationPad =
         @Composable {
             TvNavigationPad(
@@ -75,6 +82,7 @@ internal fun TvRemoteControls(
                 route,
                 layout.padHeight,
                 website?.display,
+                pad,
                 home = { model.home(tv) },
             )
         }
@@ -110,7 +118,7 @@ internal fun TvRemoteControls(
                 source()
                 if (website != null) PageFocusKeys(website.display)
                 if (model.showPlayback) playback()
-                KeyboardRow(keyboard, typing)
+                KeyboardRow(keyboard, typing, pointer)
                 apps()
             }
             Column(Modifier.width(layout.navigationWidth), verticalArrangement = columnSpacing) {
@@ -128,7 +136,7 @@ internal fun TvRemoteControls(
             navigationPad()
             if (showChannels) ChannelControls(model, enabled)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            KeyboardRow(keyboard, typing)
+            KeyboardRow(keyboard, typing, pointer)
             if (model.showPlayback) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 playback()
@@ -288,7 +296,12 @@ private fun MenuKeys(model: DeviceRemoteModel, enabled: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KeyboardRow(keyboard: RemoteTyping, enabled: Boolean, onClosed: (() -> Unit)? = null) {
+internal fun KeyboardRow(
+    keyboard: RemoteTyping,
+    enabled: Boolean,
+    pointer: PointerModel? = null,
+    onClosed: (() -> Unit)? = null,
+) {
     val requester = remember { FocusRequester() }
     LaunchedEffect(requester) { if (onClosed != null) requester.requestFocus() }
     val resources = LocalResources.current
@@ -374,10 +387,24 @@ internal fun KeyboardRow(keyboard: RemoteTyping, enabled: Boolean, onClosed: (()
                             Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                     ) {
                         RemoteIcon(R.drawable.remote_keyboard, size = 17.dp)
-                        LargeKeyLabel(stringResource(R.string.label_keyboard))
+                        val label = stringResource(R.string.label_keyboard)
+                        if (pointer == null) LargeKeyLabel(label)
+                        else Text(
+                            label,
+                            Modifier.heightIn(max = 24.dp),
+                            color = keyInk,
+                            autoSize = TextAutoSize.StepBased(6.sp, 20.sp, 1.sp),
+                            maxLines = 1,
+                            style = keyLabelStyle().copy(lineHeight = 1.15.em),
+                        )
                     }
             },
         )
+        if (pointer != null)
+            TouchpadToggle(pointer.open, enabled = !pointer.closing) {
+                focus.clearFocus()
+                pointer.toggle()
+            }
         ConsoleButton(
             keyboard::erase,
             Modifier.size(52.dp, 48.dp),

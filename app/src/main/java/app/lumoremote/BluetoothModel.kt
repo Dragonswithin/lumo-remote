@@ -1,7 +1,8 @@
 /**
  * Presents one visible TV's transport and its opt-in. Lifecycle and Compose state run on
  * main. Workers own permissions checks, connection attempts and DeviceStore writes.
- * Failures produce fixed guidance. Leaving invalidates even an outstanding probe.
+ * Failures produce fixed guidance. Leaving suppresses old results and gives an open
+ * touchpad time to release the TV's pointer before closing or replacing its route.
  */
 package app.lumoremote
 
@@ -25,6 +26,7 @@ internal class BluetoothModel(app: Application) : RemoteScreenModel(app) {
         private set
 
     private var visit: BluetoothVisit? = null
+    private var releasing = 0
     private var pending = false
     private val poll = Runnable { refresh() }
 
@@ -44,7 +46,7 @@ internal class BluetoothModel(app: Application) : RemoteScreenModel(app) {
 
     private fun refresh(enable: Boolean = false) {
         val request = visit ?: return
-        if (pending || request.ended) return
+        if (pending || request.ended || releasing != 0) return
         main.removeCallbacks(poll)
         pending = true
         val opening = request.settings
@@ -99,14 +101,23 @@ internal class BluetoothModel(app: Application) : RemoteScreenModel(app) {
         }
     }
 
-    override fun leave() {
+    override fun leave() = leaveAfter { it() }
+
+    fun leaveAfter(release: (() -> Unit) -> Unit) {
         super.leave()
-        visit?.let { request ->
-            request.ended = true
-            run(RemoteWorker.BLUETOOTH, { bluetooth.close(request) }, {})
-        }
+        val request = visit
         pending = false
         visit = null
         state = null
+        if (request == null) return
+        // A fast resume can select a new visit before the last X is acknowledged. Its
+        // select would close the old route, so queue the close first on the same worker.
+        releasing++
+        release {
+            request.ended = true
+            run(RemoteWorker.BLUETOOTH, { bluetooth.close(request) }, {})
+            releasing--
+            if (releasing == 0) refresh()
+        }
     }
 }

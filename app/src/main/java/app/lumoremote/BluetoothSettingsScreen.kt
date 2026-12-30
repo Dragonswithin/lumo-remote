@@ -2,6 +2,7 @@
  * Shows one switch in Settings for a paired Lumo TV that offers Bluetooth. Compose and Android
  * permission callbacks run on main. BluetoothModel handles I/O and persistence. A pending tap
  * survives recreation for this TV. After denial a deliberate tap opens app settings.
+ * The visibility watcher lets a touchpad release its buttons before the radio route closes.
  */
 package app.lumoremote
 
@@ -29,7 +30,7 @@ import androidx.core.net.toUri
 /** Ordinary navigation keeps the same session. Only Settings needs to check for an offer. */
 @RequiresApi(33)
 @Composable
-internal fun WatchBluetooth(model: BluetoothModel, id: String, page: String) {
+internal fun WatchBluetooth(model: BluetoothModel, id: String, page: String, pointer: PointerModel) {
     val mode = page.takeIf { it == "settings" }.orEmpty()
     val detail by rememberUpdatedState(mode)
     var activeMode by remember(id) { mutableStateOf<String?>(null) }
@@ -41,7 +42,7 @@ internal fun WatchBluetooth(model: BluetoothModel, id: String, page: String) {
         },
         stop = {
             activeMode = null
-            model.leave()
+            model.leaveAfter(pointer::release)
         },
     )
     LaunchedEffect(id, mode) {

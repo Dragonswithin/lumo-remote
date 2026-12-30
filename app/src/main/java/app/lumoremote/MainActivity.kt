@@ -4,6 +4,7 @@
  * Web links go to a browser or a separate Cast display. The app picker restores the pending
  * TV ID and consent step. Disabled apps or a changed remote invalidate sharing. An opted-in
  * Lumo TV can use Bluetooth for controls while Cast and LAN setup still require network access.
+ * Leaving the activity releases the TV touchpad before closing its control link.
  * Unavailable dimming leaves Android in control.
  * Feedback is handed to an email app or clipboard only from an explicit preview action.
  */
@@ -225,6 +226,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        remote.pointer.close()
         // The launcher can take focus well before onStop. Invalidate in-flight Home and volume
         // work immediately. An opted-in background service keeps its own monitor ownership.
         RemoteMonitor.detach(this)
@@ -431,7 +433,7 @@ class MainActivity : ComponentActivity() {
         val tv = row?.kind == "tv" && !samsungTv
         val page = route.substringBefore('/').substringBefore('?')
         val connection = if (tv && Build.VERSION.SDK_INT >= 33) {
-            WatchBluetooth(bluetooth, id, page)
+            WatchBluetooth(bluetooth, id, page, remote.pointer)
             bluetooth.state?.takeIf { it.id == id && it.lumo }
         } else null
         val bluetoothAccess = connection?.enabled == true && bluetoothAllowed

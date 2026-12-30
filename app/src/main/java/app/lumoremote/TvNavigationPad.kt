@@ -1,6 +1,6 @@
 /**
- * Fits the directional disc, side keys and volume meter to the space in the TV remote. Flip controls
- * swaps the sides around the disc, never its arrows.
+ * Fits the directional disc or touchpad, side keys and volume meter to the space in the TV remote.
+ * Flip controls swaps the sides around the disc, never its arrows or pointer movement.
  * Drawing uses live control availability on the UI thread without blocking or persisting. The
  * model handles actions and errors. A refresh can remove an open picker and its shortcut.
  */
@@ -59,6 +59,7 @@ internal fun TvNavigationPad(
     route: VolumeRoute,
     heightLimit: Dp?,
     website: TvPageDisplay?,
+    touchpad: PointerModel?,
     home: () -> Unit,
 ) {
     val volumeEnabled = route.volumeKeysEnabled(enabled)
@@ -77,6 +78,10 @@ internal fun TvNavigationPad(
         val navigating = website?.ready ?: enabled
         val flipped = LocalControlsFlipped.current
         val press: (String) -> Unit = if (website != null) website::key else model::key
+        val center = @Composable {
+            if (touchpad == null) DirectionDisc(pad.diameter, navigating, press)
+            else Touchpad(pad.diameter, touchpad)
+        }
         // D-pad left and right must stay physical even under a right-to-left system locale.
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -90,7 +95,7 @@ internal fun TvNavigationPad(
                             AuxiliaryKeys(model, enabled) { open("sleep") }
                         }
                     if (pad.narrow) {
-                        DirectionDisc(pad.diameter, navigating, press)
+                        center()
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -125,7 +130,7 @@ internal fun TvNavigationPad(
                                         .width(pad.inset),
                                     showNumber = !largeText,
                                 )
-                                DirectionDisc(pad.diameter, navigating, press)
+                                center()
                                 if (hasAux && !pad.separateAux)
                                     Column(
                                         Modifier.align(if (flipped) Alignment.CenterStart else Alignment.CenterEnd)
