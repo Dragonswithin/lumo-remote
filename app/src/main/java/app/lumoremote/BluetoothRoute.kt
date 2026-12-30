@@ -1,6 +1,6 @@
 /**
- * Chooses a transport for one foreground, already paired TV. Only a read can cross over after
- * a timeout. A write always has one owner, even if the reply is lost. Workers perform probes
+ * Chooses a transport for one foreground, already paired TV. A write can cross only if the
+ * LAN worker never acquired permission to send it. Workers perform probes
  * and requests outside the channel bookkeeping lock. The caller owns saving the address and
  * closing the route on exit. Errors propagate to the same callers as ordinary LAN errors.
  */
@@ -23,11 +23,12 @@ internal enum class BluetoothStatus {
 
 internal class BluetoothRoute(
     saved: BluetoothAddress?,
-    private val lan: (String, String, JSONObject?, Int) -> DeviceReply,
+    private val lan: (String, String, JSONObject?, LanAttempt) -> DeviceReply,
     private val blocked: () -> BluetoothStatus?,
     private val create: (BluetoothAddress) -> BluetoothConnection,
     private val remember: (BluetoothAddress?) -> Unit,
     private val now: () -> Long,
+    private val active: () -> Boolean = { true },
 ) : AutoCloseable {
     private enum class Way { NEW, WIFI, BLUETOOTH }
 
@@ -42,10 +43,14 @@ internal class BluetoothRoute(
     @Volatile private var radio = BluetoothStatus.CONNECTING
     @Volatile private var nextProbe = 0L
     @Volatile private var lastReply: Long? = null
-    private var channel: BluetoothConnection? = null
-    private var users = 0
+    @Volatile private var trustFailure: SSLException? = null
+    private class Stream(val connection: BluetoothConnection) {
+        var users = 0
+    }
 
-    val enabled get() = address != null && !stopped
+    private var channel: Stream? = null
+
+    val enabled get() = address != null && !stopped && active()
     val viaBluetooth get() = enabled && way == Way.BLUETOOTH
     val status: BluetoothStatus
         get() = when {
@@ -92,7 +97,7 @@ internal class BluetoothRoute(
                 information = BluetoothStatus.READY
             return
         }
-        if (viaBluetooth && now() - (lastReply ?: -KEEP_ALIVE) >= KEEP_ALIVE) {
+        if (viaBluetooth && now() - (lastReply ?: -ControlTime.KEEP_ALIVE) >= ControlTime.KEEP_ALIVE) {
             // Authenticates even a pre-warmed channel. A standby TV need not be playing or awake.
             bluetooth("GET", BLUETOOTH_PATH, null)
         }
@@ -102,7 +107,8 @@ internal class BluetoothRoute(
         val ticket = generation.get()
         offer = null
         try {
-            val reply = lan("GET", BLUETOOTH_PATH, null, PROBE_MS)
+            val attempt = LanAttempt(ControlTime.CONNECT) { !stopped && active() }
+            val reply = attempt.run({ false }) { lan("GET", BLUETOOTH_PATH, null, attempt) }
             if (ticket != generation.get() || stopped) return
             val value = BluetoothOffer.read(reply.data.optJSONObject("ITEM"))
             offer = value
@@ -118,24 +124,27 @@ internal class BluetoothRoute(
         } catch (error: RemoteException) {
             if (ticket != generation.get() || stopped) return
             wifi(if (error.notOffered) BluetoothStatus.UNSUPPORTED else BluetoothStatus.UNAVAILABLE)
-        } catch (error: SSLException) {
-            wifi(BluetoothStatus.UNAVAILABLE)
-            throw error
-        } catch (_: IOException) {
-            if (ticket == generation.get() && !stopped) lostWifi()
+        } catch (error: IOException) {
+            if (ticket == generation.get() && !stopped) lostWifi(error)
         } finally {
-            if (ticket == generation.get()) nextProbe = now() + if (viaBluetooth) 1_000 else 2_000
+            if (ticket == generation.get())
+                nextProbe = now() + if (viaBluetooth) ControlTime.RETRY_WIFI else ControlTime.CHECK_SWITCH
         }
     }
 
     private fun wifi(result: BluetoothStatus) {
+        trustFailure = null
         information = result
         way = Way.WIFI
         // Let an in-flight request finish on its own stream. No future request will join it.
-        synchronized(guard) { if (users == 0) detach() else null }?.close()
+        synchronized(guard) {
+            val idle = channel?.users == 0
+            detach()?.takeIf { idle }
+        }?.close()
     }
 
-    private fun lostWifi() {
+    private fun lostWifi(error: IOException) {
+        if (error is SSLException) trustFailure = error
         information = BluetoothStatus.UNAVAILABLE
         way = Way.BLUETOOTH
     }
@@ -146,18 +155,37 @@ internal class BluetoothRoute(
             if (enabled && way == Way.NEW) inspect()
         }
         checkRunning()
-        if (!enabled) return lan(method, path, body, SmartCastClient.TIMEOUT_MS)
+        if (!enabled) return lan(method, path, body, LanAttempt { !stopped && active() })
         if (!viaBluetooth) {
             val ticket = generation.get()
+            val attempt = LanAttempt { !stopped && active() }
             try {
-                return lan(method, path, body, if (method == "GET") READ_MS else SmartCastClient.TIMEOUT_MS)
+                return attempt.run({
+                    synchronized(probe) {
+                        if (ticket == generation.get() && !stopped && !viaBluetooth) inspect()
+                        !viaBluetooth
+                    }
+                }) { lan(method, path, body, attempt) }
             } catch (error: IOException) {
-                if (error is SSLException || stopped || ticket != generation.get() || !enabled) throw error
-                lostWifi()
-                if (method != "GET") throw error
+                if (stopped || !enabled) throw error
+                if (ticket == generation.get()) lostWifi(error)
+                if (method != "GET" && !attempt.notConnected()) throw error
+                if (ticket != generation.get() && !viaBluetooth) {
+                    synchronized(probe) {
+                        if (way == Way.NEW && enabled) inspect()
+                    }
+                    checkRunning()
+                    // The network changed while establishing the request. A newly confirmed LAN
+                    // may take it once. If the probe also failed, use the saved radio channel.
+                    if (way == Way.WIFI) return lan(method, path, body, LanAttempt { !stopped && active() })
+                }
             }
         }
-        return bluetooth(method, path, body)
+        return try {
+            bluetooth(method, path, body)
+        } catch (error: IOException) {
+            throw trustFailure ?: error
+        }
     }
 
     private fun bluetooth(method: String, path: String, body: JSONObject?): DeviceReply {
@@ -165,39 +193,53 @@ internal class BluetoothRoute(
             disconnect(it)
             throw IOException("Bluetooth is unavailable.")
         }
-        val connection = synchronized(guard) {
+        val stream = synchronized(guard) {
             if (!viaBluetooth) throw IOException("Bluetooth route ended.")
             val target = address ?: throw IOException("Bluetooth is disabled.")
-            val link = channel?.takeUnless { it.closed } ?: create(target).also {
+            val link = channel?.takeUnless { it.connection.closed } ?: Stream(create(target)).also {
                 channel = it
                 radio = BluetoothStatus.CONNECTING
             }
-            users++
+            link.users++
             link
         }
+        val connection = stream.connection
         try {
-            val reply = connection.exchange(method, path, body, CHANNEL_MS)
-            lastReply = now()
-            radio = BluetoothStatus.CONNECTED
+            val reply = connection.exchange(method, path, body, ControlTime.CHANNEL)
+            synchronized(guard) {
+                if (stream === channel) {
+                    lastReply = now()
+                    radio = BluetoothStatus.CONNECTED
+                }
+            }
             return reply
         } catch (error: Exception) {
-            if (error !is RemoteException || error.needsPairing) {
-                radio = if (error is SecurityException) BluetoothStatus.PERMISSION else BluetoothStatus.UNAVAILABLE
-                lastReply = null
+            if (error !is ChannelBusy && (error !is RemoteException || error.needsPairing)) {
+                synchronized(guard) {
+                    if (stream === channel) {
+                        radio = if (error is SecurityException) BluetoothStatus.PERMISSION else BluetoothStatus.UNAVAILABLE
+                        detach()
+                    }
+                }
                 connection.close()
             }
             throw error
         } finally {
             synchronized(guard) {
-                users--
-                if (users == 0 && (!viaBluetooth || channel?.closed == true)) detach() else null
+                stream.users--
+                when {
+                    stream.users != 0 -> null
+                    stream !== channel -> connection
+                    !viaBluetooth || connection.closed -> detach()
+                    else -> null
+                }
             }?.close()
         }
     }
 
     private fun detach(): BluetoothConnection? {
         lastReply = null
-        return channel.also { channel = null }
+        return channel?.connection.also { channel = null }
     }
 
     private fun disconnect(reason: BluetoothStatus) {
@@ -207,7 +249,7 @@ internal class BluetoothRoute(
     }
 
     private fun checkRunning() {
-        if (stopped) throw IOException("Remote closed.")
+        if (stopped || !active()) throw IOException("Remote closed.")
     }
 
     override fun close() {
@@ -215,11 +257,7 @@ internal class BluetoothRoute(
         generation.incrementAndGet()
         disconnect(BluetoothStatus.UNAVAILABLE)
     }
-
-    private companion object {
-        const val PROBE_MS = 700
-        const val READ_MS = 1_000
-        const val CHANNEL_MS = 3_000
-        const val KEEP_ALIVE = 15_000L
-    }
 }
+
+/** A queue deadline expires before the caller owns the stream. The active request may finish. */
+internal class ChannelBusy : java.net.SocketTimeoutException()

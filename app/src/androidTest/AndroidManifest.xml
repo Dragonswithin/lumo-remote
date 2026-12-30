@@ -2,6 +2,15 @@
     <!-- Publish the simulated TV and soundbar on the emulator's virtual LAN. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- The Android Gradle plugin replaces the first instrumentation name with the default runner. -->
+    <!-- Offline emulator check for a website rendered to a private second display. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.TvPageCheck"
+        android:targetPackage="app.lumoremote" />
+    <!-- Android's HTTPS pool against a TLS peer bound only to emulator loopback. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.LanKeyCheck"
+        android:targetPackage="app.lumoremote" />
     <!-- Manual diagnostic only. It runs inside this project's debug app and defaults to read-only. -->
     <instrumentation
         android:name="app.lumoremote.testing.PictureMap"
@@ -17,10 +26,6 @@
     <!-- Synthetic packet exchange with the isolated emulator namespace fixture. -->
     <instrumentation
         android:name="app.lumoremote.testing.CastPathCheck"
-        android:targetPackage="app.lumoremote" />
-    <!-- Offline emulator check for a website rendered to a private second display. -->
-    <instrumentation
-        android:name="app.lumoremote.testing.TvPageCheck"
         android:targetPackage="app.lumoremote" />
     <application>
         <service

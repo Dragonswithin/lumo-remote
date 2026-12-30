@@ -1,11 +1,13 @@
 /**
- * Exercises route selection, handover and command ownership with a simulated clock and
- * in-memory channels. No persistent state, real radio or sleeping. Unexpected requests fail.
+ * Exercises route selection, handover and command ownership with in-memory channels and
+ * bounded worker gates for late connections and replies. No persistent state or real radio.
  */
 package app.lumoremote
 
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLHandshakeException
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -18,11 +20,14 @@ class BluetoothRouteTest {
     private var wifi = true
     private var reachable = true
     private var problem: BluetoothStatus? = null
+    private var visible = true
     private val calls = mutableListOf<String>()
     private val saved = mutableListOf<BluetoothAddress?>()
     private val links = mutableListOf<Link>()
     private var error: Exception? = null
     private var duringKey: (String) -> Unit = {}
+    private var connecting: () -> Unit = {}
+    private var reading: (String, LanAttempt) -> Unit = { _, _ -> }
 
     private fun reply() = DeviceReply(json("ITEM" to item), "pin")
 
@@ -45,20 +50,23 @@ class BluetoothRouteTest {
 
     private fun route(address: BluetoothAddress? = first) = BluetoothRoute(
         address,
-        { method, path, _, timeout ->
+        { method, path, _, attempt ->
             calls += "wifi $method $path"
+            connecting()
             error?.let { throw it }
             if (!wifi) {
-                time += timeout
+                time += ControlTime.CONNECT
                 throw SocketTimeoutException()
             }
-            if (method == "PUT") duringKey("wifi")
+            attempt.connected()
+            if (method == "PUT") duringKey("wifi") else reading(path, attempt)
             reply()
         },
         { problem },
         { Link(it).also(links::add) },
         { saved.add(it) },
         { time },
+        { visible },
     )
 
     private fun BluetoothRoute.key() = exchange("PUT", KEY_COMMAND, json("CODE" to TvKey.POWER_ON.code))
@@ -93,6 +101,46 @@ class BluetoothRouteTest {
         route.enable()
         assertEquals(listOf(first), saved)
         assertEquals(BluetoothStatus.WIFI, route.status)
+    }
+
+    @Test
+    fun leavingInvalidatesBluetoothBeforeTheCloseWorkerRuns() {
+        wifi = false
+        val route = route()
+        route.key()
+        visible = false
+        assertThrows(IOException::class.java) { route.key() }
+        assertFalse(route.viaBluetooth)
+        assertEquals(1, calls.count { it.contains("PUT") })
+        route.close()
+        assertTrue(links.single().closed)
+    }
+
+    @Test
+    fun replacingALinkDuringAnOldReplyKeepsTheNewState() {
+        wifi = false
+        val route = route()
+        duringKey = {
+            duringKey = {}
+            problem = BluetoothStatus.RADIO_OFF
+            route.refresh(false)
+            problem = null
+            route.key()
+            throw IOException()
+        }
+        assertThrows(IOException::class.java) { route.key() }
+        assertTrue(links.first().closed)
+        assertFalse(links.last().closed)
+        assertEquals(BluetoothStatus.CONNECTED, route.status)
+    }
+
+    @Test
+    fun queueTimeoutLeavesTheStreamWithTheCurrentOwner() {
+        wifi = false
+        val route = route()
+        duringKey = { throw ChannelBusy() }
+        assertThrows(ChannelBusy::class.java) { route.key() }
+        assertFalse(links.single().closed)
     }
 
     @Test
@@ -221,7 +269,7 @@ class BluetoothRouteTest {
     }
 
     @Test
-    fun stockTvRefusalAndPinFailureAreNeverTreatedAsATimeout() {
+    fun stockTvRefusalDoesNotEnableBluetooth() {
         for (result in listOf("URI_NOT_FOUND", "AUTH_TOKEN_INVALID")) {
             error = RemoteException("Refused", result)
             val route = route(null)
@@ -230,8 +278,157 @@ class BluetoothRouteTest {
             assertEquals(expected, route.status)
             assertThrows(RemoteException::class.java) { route.key() }
         }
-        error = SSLHandshakeException("Changed pin")
-        assertThrows(SSLHandshakeException::class.java) { route().key() }
         assertTrue(links.isEmpty())
+    }
+
+    @Test
+    fun networkLostCallbackDuringConnectionMovesOnlyAnUnsentCommand() {
+        val route = route()
+        route.refresh(false)
+        connecting = {
+            connecting = {}
+            wifi = false
+            route.networkChanged()
+        }
+        route.key()
+        assertEquals("bt PUT $KEY_COMMAND", calls.last())
+        assertEquals(1, calls.count { it.startsWith("bt PUT") })
+    }
+
+    @Test
+    fun foregroundEndsDuringConnectSoNeitherTransportSendsTheKey() {
+        val route = route()
+        route.refresh(false)
+        connecting = { visible = false }
+        duringKey = { fail("Key sent after exit") }
+        assertThrows(IOException::class.java) { route.key() }
+        assertTrue(links.isEmpty())
+    }
+
+    @Test
+    fun newAddressCannotReuseARetiringLink() {
+        val route = route()
+        wifi = false
+        val changed = first.copy(psm = 207)
+        duringKey = {
+            duringKey = {}
+            wifi = true
+            item = changed.item()
+            route.networkChanged()
+            route.refresh(false)
+            wifi = false
+            route.networkChanged()
+            route.key()
+            assertFalse(links.first().closed)
+        }
+        route.key()
+        assertTrue(links.first().closed)
+        assertEquals(listOf(first, changed), links.map { it.remote })
+    }
+
+    @Test
+    fun absoluteProbeDeadlineClosesAConnectedButUnresponsiveRequest() {
+        val attempt = LanAttempt(150)
+        val abort = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        try {
+            assertThrows(SocketTimeoutException::class.java) {
+                attempt.run({ true }) {
+                    attempt.onTimeout { abort.countDown() }
+                    attempt.connected()
+                    gate.await(4, TimeUnit.SECONDS)
+                    reply()
+                }
+            }
+            assertTrue(abort.await(2, TimeUnit.SECONDS))
+        } finally {
+            gate.countDown()
+        }
+    }
+
+    @Test
+    fun firstKeyAfterUnannouncedWifiLossCrossesBeforeAnyBodyWasSent() {
+        val route = route()
+        route.refresh(false)
+        val applied = mutableListOf<String>()
+        duringKey = { applied.add(it) }
+        wifi = false
+        route.key()
+        assertEquals(listOf("bt"), applied)
+        assertTrue(time <= 700)
+    }
+
+    @Test
+    fun wrongWifiCertificateUsesIndependentPinnedChannelOrReportsOriginalWarning() {
+        val route = route()
+        route.refresh(false)
+        error = SSLHandshakeException("Different device")
+        route.key()
+        assertEquals("bt PUT $KEY_COMMAND", calls.last())
+        reachable = false
+        assertSame(error, assertThrows(SSLHandshakeException::class.java) { route().key() })
+    }
+
+    @Test
+    fun slowReadKeepsTheNormalBudgetWhenTheProbeAnswers() {
+        val route = route()
+        route.refresh(false)
+        val probe = CountDownLatch(1)
+        reading = { path, attempt ->
+            if (path == BLUETOOTH_PATH) probe.countDown()
+            else {
+                assertEquals(SmartCastClient.TIMEOUT_MS, attempt.readMs)
+                assertTrue(probe.await(4, TimeUnit.SECONDS))
+            }
+        }
+        route.exchange("GET", "/slow", null)
+        assertEquals(BluetoothStatus.WIFI, route.status)
+        assertTrue(links.isEmpty())
+        assertEquals(2, calls.count { it.endsWith(BLUETOOTH_PATH) })
+    }
+
+    @Test
+    fun failedParallelProbeRescuesALostRead() {
+        val route = route()
+        route.refresh(false)
+        val gate = CountDownLatch(1)
+        reading = { path, _ ->
+            if (path == BLUETOOTH_PATH) throw SocketTimeoutException()
+            gate.await(4, TimeUnit.SECONDS)
+        }
+        try {
+            route.exchange("GET", "/slow", null)
+            assertEquals("bt GET /slow", calls.last())
+        } finally {
+            gate.countDown()
+        }
+    }
+
+    @Test
+    fun lateConnectCannotAcquireTheWriteAfterFailover() {
+        val attempt = LanAttempt()
+        val gate = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val writes = mutableListOf<String>()
+        try {
+            assertThrows(SocketTimeoutException::class.java) {
+                attempt.run({ error("No parallel probe before connect") }) {
+                    try {
+                        // A platform connect may ignore interruption and finish after the deadline.
+                        runCatching { gate.await(4, TimeUnit.SECONDS) }
+                        attempt.connected()
+                        writes.add("wifi")
+                        reply()
+                    } finally {
+                        finished.countDown()
+                    }
+                }
+            }
+        } finally {
+            gate.countDown()
+        }
+        assertTrue(finished.await(3, TimeUnit.SECONDS))
+        assertTrue(attempt.notConnected())
+        assertTrue(writes.isEmpty())
     }
 }

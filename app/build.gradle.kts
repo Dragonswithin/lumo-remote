@@ -80,6 +80,8 @@ android {
     sourceSets.getByName("androidTest").assets.directories.add("../docs/reference")
     defaultConfig {
         applicationId = "app.lumoremote"
+        // Match the first manifest entry so AGP cannot replace an unrelated manual check.
+        testInstrumentationRunner = "app.lumoremote.testing.TvPageCheck"
         // Android 10 added the Wi-Fi request that joins a TV's or soundbar's setup network.
         minSdk = 29
         targetSdk = 37
