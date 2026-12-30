@@ -103,7 +103,6 @@ class CodePairingTest {
             "BLOCKED" to R.string.code_ended,
             "CHALLENGE_INCORRECT" to R.string.code_ended,
             "MAX_CHALLENGES_EXCEEDED" to R.string.code_ended,
-            "BUSY" to R.string.code_busy,
             "TOO_MANY_PAIRED_DEVICES" to R.string.code_full,
         )
         for ((result, text) in texts) assertEquals(result, text, refusal(listOf(result)))

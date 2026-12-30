@@ -119,10 +119,10 @@ works until the first normal request with the new one.
 | Another QR code | Keep scanning. | “That isn’t a Lumo TV code.” |
 | Later version | Stop. | “Update Lumo Remote to use this code.” |
 | Different certificate | Stop before sending a request. | “This isn’t the TV that showed the code.” |
-| Expired, closed or used code, or an old photo | `BLOCKED` | “This code no longer works. Show a new one on the TV.” |
+| Expired, closed or used code, or an old photo | `BLOCKED` | “This code no longer works. If the TV is asking about another phone, choose Don’t Allow. Then show a new code.” |
 | Wrong proof | `CHALLENGE_INCORRECT` and the link ends. The third ends the code (`MAX_CHALLENGES_EXCEEDED`). No waiting time: 128 bits cannot be guessed. | The same |
 | Someone else photographs the code and is faster | The TV asks, but your phone shows no number. Choose Don’t Allow. | One of the next two |
-| Second phone while the TV asks | `BUSY` | “The TV is busy with another phone.” |
+| Second phone while the TV asks | `BLOCKED`, because the code is used up. The question stays open. | As for a used code |
 | No link for 15 s: another phone holds the TV’s one link, Bluetooth is off again, or the TV is too far away. The phone cannot tell which. | Keep trying, then stop. | “Lumo can’t reach the TV. Show a new code and try again.” |
 | A paired phone connects during setup | `BUSY`, and the link ends. Its key stays valid. The phone does not reconnect by itself for 30 s, but a key press may. | As for a lost link |
 | Link lost before the proof | The code stays valid. Reconnect once. | “Connecting to your TV…” |

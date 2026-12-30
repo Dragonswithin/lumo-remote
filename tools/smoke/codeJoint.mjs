@@ -56,7 +56,7 @@ async function toCamera() {
   await scrollTo(texts.code_scan);
 }
 
-const ends = ['ended', 'unreachable', 'busy', 'lost', 'denied', 'full', 'other_tv', 'newer', 'camera_failed']
+const ends = ['ended', 'unreachable', 'lost', 'denied', 'full', 'other_tv', 'newer', 'camera_failed']
   .map(name => texts['code_' + name]);
 
 const orders = {

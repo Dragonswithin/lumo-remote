@@ -15,9 +15,8 @@
     <string name="code_other">That isn’t a Lumo TV code.</string>
     <string name="code_newer">Update Lumo Remote to use this code.</string>
     <string name="code_other_tv">This isn’t the TV that showed the code.</string>
-    <string name="code_ended">This code no longer works. Show a new one on the TV.</string>
+    <string name="code_ended">This code no longer works. If the TV is asking about another phone, choose Don’t Allow. Then show a new code.</string>
     <string name="code_unreachable">Lumo can’t reach the TV. Show a new code and try again.</string>
-    <string name="code_busy">The TV is busy with another phone.</string>
     <string name="code_lost">Connection lost. Show a new code.</string>
     <string name="code_denied">The TV didn’t allow this phone.</string>
     <string name="code_full">Remove a device on the TV first.</string>

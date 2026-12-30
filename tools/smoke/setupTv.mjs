@@ -99,8 +99,7 @@ export class SetupRules {
   }
 
   prove(link, {DEVICE_ID: id, DEVICE_NAME: name, PROOF: proof}) {
-    if (this.asking()) return refuse('BUSY');
-    const code = this.live();
+    const code = this.live(); // Null also while the TV asks, because the first proof used the code up.
     if (!code) return refuse('BLOCKED');
     if (![id, name].every(value => typeof value === 'string' && value)) return refuse('INVALID_PARAMETER');
     const bound = bind(link.exported, id, name);

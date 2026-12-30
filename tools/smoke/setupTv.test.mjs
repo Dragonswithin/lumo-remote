@@ -66,7 +66,8 @@ test('a code works once, for its time, and ends after three wrong proofs', () =>
   let [value, clock] = rules();
   const phone = link(1);
   value.request(phone, undefined, prove(phone));
-  assert.equal(result(value.request(link(2), undefined, prove(link(2)))), 'BUSY');
+  assert.equal(result(value.request(link(2), undefined, prove(link(2)))), 'BLOCKED');
+  assert.equal(result(value.request(phone, undefined, say('WAIT'))), 'ASKING'); // The question stays open.
   value.dropped(phone);
   assert.equal(result(value.request(phone, undefined, prove(phone))), 'BLOCKED');
   [value, clock] = rules();

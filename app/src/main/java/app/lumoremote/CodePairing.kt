@@ -192,10 +192,10 @@ internal class CodePairing(
     private fun refused(refusal: RemoteException): Nothing = unavailable(
         Guidance(
             when (refusal.result) {
-                "BUSY" -> R.string.code_busy
                 "PAIRING_DENIED" -> R.string.code_denied
                 "TOO_MANY_PAIRED_DEVICES" -> R.string.code_full
-                // Also CHALLENGE_INCORRECT and MAX_CHALLENGES_EXCEEDED. Only a new code helps.
+                // BLOCKED, also while the TV asks about another phone, CHALLENGE_INCORRECT and
+                // MAX_CHALLENGES_EXCEEDED. Only a new code helps.
                 else -> R.string.code_ended
             }
         )

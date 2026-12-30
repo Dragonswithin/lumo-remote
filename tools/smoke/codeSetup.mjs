@@ -132,11 +132,10 @@ try {
     rules.showCode(secret);
     rules.question = {link: {}, number: '0000', until: Date.now() + 60000, answer: null};
     rules.code = null;
-    await attempt(texts.code_busy);
-    rules.close();
-    seen = [];
     await attempt(texts.code_ended);
     assert.deepEqual(seen, ['PROVE:BLOCKED']);
+    assert(rules.asking());
+    rules.close();
   });
   await step('no link for 15 s', async () => {
     rules.showCode(secret);
