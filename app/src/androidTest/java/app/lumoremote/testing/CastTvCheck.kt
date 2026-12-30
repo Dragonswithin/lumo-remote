@@ -38,6 +38,8 @@ class CastTvCheck : Instrumentation() {
     private val owner by lazy { File(targetContext.cacheDir, "cast-tv.owner") }
     private var stage = "setup"
     private var launching = false
+    private var mode = CastVideo.FULL_60
+    private var variant = "live"
     private val metrics = StringBuilder()
 
     override fun onCreate(arguments: Bundle?) {
@@ -86,10 +88,14 @@ class CastTvCheck : Instrumentation() {
         })
         if (rehearsal) {
             check(!args.containsKey("host") && !cleanup)
+            variant = checkNotNull(args.getString("variant"))
+            check(variant in setOf("directed", "broadcast", "fallback", "load"))
             CastAudioCheck().use { audio ->
                 audio.start()
                 val fixture = CastReceiverCheck(targetContext, audio, CastVideo.FULL_60)
-                val result = fixture.rehearse { host, identity -> connect(host, identity, false) }
+                val result = fixture.rehearse(variant == "broadcast", variant == "fallback") { host, identity ->
+                    connect(host, identity, false)
+                }
                 metrics.append(" local receiver $result")
             }
         } else {
@@ -106,8 +112,18 @@ class CastTvCheck : Instrumentation() {
         if (cancel.exists() || cleanup) return
         val relay = checkNotNull(feedback)
         stage = "cue timing"
-        metrics.append(" ").append(relay.cues())
+        metrics.append(" ").append(relay.cues(mode))
+        stage = "missing feedback recovery"
+        check(relay.resumed)
+        stage = "missing calibration or cue"
         check(relay.verified)
+        if (variant == "load") {
+            stage = "missing or mistimed load cues"
+            check(relay.synchronizedUnderLoad)
+        } else if (mode == CastVideo.FULL_60) {
+            stage = "missing return to full rate"
+            check(relay.returnedToFullRate)
+        }
         stage = "done"
     }
 
@@ -123,13 +139,24 @@ class CastTvCheck : Instrumentation() {
                 control.recover()
             } else try {
                 stage = "launch"
-                val destination = control.session.start(true, CastVideo.FULL_60) {
-                    check(!cancel.exists() && control.idle)
+                val destination = control.session.start(true, CastVideo.FULL_60, control::remember) { idle ->
+                    stage = "receiver busy"
+                    check(idle)
+                    stage = "launch"
+                    check(!cancel.exists())
                     launching = true
                 }
-                stage = "offer"
-                check(destination.video == CastVideo.FULL_60 && owner.exists())
+                mode = destination.video
+                metrics.append("negotiated=").append(if (mode == CastVideo.HD) "720p30 " else "1080p60 ")
+                stage = "missing ownership record"
+                check(owner.exists())
+                if (variant != "live") {
+                    stage = "unexpected video format"
+                    check(mode == if (variant == "fallback") CastVideo.HD else CastVideo.FULL_60)
+                }
+                stage = "missing audio track"
                 val audio = checkNotNull(destination.soundReceiver)
+                stage = "media relay"
                 channel.limit(48_000)
                 val relay = CastTvFeedback(
                     network, address, destination.port, destination.receiver, audio,
@@ -145,11 +172,11 @@ class CastTvCheck : Instrumentation() {
                     play(media, control.session, socket, input)
                 }
             } finally {
-                channel.limit(4500)
-                socket.soTimeout = 3500
-                if (owner.exists()) {
+                if (control.launched) {
                     val lastStage = stage
-                    stage = "Stop"
+                    stage = "Stop confirmation"
+                    channel.limit(4500)
+                    runCatching { socket.soTimeout = 3500 }
                     control.stop()
                     stage = lastStage
                 }
@@ -160,15 +187,32 @@ class CastTvCheck : Instrumentation() {
 
     private inner class Control(private val input: DataInputStream, private val output: DataOutputStream) {
         private var sender = ""
-        private var mirror: String? = null
-        private var directedStatus = false
-        var idle = false
+        private var launchRequest = -1
+        var launched = false
             private set
         val session = CastSession(::write, ::read)
 
+        // CastSession validated the receiver, destination, request ID and unique mirror before
+        // this callback. The live session is stoppable even if the crash-recovery write fails.
+        fun remember(id: String) {
+            launched = true
+            stage = "saving ownership"
+            val host = checkNotNull(address.hostAddress)
+            owner.writeText("$host\n$id")
+            stage = "offer answer"
+        }
+
         private fun write(message: CastMessage) {
-            sender = message.source
-            if (message.namespace != "webrtc") return message.write(output)
+            if (message.namespace != "webrtc") {
+                if (message.namespace == "receiver" && launching && !launched) {
+                    val command = JSONObject(message.payload.decodeToString())
+                    if (command.string("type") == "LAUNCH") {
+                        sender = message.source
+                        launchRequest = command.getInt("requestId")
+                    }
+                }
+                return message.write(output)
+            }
             // Request optional receiver timing reports on the diagnostic offer only.
             val body = JSONObject(message.payload.decodeToString())
             for (track in body.getJSONObject("offer").rows("supportedStreams")) {
@@ -180,62 +224,26 @@ class CastTvCheck : Instrumentation() {
 
         private fun read(): CastMessage {
             val message = CastMessage.read(input)
-            if (message.source != PLATFORM_RECEIVER || message.namespace != "receiver" || message.binary) return message
-            val data = JSONObject(message.payload.decodeToString())
-            if (data.optString("type") == "LAUNCH_ERROR" && message.destination == sender &&
-                data.optInt("requestId") == 2) launching = false
-            if (data.optString("type") != "RECEIVER_STATUS") return message
-            val apps = data.getJSONObject("status").rows("applications")
-            val id = apps.singleOrNull { it.string("appId") == CAST_MIRROR }?.string("sessionId")
-            if (message.destination == sender) {
-                when (data.optInt("requestId")) {
-                    1 -> {
-                        directedStatus = true
-                        idle = apps.all { it.string("appId") in setOf(CAST_BACKDROP, "EurekaIdleScreen") }
-                        mirror = id
-                    }
-                    2 -> if (launching && !id.isNullOrBlank()) {
-                        check(id.length <= 256 && id.none(Char::isISOControl))
-                        val host = checkNotNull(address.hostAddress)
-                        owner.writeText("$host\n$id")
-                        launching = false
-                    }
-                    4 -> if (owner.exists() && id != owned()) check(owner.delete())
-                }
+            if (launching && !launched && message.source == PLATFORM_RECEIVER && message.namespace == "receiver" &&
+                !message.binary && (message.destination == sender || message.destination == "*")
+            ) {
+                val data = JSONObject(message.payload.decodeToString())
+                if (data.string("type") == "LAUNCH_ERROR" && data.opt("requestId") == launchRequest) launching = false
             }
             return message
         }
 
-        private fun owned(): String {
-            val lines = owner.readLines()
-            check(lines.size == 2 && lines[0] == address.hostAddress)
-            return lines[1]
-        }
-
         fun stop() {
             session.stop()
-            awaitStop()
+            launching = false
+            if (owner.exists()) check(owner.delete())
         }
 
         fun recover() {
-            val id = owned()
-            session.mirrorRunning()
-            check(directedStatus)
-            if (mirror != id) {
-                check(owner.delete())
-                return
-            }
-            val stop = json("type" to "STOP", "requestId" to 4, "sessionId" to id)
-            CastMessage(sender, PLATFORM_RECEIVER, "receiver", stop.toString().toByteArray()).write(output)
-            awaitStop()
-        }
-
-        private fun awaitStop() {
-            repeat(32) {
-                if (!owner.exists()) return
-                session.handle(read())
-            }
-            check(!owner.exists())
+            val lines = owner.readLines()
+            check(lines.size == 2 && lines[0] == address.hostAddress)
+            session.recoverStop(lines[1])
+            check(owner.delete())
         }
     }
 

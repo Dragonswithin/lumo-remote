@@ -134,8 +134,16 @@ Protected players, embedded frames and cross-origin media without permission to 
 
 ### Numbered Cast clip
 
-Run `tools/smoke/cast-tv --rehearse` for the isolated Android 17 test. The test APK hosts a
+Run `tools/smoke/cast-tv --rehearse` for three isolated Android 17 checks. The test APK hosts a
 synthetic receiver with its own short-lived test certificate. The app’s trust roots stay unchanged.
+The receiver replies directly to the sender, then broadcasts replies to `*` in a second session.
+In a third session it declines Full HD and accepts the 720p retry. All three require a Stop and
+a separate status query. The 720p session reports the reduced format and tests cues at that size.
+
+`tools/smoke/cast-tv --rehearse-load` confines one offline run and three competing workers to ten
+logical CPUs. It checks that feedback resumes and at least seven cue pairs after second three are
+present, all within 80 ms. The sender can remain at a lower picture rate during this check.
+
 The separately authorized TV operator can use `tools/smoke/cast-tv TV_IPV4` for one idle receiver.
 That command accepts one private IPv4 address, limits outbound traffic to that destination and
 requires the production TLS and signed Cast challenge checks. It tests mirroring directly.
@@ -162,11 +170,20 @@ limit to 30 and back. The actual picture rate depends on the emulator and receiv
   twice, inserting a 4,800-tick RTP gap before the second copy’s tone. `measuredShiftMs` must be
   100. The calibration never reaches the TV or changes the original cue results.
 
-The command supervises cancellation separately from its caller. It asks the receiver to stop only
-the session it launched, checks the reply, then measures the synthetic stream in memory.
+The app and the check match a launch reply to a fresh request ID on the authenticated connection,
+whether the reply is directed or broadcast. They keep the accepted session ID in memory. After
+Stop they send a fresh `GET_STATUS` to check that the original session has gone. A replacement
+session is left alone. Only the diagnostic saves a temporary recovery record in the disposable
+emulator. Failure to write that record still leaves the live connection able to send Stop.
+
+The command supervises cancellation separately from its caller and measures the synthetic stream in memory.
 If the sender dies, cleanup checks the saved session ID before attempting Stop. Loss of power,
 loss of connectivity or a missing launch reply can prevent confirmation. Check `stopped=yes`.
 The emulator and its temporary files are removed when the command exits.
+
+The first authorized real receiver check passed authentication, launch and video negotiation.
+It ended before the clip started and did not confirm Stop. An offline broadcast launch reply
+reproduced the failure. This result establishes neither the negotiated size nor real TV playback.
 
 ### Physical receiver test
 

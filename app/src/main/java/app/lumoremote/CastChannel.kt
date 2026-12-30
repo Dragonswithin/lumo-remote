@@ -53,20 +53,31 @@ internal class CastChannel(
         withSound: Boolean = true,
         ready: (CastMedia) -> Unit,
     ) {
-        withSession(active, Guidance(R.string.cast_declined)) { session, tls, input ->
+        // Once LAUNCH goes out, cancellation must still allow its reply and the Stop status
+        // through. The socket timeout and watchdog bound both waits on this worker.
+        var awaitingLaunch = false
+        var stopping = false
+        val connected = { awaitingLaunch || stopping || active() }
+        withSession(connected, Guidance(R.string.cast_declined)) { session, tls, input ->
             try {
                 limit(18000)
-                val destination = session.start(withSound, video) {
+                val destination = session.start(withSound, video, onLaunched = {
+                    awaitingLaunch = false
+                    check(active())
+                }) {
                     check(active())
                     authorize()
                     check(active())
+                    awaitingLaunch = true
                 }
                 if (!active()) return@withSession
                 limit(5000)
                 ready(CastMedia(network, address, session.stream, session.sound, destination, encoderName))
                 watch(tls, input, session, active)
             } finally {
-                limit(1000)
+                stopping = true
+                limit(2500)
+                runCatching { tls.soTimeout = 2000 }
                 runCatching { session.stop() }
             }
         }

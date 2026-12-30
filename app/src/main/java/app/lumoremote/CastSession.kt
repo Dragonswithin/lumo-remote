@@ -1,7 +1,8 @@
 /**
  * Reads receiver status, opens the idle wallpaper or negotiates mirroring on an authenticated channel.
  * The channel worker supplies bounded reads. No website, pairing data or saved state. A rejected
- * Full HD offer can retry at 720p in the same session. Unexpected replies or replacement stop it.
+ * Full HD offer can retry at 720p in the same session. Only a correlated launch grants ownership.
+ * Stop checks a fresh receiver status. Unexpected replies or replacement end the session.
  */
 package app.lumoremote
 
@@ -59,13 +60,15 @@ internal class CastSession(
     val stream = CastStream()
     val sound = CastStream(audio = true)
     private val sender = "sender-" + UUID.randomUUID()
+    // A receiver may broadcast its replies. Avoid another sender's simultaneous LAUNCH or status.
+    private var requestId = SecureRandom().nextInt(Int.MAX_VALUE - 100) + 10
     private var transport = ""
     private var session = ""
 
-    private fun status(): JSONObject {
-        connect(PLATFORM_RECEIVER)
-        send("receiver", json("type" to "GET_STATUS", "requestId" to 1))
-        return receiverReply(1)
+    private fun status(request: Int = 1, open: Boolean = true): JSONObject {
+        if (open) connect(PLATFORM_RECEIVER)
+        send("receiver", json("type" to "GET_STATUS", "requestId" to request))
+        return receiverReply(request)
     }
 
     private fun receiverReply(request: Int): JSONObject {
@@ -98,15 +101,19 @@ internal class CastSession(
     fun start(
         withSound: Boolean = true,
         video: CastVideo = CastVideo.HD,
-        beforeLaunch: () -> Unit,
+        onLaunched: (String) -> Unit = {},
+        beforeLaunch: (idle: Boolean) -> Unit,
     ): CastDestination {
         // Never take ownership of someone else's mirror or stop it on our way out.
-        if (mirrorRunning()) unavailable(Guidance(R.string.issue_device_busy))
-        beforeLaunch()
-        send("receiver", json("type" to "LAUNCH", "requestId" to 2, "appId" to CAST_MIRROR))
-        val launched = receiverReply(2)
+        val apps = status().applications()
+        if (apps.any { it.string("appId") == CAST_MIRROR }) unavailable(Guidance(R.string.issue_device_busy))
+        beforeLaunch(apps.all { it.string("appId") in setOf(CAST_BACKDROP, "EurekaIdleScreen") })
+        val request = requestId++
+        send("receiver", json("type" to "LAUNCH", "requestId" to request, "appId" to CAST_MIRROR))
+        val launched = receiverReply(request)
         val app = requireNotNull(launched.mirror())
         session = app.route("sessionId")
+        onLaunched(session)
         transport = app.route("transportId")
         connect(transport)
         val first = offer(video, withSound, 3)
@@ -153,7 +160,20 @@ internal class CastSession(
         if (session.isEmpty()) return
         val owned = session
         session = ""
+        // The old transport may send CLOSE while the platform still owes us a status.
+        transport = ""
         stopSession(owned)
+        // A reply to STOP (directed or broadcast) can precede teardown. Only a new
+        // GET_STATUS about this session proves that it is no longer on the receiver.
+        val current = status(requestId++, open = false).mirror()
+        check(current?.route("sessionId") != owned)
+    }
+
+    /** On a new authenticated connection recover only the exact mirror previously launched here. */
+    fun recoverStop(owned: String) {
+        if (status(requestId++).mirror()?.route("sessionId") != owned) return
+        session = owned
+        stop()
     }
 
     private fun stopSession(owned: String) {
@@ -201,9 +221,24 @@ internal class CastSession(
         return data
     }
 
-    private fun JSONObject.mirror() =
-        getJSONObject("status").rows("applications").firstOrNull { it.string("appId") == CAST_MIRROR }
+    private fun JSONObject.applications(): List<JSONObject> {
+        val state = getJSONObject("status")
+        if (!state.has("applications")) return emptyList()
+        val apps = state.getJSONArray("applications")
+        return List(apps.length()) { index ->
+            apps.getJSONObject(index).also { require((it.opt("appId") as? String)?.isNotBlank() == true) }
+        }
+    }
+
+    private fun JSONObject.mirror(): JSONObject? {
+        val mirrors = applications().filter { it.string("appId") == CAST_MIRROR }
+        require(mirrors.size <= 1)
+        return mirrors.singleOrNull()
+    }
 
     private fun JSONObject.route(field: String) =
-        getString(field).also { require(it.length in 1..128 && it != "*" && it != PLATFORM_RECEIVER) }
+        requireNotNull(opt(field) as? String).also {
+            require(it.isNotBlank() && it.length <= 128 && it.none(Char::isISOControl))
+            require(it != "*" && it != PLATFORM_RECEIVER)
+        }
 }

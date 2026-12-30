@@ -1,6 +1,6 @@
 /**
- * Exercises one authenticated Cast control exchange, identity matching and bounded framing on
- * the JVM. No network, storage or real receiver. JUnit reports routing or protocol regressions.
+ * Exercises authenticated Cast control exchanges, launch ownership, Stop confirmation and bounded
+ * framing on the JVM. No network, storage or real receiver. JUnit reports routing or protocol regressions.
  */
 package app.lumoremote
 
@@ -20,18 +20,18 @@ class CastSessionTest {
     private val sent = mutableListOf<CastMessage>()
     private var active = ""
     private val commands get() = sent.map { it.jsonBody().getString("type") }
+    private val requestId get() = sent.last().jsonBody().getInt("requestId")
 
     private fun wallpaperSession(current: JSONObject? = null, launch: JSONObject? = null) =
         CastSession({ sent.add(it) }) {
-            val request = sent.last().jsonBody().getInt("requestId")
-            val app = when (request) {
-                1 -> current
-                2 -> launch ?: json("appId" to "CC1AD845", "sessionId" to "empty")
-                4 -> null
+            val app = when (commands.last()) {
+                "GET_STATUS" -> current
+                "LAUNCH" -> launch ?: json("appId" to "CC1AD845", "sessionId" to "empty")
+                "STOP" -> null
                 else -> error("Unexpected request")
             }
             val state = if (app == null) JSONObject() else json("applications" to JSONArray().put(app))
-            event("receiver", json("type" to "RECEIVER_STATUS", "requestId" to request, "status" to state))
+            event("receiver", json("type" to "RECEIVER_STATUS", "requestId" to requestId, "status" to state))
         }
 
     @Test
@@ -132,7 +132,151 @@ class CastSessionTest {
         session.stop()
         session.stop()
         assertEquals(1, commands.count { it == "STOP" })
-        assertEquals("ours", sent.last().jsonBody().string("sessionId"))
+        assertEquals("ours", sent[commands.indexOf("STOP")].jsonBody().string("sessionId"))
+    }
+
+    @Test
+    fun onlyTheCorrelatedLaunchReplyCanEstablishOwnership() {
+        for (broadcast in listOf(false, true)) {
+            active = ""
+            sent.clear()
+            val owners = mutableListOf<String>()
+            val foreign = JSONArray().put(mirror("theirs"))
+            val ours = JSONArray().put(mirror("ours"))
+            var replies = 0
+            val session = session(launchStatus = { request ->
+                assertNotEquals(2, request)
+                when (replies++) {
+                    0 -> status(2, foreign, destination = "*")
+                    1 -> status(request, foreign, destination = "another-sender")
+                    2 -> status(request, foreign, source = "another-receiver")
+                    else -> status(request, ours, if (broadcast) "*" else sent.first().source)
+                }
+            })
+            session.start(onLaunched = {
+                assertEquals(listOf("CONNECT", "GET_STATUS", "LAUNCH"), commands)
+                owners.add(it)
+            }) {}
+            assertEquals(listOf("ours"), owners)
+            session.stop()
+            assertEquals("ours", sent[commands.indexOf("STOP")].jsonBody().string("sessionId"))
+        }
+    }
+
+    @Test
+    fun anAmbiguousLaunchOrInvalidSessionIdDoesNotAcquireAnySession() {
+        val invalid = listOf(
+            JSONArray(),
+            JSONArray().put(mirror("another").put("appId", "foreign")),
+            JSONArray().put(json("appId" to CAST_MIRROR, "transportId" to "transport")),
+            JSONArray().put(mirror("ours")).put(mirror("another")),
+            JSONArray().put(mirror("ours")).put("malformed"),
+            JSONArray().put(mirror(42)),
+            JSONArray().put(mirror(" ")),
+            JSONArray().put(mirror("unsafe\nname")),
+            JSONArray().put(mirror("*")),
+            JSONArray().put(mirror(PLATFORM_RECEIVER)),
+            JSONArray().put(mirror("a".repeat(129))),
+        )
+        for (apps in invalid) {
+            active = ""
+            sent.clear()
+            val session = session(launchStatus = { status(it, apps, destination = "*") })
+            assertThrows(RuntimeException::class.java) {
+                session.start(onLaunched = { fail("Acquired a session from $apps") }) {}
+            }
+            session.stop()
+            assertEquals(listOf("CONNECT", "GET_STATUS", "LAUNCH"), commands)
+        }
+    }
+
+    @Test
+    fun anOwnershipCallbackFailureStillAllowsStopBeforeSendingAnyOffer() {
+        val session = session()
+        val failure = IllegalStateException("Failed to retain ownership")
+        assertSame(failure, assertThrows(IllegalStateException::class.java) {
+            session.start(onLaunched = {
+                assertEquals("ours", it)
+                throw failure
+            }) {}
+        })
+        session.stop()
+        assertEquals(listOf("CONNECT", "GET_STATUS", "LAUNCH", "STOP", "GET_STATUS"), commands)
+        assertEquals("ours", sent[commands.indexOf("STOP")].jsonBody().string("sessionId"))
+    }
+
+    @Test
+    fun confirmedStopRequiresFreshStatusAndLeavesAReplacementAlone() {
+        checkStop(JSONArray(), confirmed = true, broadcast = false)
+        checkStop(JSONArray().put(mirror("replacement")), confirmed = true, broadcast = true)
+    }
+
+    @Test
+    fun anIdleStopReplyCannotHideTheOriginalSessionOrMalformedConfirmation() {
+        checkStop(JSONArray().put(mirror("ours")), confirmed = false, broadcast = true)
+        checkStop(JSONArray().put(mirror("replacement")).put(mirror("ours")), confirmed = false, broadcast = false)
+        checkStop(JSONArray().put("malformed"), confirmed = false, broadcast = false)
+        checkStop("malformed", confirmed = false, broadcast = true)
+    }
+
+    private fun checkStop(apps: Any, confirmed: Boolean, broadcast: Boolean) {
+        active = ""
+        sent.clear()
+        var replies = 0
+        val session = session(stopStatus = { request ->
+            when (replies++) {
+                0 -> status(4, JSONArray(), destination = "*")
+                1 -> event("tp.connection", json("type" to "CLOSE"), source = "transport")
+                2 -> status(request, JSONArray(), destination = "another-sender")
+                else -> status(request, apps, if (broadcast) "*" else sent.first().source)
+            }
+        })
+        session.start {}
+        if (confirmed) session.stop()
+        else assertThrows(RuntimeException::class.java) { session.stop() }
+        session.stop()
+        assertEquals(4, replies)
+        assertEquals(listOf("CONNECT", "GET_STATUS", "LAUNCH", "CONNECT", "OFFER", "STOP", "GET_STATUS"), commands)
+        val stop = sent[5].jsonBody()
+        assertEquals("ours", stop.string("sessionId"))
+        assertEquals(4, stop.getInt("requestId"))
+        assertTrue(sent.takeLast(2).all { it.namespace == "receiver" && it.destination == PLATFORM_RECEIVER })
+        val previous = sent.dropLast(1).mapNotNull { it.jsonBody().opt("requestId") }
+        assertFalse(requestId in previous)
+    }
+
+    @Test
+    fun recoveryStopsOnlyTheSavedMirrorAndConfirmsOnTheNewConnection() {
+        for (current in listOf("", "replacement", "ours")) {
+            active = current
+            sent.clear()
+            val session = session(stopStatus = { status(it, JSONArray(), destination = "*") })
+            session.recoverStop("ours")
+            session.stop()
+            if (current == "ours") {
+                assertEquals(listOf("CONNECT", "GET_STATUS", "STOP", "GET_STATUS"), commands)
+                assertEquals("ours", sent[2].jsonBody().string("sessionId"))
+                assertNotEquals(sent[1].jsonBody().getInt("requestId"), requestId)
+            } else assertEquals(listOf("CONNECT", "GET_STATUS"), commands)
+        }
+    }
+
+    @Test
+    fun theCallerCanRestrictLaunchToIdleScreens() {
+        for (app in listOf(CAST_BACKDROP, "EurekaIdleScreen", "another")) {
+            sent.clear()
+            val session = CastSession({ sent.add(it) }) {
+                status(requestId, JSONArray().put(json("appId" to app)))
+            }
+            val cancelled = IllegalStateException("Do not launch")
+            assertSame(cancelled, assertThrows(IllegalStateException::class.java) {
+                session.start { idle ->
+                    assertEquals(app != "another", idle)
+                    throw cancelled
+                }
+            })
+            assertEquals(listOf("CONNECT", "GET_STATUS"), commands)
+        }
     }
 
     @Test
@@ -233,7 +377,7 @@ class CastSessionTest {
     @Test
     fun statusCheckNeverLaunchesAfterAnUnexpectedReply() {
         val session = CastSession({ sent.add(it) }) {
-            event("receiver", json("type" to "INVALID_REQUEST", "requestId" to 1))
+            event("receiver", json("type" to "INVALID_REQUEST", "requestId" to requestId))
         }
         assertThrows(IllegalArgumentException::class.java) { session.mirrorRunning() }
         session.stop()
@@ -271,12 +415,19 @@ class CastSessionTest {
         }
     }
 
-    private fun session(wrong: String = "") = CastSession({ sent.add(it) }) {
+    private fun session(
+        wrong: String = "",
+        launchStatus: ((Int) -> CastMessage)? = null,
+        stopStatus: ((Int) -> CastMessage)? = null,
+    ) = CastSession({ sent.add(it) }) {
         when (commands.last()) {
-            "GET_STATUS" -> status(1)
+            "GET_STATUS" -> {
+                if ("STOP" !in commands) status(requestId)
+                else stopStatus?.invoke(requestId) ?: status(requestId, JSONArray())
+            }
             "LAUNCH" -> {
                 active = "ours"
-                status(2)
+                launchStatus?.invoke(requestId) ?: status(requestId)
             }
             "OFFER" -> {
                 val request = sent.last().jsonBody().getInt("seqNum")
@@ -308,19 +459,27 @@ class CastSessionTest {
         }
     }
 
-    private fun status(request: Int): CastMessage {
-        val apps = JSONArray()
-        if (active.isNotEmpty()) {
-            apps.put(json("appId" to CAST_MIRROR, "sessionId" to active, "transportId" to "transport"))
-        }
-        return event(
-            "receiver",
-            json("type" to "RECEIVER_STATUS", "requestId" to request, "status" to json("applications" to apps)),
-        )
-    }
+    private fun mirror(session: Any) =
+        json("appId" to CAST_MIRROR, "sessionId" to session, "transportId" to "transport")
 
-    private fun event(namespace: String, json: JSONObject, source: String = PLATFORM_RECEIVER) =
-        CastMessage(source, sent.first().source, namespace, json.toString().toByteArray())
+    private fun status(
+        request: Int,
+        apps: Any = if (active.isEmpty()) JSONArray() else JSONArray().put(mirror(active)),
+        destination: String = sent.first().source,
+        source: String = PLATFORM_RECEIVER,
+    ) = event(
+        "receiver",
+        json("type" to "RECEIVER_STATUS", "requestId" to request, "status" to json("applications" to apps)),
+        source,
+        destination,
+    )
+
+    private fun event(
+        namespace: String,
+        json: JSONObject,
+        source: String = PLATFORM_RECEIVER,
+        destination: String = sent.first().source,
+    ) = CastMessage(source, destination, namespace, json.toString().toByteArray())
 
     private fun read(input: ByteArray) = CastMessage.read(DataInputStream(input.inputStream()))
 

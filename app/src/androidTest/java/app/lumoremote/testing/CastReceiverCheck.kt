@@ -1,10 +1,9 @@
 /**
  * Runs a synthetic Cast receiver on an isolated Android emulator. The instrumentation worker
  * verifies the offered video form and both RTP clocks, and decrypts the tracks while workers run the sender.
- * A test can delay confirmations, drop video feedback or deliver a late reply after Stop. For a directed
- * rehearsal two workers handle control and media while the caller runs its sender. Keys and sockets
- * last only for the test.
- * Timeouts, mismatched sessions and bad frames fail it.
+ * A test can delay confirmations, drop video feedback or deliver a late reply after Stop. Two rehearsal
+ * workers handle control and media, including broadcast replies and a rejected first offer. Keys and
+ * sockets last only for the test. Missing status after Stop, timeouts and bad frames fail it.
  */
 package app.lumoremote.testing
 
@@ -61,10 +60,14 @@ internal class CastReceiverCheck(
     private var withheld: DatagramPacket? = null
 
     /** Use the same challenge and offer checks as the decoder tests, with a caller-owned sender. */
-    fun rehearse(send: (InetAddress, CastTrust) -> Unit): String {
+    fun rehearse(
+        broadcast: Boolean = false,
+        fallback: Boolean = false,
+        send: (InetAddress, CastTrust) -> Unit,
+    ): String {
         check(Build.HARDWARE in setOf("ranchu", "goldfish"))
         check(audio != null && form == CastVideo.FULL_60)
-        val rehearsal = Rehearsal()
+        val rehearsal = Rehearsal(broadcast, fallback)
         try {
             return server().use { listener ->
                 listener.soTimeout = 8000
@@ -89,7 +92,7 @@ internal class CastReceiverCheck(
         }
     }
 
-    private class Rehearsal {
+    private class Rehearsal(val broadcast: Boolean, val fallback: Boolean) {
         val deadline = SystemClock.elapsedRealtime() + 47_000L
         var audio = 0
         private var pictures = 0
@@ -114,7 +117,8 @@ internal class CastReceiverCheck(
 
         fun report(): String {
             check(pictures > 0 && audio > 0) { "Missing Cast media, $pictures pictures and $audio audio frames" }
-            return "1080p60 offer, $pictures H.264 pictures ($keyFrames key frames) in " +
+            val offer = if (fallback) "1080p60 declined, 720p30 retry accepted" else "1080p60 offer accepted"
+            return "$offer, $pictures H.264 pictures ($keyFrames key frames) in " +
                 "${(lastPts - firstPts) / 1000} ms, $audio stereo Opus frames, Stop confirmed"
         }
     }
@@ -217,6 +221,24 @@ internal class CastReceiverCheck(
         return context.serverSocketFactory.createServerSocket()
     }
 
+    private class Offer(command: JSONObject, form: CastVideo) {
+        val sequence = command.getInt("seqNum")
+        private val streams = command.getJSONObject("offer").rows("supportedStreams")
+        val video = streams.single { it.string("type") == "video_source" }
+        val sound = streams.single { it.string("type") == "audio_source" }
+
+        init {
+            check(sound.string("codecName") == "opus" && sound.getInt("channels") == 2)
+            check(sound.string("timeBase") == "1/48000" && sound.getInt("rtpPayloadType") == 96)
+            val size = video.rows("resolutions").single()
+            check(
+                video.string("codecName") == "h264" && video.string("timeBase") == "1/90000" &&
+                    size.getInt("width") == form.width && size.getInt("height") == form.height &&
+                    video.string("maxFrameRate") == form.fps.toString() && video.getInt("maxBitRate") == form.rate
+            ) { "Expected a ${form.width}x${form.height} H.264 offer at ${form.fps} fps, ${form.rate} bits/s" }
+        }
+    }
+
     private fun exchange(
         peer: Socket,
         consume: (ByteArray, Boolean, Long) -> Boolean,
@@ -227,49 +249,87 @@ internal class CastReceiverCheck(
         identity.reply(CastMessage.read(input)).write(output)
         val first = CastMessage.read(input)
         val sender = first.source
+        val broadcast = rehearsal?.broadcast ?: (form == CastVideo.FULL_60)
         fun body(event: CastMessage) = JSONObject(event.payload.decodeToString())
         fun expect(type: String): JSONObject {
             val event = CastMessage.read(input)
             val data = body(event)
             check(event.source == sender && data.string("type") == type) { "Expected $type" }
-            if (rehearsal != null) {
-                val destination = if (type == "CONNECT" || type == "OFFER") "fixture" else PLATFORM_RECEIVER
-                check(event.destination == destination) { "Wrong rehearsal destination for $type" }
-            }
+            val destination = if (type == "CONNECT" || type == "OFFER") "fixture" else PLATFORM_RECEIVER
+            check(event.destination == destination) { "Wrong destination for $type" }
+            if (type == "OFFER") check(event.namespace == "webrtc")
             return data
         }
-        fun reply(namespace: String, data: JSONObject, source: String = PLATFORM_RECEIVER) {
-            CastMessage(source, sender, namespace, data.toString().toByteArray()).write(output)
+        fun reply(namespace: String, data: JSONObject, source: String = PLATFORM_RECEIVER, target: String = sender) {
+            CastMessage(source, target, namespace, data.toString().toByteArray()).write(output)
         }
         val apps = JSONArray()
-        fun status(command: JSONObject) = reply(
+        fun status(command: JSONObject, wildcard: Boolean = broadcast) = reply(
             "receiver",
             json(
                 "type" to "RECEIVER_STATUS",
                 "requestId" to command.getInt("requestId"),
                 "status" to json("applications" to apps),
             ),
+            target = if (wildcard) "*" else sender,
         )
         check(body(first).string("type") == "CONNECT")
-        if (rehearsal != null) check(first.destination == PLATFORM_RECEIVER)
-        status(expect("GET_STATUS"))
+        check(first.destination == PLATFORM_RECEIVER)
+        val initial = expect("GET_STATUS")
+        status(initial, wildcard = false)
         val launch = expect("LAUNCH")
         check(launch.string("appId") == CAST_MIRROR)
         apps.put(json("appId" to CAST_MIRROR, "sessionId" to "fixture", "transportId" to "fixture"))
         status(launch)
         expect("CONNECT")
-        val offer = expect("OFFER")
-        val streams = offer.getJSONObject("offer").rows("supportedStreams")
-        val video = streams.single { it.string("type") == "video_source" }
-        val sound = streams.single { it.string("type") == "audio_source" }
-        check(sound.string("codecName") == "opus" && sound.getInt("channels") == 2)
-        check(sound.string("timeBase") == "1/48000" && sound.getInt("rtpPayloadType") == 96)
-        val size = video.rows("resolutions").single()
-        check(
-            video.string("codecName") == "h264" && video.string("timeBase") == "1/90000" &&
-                size.getInt("width") == form.width && size.getInt("height") == form.height &&
-                video.string("maxFrameRate") == form.fps.toString() && video.getInt("maxBitRate") == form.rate
-        ) { "Expected a ${form.width}x${form.height} H.264 offer at ${form.fps} fps, ${form.rate} bits/s" }
+        val firstOffer = Offer(expect("OFFER"), form)
+        val offer = if (rehearsal?.fallback == true) {
+            reply(
+                "webrtc",
+                json("type" to "ANSWER", "seqNum" to firstOffer.sequence, "result" to "error"),
+                "fixture",
+            )
+            // No new LAUNCH or CONNECT. The next offer must use the same sender and transport.
+            Offer(expect("OFFER"), CastVideo.HD).also { check(it.sequence != firstOffer.sequence) }
+        } else firstOffer
+        val video = offer.video
+        val sound = offer.sound
+
+        fun confirmStop() {
+            var stopped = false
+            var reconnected = false
+            repeat(48) {
+                if (rehearsal != null) peer.soTimeout = minOf(7000L, rehearsal.remaining()).toInt()
+                val event = CastMessage.read(input)
+                check(event.source == sender && event.destination == PLATFORM_RECEIVER)
+                val command = body(event)
+                val type = command.string("type")
+                when {
+                    event.namespace == "tp.heartbeat" && type == "PING" ->
+                        reply("tp.heartbeat", json("type" to "PONG"))
+                    !stopped -> {
+                        check(event.namespace == "receiver" && type == "STOP" &&
+                            command.getInt("requestId") == 4 && command.string("sessionId") == "fixture") {
+                            "Expected Stop for the test session"
+                        }
+                        apps.remove(0)
+                        status(command)
+                        stopped = true
+                    }
+                    !reconnected && event.namespace == "tp.connection" && type == "CONNECT" -> reconnected = true
+                    else -> {
+                        check(event.namespace == "receiver" && type == "GET_STATUS") { "Expected status after Stop" }
+                        val id = command.getInt("requestId")
+                        check(id != 4 && id != initial.getInt("requestId") && id != launch.getInt("requestId")) {
+                            "Expected a fresh request after Stop"
+                        }
+                        status(command)
+                        return
+                    }
+                }
+            }
+            error("Missing Stop or follow-up status request")
+        }
         val receivers = JSONArray().put(517)
         val indexes = JSONArray().put(video.getInt("index"))
         if (audio != null) {
@@ -285,30 +345,14 @@ internal class CastReceiverCheck(
             )
             reply(
                 "webrtc",
-                json("type" to "ANSWER", "seqNum" to offer.getInt("seqNum"), "result" to "ok", "answer" to answer),
+                json("type" to "ANSWER", "seqNum" to offer.sequence, "result" to "ok", "answer" to answer),
                 "fixture",
             )
             if (rehearsal != null) {
                 // Stop must be answered even when media has stopped arriving and the sender is still waiting.
                 val media = executor.submit { receive(socket, video, sound, consume, rehearsal) {} }
                 try {
-                    while (true) {
-                        peer.soTimeout = minOf(7000L, rehearsal.remaining()).toInt()
-                        val event = CastMessage.read(input)
-                        check(event.source == sender && event.destination == PLATFORM_RECEIVER)
-                        val command = body(event)
-                        if (event.namespace == "tp.heartbeat" && command.string("type") == "PING") {
-                            reply("tp.heartbeat", json("type" to "PONG"))
-                            continue
-                        }
-                        check(event.namespace == "receiver" && command.string("type") == "STOP" &&
-                            command.getInt("requestId") == 4 && command.string("sessionId") == "fixture") {
-                            "Expected Stop for the rehearsal session"
-                        }
-                        apps.remove(0)
-                        status(command)
-                        break
-                    }
+                    confirmStop()
                 } finally {
                     running.set(false)
                     media.get(rehearsal.remaining(), TimeUnit.MILLISECONDS)
@@ -326,11 +370,7 @@ internal class CastReceiverCheck(
                 }
             }
             running.set(false)
-            var command = body(CastMessage.read(input))
-            while (command.string("type") == "PING") command = body(CastMessage.read(input))
-            check(command.string("type") == "STOP" && command.string("sessionId") == "fixture") {
-                "Expected Stop for the test session"
-            }
+            confirmStop()
             onStop?.invoke {
                 val late = checkNotNull(withheld) { "No withheld video feedback" }
                 check(!dropVideoFeedback()) { "Feedback is still disabled" }

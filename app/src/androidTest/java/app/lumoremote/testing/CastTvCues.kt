@@ -81,7 +81,10 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
     private var decoded = 0
     private var decoderDifference = 0L
     private var calibrationUs: Long? = null
-    private var roundTrip = false
+    var roundTrip = false
+        private set
+    var synchronizedUnderLoad = false
+        private set
     private var fallbackHd = false
     var verified = false
         private set
@@ -219,21 +222,25 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
             audio.samples.clear()
         }
         val pairs = mutableListOf<String>()
+        val settled = mutableListOf<Long>()
         val available = flashes.toMutableList()
         for (tone in tones) {
             val flash = available.minByOrNull { abs(tone - it) } ?: break
             if (abs(tone - flash) > 1_000_000L) continue
             available.remove(flash)
+            if (tone >= 3_000_000) settled += abs(tone - flash)
             val a = audioTime(((tone * 48 + 500) / 1000).toInt())
             val v = videoTime(((flash * 90 + 500) / 1000).toInt())
             val played = if (a != null && v != null) "$a/$v/${a - v}" else "absent"
             val delta = String.format(Locale.ROOT, "%+.1f", (tone - flash) / 1000.0)
             pairs += "${tone / 1000}/${flash / 1000}/$delta:$played"
         }
-        verified = status == "complete" && calibrationUs == 100_000L && !fallbackHd && pairs.isNotEmpty() && roundTrip
+        verified = status == "complete" && calibrationUs == 100_000L && !fallbackHd && pairs.isNotEmpty()
+        synchronizedUnderLoad = settled.size >= 7 && settled.all { it <= 80_000L }
         return "encoderSequenceMs=$sequence returnedTo60=$roundTrip fallbackHd=$fallbackHd " +
             "maxDecoderClockErrorMs=${decoderDifference / 1000} measuredShiftMs=${calibrationUs?.div(1000)} " +
             "cueDecode=$status decodedV=$decoded missingV=$lost tones=${tones.size} flashes=${flashes.size} " +
+            "after3s=${settled.size} outside80ms=${settled.count { it > 80_000L }} " +
             "pairs=${pairs.size} firstAudible20msPacket/flash/audioMinusVideoMs PTS:PLAYED_OUT " +
             pairs.joinToString(" ").ifEmpty { "absent" }
     }

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""TV-session only. Run one 40-second Cast check, or --rehearse entirely on loopback.
+"""TV-session only. Run one 40-second Cast check with a private TV address.
+
+--rehearse runs directed, broadcast and fallback checks on loopback in one boot.
+--rehearse-load runs one loopback check with three competing CPU workers.
 
 The CLI owns a pipe's only writer. A separate project_step supervisor survives its
 death, cancels instrumentation, checks the stop result, then destroys the AVD.
@@ -23,6 +26,11 @@ PACKAGE = "app.lumoremote"
 CHECK = PACKAGE + ".test/" + PACKAGE + ".testing.CastTvCheck"
 SERIAL = "emulator-5584"
 IMAGE = "system-images;android-37.0;google_apis_ps16k;x86_64"
+REHEARSALS = {"--rehearse": ("directed", "broadcast", "fallback"), "--rehearse-load": ("load",)}
+CPU_WORK = """import math,time
+end=time.monotonic()+43
+while time.monotonic()<end: sum(math.sqrt(n) for n in range(6000))
+"""
 BUILD = ["./gradlew", "--offline", "--no-daemon", "--max-workers=5",
          "-Pkotlin.compiler.execution.strategy=in-process", "assembleDebug", "assembleDebugAndroidTest"]
 
@@ -102,7 +110,7 @@ def supervise(target):
         with subprocess.Popen(["unshare", "-Urnm", *private_command("isolate", target)]) as child:
             bridge = None
             try:
-                if target != "--rehearse":
+                if target not in REHEARSALS:
                     limit = time.monotonic() + 15
                     while not (scratch / "filtered").exists():
                         if child.poll() is not None or time.monotonic() > limit or cancelled():
@@ -111,7 +119,7 @@ def supervise(target):
                     bridge = subprocess.Popen(["pasta", "-f", "-4", "--config-net", "--no-map-gw", "-D", "none",
                                                "-t", "none", "-u", "none", "-T", "none", "-U", "none", str(child.pid)],
                                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-                return child.wait(timeout=410)
+                return child.wait(timeout=410 + 95 * len(REHEARSALS.get(target, ())))
             finally:
                 for process in (child, bridge):
                     if process is not None and process.poll() is None:
@@ -137,7 +145,7 @@ def isolated_run(target):
     for path in ("/dev/bus/usb", "/sys/bus/usb"):
         command(["mount", "-t", "tmpfs", "tmpfs", path])
     command(["ip", "link", "set", "lo", "up"])
-    allow = "" if target == "--rehearse" else f"""
+    allow = "" if target in REHEARSALS else f"""
         ip daddr {target} tcp dport 8009 accept
         ip daddr {target} udp dport 1024-65535 accept"""
     command(["nft", "-f", "-"], data=f"""
@@ -155,7 +163,7 @@ table inet cast {{
 }}
 """)
     (scratch / "filtered").touch()
-    if target != "--rehearse":
+    if target not in REHEARSALS:
         for _ in range(100):
             if cancelled():
                 return 1
@@ -238,8 +246,15 @@ def safe_field(key, value):
                          r"|(?<!\d)[@/]|[@/](?![+-]?\d)|(?<!\d):|:(?!-?\d|absent)", value)
 
 
-def instrument(target, cleanup=False):
-    args = ["-e", "rehearsal", "yes"] if target == "--rehearse" else ["-e", "host", target]
+def instrument(target, cleanup=False, variant=None):
+    if target in REHEARSALS:
+        if cleanup or variant not in REHEARSALS[target]:
+            raise ValueError()
+        args = ["-e", "rehearsal", "yes", "-e", "variant", variant]
+    else:
+        if variant is not None:
+            raise ValueError()
+        args = ["-e", "host", target]
     if cleanup:
         args.extend(["-e", "cleanup", "yes"])
     cmd = [SDK / "platform-tools/adb", "-s", SERIAL, "shell", "am", "instrument", "-w", *args, CHECK]
@@ -275,28 +290,67 @@ def instrument(target, cleanup=False):
     return passed, fields.get("stopped") == "yes"
 
 
+def rehearse(target):
+    workers = []
+    try:
+        passed = True
+        for variant in REHEARSALS[target]:
+            if cancelled():
+                return 1
+            report("Running the offline " + variant + " rehearsal.")
+            if variant == "load":
+                for _ in range(3):
+                    workers.append(subprocess.Popen([sys.executable, "-I", "-B", "-c", CPU_WORK],
+                                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL))
+            success, stopped = instrument(target, variant=variant)
+            if not stopped:
+                report("The offline receiver did not confirm Stop.")
+                return 1
+            passed = passed and success
+        if any(worker.poll() not in (None, 0) for worker in workers):
+            report("CPU worker failed.")
+            return 1
+        return 0 if passed and not cancelled() else 1
+    finally:
+        for worker in workers:
+            if worker.poll() is None:
+                worker.kill()
+        for worker in workers:
+            worker.wait(timeout=2)
+
+
 def emulate(target):
     global SDK
     scratch = Path(os.environ["TMPDIR"])
     SDK = scratch / "sdk"
     report("Preparing a private Android 17 emulator.")
     try:
+        if target == "--rehearse-load":
+            # The emulator and its competing workers inherit the same ten logical CPUs.
+            cpus = sorted(os.sched_getaffinity(0))[:10]
+            if len(cpus) != 10:
+                report("The load rehearsal requires ten available logical CPUs.")
+                return 1
+            os.sched_setaffinity(0, cpus)
         boot(scratch)
     except Exception as error:
         failure("Emulator setup", error)
         return 1
     if cancelled():
         return 1
-    report("Running the offline rehearsal." if target == "--rehearse" else "Running the authorized TV check.")
+    if target in REHEARSALS:
+        try:
+            return rehearse(target)
+        except Exception as error:
+            failure("Offline rehearsal", error)
+            return 1
+    report("Running the authorized TV check.")
     try:
         passed, stopped = instrument(target)
         if stopped:
             return 0 if passed and not cancelled() else 1
     except Exception as error:
         failure("Instrumentation", error)
-    if target == "--rehearse":
-        report("The offline receiver did not confirm Stop.")
-        return 1
     report("No confirmed stop. Checking only the saved session once.")
     try:
         if not instrument(target, cleanup=True)[1]:
@@ -308,13 +362,13 @@ def emulate(target):
 
 def main():
     target = sys.argv[1] if len(sys.argv) == 2 else ""
-    if target != "--rehearse":
+    if target not in REHEARSALS:
         try:
             address = ipaddress.IPv4Address(target)
             if not any(address in ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
                 raise ValueError()
         except ValueError:
-            report("Usage: tools/smoke/cast-tv <private IPv4> | --rehearse")
+            report("Usage: tools/smoke/cast-tv <private IPv4> | --rehearse | --rehearse-load")
             return 2
     reader, writer = os.pipe()
 

@@ -132,7 +132,9 @@ internal class CastTvFeedback(
     @Volatile private var restored = -1L
     /** A video checkpoint advanced after verified feedback on both sides of the withholding interval. */
     val resumed: Boolean get() = restored >= 0
-    val verified: Boolean get() = resumed && clip.verified
+    val verified get() = clip.verified
+    val returnedToFullRate get() = clip.roundTrip
+    val synchronizedUnderLoad get() = clip.synchronizedUnderLoad
     @Volatile private var failure: Exception? = null
     private val worker = thread(isDaemon = true, name = "CastTvFeedback") {
         try {
