@@ -3,7 +3,8 @@
  * for actual work. A failed connection backs off only the affected device and blocks further reads
  * in that pass. Manual commands bypass this transport. Deadlines and failures stay in memory.
  * InputRecovery runs first so it sees the TV's power before Home acts, and hears about every failed
- * TV exchange, because it outlives the session.
+ * TV exchange, because it outlives the session. A link change retires the pass. On Bluetooth
+ * only opted-in phone volume buttons remain active.
  */
 package app.lumoremote
 
@@ -21,6 +22,7 @@ internal class MonitorSession(
     private val home: (DeviceTransport, () -> Boolean) -> Long,
     private val recovery: InputRecovery,
     private val clock: () -> Long,
+    private val viaBluetooth: () -> Boolean = { false },
 ) {
     private companion object {
         const val FAST = 1_500L
@@ -42,17 +44,26 @@ internal class MonitorSession(
         }
     }
 
-    private val tv = Peer(if (plan.input || plan.sync) FAST else if (plan.home || plan.lastInput) HOME else KEYS)
+    private val bluetooth = target?.bluetooth ?: viaBluetooth()
+    private val tv = Peer(
+        when {
+            bluetooth -> KEYS
+            plan.input || plan.sync -> FAST
+            plan.home || plan.lastInput -> HOME
+            else -> KEYS
+        }
+    )
     private val bar = Peer(FAST)
     private var keysAt = if (plan.volumeKeys) 0L else Long.MAX_VALUE
-    private var syncAt = if (plan.sync) 0L else Long.MAX_VALUE
-    private var homeAt = if (plan.input || plan.home) 0L else Long.MAX_VALUE
-    private var recoverAt = if (plan.lastInput) 0L else Long.MAX_VALUE
+    private var syncAt = if (!bluetooth && plan.sync) 0L else Long.MAX_VALUE
+    private var homeAt = if (!bluetooth && (plan.input || plan.home)) 0L else Long.MAX_VALUE
+    private var recoverAt = if (!bluetooth && plan.lastInput) 0L else Long.MAX_VALUE
 
     /** A stopped session never rearms itself. Only the caller can start another session. */
     fun poll(owned: () -> Boolean, show: (PhoneVolumeTarget?) -> Unit): Long? {
-        val active = { owned() && store.revision == revision }
+        val active = { owned() && store.revision == revision && viaBluetooth() == bluetooth }
         if (!plan.active || !active()) return null
+        if (bluetooth && !plan.volumeKeys) return HOME
         val start = clock()
         val checkKeys = start >= keysAt
         val sync = start >= maxOf(syncAt, bar.retryAt)
@@ -91,7 +102,7 @@ internal class MonitorSession(
         if (sync) syncAt = now + FAST
         if (checkHome) homeAt = now + maxOf(homeDelay, if (plan.input) FAST else HOME)
         if (checkRecovery) recoverAt = now + recoveryDelay
-        if (plan.lastInput && tv.failed) recovery.lost()
+        if (!bluetooth && plan.lastInput && tv.failed) recovery.lost()
         tv.finish(now)
         bar.finish(now)
         val due = minOf(keysAt, maxOf(syncAt, bar.retryAt), homeAt, recoverAt)

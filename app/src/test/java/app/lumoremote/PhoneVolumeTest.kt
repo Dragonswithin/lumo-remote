@@ -17,6 +17,7 @@ class PhoneVolumeTest {
     private var afterWrite: () -> Unit = {}
     private var duringInputs: () -> Unit = {}
     private var audioOffline = false
+    private var bluetooth = false
 
     private fun add(kind: String, name: String): String = store.update {
         remember(it, kind, json("host" to name, "model" to "Panel", "pin" to "test", "auth" to "fixture"))
@@ -54,7 +55,7 @@ class PhoneVolumeTest {
             }
         }
         DeviceReply(json("ITEMS" to JSONArray().put(item)), "test")
-    }, VolumeControls())
+    }, VolumeControls(), { bluetooth && it.host == "first" })
 
     private fun group() = store.update {
         setGroupVisible(it, true)
@@ -64,6 +65,39 @@ class PhoneVolumeTest {
     private fun active() = volume.target()?.takeIf(volume::showingApp)
 
     private fun eligible() = publicDevices(store.snapshot()).monitorPlan(false, true, true).volumeKeys
+
+    @Test
+    fun bluetoothUsesOnlyTheTvAndRestoresTheExactWifiRoute() {
+        val tv = add("tv", "first")
+        val bar = add("soundbar", "speaker")
+        for (route in listOf(
+            VolumeRoute(VolumeOutput.SOUNDBAR, bar),
+            VolumeRoute(VolumeOutput.BOTH, bar, sync = true, share = 40),
+        )) {
+            writes.clear()
+            store.update {
+                selectDevice(it, tv)
+                saveVolumeRoute(it, tv, route)
+            }
+            val wifi = checkNotNull(active())
+            assertEquals(route, wifi.route)
+            bluetooth = true
+            assertNotNull(volume.press(wifi, "up") { true }.soundbarError)
+            assertTrue(writes.isEmpty())
+            val current = checkNotNull(active())
+            assertNull(current.bar)
+            assertNull(current.barPairing)
+            assertEquals(VolumeRoute(share = route.share), current.route)
+            for (action in listOf("up", "down", "mute")) volume.press(current, action) { true }
+            assertEquals(listOf("first", "first", "first"), writes)
+            assertEquals(route, publicDevices(store.snapshot()).activeTv?.volume)
+            bluetooth = false
+            assertTrue(runCatching { volume.press(current, "down") { true } }.isFailure)
+            assertEquals(wifi, active())
+            volume.press(wifi, "down") { true }
+            assertEquals("speaker", writes.last())
+        }
+    }
 
     @Test
     fun everyTvUsesItsOwnInputListIncludingWhenItsPortsAreRenamed() {

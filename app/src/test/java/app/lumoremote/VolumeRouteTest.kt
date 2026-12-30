@@ -112,6 +112,14 @@ class VolumeRouteTest {
         assertEquals(listOf("bar1"), press(both, true))
         speakers = "Off"
         assertEquals(listOf("bar1"), press(both))
+        for (saved in listOf(VolumeRoute(), soundbar, both, both.copy(sync = true))) {
+            assertEquals(listOf("tv1"), press(saved.forControl(viaBluetooth = true)))
+            assertSame(saved, saved.forControl(viaBluetooth = false))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            press(soundbar.forControl(viaBluetooth = true), standby = true)
+        }
+        assertTrue(sent.isEmpty())
         offline = true
         speakers = "On"
         assertTrue(press(soundbar).isEmpty())

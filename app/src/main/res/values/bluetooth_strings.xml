@@ -1,3 +1,4 @@
 <resources>
+    <string name="bluetooth_limitations">Casting, large pictures and soundbar settings need Wi-Fi.</string>
     <string name="bluetooth_save_failed">Lumo couldn’t save this setting.</string>
 </resources>

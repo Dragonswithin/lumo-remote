@@ -5,11 +5,12 @@
  * Lumo Hub supplies its own foreground label independently of the SmartCast catalog. DeviceStore
  * persists state. Groups use the exact approved membership. PowerLinks switches the devices linked to
  * a Power button and turns on those chosen for when Lumo opens. Selecting a source leaves per-port
- * settings alone. A monitor session checks the saved route and runs Home through a cancellable transport. Power, restart and input changes here
- * tell LastInput, which may return the TV to its last input. The monitor's InputRecovery keeps its
- * tracking across sessions. A Samsung TV's keys, typing and power go to [SamsungRemote] and its
- * apps to [SamsungApps]. None of the SmartCast paths here accept one. Firmware and validation
- * errors propagate.
+ * settings alone. Bluetooth controls the TV directly, suspending Cast, linked actions and soundbar
+ * routing. A monitor session checks the route and runs Home through a cancellable transport.
+ * Power, restart and input changes tell LastInput, which may return the TV to its last input.
+ * The monitor's InputRecovery keeps its tracking across sessions. A Samsung TV's keys, typing and
+ * power go to [SamsungRemote] and its apps to [SamsungApps]. None of the SmartCast paths here
+ * accept one. Firmware and validation errors propagate.
  */
 package app.lumoremote
 
@@ -34,7 +35,6 @@ internal class RemoteBackend(context: Context) {
 
     private val net = DeviceNetwork(context)
     private val store = DeviceStore(context, ::devicesChanged)
-
     val bluetooth = BluetoothControl(context, store, net).also { net.bluetooth = it }
 
     private val samsung = SamsungRemote({ net.samsung(it) }, net::deviceName, store::saveSamsungToken)
@@ -57,9 +57,9 @@ internal class RemoteBackend(context: Context) {
     fun requestSamsungPower(target: String, wanted: DevicePower, linkFailed: (PairedDevice, Exception) -> Unit) {
         val s = selection(target)
         val tv = s.row("tv")
-        links.replace(tv.id)
+        val owns = links.replace(tv.id)
         switchSamsung(tv, wanted)
-        links.follow(s.partners(tv.id), wanted, linkFailed)
+        links.follow(s.partners(tv.id), wanted, { owns() && canLink(tv) }, linkFailed)
     }
 
     /** Power on is a wake-up packet to the TV's hardware address. Power off is a key on the channel. */
@@ -117,12 +117,13 @@ internal class RemoteBackend(context: Context) {
     private val lastInput = LastInput(store, tvApps, RemoteMonitor.lifetime)
     private val recovery = InputRecovery(store, SystemClock::elapsedRealtime)
     private val power = PowerCommands(net, standby, lastInput, screens)
-    private val links = PowerLinks(::stillPaired, ::linkedReading, ::switchLinked)
+    private val links = PowerLinks(::canLink, ::linkedReading, ::switchLinked)
 
     // A Samsung TV can renew its token at any time, so only the address identifies the pairing.
-    private fun stillPaired(device: PairedDevice) = store.snapshot().rows("devices").map(PairedDevice::read).any {
-        it.id == device.id && it.endpoint.copy(auth = null) == device.endpoint.copy(auth = null)
-    }
+    private fun canLink(device: PairedDevice) =
+        !net.viaBluetooth(device.endpoint) && store.snapshot().rows("devices").map(PairedDevice::read).any {
+            it.id == device.id && it.endpoint.copy(auth = null) == device.endpoint.copy(auth = null)
+        }
 
     private fun linkedReading(device: PairedDevice): PowerReading {
         if (device.maker != DeviceMaker.SAMSUNG) return power.read(device)
@@ -158,11 +159,14 @@ internal class RemoteBackend(context: Context) {
         private val paired = state.rows("devices").map(PairedDevice::read)
         val targetGroup = state.groupTarget()
         val members = paired.filter { it.id == selected || targetGroup?.members?.contains(it.id) == true }
+        val controlTv = members.singleOrNull { it.kind == "tv" && it.maker == DeviceMaker.VIZIO }
+        fun bluetooth() = controlTv?.let { net.viaBluetooth(it.endpoint) } == true
+
         val route =
             state
                 .rows("devices")
                 .find { it.string("kind") == "tv" && it.string("id") == selected }
-                ?.let { volumeRoute(state, it) }
+                ?.let { volumeRoute(state, it).forControl(bluetooth()) }
         val volumeBar = route?.activeBarId?.let { id -> paired.find { it.id == id && it.kind == "soundbar" } }
 
         fun partners(id: String): List<PairedDevice> {
@@ -171,11 +175,12 @@ internal class RemoteBackend(context: Context) {
         }
 
         fun preview(barId: String): SyncPreview {
+            requireWifi(tv)
             val soundbar =
                 paired.find { it.id == barId && it.kind == "soundbar" }
                     ?: unavailable(Guidance(R.string.issue_select_soundbar))
             tv.requirePower()
-            return syncPreview(tv, soundbar.connect(net))
+            return syncPreview(tv, soundbar.connect(net.whileActive { !bluetooth() }))
         }
 
         fun row(kind: String) =
@@ -241,14 +246,26 @@ internal class RemoteBackend(context: Context) {
             settings.device(offer.tvId, WifiDevice.TV).optInToGoogle(offer, active)
         }
 
+    private fun requireWifi(tv: Device) {
+        requireInput(!net.viaBluetooth(tv.peer)) { Guidance(R.string.bluetooth_limitations) }
+    }
+
+    /** Reading the receiver ID can itself trigger fallback. Recheck just before LAN discovery. */
+    private fun castChannel(tv: Device, receiver: CastReceiver): CastChannel {
+        requireWifi(tv)
+        return net.castChannel(receiver)
+    }
+
     fun checkCastReceiver(target: String, active: () -> Boolean): Boolean {
         val tv = settings.device(target, WifiDevice.TV)
+        requireWifi(tv)
         tv.requirePower()
         val receiver = CastReceiver(tv.peer.host, tv.googleCastId())
         check(active())
-        val channel = net.castChannel(receiver)
+        val channel = castChannel(tv, receiver)
         check(active())
         requireInput(tv.googleCastId() == receiver.id) { Guidance(R.string.issue_remote_changed) }
+        requireWifi(tv)
         return channel.checkReceiver(active)
     }
 
@@ -347,21 +364,25 @@ internal class RemoteBackend(context: Context) {
     fun openWallpaper(target: String, inputId: String): Boolean =
         manualLaunch(target) { before, choice ->
             val tv = before.tv
+            requireWifi(tv)
             val receiver = CastReceiver(tv.peer.host, tv.googleCastId())
-            net.castChannel(receiver).wallpaper {
+            castChannel(tv, receiver).wallpaper {
                 val current = checkedLaunch(target)
                 requireInput(
                     current.members == before.members && current.tv.googleCastId() == receiver.id &&
                         tv.inputs().any { it.id == inputId && it.smartCast && it.availableOnRemote } &&
                         selection(target).members == before.members && choice.current()
                 ) { Guidance(R.string.issue_remote_changed) }
+                requireWifi(tv)
             }
             tv.awaitApp(8) { it.isBackdrop() }
         }
 
     fun tvPage(target: String, id: String): TvPage {
         requireInput(target != "all") { Guidance(R.string.issue_remote_changed) }
-        return TvPage.from(shortcuts(checkedLaunch(target).state), id)
+        val current = checkedLaunch(target)
+        requireWifi(current.tv)
+        return TvPage.from(shortcuts(current.state), id)
     }
 
     fun castPage(
@@ -386,11 +407,12 @@ internal class RemoteBackend(context: Context) {
         if (!active()) return
         val choice = lastInput.begin(target)
         val before = checkedLaunch(target)
+        requireWifi(before.tv)
         val page = pageId?.let { TvPage.from(shortcuts(before.state), it) }
         if (!active()) return
         val receiver = CastReceiver(before.tv.peer.host, before.tv.googleCastId(), before.tv.castLimit())
         if (!active()) return
-        val channel = net.castChannel(receiver)
+        val channel = castChannel(before.tv, receiver)
         if (!active()) return
         channel.run(
             active,
@@ -402,6 +424,7 @@ internal class RemoteBackend(context: Context) {
                         current.tv.googleCastId() == receiver.id && selection(target).members == before.members &&
                         choice.current()
                 ) { Guidance(R.string.issue_remote_changed) }
+                requireWifi(current.tv)
             },
             withSound = withSound,
         ) { media -> ready(page, media) }
@@ -500,11 +523,12 @@ internal class RemoteBackend(context: Context) {
     /** Returns at once. PowerLinks checks and turns on the chosen devices on its own workers. */
     fun openDevices() {
         val s = Selection(store.snapshot())
+        if (s.bluetooth()) return
         links.open(
             s.state.rows("devices").filter { it.optBoolean(POWER_ON_OPEN) }.map {
                 PowerLinks.Opening(PairedDevice.read(it), s.partners(it.getString("id")))
             }
-        )
+        ) { !s.bluetooth() }
     }
 
     fun returnLastInput(id: String, enabled: Boolean): DeviceRoster {
@@ -574,33 +598,38 @@ internal class RemoteBackend(context: Context) {
     ): Boolean {
         val s = selection(target)
         val row = s.row(kind)
-        links.replace(row.id)
+        val owns = links.replace(row.id)
+        val linked = !s.bluetooth()
         val saved = power.request(row, wanted, { shown }) { selection(target).row(kind) == row }
         // Start the linked devices here. The user may leave the remote before this result arrives.
-        links.follow(s.partners(row.id), wanted, linkFailed)
+        if (linked && !s.bluetooth()) {
+            links.follow(s.partners(row.id), wanted, { owns() && canLink(row) }, linkFailed)
+        }
         return saved
     }
 
     fun readPower(target: String, kind: String, active: () -> Boolean) =
         power.read(selection(target).row(kind), active)
 
-    val phoneVolume = PhoneVolume(store, net, volume)
+    val phoneVolume = PhoneVolume(store, net, volume, net::viaBluetooth)
 
     fun tvRemoteVolume(
         target: String, tvLocked: Boolean, previous: DeviceVolume?, active: () -> Boolean,
     ): DeviceVolume? {
         val s = selection(target)
         val source = s.volumeBar ?: if (tvLocked) return null else s.row("tv")
-        return source.meter(net.whileActive(active), previous)
+        return source.meter(net.whileActive { active() && (source.kind == "tv" || !s.bluetooth()) }, previous)
     }
 
     fun volume(target: String, action: String, tvLocked: Boolean): VolumeResult {
         val s = selection(target)
         val tv = s.row("tv")
+        // A step for both outputs must never acquire a Bluetooth leg after the bar has acted.
+        val transport = net.whileActive { s.volumeBar == null || !s.bluetooth() }
         return volume.adjust(
             action,
-            tv.connect(net),
-            s.volumeBar?.connect(net),
+            tv.connect(transport),
+            s.volumeBar?.connect(transport),
             tvLocked,
             checkNotNull(s.route),
         )
@@ -708,10 +737,12 @@ internal class RemoteBackend(context: Context) {
         val id = current.homeApp()
         val available = id.isNotEmpty() && id in launchable(catalog.apps(), current)
         val plan = publicDevices(current).monitorPlan(available, allowed, volumeKeys)
+        val tv = if (plan.active) Selection(current).controlTv else null
         return MonitorSession(
             plan, revision, store,
             if (plan.sync || plan.volumeKeys) phoneVolume.target(current) else null,
             net, phoneVolume, volume, ::monitorHome, recovery, SystemClock::elapsedRealtime,
+            { tv != null && net.viaBluetooth(tv.endpoint) },
         )
     }
 

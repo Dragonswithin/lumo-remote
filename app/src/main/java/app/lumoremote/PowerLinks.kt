@@ -2,7 +2,7 @@
  * Brings other devices to a power state on this class's own workers: the ones linked to a Power
  * button that was just used, and the ones that turn on when Lumo opens. A command the user has given
  * finishes even if they leave the remote or close Lumo right away, because nothing here belongs to a
- * screen. A newer command for the same device, or a changed pairing, ends an older one.
+ * screen. A newer command, changed pairing or switch to Bluetooth ends pending linked actions.
  *
  * Each device is read first, so one that HDMI-CEC already switched gets no command. A soundbar that is
  * still entering standby is checked again until it settles. Only one explicit on or off key is ever
@@ -39,16 +39,26 @@ internal class PowerLinks(
     private val latest = ConcurrentHashMap<String, Any>()
 
     /** Call before sending a device its own power command, so that no earlier follow-up can undo it. */
-    fun replace(id: String): Any = Any().also { latest[id] = it }
+    fun replace(id: String): () -> Boolean {
+        val ticket = Any()
+        latest[id] = ticket
+        return { latest[id] === ticket }
+    }
 
-    fun follow(partners: List<PairedDevice>, wanted: DevicePower, failed: (PairedDevice, Exception) -> Unit) {
-        for (device in partners) start(device, wanted, LINK_CHECKS, { failed(device, it) })
+    fun follow(
+        partners: List<PairedDevice>,
+        wanted: DevicePower,
+        sourceCurrent: () -> Boolean = { true },
+        failed: (PairedDevice, Exception) -> Unit,
+    ) {
+        if (partners.isEmpty() || !sourceCurrent()) return
+        for (device in partners) start(device, wanted, LINK_CHECKS, sourceCurrent, { failed(device, it) })
     }
 
     /** Turns on the devices that are off, each with the devices linked to its Power button. */
-    fun open(devices: List<Opening>) {
-        for (row in devices) start(row.device, DevicePower.ON, OPEN_CHECKS, {}, waitForAnswer = true) {
-            follow(row.partners, DevicePower.ON) { _, _ -> }
+    fun open(devices: List<Opening>, allowed: () -> Boolean = { true }) {
+        for (row in devices) start(row.device, DevicePower.ON, OPEN_CHECKS, allowed, {}, waitForAnswer = true) {
+            follow(row.partners, DevicePower.ON, it) { _, _ -> }
         }
     }
 
@@ -56,12 +66,13 @@ internal class PowerLinks(
         device: PairedDevice,
         wanted: DevicePower,
         checks: Int,
+        allowed: () -> Boolean,
         failed: (Exception) -> Unit,
         waitForAnswer: Boolean = false,
-        sent: () -> Unit = {},
+        sent: (() -> Boolean) -> Unit = {},
     ) {
-        val ticket = replace(device.id)
-        val current = { latest[device.id] === ticket && paired(device) }
+        val owns = replace(device.id)
+        val current = { owns() && allowed() && paired(device) }
         var left = checks
         lateinit var check: Runnable
         check = Runnable {
@@ -76,7 +87,7 @@ internal class PowerLinks(
                     return@Runnable
                 }
                 send(device, wanted, current)
-                sent()
+                if (current()) sent(current)
             } catch (error: Exception) {
                 failed(error)
             }

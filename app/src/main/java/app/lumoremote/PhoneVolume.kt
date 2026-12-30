@@ -1,7 +1,8 @@
 /**
  * Resolves the phone's hardware volume buttons to a unique paired TV and its exact output.
  * Worker-only calls never persist inputs. Every poll fetches the TV's own full list. Missing
- * routes yield no target, and stale commands and readings are rejected before further I/O.
+ * routes yield no target. Bluetooth uses the TV's keys and meter. Stale commands and readings
+ * are rejected before further I/O, including when the link changes.
  */
 package app.lumoremote
 
@@ -14,6 +15,7 @@ internal data class PhoneVolumeTarget(
     val group: DeviceGroup?,
     val tvPairing: String,
     val barPairing: String?,
+    val bluetooth: Boolean = false,
 ) {
     override fun toString() = "PhoneVolumeTarget"
 }
@@ -32,17 +34,20 @@ internal class PhoneVolume(
     private val store: DeviceStore,
     private val network: DeviceTransport,
     private val controls: VolumeControls,
+    private val viaBluetooth: (Endpoint) -> Boolean = { false },
 ) {
     fun target(state: JSONObject = store.snapshot()): PhoneVolumeTarget? {
         val roster = publicDevices(state)
         val id = roster.activeTv?.id ?: return null
-        val route = roster.phoneRoute() ?: return null
         fun record(id: String): JSONObject = state.rows("devices").single { it.string("id") == id }
         val tv = record(id)
+        val paired = PairedDevice.read(tv)
+        val bluetooth = viaBluetooth(paired.endpoint)
+        val route = roster.phoneRoute()?.forControl(bluetooth) ?: return null
         val bar = route.activeBarId?.let(::record)
         return PhoneVolumeTarget(
-            PairedDevice.read(tv), bar?.let(PairedDevice::read), route, roster.groupTarget,
-            tv.string(BACKUP_PAIR), bar?.string(BACKUP_PAIR),
+            paired, bar?.let(PairedDevice::read), route, roster.groupTarget,
+            tv.string(BACKUP_PAIR), bar?.string(BACKUP_PAIR), bluetooth,
         )
     }
 
@@ -52,7 +57,8 @@ internal class PhoneVolume(
         val tv = expected.tv.connect(transport)
         val power = tv.power()
         return power == DevicePower.ON && revision == store.revision &&
-            volumeKeysApply(power, tv.inputs()) && revision == store.revision
+            volumeKeysApply(power, tv.inputs()) && revision == store.revision &&
+            expected.bluetooth == viaBluetooth(expected.tv.endpoint)
     }
 
     private fun checked(expected: PhoneVolumeTarget, active: () -> Boolean) =

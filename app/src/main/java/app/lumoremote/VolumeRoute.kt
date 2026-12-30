@@ -1,6 +1,7 @@
 /**
  * Validates and reads each TV’s volume destination. Existing rows without a choice use the sole
- * soundbar if available. Sync requires an explicit per-TV opt-in. In-memory JSON adapters only.
+ * soundbar if available. Bluetooth temporarily uses the TV's own keys and meter. Sync requires
+ * an explicit per-TV opt-in. In-memory JSON adapters only.
  * DeviceStore saves accepted changes and rejects stale device selections.
  */
 package app.lumoremote
@@ -21,6 +22,10 @@ internal data class VolumeRoute(
 ) {
     val activeBarId
         get() = barId.takeUnless { output == VolumeOutput.TV }
+
+    /** The selected TV is the only endpoint on this link. Leave the saved Wi-Fi route untouched. */
+    fun forControl(viaBluetooth: Boolean) =
+        if (viaBluetooth && output != VolumeOutput.TV) VolumeRoute(share = share) else this
 }
 
 internal fun volumeRoute(state: JSONObject, tv: JSONObject): VolumeRoute {

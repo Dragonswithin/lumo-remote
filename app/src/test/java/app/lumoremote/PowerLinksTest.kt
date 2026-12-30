@@ -62,6 +62,27 @@ class PowerLinksTest {
     private fun step() = jobs.remove().run()
 
     @Test
+    fun aBluetoothSwitchOrNewPrimaryCommandCancelsPendingPartners() {
+        var wifi = true
+        val owns = links.replace(tv.id)
+        links.follow(listOf(bar), DevicePower.OFF, { wifi && owns() }) { _, _ -> fail() }
+        links.replace(tv.id)
+        step()
+        states["display"] = 0
+        states["speaker"] = 0
+        val opening = listOf(PowerLinks.Opening(tv, listOf(bar)))
+        links.open(opening) { wifi }
+        step()
+        assertEquals(listOf("display 1"), events)
+        wifi = false
+        step()
+        links.open(opening) { wifi }
+        step()
+        assertTrue(jobs.isEmpty())
+        assertEquals(listOf("display 1"), events)
+    }
+
+    @Test
     fun aLinkedDeviceGetsOneKeyUnlessItAlreadyFollowed() {
         follow(second, DevicePower.OFF)
         step()
