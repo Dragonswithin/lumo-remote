@@ -135,6 +135,9 @@
     <string name="modified_preset">%1$s (modified)</string>
     <string name="muted_level_description">Volume %1$s, muted</string>
     <string name="muted_volume">Volume %1$s · Muted</string>
+    <string name="previous_track">Previous track</string>
+    <string name="next_track">Next track</string>
+    <string name="waiting_on">Waiting · %1$s</string>
     <string name="paused_on">Paused · %1$s</string>
     <string name="playback_unconfirmed">Couldn’t confirm playback on %1$s. Check the TV before trying again.</string>
     <string name="player_changed">The Jellyfin player changed. Check the TV before resuming.</string>

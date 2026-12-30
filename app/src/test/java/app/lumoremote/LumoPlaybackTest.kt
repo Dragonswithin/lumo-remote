@@ -1,0 +1,168 @@
+/**
+ * Exercises foreground detection, transient playback reports and item-bound controls on a fake
+ * paired transport. JVM only, no network or persistence. JUnit reports wire or targeting mistakes.
+ */
+package app.lumoremote
+
+import java.util.concurrent.CancellationException
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class LumoPlaybackTest {
+    private val hub = TvInput("lumohub", "Lumo Hub", "", true, true)
+    private val player = TvState(listOf(hub), null, "Lumo Player", null, "3/lumoplayer")
+    private val peer = Endpoint("tv.invalid", 7345)
+    private val commands = mutableListOf<JSONObject>()
+    private var item = json(
+        "state" to "plays",
+        "kind" to "song",
+        "id" to "1.2.3",
+        "title" to "Track",
+        "about" to "Artist",
+        "position_ms" to 1250,
+        "length_ms" to 92111,
+        "seekable" to true,
+        "previous" to true,
+        "next" to true,
+    )
+    private val tv = Device(
+        DeviceTransport { endpoint, method, path, body ->
+            assertSame(peer, endpoint)
+            assertEquals("/lumo/player", path)
+            if (method == "GET") {
+                assertNull(body)
+                DeviceReply(json("ITEM" to item), "")
+            } else {
+                assertEquals("PUT", method)
+                commands.add(checkNotNull(body))
+                if (body.opt("id") != item.opt("id")) throw RemoteException("", "INVALID_PARAMETER")
+                DeviceReply(json(), "")
+            }
+        },
+        peer,
+    )
+
+    @Test
+    fun theHubIdAllowsDiscoveryEvenWhileTheSourceLabelIsStale() {
+        val hdmi = TvInput("hdmi1", "HDMI-1", "Lumo Hub", true, true)
+        val installed = hub.copy(selected = false)
+        assertTrue(player.pollLumoPlayer)
+        assertTrue(player.copy(playbackProfileId = "old").pollLumoPlayer)
+        assertTrue(player.copy(foregroundApp = null).pollLumoPlayer)
+        assertTrue(player.copy(inputs = listOf(hdmi, installed), foregroundApp = "8/hdmi1").pollLumoPlayer)
+        assertFalse(player.copy(playbackKnown = false).pollLumoPlayer)
+        for (inputs in listOf(
+            emptyList(), listOf(hdmi), listOf(hub.copy(id = "cast")), listOf(hub.copy(id = "smartcast"), installed),
+            listOf(hub.copy(enabled = false)), listOf(hub, hub),
+        )) assertFalse(player.copy(inputs = inputs).pollLumoPlayer)
+    }
+
+    @Test
+    fun onlyOneProbeForOldBuildsAndOneSecondForIdleOrBusyPlayer() {
+        assertEquals(1000L, nextLumoRead(null))
+        for (code in listOf("BUSY", "BLOCKED")) assertEquals(1000L, nextLumoRead(RemoteException("", code)))
+        for (code in listOf("URI_NOT_FOUND", "INVALID_PARAMETER", "NOT_SUPPORTED", "REQUIRES_PAIRING")) {
+            assertNull(nextLumoRead(RemoteException("", code)))
+        }
+        assertEquals(4000L, nextLumoRead(java.io.IOException()))
+        assertEquals(4000L, nextLumoRead(RemoteException("", "FAILURE")))
+    }
+
+    @Test
+    fun everyKindUsesTheSameTimeUnitsAndTransientMetadata() {
+        for (kind in listOf("song", "film", "video", "chapter")) {
+            item.put("kind", kind)
+            val current = checkNotNull(LumoPlayback.read(tv))
+            val session = current.session
+            assertEquals("Track", session.title)
+            assertEquals("Artist", session.subtitle)
+            assertEquals("1.2.3", session.itemId)
+            assertEquals("", session.profileId)
+            assertEquals(1.25, session.position, 0.0)
+            assertEquals(92.111, session.duration, 0.0)
+            assertFalse(current.waiting)
+            assertFalse(session.paused)
+            assertTrue(session.canSeek && current.previous && current.next)
+        }
+        item.put("state", "paused").put("length_ms", JSONObject.NULL).put("seekable", false)
+        val session = checkNotNull(LumoPlayback.read(tv)).session
+        assertTrue(session.paused)
+        assertFalse(session.canSeek)
+        assertEquals(0.0, session.duration, 0.0)
+        assertEquals(1.25, session.position, 0.0)
+    }
+
+    @Test
+    fun everyCommandNamesTheObservedItemAndOnlySeekIncludesAnAbsolutePosition() {
+        val current = checkNotNull(LumoPlayback.read(tv))
+        for (action in LumoAction.entries) {
+            current.send(tv, action, if (action == LumoAction.SEEK) 3.456 else null)
+            val body = commands.last()
+            assertEquals("1.2.3", body.getString("id"))
+            assertEquals(action.name.lowercase(), body.getString("action"))
+            if (action == LumoAction.SEEK) {
+                assertEquals(3, body.length())
+                assertEquals(3456L, body.getLong("position_ms"))
+            } else assertEquals(2, body.length())
+        }
+        current.send(tv, LumoAction.SEEK, -8.75)
+        assertEquals(0L, commands.last().getLong("position_ms"))
+        current.send(tv, LumoAction.SEEK, 98.0)
+        assertEquals(92111L, commands.last().getLong("position_ms"))
+        assertThrows(IllegalArgumentException::class.java) { current.send(tv, LumoAction.SEEK, Double.NaN) }
+        assertEquals(8, commands.size)
+    }
+
+    @Test
+    fun openingAndWaitingAllowOnlyStopAndTheLastTrackCannotAdvance() {
+        for (state in listOf("opening", "waits")) {
+            item.put("state", state)
+            val loading = checkNotNull(LumoPlayback.read(tv))
+            assertTrue(loading.waiting)
+            assertFalse(loading.session.canSeek || loading.previous || loading.next)
+            for (action in LumoAction.entries - LumoAction.STOP) {
+                assertThrows(IllegalArgumentException::class.java) { loading.send(tv, action, 1.0) }
+            }
+            loading.send(tv, LumoAction.STOP)
+        }
+        item.put("state", "plays").put("seekable", false).put("next", false).put("previous", false)
+        val last = checkNotNull(LumoPlayback.read(tv))
+        for (action in listOf(LumoAction.SEEK, LumoAction.NEXT, LumoAction.PREVIOUS)) {
+            assertThrows(IllegalArgumentException::class.java) { last.send(tv, action, 1.0) }
+        }
+        assertEquals(2, commands.size)
+    }
+
+    @Test
+    fun staleAndCancelledCommandsNeverRetryAgainstTheNextSong() {
+        val previous = checkNotNull(LumoPlayback.read(tv))
+        item.put("id", "1.2.4")
+        assertThrows(RemoteException::class.java) { previous.send(tv, LumoAction.NEXT) }
+        val next = checkNotNull(LumoPlayback.read(tv))
+        assertNotEquals(previous.session.id, next.session.id)
+        val closed = tv.whileActive { false }
+        assertThrows(CancellationException::class.java) { next.send(closed, LumoAction.STOP) }
+        assertThrows(CancellationException::class.java) { LumoPlayback.read(closed) }
+        assertEquals("1.2.3", commands.single().getString("id"))
+    }
+
+    @Test
+    fun malformedOrIdleReportsOfferNoTransport() {
+        val good = item
+        for ((key, value) in listOf(
+            "id" to "1..3", "id" to "1.2.3/other", "id" to "1.2." + "3".repeat(21),
+            "state" to "stopped", "kind" to "unknown", "position_ms" to -1, "position_ms" to 1.5,
+            "length_ms" to "30", "title" to "t".repeat(65), "about" to 7,
+            "previous" to "true", "next" to 0, "seekable" to 1,
+        )) {
+            item = good.copyJson().put(key, value)
+            assertNull(key, LumoPlayback.read(tv))
+        }
+        item = good.copyJson().put("title", "🎵".repeat(64))
+        assertNotNull(LumoPlayback.read(tv))
+        item = json("state" to "idle")
+        assertNull(LumoPlayback.read(tv))
+        assertTrue(commands.isEmpty())
+    }
+}

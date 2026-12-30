@@ -1,5 +1,5 @@
 /**
- * Checks SmartCast wire codes, streamed key batches, pairing PINs, bounded responses and fingerprints.
+ * Checks SmartCast codes, streamed keys and player actions, pairing PINs, bounded responses and fingerprints.
  * These JVM assertions use in-memory streams with no network or persisted state.
  */
 package app.lumoremote
@@ -46,6 +46,10 @@ class SmartCastProtocolTest {
         val lost = Request(failWrite = true)
         assertThrows(IOException::class.java) { SmartCastClient.writePayload(lost, "/key_command/", batch) }
         assertEquals(listOf(expected.size), lost.lengths)
+        val player = Request()
+        val advance = json("action" to "next", "id" to "1.2.3")
+        SmartCastClient.writePayload(player, "/lumo/player", advance)
+        assertEquals(listOf(advance.toString().toByteArray().size), player.lengths)
         val pairing = Request()
         SmartCastClient.writePayload(pairing, "/pairing/start", json())
         assertEquals(listOf(-1), pairing.lengths)

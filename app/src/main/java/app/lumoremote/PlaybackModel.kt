@@ -1,6 +1,6 @@
 /**
- * Shows playback only for a confirmed SmartCast input while the remote is visible. Polls and
- * commands run on workers. All UI state is transient. A lost or replaced session blocks transport
+ * Shows SmartCast or the foreground Lumo Player only while the remote is visible. Polls and
+ * commands run on workers. All UI state is transient. A lost or replaced Jellyfin session blocks transport
  * keys until a fresh check, a switch to TV keys or departure from that Jellyfin page. Acknowledged
  * stops settle on the read queue. Each TV seek sends just the requested direction on the key queue.
  */
@@ -57,8 +57,11 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
     var tv by mutableStateOf<TvState?>(null)
         private set
 
+    var lumo by mutableStateOf<LumoPlayback?>(null)
+        private set
+
     val showPlayback
-        get() = !tvControlsLocked && tv?.smartCast == true
+        get() = !tvControlsLocked && (lumo != null || tv?.smartCast == true)
 
     abstract fun key(name: String, hold: SeekHold? = null)
 
@@ -106,13 +109,16 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
     private var profileId: String? = null
     private var sharedPage = false
     private var observing = false
+    private var watchingLumo = false
+    private var lumoUnsupported = false
     private var preferTv = false
     private var rechecking = false
-    private val poll = Runnable { pollPlayback() }
+    private val poll = Runnable { if (watchingLumo) pollLumo() else pollPlayback() }
 
     override fun leave() {
         super.leave()
         tv = null
+        lumoUnsupported = false
         stopPlayback()
     }
 
@@ -121,6 +127,8 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         main.removeCallbacks(poll)
         version++
         observing = false
+        watchingLumo = false
+        lumo = null
         busy = false
         playing = null
         playbackIssue = null
@@ -129,7 +137,8 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
     }
 
     val transportAvailable
-        get() = playbackReady(tv, profileId, playing, preferTv, checkingPlayer, playbackIssue)
+        get() = if (watchingLumo) lumo != null && showPlayback
+            else playbackReady(tv, profileId, playing, preferTv, checkingPlayer, playbackIssue)
 
     // TV state keeps updating even while an error or a manual override stops the player poll.
     protected fun updateTv(now: TvState?) {
@@ -146,11 +155,13 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
                 before?.foregroundApp != now?.foregroundApp
         )
             resetTvPlayback()
-        watchProfile(if (showPlayback) now?.playbackProfileId else null, showPlayback && now?.ambiguousPlayer == true)
+        val native = !tvControlsLocked && !lumoUnsupported && now.pollLumoPlayer
+        val page = now?.takeIf { !tvControlsLocked && it.smartCast }
+        watchProfile(page?.playbackProfileId, page?.ambiguousPlayer == true, native)
     }
 
-    private fun watchProfile(profile: String?, shared: Boolean) {
-        if (target != previousTarget || profile != profileId || shared != sharedPage) {
+    private fun watchProfile(profile: String?, shared: Boolean, native: Boolean) {
+        if (target != previousTarget || profile != profileId || shared != sharedPage || native != watchingLumo) {
             stopPlayback()
             previous = null
             stopping = null
@@ -159,6 +170,14 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
             previousTarget = target
             profileId = profile
             sharedPage = shared
+            watchingLumo = native
+        }
+        if (native) {
+            if (!observing) {
+                observing = true
+                pollLumo()
+            }
+            return
         }
         if (profile == null) {
             if (shared) playbackNote = uiString(
@@ -204,6 +223,30 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         playbackIssue = null
         rechecking = true
         pollPlayback()
+    }
+
+    // Keep one read outstanding, including while idle. The four-second source label can lag
+    // behind the TV or go blank while the first picture loads.
+    private fun pollLumo() {
+        if (!watchingLumo || tvControlsLocked || lumoUnsupported) return
+        val id = target
+        val active = operationActive()
+        val revision = ++version
+        fun complete(item: LumoPlayback?, failure: Throwable? = null) {
+            if (revision != version) return
+            busy = false
+            lumo = item
+            playing = item?.session
+            observedAt = SystemClock.elapsedRealtime()
+            val delay = nextLumoRead(failure)
+            if (delay == null) lumoUnsupported = true else main.postDelayed(poll, delay)
+        }
+        run(
+            RemoteWorker.READ,
+            { LumoPlayback.read(device(id, "tv").whileActive(active)) },
+            { complete(null, it) },
+            { complete(it) },
+        )
     }
 
     private fun pollPlayback() {
@@ -252,13 +295,13 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
     fun position() =
         playing?.let {
             (it.position +
-                    if (it.paused || playbackIssue != null) 0.0
+                    if (it.paused || lumo?.waiting == true || playbackIssue != null) 0.0
                     else (SystemClock.elapsedRealtime() - observedAt) / 1000.0)
                 .coerceAtMost(if (it.duration > 0) it.duration else Double.MAX_VALUE)
         } ?: 0.0
 
     fun togglePlayback() {
-        if (!canControl()) return
+        if (!canControl() || lumo?.waiting == true) return
         if (playing == null) key(if (showPause) "pause" else "play") else send(PlayerCommand.Toggle)
     }
 
@@ -280,8 +323,42 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
 
     private fun canControl() = showPlayback && !busy && transportAvailable
 
+    fun changeTrack(forward: Boolean) {
+        val item = lumo ?: return
+        if (canControl() && (if (forward) item.next else item.previous))
+            sendLumo(item, if (forward) LumoAction.NEXT else LumoAction.PREVIOUS)
+    }
+
+    private fun sendLumo(item: LumoPlayback, action: LumoAction, seconds: Double? = null) {
+        val id = target
+        val active = operationActive()
+        busy = true
+        main.removeCallbacks(poll)
+        val revision = ++version
+        // A fresh read settles the command, even on a lost reply. Never replay a command
+        // or redirect it to the Jellyfin server or a TV key.
+        fun refresh(failed: Boolean) {
+            if (revision != version) return
+            if (failed) message = uiString(R.string.playback_unconfirmed, item.session.serverName)
+            main.postDelayed(poll, 150)
+        }
+        run(
+            RemoteWorker.PLAYBACK,
+            { item.send(device(id, "tv").whileActive(active), action, seconds) },
+            { refresh(true) },
+            { refresh(false) },
+        )
+    }
+
     private fun send(command: PlayerCommand) {
         val session = playing ?: return
+        lumo?.let {
+            return when (command) {
+                PlayerCommand.Toggle -> sendLumo(it, if (session.paused) LumoAction.PLAY else LumoAction.PAUSE)
+                PlayerCommand.Stop -> sendLumo(it, LumoAction.STOP)
+                is PlayerCommand.Seek -> sendLumo(it, LumoAction.SEEK, command.seconds)
+            }
+        }
         val id = target
         busy = true
         main.removeCallbacks(poll)

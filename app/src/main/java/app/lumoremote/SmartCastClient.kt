@@ -2,7 +2,7 @@
  * Sends bounded SmartCast HTTPS requests on the LAN network selected by DeviceNetwork.
  * SmartCastProtocol checks firmware results. [PinnedTls] checks the certificate pin in the TLS
  * handshake before credentials are sent. DeviceStore owns the saved pin.
- * Key batches stream once so a lost reply cannot trigger a buffered replay. Requests block on
+ * Keys and player commands stream once so a lost reply cannot trigger a buffered replay. Requests block on
  * workers and propagate network, certificate and device errors. No credentials are persisted.
  */
 package app.lumoremote
@@ -65,9 +65,9 @@ class SmartCastClient(
             val bytes = payload.toString().toByteArray()
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
-            // A second PUT would press the same keys again. Disable the HTTP stack's retry buffer
+            // A second PUT could press a key or advance a track again. Disable the HTTP stack's retry buffer
             // before opening the stream. A failure is final even if the device may have acted.
-            if (path == KEY_COMMAND) connection.setFixedLengthStreamingMode(bytes.size)
+            if (path == KEY_COMMAND || path == LUMO_PLAYER_PATH) connection.setFixedLengthStreamingMode(bytes.size)
             connection.outputStream.use { it.write(bytes) }
         }
 

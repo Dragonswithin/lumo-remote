@@ -55,6 +55,14 @@ internal fun playbackTime(value: Double): String {
 
 @Composable
 internal fun PlaybackControls(model: DeviceRemoteModel) {
+    // A drag or press that began on the last track cannot end on its replacement.
+    key(model.lumo?.session?.id) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { PlaybackPanel(model) }
+    }
+}
+
+@Composable
+private fun PlaybackPanel(model: DeviceRemoteModel) {
     val playing = model.playing
     val available = model.transportAvailable
     val transport = remember { BringIntoViewRequester() }
@@ -92,42 +100,75 @@ internal fun PlaybackControls(model: DeviceRemoteModel) {
         androidx.compose.ui.platform.LocalLayoutDirection provides
             androidx.compose.ui.unit.LayoutDirection.Ltr
     ) {
-        Row(
-            modifier = Modifier.bringIntoViewRequester(transport),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val weight = Modifier.weight(1f)
-            val button = weight.height(48.dp)
-            val seekable = available && playing?.canSeek != false
-            SeekKey(model, forward = false, enabled = seekable, modifier = weight)
-            val pause = model.showPause
-            ConsoleButton(
-                model::togglePlayback,
-                button,
-                available,
-                stringResource(if (pause) R.string.label_pause else R.string.label_play),
-            ) {
-                RemoteIcon(if (pause) R.drawable.remote_pause else R.drawable.remote_play)
+        val item = model.lumo
+        val tracks = item?.previous == true || item?.next == true
+        BoxWithConstraints(Modifier.fillMaxWidth().bringIntoViewRequester(transport)) {
+            // Six 48 dp buttons and five 6 dp gaps. Narrow remotes keep full touch targets.
+            val inline = tracks && maxWidth >= 318.dp
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (inline) TrackKey(model, forward = false)
+                    TransportKeys(model, available)
+                    if (inline) TrackKey(model, forward = true)
+                }
+                if (tracks && !inline) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TrackKey(model, forward = false)
+                        TrackKey(model, forward = true)
+                    }
+                }
             }
-            ConsoleButton(
-                model::stopVideo,
-                button,
-                available,
-                stringResource(if (available && playing == null) R.string.stop_tv_back else R.string.label_stop),
-            ) {
-                RemoteIcon(R.drawable.remote_stop)
-            }
-            SeekKey(model, forward = true, enabled = seekable, modifier = weight)
         }
     }
     if (playing != null && available) PlaybackTimeline(model, playing)
 }
 
 @Composable
+private fun RowScope.TrackKey(model: DeviceRemoteModel, forward: Boolean) {
+    val item = model.lumo ?: return
+    ConsoleButton(
+        { model.changeTrack(forward) },
+        Modifier.weight(1f).height(48.dp),
+        model.transportAvailable && (if (forward) item.next else item.previous),
+        stringResource(if (forward) R.string.next_track else R.string.previous_track),
+    ) {
+        RemoteIcon(R.drawable.remote_next, rotate = if (forward) 0f else 180f)
+    }
+}
+
+@Composable
+private fun RowScope.TransportKeys(model: DeviceRemoteModel, available: Boolean) {
+    val playing = model.playing
+    val weight = Modifier.weight(1f)
+    val button = weight.height(48.dp)
+    val seekable = available && playing?.canSeek != false
+    SeekKey(model, forward = false, enabled = seekable, modifier = weight)
+    val pause = model.showPause
+    ConsoleButton(
+        model::togglePlayback,
+        button,
+        available && model.lumo?.waiting != true,
+        stringResource(if (pause) R.string.label_pause else R.string.label_play),
+    ) {
+        RemoteIcon(if (pause) R.drawable.remote_pause else R.drawable.remote_play)
+    }
+    ConsoleButton(
+        model::stopVideo,
+        button,
+        available,
+        stringResource(if (available && playing == null) R.string.stop_tv_back else R.string.label_stop),
+    ) {
+        RemoteIcon(R.drawable.remote_stop)
+    }
+    SeekKey(model, forward = true, enabled = seekable, modifier = weight)
+}
+
+@Composable
 private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) {
     val resources = LocalResources.current
     var tick by remember { mutableLongStateOf(0) }
-    DisposableEffect(playing, model.observedAt) {
+    val waiting = model.lumo?.waiting == true
+    DisposableEffect(playing, model.observedAt, waiting) {
         val handler = Handler(Looper.getMainLooper())
         val repaint =
             object : Runnable {
@@ -136,7 +177,7 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
                     handler.postDelayed(this, 1000)
                 }
             }
-        if (!playing.paused) handler.postDelayed(repaint, 1000)
+        if (!playing.paused && !waiting) handler.postDelayed(repaint, 1000)
         onDispose { handler.removeCallbacks(repaint) }
     }
     val pos = remember(playing, model.observedAt, tick) { model.position() }
@@ -153,7 +194,7 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
                 val shown = if (dragging) it.value.toDouble() else pos
                 playbackTime(shown) + " / " + playbackTime(playing.duration)
             }
-        PlaybackDetails(playing, time)
+        PlaybackDetails(playing, time ?: if (model.lumo != null) playbackTime(pos) else null, waiting)
         if (slider != null) {
             val interactions = remember { MutableInteractionSource() }
             SideEffect { if (!dragging) slider.value = pos.toFloat() }
@@ -202,12 +243,15 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
 }
 
 @Composable
-private fun PlaybackDetails(playing: PlayingSession, time: String?) {
-    val status =
-        stringResource(
-            if (playing.paused) R.string.paused_on else R.string.playing_on,
-            playing.serverName,
-        )
+private fun PlaybackDetails(playing: PlayingSession, time: String?, waiting: Boolean) {
+    val status = stringResource(
+        when {
+            waiting -> R.string.waiting_on
+            playing.paused -> R.string.paused_on
+            else -> R.string.playing_on
+        },
+        playing.serverName,
+    )
     val clock = MaterialTheme.typography.labelLarge
     val state = MaterialTheme.typography.labelMedium
     BoxWithConstraints(Modifier.fillMaxWidth()) {

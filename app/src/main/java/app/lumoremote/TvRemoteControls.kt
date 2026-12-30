@@ -1,5 +1,5 @@
 /**
- * Lays out the TV remote, SmartCast playback row, pins and input picker on the UI thread. While a
+ * Lays out the TV remote, native and SmartCast playback, pins and input picker on the UI thread. While a
  * TV page is cast, the arrows, Back and the keyboard drive that page, and the source shows its name
  * and opens the page options. The display includes the HDMI signal or presented Hub app. While the user
  * edits the shortcut buttons, the other keys are off and the edit bar covers the input display.
@@ -120,6 +120,9 @@ internal fun TvRemoteControls(
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = columnSpacing) {
             source()
+            // Keep an active native player above the navigation pad without scrolling the
+            // handset when a film starts. Older TV and Jellyfin keys stay beside Keyboard.
+            if (model.showPlayback && model.lumo != null) playback()
             if (website != null) PageFocusKeys(website.display)
             apps()
             MenuKeys(model, enabled)
@@ -127,7 +130,7 @@ internal fun TvRemoteControls(
             if (showChannels) ChannelControls(model, enabled)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             KeyboardRow(keyboard, typing)
-            if (model.showPlayback) {
+            if (model.showPlayback && model.lumo == null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 playback()
             }
