@@ -4,5 +4,7 @@
     <!-- Read the code a Lumo TV shows for its first pairing over Bluetooth. Asked for only after a tap
          on Scan Code. Pictures are neither saved nor sent. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The permission alone would make a rear camera a requirement for installing from a store. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 </manifest>
