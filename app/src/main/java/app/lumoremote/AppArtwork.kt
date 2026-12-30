@@ -2,7 +2,7 @@
  * Loads artwork for visible Compose rows. The ViewModel decodes bounded catalog images on the
  * artwork pool and serves a small in-memory cache. Catalog owns disk persistence. Until artwork
  * arrives, and after a failed load, AppIcon draws nothing, so the button shows only its label.
- * Leaving a row cancels delivery to that row.
+ * Leaving a row cancels delivery to that row. Over Bluetooth only existing memory hits are used.
  */
 package app.lumoremote
 
@@ -37,12 +37,13 @@ internal class ArtworkModel(app: Application) : AndroidViewModel(app) {
             override fun sizeOf(key: Pair<String, Any?>, value: Bitmap) = value.allocationByteCount
         }
 
-    fun load(id: String, version: Any?, receive: (Bitmap) -> Unit): () -> Unit {
+    fun load(id: String, version: Any?, cacheOnly: Boolean, receive: (Bitmap) -> Unit): () -> Unit {
         val key = id to version
         images.get(key)?.let {
             receive(it)
             return {}
         }
+        if (cacheOnly) return {}
         var active = true
         val request =
             RemoteWorker.ARTWORK.executor.submit {
@@ -85,7 +86,8 @@ internal fun AppIcon(
     model: ArtworkModel = viewModel(),
 ) {
     val version = ArtworkModel.revision to url
+    val cacheOnly = LocalTvBluetooth.current
     var bitmap by remember(id, version) { mutableStateOf<Bitmap?>(null) }
-    DisposableEffect(id, version) { onDispose(model.load(id, version) { bitmap = it }) }
+    DisposableEffect(id, version, cacheOnly) { onDispose(model.load(id, version, cacheOnly) { bitmap = it }) }
     bitmap?.let { Image(it.asImageBitmap(), null, modifier.size(24.dp)) }
 }

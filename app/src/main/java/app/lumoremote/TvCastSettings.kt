@@ -59,12 +59,13 @@ internal fun TvCastSettings(
         detail = stringResource(R.string.cast_review_detail),
         enabled = !model.busy,
     )
+    val bluetooth = LocalTvBluetooth.current
     SettingsButton(
         stringResource(R.string.cast_check_receiver),
         model::checkCastReceiver,
-        enabled = !model.busy,
+        enabled = !bluetooth && !model.busy,
     )
-    SettingsNote(stringResource(R.string.cast_check_detail))
+    SettingsNote(stringResource(if (bluetooth) R.string.bluetooth_needs_wifi else R.string.cast_check_detail))
 }
 
 @Composable

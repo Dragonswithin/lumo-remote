@@ -48,18 +48,20 @@ internal fun CatalogActions(model: AppsModel, note: String, downloaded: Boolean)
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (options) {
+                    val bluetooth = LocalTvBluetooth.current
                     Text(stringResource(R.string.artwork_privacy))
+                    if (bluetooth) SettingsNote(stringResource(R.string.bluetooth_needs_wifi))
                     PreferenceSwitch(
                         stringResource(R.string.download_app_icons),
                         stringResource(R.string.download_app_icons_detail),
                         draft.apps,
-                        true,
+                        !bluetooth || draft.apps,
                     ) { draft = draft.copy(apps = it) }
                     PreferenceSwitch(
                         stringResource(R.string.download_site_icons),
                         stringResource(R.string.download_site_icons_detail),
                         draft.sites,
-                        true,
+                        !bluetooth || draft.sites,
                     ) { draft = draft.copy(sites = it) }
                     TextButton(onClick = { dialog = CatalogDialog.CLEAR }) {
                         Text(stringResource(R.string.clear_app_downloads))

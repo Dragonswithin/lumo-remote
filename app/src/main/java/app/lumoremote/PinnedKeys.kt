@@ -10,12 +10,14 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -25,11 +27,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 
 private val pinPadding = 5.dp
@@ -252,15 +257,22 @@ private fun PinKey(
     val destination = pins.buttons.destination(pin.app)
     val onPhone = destination == ShortcutDestination.PHONE
     val opening = model.launching == pin.app
+    val notice = if (pins.editing) null else destination.wifiNotice()
     ConsoleButton(
         click,
-        modifier.heightIn(min = 48.dp).semantics { if (!onPhone) selected = active },
-        onPhone || model.launching == null,
+        modifier.heightIn(min = 48.dp).semantics {
+            if (!onPhone) selected = active
+            if (notice != null) stateDescription = notice
+        },
+        notice == null && (onPhone || model.launching == null),
         description = pins.buttons.openLabel(pin.app, pin.label).text() + ", " +
             stringResource(pins.kind(pin.app).title),
         fill = if (active) litFill else keyFill,
     ) {
-        Row(Modifier.pinContent().padding(pinPadding), verticalAlignment = Alignment.CenterVertically) {
+        // The grid uses intrinsic heights. Always measure the original label so the notice
+        // cannot grow this row or move any key below it during a handover.
+        val content = Modifier.pinContent().padding(pinPadding)
+        Row(if (notice == null) content else content.alpha(0f), verticalAlignment = Alignment.CenterVertically) {
             if (active) SelectionCheck()
             else if (pin.app != CAST_APP_ID)
                 AppIcon(
@@ -271,6 +283,18 @@ private fun PinKey(
             if (opening)
                 StatusMessage(stringResource(R.string.label_opening), Modifier.weight(1f))
             else KeyLabel(pin.label, Modifier.weight(1f, fill = active).clearAndSetSemantics {})
+        }
+        if (notice != null) Box(
+            Modifier.matchParentSize().padding(horizontal = pinPadding).padding(end = shortcutBadgeWidth),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "${pin.label}\n$notice",
+                Modifier.clearAndSetSemantics {},
+                color = keyInk,
+                style = keyLabelStyle().copy(lineHeight = 1.1.em),
+                autoSize = TextAutoSize.StepBased(9.sp, KEY_LABEL_SP.sp, 1.sp),
+            )
         }
         if (!pins.editing)
             ShortcutBadge(pins.kind(pin.app), Modifier.align(Alignment.TopEnd).padding(1.dp))

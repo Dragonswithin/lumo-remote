@@ -1,5 +1,5 @@
 /**
- * Shows the handset's instant number and bar together. A hold opens Volume controls
+ * Shows the handset's instant number and bar together. On Wi-Fi a hold opens Volume controls
  * on the UI thread without sending a device command. Missing readings keep the shortcut usable.
  * No blocking work or persistence. The settings screen handles device errors.
  */
@@ -65,7 +65,15 @@ internal fun VolumeMeter(
     val label = stringResource(R.string.open_setting, stringResource(action.title))
     val navigate = LocalRemoteNavigation.current
     val haptics = LocalHapticFeedback.current
-    val target =
+    val target = if (LocalTvBluetooth.current) {
+        val reason = stringResource(R.string.bluetooth_needs_wifi)
+        modifier.clearAndSetSemantics {
+            role = Role.Button
+            contentDescription = destination
+            stateDescription = listOfNotNull(level, reason).joinToString(", ")
+            disabled()
+        }
+    } else {
         modifier
             .focusRing()
             .onKeyEvent {
@@ -95,6 +103,7 @@ internal fun VolumeMeter(
                     }
                 )
             }
+    }
     if (horizontal) {
         Row(
             target.heightIn(min = 48.dp),

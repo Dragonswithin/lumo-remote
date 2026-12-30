@@ -195,6 +195,7 @@ private fun TvSource(
         }
         if (showInputs && enabled && state != null && hasInputs) {
             val options = state.handsetOptions(appsAvailable)
+            val notice = if (LocalTvBluetooth.current) stringResource(R.string.bluetooth_needs_wifi) else null
             HandsetPicker(
                 stringResource(R.string.label_tv_inputs),
                 options,
@@ -205,6 +206,7 @@ private fun TvSource(
                 { model.selectInput(it.id, it.wallpaper) },
                 model::loadInputOptions,
                 group = { it.id },
+                disabledReason = { if (it.wallpaper) notice else null },
                 label = { it.label },
             )
         }

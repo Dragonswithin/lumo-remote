@@ -20,6 +20,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
+internal fun ShortcutDestination.wifiNotice(): String? =
+    if (this == ShortcutDestination.CAST && LocalTvBluetooth.current) stringResource(R.string.bluetooth_needs_wifi)
+    else null
+
+@Composable
 internal fun AppLaunch(
     model: AppsModel,
     id: String,
@@ -33,10 +38,11 @@ internal fun AppLaunch(
     val custom = model.buttons.custom.find { it.id == id }
     val destination = model.buttons.destination(id)
     val phone = destination == ShortcutDestination.PHONE
+    val notice = destination.wifiNotice()
     val current = model.active == id
     val pending = model.launching == id
     val enabled =
-        !model.saving &&
+        notice == null && !model.saving &&
             (custom == null || custom.addressError() == null) &&
             (phone || setup || tvReady && model.launching == null)
     val description =
@@ -49,7 +55,8 @@ internal fun AppLaunch(
         modifier =
             modifier.focusRing().semantics {
                 contentDescription = description
-                if (current) stateDescription = resources.getString(R.string.running_on_tv)
+                if (notice != null) stateDescription = notice
+                else if (current) stateDescription = resources.getString(R.string.running_on_tv)
             },
         shape = keyShape,
         enabled = enabled,
@@ -68,7 +75,7 @@ internal fun AppLaunch(
                 StatusMessage(stringResource(R.string.opening_app, name), Modifier.weight(1f))
             else
                 Text(
-                    name,
+                    if (notice == null) name else stringResource(R.string.label_with_detail, name, notice),
                     Modifier.weight(1f).clearAndSetSemantics {},
                     fontWeight = FontWeight.SemiBold,
                 )

@@ -95,6 +95,7 @@ internal fun <T> HandsetPicker(
     choose: (T) -> Unit,
     refresh: () -> Unit,
     group: ((T) -> String)? = null,
+    disabledReason: (T) -> String? = { null },
     label: @Composable (T) -> String = { it.toString() },
 ) {
     val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
@@ -154,12 +155,15 @@ internal fun <T> HandsetPicker(
             ) {
                 for (option in pair) key(option) {
                     val active = option == current
+                    val reason = disabledReason(option)
+                    val optionLabel = labels.getValue(option)
                     ConsoleButton(
                         {
                             dismiss()
                             choose(option)
                         },
                         Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = active },
+                        enabled = reason == null,
                         fill = if (active) litFill else keyFill,
                     ) {
                         Row(
@@ -168,7 +172,7 @@ internal fun <T> HandsetPicker(
                         ) {
                             if (active) SelectionCheck()
                             Text(
-                                labels.getValue(option),
+                                if (reason == null) optionLabel else "$optionLabel\n$reason",
                                 Modifier.weight(1f),
                                 color = if (active) litInk else keyInk,
                                 style = style,

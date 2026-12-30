@@ -210,11 +210,13 @@ private fun ShortcutRow(
     // Null for an app, which has no address to show or edit.
     val shortcut = model.buttons.custom.find { it.id == id }
     val broken = shortcut?.addressError() != null
-    val needsTv = model.buttons.destination(id) != ShortcutDestination.PHONE
+    val destination = model.buttons.destination(id)
+    val needsTv = destination != ShortcutDestination.PHONE
+    val notice = destination.wifiNotice()
     // While TV apps aren't allowed, a tap leads to the page that explains and allows them.
     val blocked = needsTv && !tv.appsAllowed
     val problem = if (tvReady) model.installedApps?.pinProblem(id) else null
-    val enabled = !model.saving && !broken && problem == null &&
+    val enabled = !model.saving && !broken && problem == null && notice == null &&
         (!needsTv || blocked || tvReady && model.launching == null)
     val pin = @Composable { PinButton(model, id, name) { model.toggle(id, name) } }
     val stacked = LocalDensity.current.fontScale > 1.4f
@@ -240,6 +242,7 @@ private fun ShortcutRow(
                     SettingsNote(
                         if (problem != null) problem.text()
                         else if (broken) stringResource(R.string.label_edit_to_fix_this_address)
+                        else if (notice != null) notice
                         else if (shortcut == null) stringResource(model.kind(id).title)
                         else
                             stringResource(

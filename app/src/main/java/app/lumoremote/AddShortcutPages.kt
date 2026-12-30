@@ -135,10 +135,12 @@ internal fun LazyListScope.castPage(
             Text(stringResource(R.string.privacy_terms_accepted))
             Text(stringResource(if (reading?.optIn == true) R.string.cast_opt_in_on else R.string.cast_opt_in_unknown))
             if (reading?.optIn == null) SettingsNote(stringResource(R.string.cast_unreported))
-            TextButton(onClick = model::checkCast, enabled = tvReady && !model.checkingCast) {
+            val bluetooth = LocalTvBluetooth.current
+            TextButton(onClick = model::checkCast, enabled = tvReady && !bluetooth && !model.checkingCast) {
                 Text(stringResource(R.string.cast_check_receiver))
             }
-            if (model.checkingCast) StatusMessage(stringResource(R.string.cast_checking_receiver))
+            if (bluetooth) SettingsNote(stringResource(R.string.bluetooth_needs_wifi))
+            else if (model.checkingCast) StatusMessage(stringResource(R.string.cast_checking_receiver))
         }
     }
     item("own") {

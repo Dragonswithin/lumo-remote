@@ -656,6 +656,11 @@ class MainActivity : ComponentActivity() {
                     ::navigate,
                 )
             }
+            page == "volume" && overBluetooth -> {
+                NativeSettingsPage(stringResource(R.string.label_volume_controls), { navigate("remote") }) {
+                    SettingsNote(stringResource(R.string.bluetooth_needs_wifi))
+                }
+            }
             page == "volume" && row?.kind == "tv" -> {
                 DisposableEffect(id) {
                     volumeSettings.enter(row, roster.devices)
