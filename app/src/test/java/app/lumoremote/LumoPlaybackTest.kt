@@ -1,5 +1,5 @@
 /**
- * Exercises detection, progress between replies, seek confirmation and item-bound controls on a fake
+ * Exercises detection, silence, progress between replies, seek confirmation and item-bound controls on a fake
  * paired transport. JVM only, no network or persistence. JUnit reports wire or targeting mistakes.
  */
 package app.lumoremote
@@ -59,16 +59,75 @@ class LumoPlaybackTest {
     }
 
     @Test
-    fun onlyOneProbeForOldBuildsAndOneSecondForIdleOrBusyPlayer() {
-        assertEquals(1000L, nextLumoRead(null))
-        assertEquals(680L, nextLumoRead(null, 320))
-        assertEquals(150L, nextLumoRead(null, 1900))
-        for (code in listOf("BUSY", "BLOCKED")) assertEquals(1000L, nextLumoRead(RemoteException("", code)))
-        for (code in listOf("URI_NOT_FOUND", "INVALID_PARAMETER", "NOT_SUPPORTED", "REQUIRES_PAIRING")) {
-            assertNull(nextLumoRead(RemoteException("", code)))
+    fun onlyUnsupportedOrUnpairedTvsEndPolling() {
+        assertEquals(1000L, nextLumoRead(0))
+        assertEquals(680L, nextLumoRead(320))
+        assertEquals(150L, nextLumoRead(1900))
+        for (code in listOf("BUSY", "BLOCKED", "FAILURE")) assertFalse(RemoteException("", code).endsLumoWatch())
+        for (code in listOf(
+            "URI_NOT_FOUND", "INVALID_PARAMETER", "NOT_SUPPORTED", "REQUIRES_PAIRING",
+            "UNAUTHORIZED", "AUTH_TOKEN_INVALID",
+        )) {
+            assertTrue(RemoteException("", code).endsLumoWatch())
         }
-        assertEquals(4000L, nextLumoRead(java.io.IOException()))
-        assertEquals(4000L, nextLumoRead(RemoteException("", "FAILURE")))
+        assertFalse(java.io.IOException().endsLumoWatch())
+    }
+
+    @Test
+    fun oneLostAnswerKeepsTheItemAndTheNextReplyRenewsIt() {
+        val watch = LumoWatch()
+        val playing = checkNotNull(LumoPlayback.read(tv))
+        assertNull(watch.frame(0))
+        watch.answer(playing, 100)
+        assertEquals(1000L, watch.failed())
+        assertEquals(LumoFrame(playing, 100, true, 1), watch.frame(2099))
+        assertEquals(LumoFrame(playing, 100, false, 6000), watch.frame(2100))
+        watch.answer(playing, 2250)
+        assertEquals(LumoFrame(playing, 2250, true, 2000), watch.frame(2250))
+    }
+
+    @Test
+    fun eightSecondsWithoutAnAnswerClearTheItemEvenWithAReadInFlight() {
+        val watch = LumoWatch()
+        val playing = checkNotNull(LumoPlayback.read(tv))
+        watch.answer(playing, 500)
+        assertEquals(LumoFrame(playing, 500, false, 1), watch.frame(8499))
+        assertNull(watch.frame(8500))
+        watch.seek(10.0)
+        assertNull(watch.frame(9000))
+    }
+
+    @Test
+    fun aSlowSeekHoldsItsTargetWithoutRenewingControlUntilTheAnswer() {
+        val watch = LumoWatch()
+        val playing = checkNotNull(LumoPlayback.read(tv))
+        watch.answer(playing, 100)
+        watch.seek(43.125)
+        val pending = checkNotNull(watch.frame(3200))
+        assertFalse(pending.enabled)
+        assertEquals(100L, pending.observedAt)
+        assertEquals(4900L, pending.delay)
+        assertTrue(pending.item.waiting)
+        assertEquals(43.125, pending.item.session.position, 0.0)
+        item.put("position_ms", 43125)
+        val confirmed = checkNotNull(playing.send(tv, LumoAction.SEEK, 43.125))
+        watch.answer(confirmed, 3200)
+        assertEquals(LumoFrame(confirmed, 3200, true, 2000), watch.frame(3200))
+        assertFalse(confirmed.waiting)
+        assertEquals(43.125, confirmed.session.position, 0.0)
+    }
+
+    @Test
+    fun answersResetBackoffAndIdleHidesControlsImmediately() {
+        val watch = LumoWatch()
+        val delays = listOf(1000L, 1000L, 4000L, 4000L)
+        assertEquals(delays, List(4) { watch.failed() })
+        watch.answer(LumoPlayback.read(tv), 12000)
+        assertNotNull(watch.frame(12000))
+        assertEquals(delays, List(4) { watch.failed() })
+        watch.answer(null, 12500)
+        assertNull(watch.frame(12500))
+        assertEquals(delays, List(4) { watch.failed() })
     }
 
     @Test

@@ -2,7 +2,8 @@
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
  * foreground power polling. Unavailable devices are checked less often until a read succeeds.
- * TV keys, power and source changes update playback. Screen requests
+ * Confirmed power and source changes update playback. A missed read leaves Lumo Player's
+ * timeline on its own timeout. Screen requests
  * follow the saved TV across restarts. The TV's live picture and timer menus determine optional
  * keys for that input. A separate read detects the HDMI signal without delaying
  * the input picker or changing any port settings. Failed signal reads clear only the caption.
@@ -259,8 +260,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                     diagnostics.failed(RemoteCheck.POWER_READ, it)
                     checkingPower = false
                     power = DevicePower.UNKNOWN
-                    if (tvControlsLocked) showTv(null)
-                    main.postDelayed(powerPoll, powerInterval.next(false))
+                    if (tvControlsLocked) showTv(null, unavailable = true)
+                    schedulePowerRead(false)
                 }
             },
         ) { (reading, screen) ->
@@ -282,10 +283,15 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             recent.recordPower(id, value)
             if (value != DevicePower.ON) eco.clear()
             else if (deviceKind == "tv" && !powerOnly && !eco.asked) readEcoMode(id)
-            if (tvControlsLocked) showTv(null)
+            if (tvControlsLocked) showTv(null, unavailable = value == DevicePower.UNKNOWN)
             if (wasLocked && !tvControlsLocked && !powerOnly) refresh()
-            main.postDelayed(powerPoll, powerInterval.next(value != DevicePower.UNKNOWN))
+            schedulePowerRead(value != DevicePower.UNKNOWN)
         }
+    }
+
+    private fun schedulePowerRead(reachable: Boolean) {
+        val delay = if (!reachable && lumo != null) 1000L else powerInterval.next(reachable)
+        main.postDelayed(powerPoll, delay)
     }
 
     fun refresh() = refresh(checkInputs = false)
@@ -302,7 +308,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
         val locked = tvControlsLocked
         if (locked) {
-            showTv(null)
+            showTv(null, unavailable = power == DevicePower.UNKNOWN && !changingPower)
             // A successful power check restarts TV reads. An independent bar still needs its meter.
             if (route?.activeBarId != null) next(true)
         } else {
@@ -317,7 +323,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 },
                 {
                     if (revision == pollRevision) diagnostics.failed(RemoteCheck.INPUTS, it)
-                    if (revision == pollRevision && !checkInputs) showTv(null)
+                    if (revision == pollRevision && !checkInputs) showTv(null, unavailable = true)
                     next(false)
                 },
             ) { (state, screen) ->
@@ -646,8 +652,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         }
     }
 
-    private fun showTv(state: TvState?, refreshSignal: Boolean = false) {
-        updateTv(state)
+    private fun showTv(state: TvState?, refreshSignal: Boolean = false, unavailable: Boolean = false) {
+        updateTv(state, unavailable)
         val read = signal.observe(state?.selected, refreshSignal) ?: return
         val id = target
         val active = operationActive()

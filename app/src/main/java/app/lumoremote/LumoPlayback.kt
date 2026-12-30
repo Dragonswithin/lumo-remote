@@ -3,6 +3,7 @@
  * with no server lookup or persistence. Missing or malformed items hide the controls. Commands
  * name the observed item so the TV can refuse a stale gesture. The pending seek and request
  * share one millisecond target. GET and PUT report the same item format. Errors reach the model.
+ * The model owns one in-memory watch on its thread. Silence disables controls before hiding them.
  */
 package app.lumoremote
 
@@ -10,7 +11,8 @@ import kotlin.math.roundToLong
 import org.json.JSONObject
 
 internal const val LUMO_PLAYER_PATH = "/lumo/player"
-internal const val LUMO_FRESH_MS = 2000L
+private const val DISABLE_AFTER_MS = 2000L
+private const val HIDE_AFTER_MS = 8000L
 
 // A player can start between two slow input reads. Identify Lumo by the Hub's fixed input ID,
 // never by the app label. The paired endpoint itself reports idle outside active Player transport.
@@ -19,19 +21,46 @@ internal val TvState?.pollLumoPlayer: Boolean
     get() = this != null && playbackKnown && !smartCast &&
         inputs.singleOrNull { it.id == HUB_INPUT }?.enabledOnRemote == true
 
+/** Count from the start of the read. Leave a gap even if the TV itself took a second. */
+internal fun nextLumoRead(elapsedMs: Long): Long = (1000L - elapsedMs).coerceAtLeast(150L)
+
 /** An old TV is probed once per remote visit. Busy and covered are temporary conditions. */
-internal fun nextLumoRead(failure: Throwable?, elapsedMs: Long = 0): Long? =
-    when {
-        // Count from the start of the read. Leave a gap even if the TV itself took a second.
-        failure == null -> (1000L - elapsedMs).coerceAtLeast(150L)
-        failure !is RemoteException -> 4000L
-        failure.needsPairing -> null
-        else -> when (failure.result) {
-            "URI_NOT_FOUND", "INVALID_PARAMETER", "NOT_SUPPORTED" -> null
-            "BUSY", "BLOCKED" -> 1000L
-            else -> 4000L
-        }
+internal fun Throwable.endsLumoWatch(): Boolean =
+    this is RemoteException &&
+        (needsPairing || result == "URI_NOT_FOUND" || result == "INVALID_PARAMETER" || result == "NOT_SUPPORTED")
+
+internal data class LumoFrame(val item: LumoPlayback, val observedAt: Long, val enabled: Boolean, val delay: Long)
+
+/** Only a TV answer renews the clock. A local seek leaves the last answer's deadlines intact. */
+internal class LumoWatch {
+    private var current: LumoPlayback? = null
+    private var observedAt = 0L
+    private var misses = 0
+
+    fun answer(item: LumoPlayback?, now: Long) {
+        current = item
+        observedAt = now
+        misses = 0
     }
+
+    fun seek(seconds: Double) {
+        current = current?.seeking(seconds)
+    }
+
+    fun failed(): Long = if (++misses <= 2) 1000L else 4000L
+
+    fun frame(now: Long): LumoFrame? {
+        val item = current ?: return null
+        val elapsed = now - observedAt
+        if (elapsed >= HIDE_AFTER_MS) {
+            current = null
+            return null
+        }
+        val enabled = elapsed < DISABLE_AFTER_MS
+        val deadline = if (enabled) DISABLE_AFTER_MS else HIDE_AFTER_MS
+        return LumoFrame(item, observedAt, enabled, deadline - elapsed)
+    }
+}
 
 internal enum class LumoAction { PLAY, PAUSE, SEEK, PREVIOUS, NEXT, STOP }
 
