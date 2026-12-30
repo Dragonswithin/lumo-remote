@@ -1,7 +1,7 @@
 /**
  * Reads receiver status, opens the idle wallpaper or negotiates mirroring on an authenticated channel.
- * The channel worker supplies bounded reads. No website, pairing data or saved state. Unexpected
- * replies, a replaced session and rejected offers stop streaming.
+ * The channel worker supplies bounded reads. No website, pairing data or saved state. A rejected
+ * Full HD offer can retry at 720p in the same session. Unexpected replies or replacement stop it.
  */
 package app.lumoremote
 
@@ -10,10 +10,6 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal const val CAST_WIDTH = 1280
-internal const val CAST_HEIGHT = 720
-internal const val CAST_FPS = 30
-internal const val CAST_RATE = 3_000_000
 internal const val CAST_DELAY = 250
 internal const val CAST_VIDEO = 101 // Cast RTP H.264
 internal const val CAST_AUDIO = 96 // Cast RTP Opus
@@ -30,7 +26,7 @@ internal class CastStream(private val audio: Boolean = false) {
     val key = ByteArray(16).also { random.nextBytes(it) }
     val mask = ByteArray(16).also { random.nextBytes(it) }
 
-    fun offer(): JSONObject {
+    fun offer(video: CastVideo = CastVideo.HD): JSONObject {
         val common = json(
             "index" to if (audio) 1 else 0,
             "type" to if (audio) "audio_source" else "video_source",
@@ -46,15 +42,15 @@ internal class CastStream(private val audio: Boolean = false) {
         if (audio) return common.put("channels", 2).put("bitRate", CAST_AUDIO_RATE)
         return common.merge(json(
             "profile" to "baseline",
-            "level" to "3.1",
-            "maxFrameRate" to CAST_FPS.toString(),
-            "maxBitRate" to CAST_RATE,
-            "resolutions" to JSONArray().put(json("width" to CAST_WIDTH, "height" to CAST_HEIGHT)),
+            "level" to video.level,
+            "maxFrameRate" to video.fps.toString(),
+            "maxBitRate" to video.rate,
+            "resolutions" to JSONArray().put(json("width" to video.width, "height" to video.height)),
         ))
     }
 }
 
-internal class CastDestination(val port: Int, val receiver: Int, val soundReceiver: Int?)
+internal class CastDestination(val port: Int, val receiver: Int, val soundReceiver: Int?, val video: CastVideo)
 
 internal class CastSession(
     private val write: (CastMessage) -> Unit,
@@ -99,7 +95,11 @@ internal class CastSession(
         receiverReply(4)
     }
 
-    fun start(withSound: Boolean = true, beforeLaunch: () -> Unit): CastDestination {
+    fun start(
+        withSound: Boolean = true,
+        video: CastVideo = CastVideo.HD,
+        beforeLaunch: () -> Unit,
+    ): CastDestination {
         // Never take ownership of someone else's mirror or stop it on our way out.
         if (mirrorRunning()) unavailable(Guidance(R.string.issue_device_busy))
         beforeLaunch()
@@ -109,26 +109,42 @@ internal class CastSession(
         session = app.route("sessionId")
         transport = app.route("transportId")
         connect(transport)
-        val streams = JSONArray().put(stream.offer())
+        val first = offer(video, withSound, 3)
+        if (video != CastVideo.HD && first.string("result") == "error") {
+            // The same receiver explicitly declined the format. Never relaunch, change the
+            // sound choice or retry on an invalid, out-of-sequence or missing answer.
+            return destination(offer(CastVideo.HD, withSound, 5), CastVideo.HD, withSound)
+        }
+        return destination(first, video, withSound)
+    }
+
+    private fun offer(video: CastVideo, withSound: Boolean, sequence: Int): JSONObject {
+        val streams = JSONArray().put(stream.offer(video))
         if (withSound) streams.put(sound.offer())
         val offer = json("castMode" to "mirroring", "supportedStreams" to streams)
-        send("webrtc", json("type" to "OFFER", "seqNum" to 3, "offer" to offer), transport)
-        val reply = await("webrtc", 3)
-        require(reply.string("type") == "ANSWER" && reply.string("result") == "ok")
+        send("webrtc", json("type" to "OFFER", "seqNum" to sequence, "offer" to offer), transport)
+        return await("webrtc", sequence).also { require(it.string("type") == "ANSWER") }
+    }
+
+    private fun destination(reply: JSONObject, video: CastVideo, withSound: Boolean): CastDestination {
+        require(reply.string("result") == "ok")
         val answer = reply.getJSONObject("answer")
-        val port = answer.getInt("udpPort")
+        val port = requireNotNull(answer.opt("udpPort") as? Int)
         val indexes = answer.getJSONArray("sendIndexes")
         val ssrcs = answer.getJSONArray("ssrcs")
         require(port in 1024..65535 && indexes.length() in 1..2 && indexes.length() == ssrcs.length())
         val tracks = mutableMapOf<Int, Int>()
         for (i in 0 until indexes.length()) {
-            val index = indexes.getInt(i)
-            val ssrc = ssrcs.getLong(i)
-            require(index in 0 until streams.length() && index !in tracks && ssrc in 1..0xffffffffL)
+            val index = requireNotNull(indexes.opt(i) as? Int)
+            val value = ssrcs.opt(i)
+            require(value is Int || value is Long)
+            val ssrc = (value as Number).toLong()
+            require(index == 0 || index == 1 && withSound)
+            require(index !in tracks && ssrc in 1..0xffffffffL)
             require(ssrc.toInt() !in tracks.values)
             tracks[index] = ssrc.toInt()
         }
-        return CastDestination(port, requireNotNull(tracks[0]), tracks[1])
+        return CastDestination(port, requireNotNull(tracks[0]), tracks[1], video)
     }
 
     fun ping() = send("tp.heartbeat", json("type" to "PING"))
@@ -160,7 +176,7 @@ internal class CastSession(
             val event = read()
             val data = handle(event)
             val field = if (namespace == "webrtc") "seqNum" else "requestId"
-            if (event.namespace == namespace && data?.optInt(field) == sequence) return data
+            if (event.namespace == namespace && data != null && data.opt(field) == sequence) return data
         }
         throw IllegalStateException()
     }

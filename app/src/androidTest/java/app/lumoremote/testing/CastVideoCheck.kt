@@ -1,7 +1,8 @@
 /**
  * Verifies Android's real page renderer and H.264 encoder with and without a Cast audio track.
  * The instrumentation worker decodes both streams in memory. Only UI operations touch the main
- * thread. No device control or storage. A missed key, unmuted page or missing stream fails it.
+ * thread. Shares the H.264 decoder and handset mute checks with the video rate and stall tests. No device
+ * control or storage. A missed key, unmuted page or missing stream fails it.
  */
 package app.lumoremote.testing
 
@@ -16,12 +17,69 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import app.lumoremote.CAST_HEIGHT
-import app.lumoremote.CAST_WIDTH
+import app.lumoremote.CastVideo
 import app.lumoremote.CustomShortcut
 import app.lumoremote.ShortcutList
 import app.lumoremote.TvPage
 import app.lumoremote.TvPageDisplay
+
+/** Verify the bytes independently of the emulator host's graphics passthrough. */
+internal fun CastVideo.softwareDecoder(): MediaCodec {
+    val software = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.first {
+        !it.isEncoder && it.isSoftwareOnly && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes
+    }
+    val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
+    format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+    val decoder = MediaCodec.createByCodecName(software.name)
+    try {
+        decoder.configure(format, null, null, 0)
+        decoder.start()
+        return decoder
+    } catch (error: RuntimeException) {
+        decoder.release()
+        throw error
+    }
+}
+
+/** Feed one received picture and inspect the center of every available decoded image. */
+internal fun CastVideo.decode(
+    decoder: MediaCodec,
+    bytes: ByteArray,
+    pts: Long,
+    waitUs: Long = 0,
+    inspect: (Int) -> Unit,
+) {
+    val input = decoder.dequeueInputBuffer(100_000)
+    check(input >= 0) { "Decoder could not accept video" }
+    checkNotNull(decoder.getInputBuffer(input)).put(bytes)
+    decoder.queueInputBuffer(input, 0, bytes.size, pts, 0)
+    val info = MediaCodec.BufferInfo()
+    while (true) {
+        val index = decoder.dequeueOutputBuffer(info, waitUs)
+        if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue
+        if (index < 0) return
+        try {
+            checkNotNull(decoder.getOutputImage(index)).use { image ->
+                val crop = image.cropRect
+                check(crop.width() == width && crop.height() == height) {
+                    "Expected ${width}x$height throughout, received $crop"
+                }
+                val plane = image.planes[0]
+                val offset = crop.centerY() * plane.rowStride + crop.centerX() * plane.pixelStride
+                inspect(plane.buffer.get(offset).toInt() and 255)
+            }
+        } finally {
+            decoder.releaseOutputBuffer(index, false)
+        }
+    }
+}
+
+internal fun TvPageDisplay.checkMuted(withAudio: Boolean) {
+    val view = findViewById<ViewGroup>(android.R.id.content)!!.getChildAt(0) as WebView
+    check(WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO))
+    check(WebViewCompat.isAudioMuted(view)) { "Page could play through the phone" }
+    check(pictureOnly != withAudio) { "Unexpected Cast track state" }
+}
 
 internal class CastVideoCheck(
     private val activity: Activity,
@@ -36,17 +94,9 @@ internal class CastVideoCheck(
     private var keys = 0
 
     fun run(withAudio: Boolean): String {
-        // Verify the bytes independently of the emulator host's graphics passthrough.
-        val software = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.first {
-            !it.isEncoder && it.isSoftwareOnly && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes
-        }
-        val decoder = MediaCodec.createByCodecName(software.name)
+        val decoder = CastVideo.HD.softwareDecoder()
         val audio = if (withAudio) CastAudioCheck() else null
         try {
-            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, CAST_WIDTH, CAST_HEIGHT)
-            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-            decoder.configure(format, null, null, 0)
-            decoder.start()
             audio?.start()
             CastReceiverCheck(activity.applicationContext, audio).run(
                 ::open,
@@ -55,19 +105,15 @@ internal class CastVideoCheck(
                         check((track != null) == withAudio)
                         val link = CustomShortcut("site", "Example", "https://fixture.invalid/page", "cast")
                         tv.open(TvPage.from(ShortcutList(emptyList(), listOf(link)), link.id), track)
-                        checkMuted(withAudio)
+                        tv.checkMuted(withAudio)
                     }
                 },
             ) { bytes, key, pts ->
                 samples++
                 if (key) keys++
                 if (samples == 1) check(key && keys == 1)
-                val input = decoder.dequeueInputBuffer(100000)
-                check(input >= 0) { "Decoder could not accept video" }
-                checkNotNull(decoder.getInputBuffer(input)).put(bytes)
-                decoder.queueInputBuffer(input, 0, bytes.size, pts, 0)
-                receive(decoder)
-                if (changed) ui { checkMuted(withAudio) }
+                CastVideo.HD.decode(decoder, bytes, pts, 10_000, ::seen)
+                if (changed) ui { tv.checkMuted(withAudio) }
                 changed
             }
             check(changed) { "No remote-controlled video after $samples samples, $keys keys and $decoded images" }
@@ -77,13 +123,6 @@ internal class CastVideoCheck(
             audio?.close()
             decoder.release()
         }
-    }
-
-    private fun checkMuted(withAudio: Boolean) {
-        val view = tv.findViewById<ViewGroup>(android.R.id.content)!!.getChildAt(0) as WebView
-        check(WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO))
-        check(WebViewCompat.isAudioMuted(view)) { "Page could play through the phone" }
-        check(tv.pictureOnly != withAudio) { "Unexpected Cast track state" }
     }
 
     private fun open(display: Display) {
@@ -122,29 +161,15 @@ internal class CastVideoCheck(
         }
     }
 
-    private fun receive(decoder: MediaCodec) {
-        val info = MediaCodec.BufferInfo()
-        while (true) {
-            val index = decoder.dequeueOutputBuffer(info, 10000)
-            if (index < 0) return
-            try {
-                checkNotNull(decoder.getOutputImage(index)).use { image ->
-                    decoded++
-                    val plane = image.planes[0]
-                    val offset = image.height / 2 * plane.rowStride + image.width / 2 * plane.pixelStride
-                    val luma = plane.buffer.get(offset).toInt() and 255
-                    if (!pressed && luma > 200) ui {
-                        if (tv.ready) {
-                            // Wait longer than the lost-feedback timeout without changing a pixel.
-                            activity.window.decorView.postDelayed({ if (tv.isShowing) tv.key("right") }, 9500L)
-                            pressed = true
-                        }
-                    }
-                    if (pressed && luma in 40..70) changed = true
-                }
-            } finally {
-                decoder.releaseOutputBuffer(index, false)
+    private fun seen(luma: Int) {
+        decoded++
+        if (!pressed && luma > 200) ui {
+            if (tv.ready) {
+                // Wait longer than the lost-feedback timeout without changing a pixel.
+                activity.window.decorView.postDelayed({ if (tv.isShowing) tv.key("right") }, 9500L)
+                pressed = true
             }
         }
+        if (pressed && luma in 40..70) changed = true
     }
 }

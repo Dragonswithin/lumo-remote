@@ -284,7 +284,9 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
                 CastTrust(roots, revocation)
             }
         }
-        return CastChannel(trust, route, InetAddress.getByName(receiver.host))
+        val uplink = connectivity.getNetworkCapabilities(route)?.linkUpstreamBandwidthKbps ?: 0
+        val encoding = castVideo(receiver.limit, uplink * 1000L, ::castHardwareEncoders)
+        return CastChannel(trust, route, InetAddress.getByName(receiver.host), encoding.video, encoding.encoderName)
     }
 
     /** Collects every announcement that resolves within the budget's one shared search window. */

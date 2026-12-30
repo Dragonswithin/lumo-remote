@@ -137,14 +137,73 @@ class CastSessionTest {
 
     @Test
     fun singleAppShareOffersOnlyVideoAndRejectsAnUnrequestedSoundTrack() {
-        val destination = session().start(withSound = false) {}
-        val streams = sent.last().jsonBody().getJSONObject("offer").rows("supportedStreams")
-        assertEquals("video_source", streams.single().string("type"))
-        assertNull(destination.soundReceiver)
-        assertEquals(88, destination.receiver)
+        for (profile in CastVideo.entries) {
+            active = ""
+            sent.clear()
+            val destination = session().start(withSound = false, video = profile) {}
+            val streams = sent.last().jsonBody().getJSONObject("offer").rows("supportedStreams")
+            assertEquals("video_source", streams.single().string("type"))
+            assertEquals(profile, destination.video)
+            assertNull(destination.soundReceiver)
+            assertEquals(88, destination.receiver)
+        }
         active = ""
         sent.clear()
         assertThrows(IllegalArgumentException::class.java) { session("reversed").start(withSound = false) {} }
+    }
+
+    @Test
+    fun declinedFullHdRetriesOnceInTheSameSessionAndKeepsTheSoundChoice() {
+        for (audio in listOf(true, false)) {
+            sent.clear()
+            active = ""
+            val session = session("declined")
+            val result = session.start(audio, CastVideo.FULL_60) {}
+            assertEquals(CastVideo.HD, result.video)
+            session.stop()
+            val offers = sent.map { it.jsonBody() }.filter { it.string("type") == "OFFER" }
+            assertEquals(listOf(3, 5), offers.map { it.getInt("seqNum") })
+            assertEquals(listOf(1080, 720), offers.map {
+                val streams = it.getJSONObject("offer").rows("supportedStreams")
+                assertEquals(if (audio) 2 else 1, streams.size)
+                streams.first().rows("resolutions").single().getInt("height")
+            })
+            assertEquals(1, commands.count { it == "LAUNCH" })
+            assertEquals(1, commands.count { it == "STOP" })
+        }
+    }
+
+    @Test
+    fun aDeclinedHdOfferEndsNegotiationAndAnInvalidAnswerNeverRetries() {
+        for (profile in CastVideo.entries) {
+            for (failure in listOf("declinedTwice", "port", "index", "invalidId", "fraction", "stringPort")) {
+                sent.clear()
+                active = ""
+                assertThrows(IllegalArgumentException::class.java) { session(failure).start(video = profile) {} }
+                val retry = profile != CastVideo.HD && failure == "declinedTwice"
+                assertEquals(if (retry) 2 else 1, commands.count { it == "OFFER" })
+            }
+        }
+    }
+
+    @Test
+    fun offerNamesTheChosenFormAndDefaultsToTheSmallest() {
+        fun offered(start: CastSession.() -> Unit): List<Any?> {
+            active = ""
+            sent.clear()
+            session().start()
+            val streams = sent.last().jsonBody().getJSONObject("offer").rows("supportedStreams")
+            val video = streams.single { it.string("type") == "video_source" }
+            val size = video.getJSONArray("resolutions").also { assertEquals(1, it.length()) }.getJSONObject(0)
+            assertEquals("baseline", video.string("profile"))
+            return listOf(
+                size.getInt("width"), size.getInt("height"), video.get("maxFrameRate"), video.getInt("maxBitRate"),
+                video.string("level"),
+            )
+        }
+        assertEquals(listOf(1280, 720, "30", 3_000_000, "3.1"), offered { start {} })
+        assertEquals(listOf(1920, 1080, "30", 6_000_000, "4"), offered { start(video = CastVideo.FULL_30) {} })
+        assertEquals(listOf(1920, 1080, "60", 10_000_000, "4.2"), offered { start(video = CastVideo.FULL_60) {} })
     }
 
     @Test
@@ -220,11 +279,16 @@ class CastSessionTest {
                 status(2)
             }
             "OFFER" -> {
+                val request = sent.last().jsonBody().getInt("seqNum")
+                val declined = wrong == "declinedTwice" || wrong == "declined" && request == 3
                 val answer = json(
                     "udpPort" to if (wrong == "port") 443 else 42001,
                     "ssrcs" to JSONArray().put(if (wrong == "receiver") 0 else 88),
                     "sendIndexes" to JSONArray().put(if (wrong == "index") 1 else 0),
                 )
+                if (wrong == "invalidId") answer.put("ssrcs", JSONArray().put(10.5))
+                if (wrong == "fraction") answer.put("sendIndexes", JSONArray().put(0.5))
+                if (wrong == "stringPort") answer.put("udpPort", "42001")
                 if (wrong in listOf("reversed", "collision", "duplicate")) {
                     answer.put("sendIndexes", JSONArray().put(if (wrong == "duplicate") 0 else 1).put(0))
                     answer.put("ssrcs", JSONArray().put(if (wrong == "collision") 88 else 99).put(88))
@@ -233,8 +297,8 @@ class CastSessionTest {
                     "webrtc",
                     json(
                         "type" to "ANSWER",
-                        "seqNum" to if (wrong == "sequence") 99 else 3,
-                        "result" to "ok",
+                        "seqNum" to if (wrong == "sequence") 99 else request,
+                        "result" to if (declined) "error" else "ok",
                         "answer" to answer,
                     ),
                     if (wrong == "source") "other" else "transport",

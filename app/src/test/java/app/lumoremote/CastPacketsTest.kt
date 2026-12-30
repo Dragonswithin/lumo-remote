@@ -15,7 +15,9 @@ class CastPacketsTest {
     private val stream = CastStream()
     private val sent = mutableListOf<ByteArray>()
     private val receiver = 412
-    private val packets = CastPackets(stream, receiver) { packet ->
+    private var now = 0L
+    private val waits = mutableListOf<Long>()
+    private val packets = CastPackets(stream, receiver, { now }, waits::add) { packet ->
         sent.add(ByteArray(packet.remaining()).also { packet.get(it) })
     }
 
@@ -83,6 +85,99 @@ class CastPacketsTest {
         repeat(50) { packets.feedback(report(269, 270, 65535, 0)) }
         assertEquals(274, sent.size)
         assertThrows(IllegalArgumentException::class.java) { packets.frame(byteArrayOf(3), false, 999999) }
+    }
+
+    @Test
+    fun everyConfirmedFrameTellsHowLongItWaited() {
+        for (i in 0..3) {
+            now = i * 10L
+            packets.frame(byteArrayOf(1), i == 0, i * 3000L)
+        }
+        assertEquals(0L, packets.oldest)
+        now = 45
+        packets.feedback(report(1, 2, 0, 0, receiver + 1))
+        packets.feedback(report(4, 4, 0, 0))
+        assertTrue(waits.isEmpty())
+        packets.feedback(report(1, 2, 0, 0))
+        assertEquals(listOf(45L, 35L), waits)
+        assertEquals(20L, packets.oldest)
+        packets.feedback(report(1, 2, 0, 0))
+        now = 50
+        packets.feedback(report(3, 3, 0, 0))
+        assertEquals(listOf(45L, 35L, 30L, 20L), waits)
+        assertNull(packets.oldest)
+    }
+
+    @Test
+    fun aLateReceiverCanStartFromAPacedKeyFrame() {
+        repeat(100) { sendVideo(it, key = it == 0) }
+        assertFalse(packets.receiving)
+        assertFalse(packets.accepts(false))
+        assertFalse(packets.feedback(report(-1, 0, 0, 0)))
+        now = 499_999_999L
+        assertFalse(packets.needsKeyFrame)
+        assertFalse(packets.accepts(true))
+        now++
+        assertTrue(packets.needsKeyFrame)
+        assertFalse(packets.accepts(false))
+        sendVideo(100, key = true)
+        assertFalse(packets.needsKeyFrame)
+        assertTrue(packets.feedback(report(100, 0, 0, 0)))
+        assertTrue(packets.receiving)
+        sendVideo(101)
+    }
+
+    @Test
+    fun duplicateReportsKeepAStillPageAliveButCannotHideAStallOrPreventRepair() {
+        sendVideo(0, key = true)
+        assertTrue(packets.feedback(report(0, 0, 0, 0)))
+        now += 8_000_000_000L
+        assertTrue(packets.feedback(report(0, 0, 0, 0)))
+        assertEquals(listOf(0L), waits)
+        sendVideo(1)
+        assertFalse(packets.feedback(report(0, 1, 0, 0)))
+        assertEquals(3, sent.size)
+        assertTrue(packets.feedback(report(1, 0, 0, 0)))
+        assertEquals(listOf(0L, 0L), waits)
+    }
+
+    @Test
+    fun stalledFeedbackCannotExhaustTheFrameIdWindowAcrossWrap() {
+        repeat(250) {
+            sendVideo(it, key = it == 0)
+            assertTrue(packets.feedback(report(it, 0, 0, 0)))
+        }
+        repeat(100) {
+            sendVideo(250 + it)
+            assertFalse(packets.feedback(report(249, 249, 0, 0)))
+        }
+        // A hundred pictures are outstanding, even though the receiver has kept replying.
+        repeat(20) {
+            assertFalse(packets.accepts(false))
+            assertFalse(packets.accepts(true))
+            now += 500_000_000L
+            sendVideo(350 + it, key = true)
+        }
+        now += 500_000_000L
+        assertFalse(packets.needsKeyFrame)
+        assertFalse(packets.accepts(true))
+        assertFalse(packets.feedback(report(369, 0, 0, 0, receiver + 1)))
+        assertFalse(packets.feedback(report(370, 0, 0, 0)))
+        assertTrue(packets.feedback(report(250, 0, 0, 0)))
+        assertFalse("still 119 frames behind", packets.accepts(false))
+        assertTrue(packets.feedback(report(369, 0, 0, 0)))
+        assertFalse(packets.accepts(false))
+        assertTrue(packets.needsKeyFrame)
+        sendVideo(370, key = true)
+        sendVideo(371)
+        assertFalse(packets.feedback(report(368, 0, 0, 0)))
+        assertTrue(packets.feedback(report(371, 0, 0, 0)))
+    }
+
+    private fun sendVideo(id: Int, key: Boolean = false) {
+        assertTrue("send frame $id", packets.accepts(key))
+        packets.frame(byteArrayOf(1), key, id * 3000L)
+        assertEquals(id.toByte(), sent.last()[13])
     }
 
     @Test

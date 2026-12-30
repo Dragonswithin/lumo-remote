@@ -29,6 +29,8 @@ internal class CastChannel(
     private val trust: CastTrust,
     private val network: Network,
     private val address: InetAddress,
+    private val video: CastVideo = CastVideo.HD,
+    private val encoderName: String? = null,
 ) {
     private val deadline = AtomicLong()
 
@@ -54,14 +56,14 @@ internal class CastChannel(
         withSession(active, Guidance(R.string.cast_declined)) { session, tls, input ->
             try {
                 limit(18000)
-                val destination = session.start(withSound) {
+                val destination = session.start(withSound, video) {
                     check(active())
                     authorize()
                     check(active())
                 }
                 if (!active()) return@withSession
                 limit(5000)
-                ready(CastMedia(network, address, session.stream, session.sound, destination))
+                ready(CastMedia(network, address, session.stream, session.sound, destination, encoderName))
                 watch(tls, input, session, active)
             } finally {
                 limit(1000)

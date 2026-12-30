@@ -17,13 +17,43 @@ After [Android grants consent](https://developer.android.com/media/grow/media-pr
 1. Lumo takes the individual TV from the open remote. It checks power, the TV app switch, terms and the saved shortcut. It reads the Google Cast ID through the paired SmartCast connection.
 2. On that same network, Lumo requires a video-capable Cast advertisement matching the TV’s address, port and ID. It never picks a device by its display name or chooses another receiver when a connection fails.
 3. Lumo checks the receiver’s response to a fresh challenge against the Cast certificate roots and the current TLS certificate. It checks for another mirroring session, rechecks the selected remote and shortcut, then asks for a new mirroring session.
-4. A private Android display sends H.264 video at 1280 × 720, up to 30 frames per second. The page opens after the receiver acknowledges video. The phone’s controls, other apps and notifications stay outside the display. The site and what the user enters are visible to viewers.
+4. A private Android display sends H.264 video in [the best form for the TV, phone and network](#picture-size-and-rate). The page opens after the receiver acknowledges video. The phone’s controls, other apps and notifications stay outside the display. The site and what the user enters are visible to viewers.
 5. Before loading the page, Lumo [mutes the cast WebView](https://developer.android.com/reference/androidx/webkit/WebViewCompat#setAudioMuted(android.webkit.WebView,boolean)). If the receiver accepts stereo Opus, Lumo automatically sends supported page audio to the same TV. The phone’s volume and other apps are unaffected. There is no recording or sharing prompt for direct casting.
 6. Closing the page, leaving Lumo or changing TVs ends direct casting. Lumo releases the page, display and encoders. It requests a stop only for the session it started.
 
 The Cast channel carries negotiation and keys. Encrypted media travels directly to the same address over UDP. The phone runs no web server. The receiver gets rendered media. Lumo keeps the page address, browser cookies, pairing token and Jellyfin credentials out of Cast control messages.
 
 See the [Open Screen streaming protocol](https://chromium.googlesource.com/openscreen/+/refs/heads/main/cast/protocol/streaming_session_protocol.md). The public Cast, Eureka and revocation roots in `app/src/main/res/raw` come from [Open Screen’s certificate directory](https://chromium.googlesource.com/openscreen/+/cd6e13811fdedb41c5aba266146d60fde049d65d/cast/common/certificate/). The [license](../app/src/main/assets/OpenScreen-LICENSE.txt) ships with the app.
+
+## Picture size and rate
+
+| Size | Pictures per second | Bit rate, at most | Sent to |
+| --- | --- | --- | --- |
+| 1280 × 720 | 30 | 3 Mbit/s | Every receiver |
+| 1920 × 1080 | 30 | 6 Mbit/s | A TV that states it |
+| 1920 × 1080 | 60 | 10 Mbit/s | A TV that states it |
+
+Before launching the mirror, Lumo reads `google_video` from the paired TV’s Cast settings. A missing,
+unreadable or unrecognized limit selects 720p. For Full HD, Lumo checks the phone’s hardware encoder and
+Android’s upload estimate when available. A 60 fps offer requires the same encoder to support 30 fps.
+
+If the verified receiver explicitly rejects the larger offer, Lumo offers 720p once in the same
+session with the original audio choice. Invalid answers, authentication failures and changed targets end
+the attempt. If the larger encoder fails to start, the phone tries the default 720p encoder before it
+creates a display. Android’s app-sharing grant is used for only one display.
+
+The size stays the same for the whole session. Android closes a page when its display changes size, and the page
+would load again. Every size shows a page in the same layout, so a larger one only looks sharper.
+
+The sender starts at 3 Mbit/s and raises the rate as moving pictures arrive on time. When even the quickest
+confirmation takes over 100 ms longer than the recent best, Lumo cuts the rate by 30%. A 60 fps stream can
+switch to 30 fps when bandwidth falls or the encoder falls behind. The new encoder uses the existing
+display. The sender keeps the audio clock running and discards expired sound packets during the switch.
+
+After 100 outstanding pictures the sender limits video to occasional recovery frames. It leaves enough
+room to distinguish the receiver’s eight-bit frame numbers as they wrap. Repeating the last confirmation
+keeps a still page connected. If newer frames are pending, only forward progress renews the seven-second
+deadline. The sender stops its own session on timeout or encoder failure and reports the reason.
 
 ## Page sound
 

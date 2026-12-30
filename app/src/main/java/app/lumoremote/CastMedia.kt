@@ -1,6 +1,7 @@
 /**
  * Sends a private web display or approved app projection over Cast RTP. A media worker owns the
- * connected, nonblocking UDP socket and drives the encoder and RTCP loop together.
+ * connected, nonblocking UDP socket and drives the encoder and RTCP loop together. [CastFlow] turns the
+ * receiver's feedback into the bit rate and picture rate that the encoder follows.
  * No persisted frames or listener.
  * Lost feedback, a stopped display or encoder failure closes the session.
  */
@@ -22,15 +23,18 @@ internal class CastMedia(
     private val stream: CastStream,
     private val sound: CastStream,
     private val destination: CastDestination,
+    encoderName: String?,
 ) {
     val audio = destination.soundReceiver?.let { CastAudio() }
+    private val flow = CastFlow(destination.video, System.nanoTime())
+    private val encoderName = encoderName.takeUnless { destination.video == CastVideo.HD }
 
     fun play(context: Context, active: () -> Boolean, screen: (Display) -> Unit, receiving: () -> Unit) =
-        send(CastEncoder(context, screen), active, receiving)
+        send(CastEncoder(flow, context, screen, encoderName), active, receiving)
 
     fun project(projection: MediaProjection, active: () -> Boolean, receiving: () -> Unit) {
         check(audio == null)
-        send(CastEncoder(projection), active, receiving)
+        send(CastEncoder(flow, projection, encoderName), active, receiving)
     }
 
     private fun send(encoder: CastEncoder, active: () -> Boolean, receiving: () -> Unit) {
@@ -55,8 +59,8 @@ internal class CastMedia(
     ) {
         private val start = System.nanoTime()
         private val wall = System.currentTimeMillis()
-        private val packets = CastPackets(stream, destination.receiver, ::write)
-        private val soundPackets = destination.soundReceiver?.let { CastPackets(sound, it, ::write) }
+        private val packets = CastPackets(stream, destination.receiver, confirmed = flow::confirmed, send = ::write)
+        private val soundPackets = destination.soundReceiver?.let { CastPackets(sound, it, send = ::write) }
         private var nextAudio = 0L
         private val buffer = ByteBuffer.allocate(2048)
         private var lastFeedback = start
@@ -77,6 +81,7 @@ internal class CastMedia(
                 buffer.rewind()
                 soundPackets?.feedback(buffer)
             }
+            flow.update(now, packets.oldest?.let { now - it })
             if (packets.receiving && !connected) {
                 connected = true
                 receiving()
@@ -90,6 +95,7 @@ internal class CastMedia(
             if (soundPackets != null && audio != null) {
                 // Both tracks share a clock. Send Opus silence when the page has no audio.
                 val tick = elapsed / 20_000
+                if (tick - 3 > nextAudio) audio.skip(tick - 3 - nextAudio)
                 nextAudio = maxOf(nextAudio, tick - 3)
                 while (nextAudio <= tick) {
                     soundPackets.frame(audio.next(), true, nextAudio++ * CAST_SAMPLE_RATE / 50)
@@ -104,8 +110,10 @@ internal class CastMedia(
         }
 
         fun frame(data: ByteArray, key: Boolean, timeUs: Long) {
+            if (!packets.accepts(key)) return
             val now = System.nanoTime()
             val elapsed = (now - start) / 1000
+            flow.encoded((elapsed - timeUs) * 1000)
             val pts = timeUs - (offsetUs ?: (timeUs - elapsed).also { offsetUs = it })
             val reference = if (pts in elapsed - 250_000..elapsed + 50_000) pts else elapsed
             lastTimestamp = maxOf(lastTimestamp + 1, reference * 9 / 100)

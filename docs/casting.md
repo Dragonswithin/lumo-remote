@@ -13,6 +13,16 @@ Google Cast video receiver that supports mirroring. Anyone watching the TV can s
 **Current input → Chromecast** opens the built-in wallpaper. It can take a few seconds to appear.
 Lumo leaves an existing cast alone. Choose **SmartCast** to open the TV’s usual home screen.
 
+## Picture quality
+
+Both websites and shared apps normally use 720p at up to 30 frames per second. A TV running Lumo TV can
+request up to 1080p at 30 or 60 frames per second. The phone also checks its encoder and connection.
+If the receiver declines Full HD or the phone cannot start the larger encoder, Lumo tries 720p once.
+
+During a cast, Lumo can reduce picture detail and frame rate without reopening the page. A brief gap in
+the TV’s replies can clear by itself. After seven seconds without video confirmation, Lumo stops the cast
+and shows a connection message. Start a new cast once the connection returns.
+
 ## Sharing an Android app
 
 **Cast an app** needs Android 17 or newer. Only there can Android’s prompt offer a single app and

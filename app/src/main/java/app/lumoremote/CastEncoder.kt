@@ -1,7 +1,10 @@
 /**
  * Encodes a private web display or Android's user-approved app projection as low-delay H.264.
  * A media worker drains bounded samples, checks for cancellation and releases surfaces on exit.
- * No files or network access. Display or codec failures end the session without changing sources.
+ * It follows [CastFlow]: a new bit rate goes to the running encoder, while another picture rate takes a new
+ * encoder behind the same display, so the page stays open. The control worker probes hardware before an
+ * offer. If the first encoder fails, try 720p before creating the display. Later failures end the session.
+ * No files or network access.
  */
 package app.lumoremote
 
@@ -10,6 +13,7 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.os.Bundle
@@ -17,24 +21,48 @@ import android.view.Display
 import android.view.Surface
 import java.nio.ByteBuffer
 
+/** Skip a broken codec entry without losing another encoder that could handle the same cast. */
+internal fun castHardwareEncoders(): List<CastHardwareEncoder> =
+    MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.mapNotNull { info ->
+        try {
+            val mime = MediaFormat.MIMETYPE_VIDEO_AVC
+            if (!info.isEncoder || !info.isHardwareAccelerated || mime !in info.supportedTypes) return@mapNotNull null
+            val capabilities = info.getCapabilitiesForType(mime)
+            if (MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface !in capabilities.colorFormats)
+                return@mapNotNull null
+            CastHardwareEncoder(info.name) { capabilities.isFormatSupported(it.format(it.rate)) }
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
 internal class CastEncoder private constructor(
+    private val flow: CastFlow,
+    private val encoderName: String?,
     private val screen: ((Display) -> Unit)?,
-    private val create: (Surface) -> VirtualDisplay,
+    private val create: (CastVideo, Surface) -> VirtualDisplay?,
 ) {
-    constructor(context: Context, screen: (Display) -> Unit) : this(screen, { surface ->
+    constructor(
+        flow: CastFlow,
+        context: Context,
+        screen: (Display) -> Unit,
+        encoderName: String?,
+    ) : this(flow, encoderName, screen, { video, surface ->
         val manager = checkNotNull(context.getSystemService(DisplayManager::class.java))
         val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
-        checkNotNull(manager.createVirtualDisplay("Lumo Remote", CAST_WIDTH, CAST_HEIGHT, 160, surface, flags))
+        manager.createVirtualDisplay("Lumo Remote", video.width, video.height, video.density, surface, flags)
     })
 
-    constructor(projection: MediaProjection) : this(null, { surface ->
+    constructor(
+        flow: CastFlow,
+        projection: MediaProjection,
+        encoderName: String?,
+    ) : this(flow, encoderName, null, { video, surface ->
         // Android scales the selected app to fit the negotiated frame, including after rotation.
-        checkNotNull(
-            projection.createVirtualDisplay(
-                "Lumo Remote", CAST_WIDTH, CAST_HEIGHT, 160,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
-            )
+        projection.createVirtualDisplay(
+            "Lumo Remote", video.width, video.height, video.density,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
         )
     })
 
@@ -43,58 +71,95 @@ internal class CastEncoder private constructor(
         refresh: () -> Boolean,
         send: (ByteArray, Boolean, Long) -> Unit,
     ) {
-        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        var output: VirtualDisplay? = null
         try {
-            codec.configure(format(), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val surface = codec.createInputSurface()
-            try {
-                codec.start()
-                if (!active()) return
-                val output = create(surface)
-                try {
-                    if (screen != null) {
-                        check(output.display.flags and Display.FLAG_PRIVATE != 0)
-                        if (active()) screen(output.display)
-                    }
-                    drain(codec, active, refresh, send)
-                } finally {
-                    output.release()
+            while (active()) {
+                // Release the old codec before requesting another. The display outlives both.
+                val codec = if (output == null) {
+                    startCastEncoder(flow, encoderName, active) { CastCodec(flow, it) }
+                } else CastCodec(flow, encoderName)
+                codec.use { encoder ->
+                    if (!active()) return
+                    val existing = output
+                    if (existing == null) {
+                        val created = checkNotNull(create(encoder.video, encoder.surface))
+                        output = created
+                        if (screen != null) {
+                            check(created.display.flags and Display.FLAG_PRIVATE != 0)
+                            if (active()) screen(created.display)
+                        }
+                    } else existing.surface = encoder.surface
+                    encoder.drain(active, refresh, send)
                 }
-            } finally {
-                surface.release()
             }
+        } finally {
+            output?.release()
+        }
+    }
+}
+
+private fun CastVideo.format(rate: Int) =
+    MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+        setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+        setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
+        setInteger(MediaFormat.KEY_BIT_RATE, rate)
+        setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+        setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
+        setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
+        setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+        setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+    }
+
+/** One encoder and its surface for a single picture rate. Release partial allocations on startup failure. */
+private class CastCodec(private val flow: CastFlow, encoderName: String?) : AutoCloseable {
+    val video = flow.video
+    private var input: Surface? = null
+    val surface get() = checkNotNull(input)
+    private var rate = flow.rate
+    private val codec =
+        if (encoderName == null) MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        else MediaCodec.createByCodecName(encoderName)
+
+    init {
+        try {
+            codec.configure(video.format(rate), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            input = codec.createInputSurface()
+            codec.start()
+        } catch (failure: Throwable) {
+            close()
+            throw failure
+        }
+    }
+
+    override fun close() {
+        try {
+            input?.release()
         } finally {
             codec.release()
         }
     }
 
-    private fun format() =
-        MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, CAST_WIDTH, CAST_HEIGHT).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
-            setInteger(MediaFormat.KEY_BIT_RATE, CAST_RATE)
-            setInteger(MediaFormat.KEY_FRAME_RATE, CAST_FPS)
-            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, CAST_FPS.toFloat())
-            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
-            setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-        }
-
-    private fun drain(
-        codec: MediaCodec,
-        active: () -> Boolean,
-        refresh: () -> Boolean,
-        send: (ByteArray, Boolean, Long) -> Unit,
-    ) {
+    /** Returns when the cast ends or [flow] wants another picture rate. */
+    fun drain(active: () -> Boolean, refresh: () -> Boolean, send: (ByteArray, Boolean, Long) -> Unit) {
         val info = MediaCodec.BufferInfo()
         var parameters = byteArrayOf()
         var started = false
+        val firstFrameDeadline = System.nanoTime() + 7_000_000_000L
         var nextSync = 0L
         while (active()) {
             val now = System.nanoTime()
-            if (refresh() && now >= nextSync) {
-                codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+            // After a surface swap, acknowledgements for the old picture can keep arriving.
+            // They cannot establish that the replacement encoder produced a frame.
+            if (!started && now >= firstFrameDeadline) throw ConnectionProblem(Guidance(R.string.cast_encode_failed))
+            val sync = refresh()
+            if (flow.video != video) return
+            if (sync && now >= nextSync) {
+                set(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
                 nextSync = now + 250_000_000L
+            }
+            if (flow.rate != rate) {
+                rate = flow.rate
+                set(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, rate)
             }
             val index = codec.dequeueOutputBuffer(info, 10_000)
             if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -123,6 +188,8 @@ internal class CastEncoder private constructor(
             started = true
         }
     }
+
+    private fun set(name: String, value: Int) = codec.setParameters(Bundle().apply { putInt(name, value) })
 
     private fun MediaFormat.bytes(key: String) = getByteBuffer(key)?.duplicate()?.bytes() ?: byteArrayOf()
 

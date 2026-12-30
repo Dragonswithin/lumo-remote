@@ -167,6 +167,7 @@ input-list read for a TV. The move preserves the device ID, volume links and set
 | Read or apply TV privacy choices | TV `system/reset_and_admin` and its `advertising` submenu | PrivacyControls |
 | Recognize a TV that runs Lumo TV | TV `system/system_information/tv_information/software` is `Lumo TV` there and missing on SmartCast | LumoTv |
 | Identify the foreground app on a selected Lumo Hub input | `GET /app/current` returns `T_APP_V1` with a null message. Program IDs identify Hub, Player and local apps in namespace 3. Web apps use namespace 4. Keep the source label if the TV has no report or the screen is covered. | LumoForeground |
+| Read the largest picture that the TV’s Cast player shows smoothly, on Lumo TV only | TV `cast/google_video`, such as `1920x1080@60` | CastReceiver, CastVideo |
 | Accept or withdraw Google’s terms for Chromecast, and its reports, on Lumo TV only | TV `cast/google_terms`, `cast/google_reports` | LumoTvPrivacy |
 | Return from SmartCast to a saved input | TV `devices/current_inputs`, `devices/current_input` | TvHome, TvInputs |
 | Check whether TV apps require a terms review | TV `cast/tos_accepted` (read only) | TvAppAccess |

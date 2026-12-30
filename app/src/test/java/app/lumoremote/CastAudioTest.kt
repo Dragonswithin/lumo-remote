@@ -51,6 +51,19 @@ class CastAudioTest {
     }
 
     @Test
+    fun skippedMediaTicksDiscardStaleOpusWithoutDelayingTheNextTrack() {
+        val source = stream.begin()
+        repeat(10) { source.track.write(byteArrayOf(it.toByte())) }
+        stream.skip(4)
+        assertArrayEquals(byteArrayOf(4), stream.next())
+        stream.skip(Long.MAX_VALUE)
+        assertArrayEquals(silence, stream.next())
+        val movie = source.selectMovie(true)
+        repeat(6) { movie.write(byteArrayOf(42)) }
+        assertArrayEquals(byteArrayOf(42), stream.next())
+    }
+
+    @Test
     fun slowSenderOnlyGetsTheMostRecentPacketsInOrder() {
         val source = stream.begin()
         repeat(21) { source.track.write(byteArrayOf(it.toByte())) }

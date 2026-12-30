@@ -383,7 +383,7 @@ internal class RemoteBackend(context: Context) {
         val before = checkedLaunch(target)
         val page = pageId?.let { TvPage.from(shortcuts(before.state), it) }
         if (!active()) return
-        val receiver = CastReceiver(before.tv.peer.host, before.tv.googleCastId())
+        val receiver = CastReceiver(before.tv.peer.host, before.tv.googleCastId(), before.tv.castLimit())
         if (!active()) return
         val channel = net.castChannel(receiver)
         if (!active()) return

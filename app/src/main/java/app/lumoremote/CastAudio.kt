@@ -22,6 +22,11 @@ internal class CastAudio {
 
     fun next(): ByteArray = current.get()?.track?.read() ?: silence
 
+    /** Drop old Opus packets when the media clock skips ticks during a video encoder change. */
+    fun skip(ticks: Long) {
+        current.get()?.track?.skip(ticks)
+    }
+
     fun stop() = current.set(null)
 
     inner class Source {
@@ -59,6 +64,10 @@ internal class CastAudio {
 
             fun write(packet: ByteArray) {
                 if (active()) frames.keepLatest(packet)
+            }
+
+            fun skip(ticks: Long) {
+                repeat(minOf(ticks, frames.size.toLong()).toInt()) { frames.poll() }
             }
 
             private fun ArrayBlockingQueue<ByteArray>.keepLatest(packet: ByteArray) {

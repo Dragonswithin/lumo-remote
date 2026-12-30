@@ -1,7 +1,8 @@
 /**
- * Matches one SmartCast TV to its own advertised Google Cast video receiver on the same LAN.
- * A worker waits briefly for [NsdSearch]. Callbacks only compare service attributes and signal
- * completion. No device names, credentials or addresses are saved. No match means no connection.
+ * Matches one SmartCast TV to its own advertised Google Cast video receiver on the same LAN and reads what
+ * that TV says its player can show. A worker waits briefly for [NsdSearch]. Callbacks only compare service
+ * attributes and signal completion. No device names, credentials or addresses are saved. No match means no
+ * connection.
  */
 package app.lumoremote
 
@@ -23,7 +24,13 @@ internal fun Device.googleCastId(): String {
     return castId(id as? String ?: "") ?: unavailable(Guidance(R.string.cast_no_id))
 }
 
-internal class CastReceiver(val host: String, val id: String) {
+/** Only Lumo TV has this entry, and only while its player shows more than every receiver does. */
+internal fun Device.castLimit(): CastVideo {
+    val stated = runCatching { Menus(this, "tv").liveItems("cast")["google_video"]?.opt("VALUE") }
+    return castLimit(stated.getOrNull())
+}
+
+internal class CastReceiver(val host: String, val id: String, val limit: CastVideo = CastVideo.HD) {
     init {
         require(isLanIpv4(host) && castId(id) == id)
     }
