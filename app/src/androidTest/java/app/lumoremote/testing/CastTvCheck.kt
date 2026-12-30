@@ -1,5 +1,5 @@
 /**
- * Drives the 40 second numbered Cast clip from a disposable emulator. A dedicated instrumentation
+ * Drives the numbered Cast clip from a disposable emulator for 40 s or a plain 15 s. An instrumentation
  * worker uses production authentication, negotiation and media. A second worker sends the page.
  * UI calls run on main. Only a temporary ownership record survives process death for Stop recovery.
  * Failure or cancellation ends this session only. Results contain no identifiers or addresses.
@@ -41,6 +41,8 @@ class CastTvCheck : Instrumentation() {
     private var launching = false
     private var mode = CastVideo.FULL_60
     private var variant = "live"
+    private val plain get() = args.getString("plain") == "yes"
+    private val offer get() = if (plain) CastVideo.HD else CastVideo.FULL_60
     private val metrics = StringBuilder()
 
     override fun onCreate(arguments: Bundle?) {
@@ -90,10 +92,10 @@ class CastTvCheck : Instrumentation() {
         if (rehearsal) {
             check(!args.containsKey("host") && !cleanup)
             variant = checkNotNull(args.getString("variant"))
-            check(variant in setOf("directed", "broadcast", "fallback", "load"))
+            check(if (plain) variant == "plain" else variant in setOf("directed", "broadcast", "fallback", "load"))
             CastAudioCheck().use { audio ->
                 audio.start()
-                val fixture = CastReceiverCheck(targetContext, audio, CastVideo.FULL_60)
+                val fixture = CastReceiverCheck(targetContext, audio, offer)
                 val result = fixture.rehearse(variant == "broadcast", variant == "fallback") { host, identity ->
                     connect(host, identity, false)
                 }
@@ -111,6 +113,17 @@ class CastTvCheck : Instrumentation() {
             connect(receiver, trust, cleanup)
         }
         if (cancel.exists() || cleanup) return
+        if (plain) {
+            val relay = checkNotNull(feedback)
+            stage = "missing video confirmation"
+            check(relay.firstVideoAckMs >= 0)
+            stage = "missing audio confirmation"
+            check(relay.firstAudioAckMs >= 0)
+            stage = "unexpected feedback gap"
+            check(relay.uninterrupted)
+            stage = "done"
+            return
+        }
         val relay = checkNotNull(feedback)
         stage = "cue timing"
         metrics.append(" ").append(relay.cues(mode))
@@ -140,7 +153,7 @@ class CastTvCheck : Instrumentation() {
                 control.recover()
             } else try {
                 stage = "launch"
-                val destination = control.session.start(true, CastVideo.FULL_60, control::remember) { idle ->
+                val destination = control.session.start(true, offer, control::remember) { idle ->
                     stage = "receiver busy"
                     check(idle)
                     stage = "launch"
@@ -154,15 +167,17 @@ class CastTvCheck : Instrumentation() {
                 check(owner.exists())
                 if (variant != "live") {
                     stage = "unexpected video format"
-                    check(mode == if (variant == "fallback") CastVideo.HD else CastVideo.FULL_60)
+                    check(mode == if (variant == "fallback") CastVideo.HD else offer)
                 }
                 stage = "missing audio track"
                 val audio = checkNotNull(destination.soundReceiver)
                 stage = "media relay"
                 channel.limit(48_000)
+                // Only the isolated plain fixture splits local control from off-emulator UDP.
+                val mediaHost = if (variant == "plain") pathReceiver else address
                 val relay = CastTvFeedback(
-                    network, address, destination.port, destination.receiver, audio,
-                    control.session.stream, control.session.sound,
+                    network, mediaHost, destination.port, destination.receiver, audio,
+                    control.session.stream, control.session.sound, withhold = !plain,
                 )
                 feedback = relay
                 relay.use {
@@ -218,7 +233,8 @@ class CastTvCheck : Instrumentation() {
                 }
                 return message.write(output)
             }
-            // Request optional receiver timing reports on the diagnostic offer only.
+            if (plain) return message.write(output)
+            // Request optional receiver timing reports on the 40 s diagnostic offer only.
             val body = JSONObject(message.payload.decodeToString())
             for (track in body.getJSONObject("offer").rows("supportedStreams")) {
                 track.put("receiverRtcpEventLog", true)
@@ -257,6 +273,7 @@ class CastTvCheck : Instrumentation() {
         val active = AtomicBoolean(true)
         val connected = AtomicBoolean()
         val firstAck = AtomicLong(-1)
+        val duration = if (plain) 15_000L else 40_000L
         val start = SystemClock.elapsedRealtime()
         val task = worker.submit {
             try {
@@ -284,13 +301,13 @@ class CastTvCheck : Instrumentation() {
             var reply = start
             while (!task.isDone && !cancel.exists()) {
                 val now = SystemClock.elapsedRealtime()
-                if (now - start >= 40_000) break
+                if (now - start >= duration) break
                 check(now - reply < 14_000)
                 if (now >= ping) {
                     session.ping()
                     ping += 5000
                 }
-                socket.soTimeout = minOf(125L, 40_000 - (now - start)).toInt()
+                socket.soTimeout = minOf(125L, duration - (now - start)).toInt()
                 input.mark(1)
                 try {
                     check(input.read() >= 0)
@@ -307,7 +324,7 @@ class CastTvCheck : Instrumentation() {
         } finally {
             active.set(false)
             worker.shutdownNow()
-            metrics.append("durationMs=${SystemClock.elapsedRealtime() - start} firstVideoAckMs=${firstAck.get()} ")
+            metrics.append("durationMs=${SystemClock.elapsedRealtime() - start} senderVideoReadyMs=${firstAck.get()} ")
         }
     }
 }

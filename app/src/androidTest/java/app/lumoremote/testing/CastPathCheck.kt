@@ -22,6 +22,10 @@ import java.net.PortUnreachableException
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 
+internal val pathReceiver: InetAddress
+    get() = InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 57, 1))
+internal const val PATH_PORT = 41000
+
 class CastPathCheck : Instrumentation() {
     private var stage = "emulator guard"
     private var metrics = ""
@@ -54,13 +58,12 @@ class CastPathCheck : Instrumentation() {
             }.also { if (it == null) SystemClock.sleep(150) }
         })
         stage = "media relay"
-        val host = InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 57, 1))
+        val host = pathReceiver
         val picture = CastStream()
-        val relay = CastTvFeedback(network, host, 41000, RECEIVER, 518, picture, CastStream(audio = true))
+        val relay = CastTvFeedback(network, host, PATH_PORT, RECEIVER, 518, picture, CastStream(audio = true))
         try {
             relay.use { exchange(network, it, picture) }
         } finally {
-            val counts = relay.traffic
             metrics = "confirmations=$confirmations " + relay.report()
         }
         stage = "relay counters"
@@ -76,7 +79,7 @@ class CastPathCheck : Instrumentation() {
         val refused = DatagramChannel.open().use { probe ->
             network.bindSocket(probe.socket())
             probe.configureBlocking(false)
-            probe.connect(InetSocketAddress(host, 41002))
+            probe.connect(InetSocketAddress(host, PATH_PORT + 2))
             check(probe.write(ByteBuffer.allocate(1200)) == 1200)
             val until = SystemClock.elapsedRealtime() + 500
             val reply = ByteBuffer.allocate(64)

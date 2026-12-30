@@ -1,7 +1,7 @@
 /**
  * Relays one test Cast stream on a network worker. Counts datagrams independently of media parsing.
  * Unexpected sources are discarded. Only packet counts, RTCP kinds and sizes describe unknown traffic.
- * All media passes unchanged. The worker withholds receiver feedback from three through six
+ * All media passes unchanged. Except in plain mode, the worker withholds feedback from three through six
  * seconds after the first media packet. Optional receiver events are measured separately from
  * traffic, including during that gap. The receiver's playout
  * clock can be compared with RTP time, but neither identifies the tone or flash. Keep bounded in-memory
@@ -33,6 +33,7 @@ internal class CastTvFeedback(
     private val audioReceiver: Int,
     picture: CastStream,
     sound: CastStream,
+    private val withhold: Boolean = true,
 ) : AutoCloseable {
     private val destination = InetSocketAddress(guest, port)
     val address: InetAddress = DatagramSocket(null).use {
@@ -175,7 +176,9 @@ internal class CastTvFeedback(
         }
 
         fun acknowledge(id: Int, ms: Long): Boolean {
-            if (id == checkpoint || checkpoint < 0 && id == 255) return false
+            if (id == checkpoint || frames.count == 0 || checkpoint < 0 && (id == 255 || id >= frames.count)) {
+                return false
+            }
             checkpoint = id
             ackChanges.add(ms)
             return true
@@ -184,6 +187,9 @@ internal class CastTvFeedback(
 
     private val video = Track(picture, 90)
     private val audio = Track(sound, 48)
+    val firstVideoAckMs get() = video.ackChanges.first
+    val firstAudioAckMs get() = audio.ackChanges.first
+    val uninterrupted get() = affected == 0
     private val clip = CastTvCues(picture, sound)
     private var origin: Int? = null
     private var logPackets = 0
@@ -224,7 +230,7 @@ internal class CastTvFeedback(
                     peer == destination -> {
                         received.add(packet.length)
                         val ms = if (start < 0) -1L else now - start
-                        val drop = ms in GAP
+                        val drop = withhold && ms in GAP
                         if (drop) affected++ else if (sender != null) {
                             socket.send(DatagramPacket(bytes, packet.length, sender))
                         }
@@ -397,10 +403,11 @@ internal class CastTvFeedback(
     @Synchronized
     fun report(): String {
         val gap = if (afterGap >= 0) (afterGap - beforeGap).toString() else "absent"
-        val counts = "udpSent=${outbound.count} sentBytes=${outbound.bytes} " +
+        val counts = "firstVideoAckMs=$firstVideoAckMs firstAudioAckMs=$firstAudioAckMs " +
+            "udpSent=${outbound.count} sentBytes=${outbound.bytes} " +
             "mediaPackets=${rtp.count} mediaBytes=${rtp.bytes} " +
             "videoPackets=$videoPackets audioPackets=${rtp.count - videoPackets} " +
-            "exactPeer=${received.count} receivedBytes=${received.bytes} " +
+            "udpReceived=${received.count + wrongPort.count} exactPeer=${received.count} receivedBytes=${received.bytes} " +
             "wrongPort=${wrongPort.count} wrongPortBytes=${wrongPort.bytes} portUnreachable=$unreachable " +
             "rtcpKnown=$recognized rtcpUnknown=$unknown receiverSsrcMismatch=$receiverMismatch " +
             "mediaSsrcMismatch=$mediaMismatch malformed=$malformed videoCastReports=$videoReports " +

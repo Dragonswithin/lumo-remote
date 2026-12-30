@@ -2,7 +2,8 @@
  * Runs a synthetic Cast receiver on an isolated Android emulator. The instrumentation worker
  * verifies the offered video form and both RTP clocks, and decrypts the tracks while workers run the sender.
  * A test can delay confirmations, drop video feedback or deliver a late reply after Stop. Two rehearsal
- * workers handle control and media, including broadcast replies and a rejected first offer. Keys and
+ * workers handle control and media, including broadcast replies and a rejected first offer.
+ * The plain path rehearsal handles control here and leaves media to the isolated UDP fixture. Keys and
  * sockets last only for the test. Missing status after Stop, timeouts and bad frames fail it.
  */
 package app.lumoremote.testing
@@ -66,8 +67,8 @@ internal class CastReceiverCheck(
         send: (InetAddress, CastTrust) -> Unit,
     ): String {
         check(Build.HARDWARE in setOf("ranchu", "goldfish"))
-        check(audio != null && form == CastVideo.FULL_60)
-        val rehearsal = Rehearsal(broadcast, fallback)
+        check(audio != null && (form == CastVideo.FULL_60 || form == CastVideo.HD && !fallback))
+        val rehearsal = Rehearsal(broadcast, fallback, plain = form == CastVideo.HD)
         try {
             return server().use { listener ->
                 listener.soTimeout = 8000
@@ -92,7 +93,7 @@ internal class CastReceiverCheck(
         }
     }
 
-    private class Rehearsal(val broadcast: Boolean, val fallback: Boolean) {
+    private class Rehearsal(val broadcast: Boolean, val fallback: Boolean, val plain: Boolean) {
         val deadline = SystemClock.elapsedRealtime() + 47_000L
         var audio = 0
         private var pictures = 0
@@ -116,6 +117,7 @@ internal class CastReceiverCheck(
         }
 
         fun report(): String {
+            if (plain) return "720p30 offer accepted, Stop confirmed"
             check(pictures > 0 && audio > 0) { "Missing Cast media, $pictures pictures and $audio audio frames" }
             val offer = if (fallback) "1080p60 declined, 720p30 retry accepted" else "1080p60 offer accepted"
             return "$offer, $pictures H.264 pictures ($keyFrames key frames) in " +
@@ -336,10 +338,9 @@ internal class CastReceiverCheck(
             receivers.put(518)
             indexes.put(sound.getInt("index"))
         }
-        DatagramSocket(0, address).use { socket ->
-            socket.soTimeout = 250
+        fun accept(port: Int) {
             val answer = json(
-                "udpPort" to socket.localPort,
+                "udpPort" to port,
                 "ssrcs" to receivers,
                 "sendIndexes" to indexes,
             )
@@ -348,6 +349,17 @@ internal class CastReceiverCheck(
                 json("type" to "ANSWER", "seqNum" to offer.sequence, "result" to "ok", "answer" to answer),
                 "fixture",
             )
+        }
+        if (rehearsal?.plain == true) {
+            check(!video.has("receiverRtcpEventLog") && !sound.has("receiverRtcpEventLog"))
+            check(video.string("profile") == "baseline" && video.string("level") == "3.1")
+            accept(PATH_PORT)
+            confirmStop()
+            return
+        }
+        DatagramSocket(0, address).use { socket ->
+            socket.soTimeout = 250
+            accept(socket.localPort)
             if (rehearsal != null) {
                 // Stop must be answered even when media has stopped arriving and the sender is still waiting.
                 val media = executor.submit { receive(socket, video, sound, consume, rehearsal) {} }

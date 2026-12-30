@@ -149,6 +149,17 @@ That command accepts one private IPv4 address, limits outbound traffic to that d
 requires the production TLS and signed Cast challenge checks. It tests mirroring directly.
 Pairing, discovery and automatic hardware selection are outside this diagnostic.
 
+For a short baseline check, `tools/smoke/cast-tv --plain TV_IPV4` sends one 720p30 H.264 Baseline
+3.1 offer at 3 Mbit/s with stereo Opus. It requests no receiver event logs and forwards feedback
+without an artificial gap. It runs the same numbered clip for 15 seconds, stops the session and
+confirms the result with a fresh receiver status. Both tracks must receive a confirmation.
+This option exists only in the test APK. The same authorization requirements apply.
+
+Run `tools/smoke/cast-tv --plain --rehearse-path` offline. The Android control fixture checks the
+single offer, absence of event log requests and Stop. The separate namespace receives actual media
+datagrams and returns confirmations over the isolated path described below. It checks delivery
+and framing. It does not decode the pictures or measure playback.
+
 The build and emulator startup precede a 40-second stream. A numbered 1080p picture flashes
 alongside an 80 ms, 600 Hz tone at −30 dBFS every five seconds. The check leaves TV volume and mute
 alone. It withholds feedback between seconds three and six to exercise the switch from the 60 fps
@@ -199,7 +210,9 @@ the other port. A separate datagram to a closed endpoint on the fixture tests IC
   and `rtcpUnknown` count individual RTCP blocks, including withheld replies. A shape such as
   `pt204f0b1180` gives packet type, format and byte length. The report includes no payload,
   address or stream ID. The negotiated port is classified only as inside 32768 to 61000 or outside.
-- `firstVideoAckMs` is the sender’s first accepted video confirmation. A value of −1 means none.
+- `firstVideoAckMs` and `firstAudioAckMs` measure the first advancing confirmation for each track
+  at the relay, in milliseconds since the first RTP packet on either track. A value of −1 means
+  none. `senderVideoReadyMs` includes encoder startup up to the sender’s first video confirmation.
   A zero ICMP count at the sender cannot establish that the receiver sent no refusal.
 
 The first authorized real receiver check passed authentication, launch and video negotiation.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""TV-session only. Run one 40-second Cast check with a private TV address.
+"""TV-session only. Run one Cast check with a private TV address.
 
+--plain selects one 15-second 720p30 + Opus offer with uninterrupted feedback.
 --rehearse runs directed, broadcast and fallback checks on loopback in one boot.
 --rehearse-load runs one loopback check with three competing CPU workers.
 
@@ -28,6 +29,8 @@ STEP = HOME / "AIControl/scripts/project_step.py"
 PACKAGE = "app.lumoremote"
 CHECK = PACKAGE + ".test/" + PACKAGE + ".testing.CastTvCheck"
 PATH_TEST = "--rehearse-path"
+PLAIN_TEST = "--plain-path"
+PATHS = (PATH_TEST, PLAIN_TEST)
 FIXTURE = "192.168.57.1"
 SERIAL = "emulator-5584"
 IMAGE = "system-images;android-37.0;google_apis_ps16k;x86_64"
@@ -110,11 +113,12 @@ def supervise(target):
         prepare(scratch)
         if cancelled():
             return 1
-        if target == PATH_TEST:
+        if target in PATHS:
             # The outer namespace has no physical interface. The fixture creates a private
             # veth link to a second namespace before starting the normal sender path.
             return subprocess.call(["unshare", "-Urnmpf", "--kill-child=KILL", "--mount-proc",
-                                    sys.executable, "-I", "-B", ROOT / "tools/smoke/cast-path.py"], timeout=490)
+                                    sys.executable, "-I", "-B", ROOT / "tools/smoke/cast-path.py",
+                                    *(["plain"] if target == PLAIN_TEST else [])], timeout=490)
         return transport(target)
     except Exception as error:
         failure("Build or isolated check setup", error)
@@ -160,7 +164,7 @@ def isolated_run(target):
     for path in ("/dev/bus/usb", "/sys/bus/usb"):
         command(["mount", "-t", "tmpfs", "tmpfs", path])
     command(["ip", "link", "set", "lo", "up"])
-    address = FIXTURE if target == PATH_TEST else target
+    address = FIXTURE if target in PATHS else target.removeprefix("plain:")
     allow = "" if target in REHEARSALS else f"""
         ip daddr {address} tcp dport 8009 accept
         ip daddr {address} udp dport 1024-65535 counter name udpSent accept"""
@@ -278,6 +282,10 @@ def instrument(target, cleanup=False, variant=None):
             raise ValueError()
         args = []
         check = PACKAGE + ".test/" + PACKAGE + ".testing.CastPathCheck"
+    elif target == PLAIN_TEST:
+        if cleanup or variant is not None:
+            raise ValueError()
+        args = ["-e", "rehearsal", "yes", "-e", "variant", "plain", "-e", "plain", "yes"]
     elif target in REHEARSALS:
         if cleanup or variant not in REHEARSALS[target]:
             raise ValueError()
@@ -285,7 +293,9 @@ def instrument(target, cleanup=False, variant=None):
     else:
         if variant is not None:
             raise ValueError()
-        args = ["-e", "host", target]
+        args = ["-e", "host", target.removeprefix("plain:")]
+        if target.startswith("plain:"):
+            args.extend(["-e", "plain", "yes"])
     if cleanup:
         args.extend(["-e", "cleanup", "yes"])
     cmd = [SDK / "platform-tools/adb", "-s", SERIAL, "shell", "am", "instrument", "-w", *args, check]
@@ -385,6 +395,10 @@ def run_android(target):
     if target == PATH_TEST:
         report("Running the offline UDP path check.")
         return 0 if instrument(target)[0] and not cancelled() else 1
+    if target == PLAIN_TEST:
+        report("Running the offline 720p30 and Opus check over the isolated UDP path.")
+        passed, stopped = instrument(target)
+        return 0 if passed and stopped and not cancelled() else 1
     if target in REHEARSALS:
         try:
             return rehearse(target)
@@ -408,15 +422,25 @@ def run_android(target):
 
 
 def main():
-    target = sys.argv[1] if len(sys.argv) == 2 else ""
-    if target != PATH_TEST and target not in REHEARSALS:
+    args = sys.argv[1:]
+    plain = "--plain" in args
+    if plain:
+        args.remove("--plain")
+    target = args[0] if len(args) == 1 else ""
+    if target == PATH_TEST:
+        if plain:
+            target = PLAIN_TEST
+    elif plain or target not in REHEARSALS:
         try:
             address = ipaddress.IPv4Address(target)
             if not any(address in ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
                 raise ValueError()
         except ValueError:
-            report("Usage: tools/smoke/cast-tv <private IPv4> | --rehearse | --rehearse-load | --rehearse-path")
+            report("Usage: tools/smoke/cast-tv [--plain] <private IPv4> | [--plain] --rehearse-path"
+                   " | --rehearse | --rehearse-load")
             return 2
+        if plain:
+            target = "plain:" + target
     reader, writer = os.pipe()
 
     def close_pipe(*_):
