@@ -396,3 +396,20 @@ identifiers or request bodies.
   round-trip latency also includes radio and Android scheduling. `fastRequests` counts
   requested maximum intervals up to 15 ms. `fastUpdates` counts completed updates up to
   15 ms. These are observed intervals. The peer cannot see Android’s requested priority.
+
+## Scan Code
+
+Use a fresh AVD with Android 14 or 17, both APKs installed and no permission granted. Set `ZXING_JAR` to the
+ZXing core jar in the Gradle cache and draw the codes before starting the emulator.
+
+```bash
+node tools/smoke/codeSetup.mjs --draw
+# Start the emulator as above, with this option added.
+#   -camera-back "imagefile:$TMPDIR/setup-code.png"
+node tools/smoke/codeSetup.mjs
+```
+
+[setup_radio.py](setup_radio.py) carries the virtual radio’s bytes to [setupTv.mjs](setupTv.mjs), which ends TLS and
+applies the [contract](../../docs/bluetooth-setup.md). The script replaces the picture between steps, so the app’s
+real camera, reader, Bluetooth and TLS code runs each time. Require `PASS`. It lists every step it checked. The
+secret is synthetic and fixed, because the camera shows a fixed picture.
