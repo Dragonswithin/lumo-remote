@@ -16,6 +16,42 @@ class DeviceStoreTest {
         DeviceStore(source, { "fixture" }, { null }, { cleared = true })
 
     @Test
+    fun bluetoothAddressBelongsToAnExplicitlyChosenPairingUntilOffOrRepaired() {
+        val store = open()
+        val details = json("host" to "192.168.3.4", "pin" to "p", "auth" to "test", BACKUP_PAIR to "one")
+        val id = store.update { remember(it, "tv", details) }
+        val pair = checkNotNull(store.bluetooth(id))
+        assertTrue(store.currentBluetooth(pair))
+        assertNull(pair.saved)
+        val target = BluetoothAddress("C1:45:67:89:AB:01", 241)
+        store.saveBluetooth(pair, target)
+        assertEquals(target, open().bluetooth(id)?.saved)
+        store.saveBluetooth(pair, null)
+        assertNull(open().bluetooth(id)?.saved)
+        store.saveBluetooth(pair, target)
+        val bar = store.update { remember(it, "soundbar", json("host" to "192.168.3.5", "pin" to "b")) }
+        assertNull(store.bluetooth(bar))
+        assertFalse(store.currentBluetooth(pair))
+        assertEquals(id, store.update { remember(it, "tv", details.put(BACKUP_PAIR, "two")) })
+        assertNull(open().bluetooth(id)?.saved)
+        assertThrows(IllegalArgumentException::class.java) { store.saveBluetooth(pair, target) }
+        store.update { removeDevice(it, id) }
+        assertNull(open().bluetooth(id))
+    }
+
+    @Test
+    fun malformedOrUnpairedRowsCannotActivateBluetooth() {
+        val store = open()
+        val id = store.update { remember(it, "tv", json("host" to "192.168.3.4", "pin" to "p", "auth" to "a")) }
+        store.update {
+            it.rows("devices").single().put(BLUETOOTH_CONTROL, json("ENABLED" to true, "PSM" to "129"))
+        }
+        assertNull(checkNotNull(store.bluetooth(id)).saved)
+        store.update { it.rows("devices").single().remove("auth") }
+        assertNull(store.bluetooth(id))
+    }
+
+    @Test
     fun artworkRequiresExplicitChoicesAndKeepsOtherPreferences() {
         assertEquals(ArtworkOptions(), open().artworkOptions())
         file.replace("""{"devices":[],"home_app":"42","download_app_icons":"true"}""".toByteArray())

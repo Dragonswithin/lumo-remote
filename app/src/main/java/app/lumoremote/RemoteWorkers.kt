@@ -18,6 +18,8 @@ import java.util.concurrent.Executors
 
 internal enum class RemoteWorker(val executor: ExecutorService) {
     KEY(Executors.newSingleThreadExecutor()),
+    // Serialize opt-out, closing and the next selection. Probes always run on READ.
+    BLUETOOTH(Executors.newSingleThreadExecutor()),
     GROUP(Executors.newSingleThreadExecutor()),
     LAUNCH(Executors.newSingleThreadExecutor()),
     CAST_CONTROL(Executors.newSingleThreadExecutor()),

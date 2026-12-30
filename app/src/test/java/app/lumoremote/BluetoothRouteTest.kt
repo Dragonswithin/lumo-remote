@@ -26,6 +26,7 @@ class BluetoothRouteTest {
     private val links = mutableListOf<Link>()
     private var error: Exception? = null
     private var duringKey: (String) -> Unit = {}
+    private var permissionCheck: () -> Unit = {}
     private var connecting: () -> Unit = {}
     private var reading: (String, LanAttempt) -> Unit = { _, _ -> }
 
@@ -62,7 +63,10 @@ class BluetoothRouteTest {
             if (method == "PUT") duringKey("wifi") else if (attempt != null) reading(path, attempt)
             reply()
         },
-        { problem },
+        {
+            permissionCheck()
+            problem
+        },
         { Link(it).also(links::add) },
         { saved.add(it) },
         { time },
@@ -230,6 +234,27 @@ class BluetoothRouteTest {
         route.key()
         assertEquals("bt PUT $KEY_COMMAND", calls.last())
         assertEquals(2, calls.count { it.contains("PUT") })
+    }
+
+    @Test
+    fun wifiRecoveryJustBeforeClaimingTheRadioDeliversOneKeyOnWifi() {
+        wifi = false
+        val route = route()
+        route.refresh(false)
+        // Return Wi-Fi during the last permission check, after selection but before the
+        // radio stream is reserved. The returning probe closes the idle channel.
+        var checks = 0
+        permissionCheck = {
+            if (++checks == 3) {
+                permissionCheck = {}
+                wifi = true
+                route.networkChanged()
+                route.refresh(false)
+            }
+        }
+        route.key()
+        assertTrue(links.single().closed)
+        assertEquals(listOf("wifi PUT $KEY_COMMAND"), calls.filter { it.contains("PUT") })
     }
 
     @Test

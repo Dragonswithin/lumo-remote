@@ -10,6 +10,8 @@ internal const val TV_SOFTWARE = "software"
 internal const val LUMO_TV = "Lumo TV"
 
 /** SmartCast has no such entry. A TV that fails to answer is not taken for Lumo TV. */
-internal fun Device.isLumoTv() =
-    runCatching { Menus(this, "tv").liveItems(TV_INFORMATION)[TV_SOFTWARE]?.opt("VALUE") == LUMO_TV }
-        .getOrDefault(false)
+internal fun Device.isLumoTv() = runCatching { reportsLumoTv() }.getOrDefault(false)
+
+/** A cache must distinguish an ordinary SmartCast reply from a network failure. */
+internal fun Device.reportsLumoTv() =
+    Menus(this, "tv").liveItems(TV_INFORMATION)[TV_SOFTWARE]?.opt("VALUE") == LUMO_TV

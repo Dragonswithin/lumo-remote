@@ -4,7 +4,8 @@
  * joined in Wi-Fi settings; network callbacks arrive on ConnectivityManager threads. [NsdSearch]
  * owns the LAN search and its differences between Android versions. Clients stay in memory. Saved
  * devices of both makes reuse theirs through [PinnedClients], which lets Android keep connections
- * open. Each request owns its connection, so polling cannot lock out keys. Permission, discovery
+ * open. The foreground TV can opt into one serialized Bluetooth stream. Discovery, pairing
+ * and all other devices retain their separate LAN connections. Permission, discovery
  * and transport failures propagate to callers.
  */
 package app.lumoremote
@@ -85,6 +86,9 @@ internal data class DiscoveredDevice(val host: String, val name: String, val mod
 internal class DeviceNetwork(private val context: Context) : SetupNetwork {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val search = NsdSearch(context)
+    var bluetooth: BluetoothControl? = null
+
+    fun viaBluetooth(endpoint: Endpoint) = bluetooth?.route(endpoint)?.viaBluetooth == true
 
     private val clients = PinnedClients<Network, SmartCastClient>()
     private val samsungClients = PinnedClients<Network, SamsungClient>()
@@ -100,7 +104,14 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
             .build()
         runCatching {
             connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
-                override fun onLost(network: Network) = pools.forEach { it.lost(network) }
+                override fun onAvailable(network: Network) {
+                    bluetooth?.networkChanged()
+                }
+
+                override fun onLost(network: Network) {
+                    pools.forEach { it.lost(network) }
+                    bluetooth?.networkChanged()
+                }
             })
         }
     }
@@ -221,7 +232,15 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
     }
 
     override fun exchange(device: Endpoint, method: String, path: String, body: JSONObject?) =
-        exchangeOn(route(device), device, method, path, body)
+        bluetooth?.route(device)?.exchange(method, path, body)
+            ?: exchangeOn(route(device), device, method, path, body)
+
+    /** The probe must never come back through the fallback it is deciding whether to use. */
+    fun lan(device: Endpoint, method: String, path: String, body: JSONObject?, attempt: LanAttempt?): DeviceReply {
+        if (attempt == null) return exchangeOn(route(device), device, method, path, body)
+        if (!context.localAccess()) throw ConnectionProblem(Guidance(R.string.issue_connect_lan))
+        return exchangeOn(route(device), device, method, path, body, attempt.readMs, attempt)
+    }
 
     override fun timedProbes(budget: DiscoveryBudget) = DeviceTransport { device, method, path, body ->
         exchangeOn(route(device), device, method, path, body, budget.timeout())
@@ -234,6 +253,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         path: String,
         body: JSONObject?,
         timeoutMs: Int = SmartCastClient.TIMEOUT_MS,
+        attempt: LanAttempt? = null,
     ): DeviceReply {
         requireInput(device.auth == null || device.pin != null) { Guidance(R.string.issue_pair_tv) }
         // SmartCast requests never go to another maker's TV, whichever caller asked.
@@ -243,7 +263,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         }
         // Pinned clients share a TLS socket factory. Connections and response bodies are per call.
         // A first-contact client is private to one request, including its observed certificate.
-        val reply = client.call(method, path, device.auth, body, timeoutMs)
+        val reply = client.call(method, path, device.auth, body, timeoutMs, attempt)
         return DeviceReply(
             reply,
             device.pin

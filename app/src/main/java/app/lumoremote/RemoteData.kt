@@ -329,6 +329,7 @@ internal fun remember(state: JSONObject, kind: String, details: JSONObject): Str
             }
     val serial = details.savedSerial() ?: row.savedSerial()
     row.merge(details)
+    if (details.has("auth") || details.has(BACKUP_PAIR)) row.remove(BLUETOOTH_CONTROL)
     if (serial != null) row.put("serial", serial) else row.remove("serial")
     return row.getString("id").also { selectDevice(state, it) }
 }

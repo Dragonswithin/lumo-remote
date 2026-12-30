@@ -1,6 +1,7 @@
 /**
  * Owns remote.json, handset preferences, legacy migrations and the phone pairing ID. Access on
- * workers. Each paired TV row also keeps its screen-off request and its saved last input. A Samsung
+ * workers. Each paired TV row also keeps its screen-off request, last input and, only after
+ * opt-in, the private Bluetooth address received over the pinned LAN connection. A Samsung
  * TV row keeps its maker, token and hardware address.
  * Startup rejects unreadable data without exposing it or writing a partial migration. Edits are
  * serialized and published only after a successful atomic write.
@@ -248,6 +249,30 @@ internal class DeviceStore(
     }
 
     @Synchronized fun tvEpoch(id: String) = state.tv(id)?.string(BACKUP_PAIR)
+
+    @Synchronized
+    fun bluetooth(id: String): BluetoothPairing? {
+        val row = state.tv(id) ?: return null
+        val tv = PairedDevice.read(row)
+        if (tv.maker != DeviceMaker.VIZIO || tv.endpoint.pin.isNullOrBlank() ||
+            tv.endpoint.auth.isNullOrBlank() || !isLanIpv4(tv.endpoint.host)
+        ) return null
+        val saved = BluetoothOffer.read(row.optJSONObject(BLUETOOTH_CONTROL))?.address
+        return BluetoothPairing(tv, row.string(BACKUP_PAIR), saved)
+    }
+
+    @Synchronized
+    fun currentBluetooth(pair: BluetoothPairing) =
+        state.string("selected") == pair.tv.id && samePairing(pair.tv, pair.epoch)
+
+    @Synchronized
+    fun saveBluetooth(pair: BluetoothPairing, address: BluetoothAddress?) {
+        requireInput(samePairing(pair.tv, pair.epoch)) { Guidance(R.string.issue_remote_changed) }
+        write { state ->
+            val row = checkNotNull(state.tv(pair.tv.id))
+            if (address == null) row.remove(BLUETOOTH_CONTROL) else row.put(BLUETOOTH_CONTROL, address.item())
+        }
+    }
 
     // Absence means no outstanding request. An empty string means the input was unknown.
     @Synchronized fun screenOffInput(id: String) = state.tv(id)?.opt(SCREEN_OFF_INPUT) as? String

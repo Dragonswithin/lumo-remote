@@ -35,11 +35,14 @@ internal class RemoteBackend(context: Context) {
     private val net = DeviceNetwork(context)
     private val store = DeviceStore(context, ::devicesChanged)
 
+    val bluetooth = BluetoothControl(context, store, net).also { net.bluetooth = it }
+
     private val samsung = SamsungRemote({ net.samsung(it) }, net::deviceName, store::saveSamsungToken)
 
     private val samsungApps = SamsungApps(samsung::apps, samsung::launch, { net.samsung(it) })
 
     private fun devicesChanged() {
+        bluetooth.retainPairing()
         net.retainPairings(store.pooledEndpoints())
         samsung.retain(store.samsungTvs())
         RemoteMonitor.changed()

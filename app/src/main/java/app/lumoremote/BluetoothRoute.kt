@@ -191,7 +191,7 @@ internal class BluetoothRoute(
                 }
             }
         }
-        return try {
+        val reply = try {
             bluetooth(method, path, body)
         } catch (error: IOException) {
             // A cut-off read can use a recovered LAN. A failed write or a read already
@@ -203,14 +203,20 @@ internal class BluetoothRoute(
             }
             throw trustFailure ?: error
         }
+        // A returning Wi-Fi probe can win just before the worker claims the channel.
+        // No request was handed to Bluetooth in that case, including for a key.
+        if (reply != null) return reply
+        checkRunning()
+        return lan(method, path, body, null)
     }
 
-    private fun bluetooth(method: String, path: String, body: JSONObject?): DeviceReply {
+    private fun bluetooth(method: String, path: String, body: JSONObject?): DeviceReply? {
         blocked()?.let {
             disconnect(it)
             throw IOException("Bluetooth is unavailable.")
         }
         val stream = synchronized(guard) {
+            if (way == Way.WIFI) return null
             if (!viaBluetooth) throw IOException("Bluetooth route ended.")
             val target = address ?: throw IOException("Bluetooth is disabled.")
             val link = channel?.takeUnless { it.connection.closed } ?: Stream(create(target)).also {
@@ -234,7 +240,8 @@ internal class BluetoothRoute(
             if (error !is ChannelBusy && (error !is RemoteException || error.needsPairing)) {
                 synchronized(guard) {
                     if (stream === channel) {
-                        radio = if (error is SecurityException) BluetoothStatus.PERMISSION else BluetoothStatus.UNAVAILABLE
+                        radio = if (error is SecurityException) BluetoothStatus.PERMISSION
+                        else BluetoothStatus.UNAVAILABLE
                         detach()
                     }
                 }
