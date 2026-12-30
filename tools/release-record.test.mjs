@@ -1,7 +1,7 @@
 // Exercise release selection and signer reporting with synthetic tool output. No APK is signed or installed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { identity, packagedPolicy, releaseOutput, signing } from './release-record.mjs';
+import { identity, packagedPolicy, releaseOutput, scansCodes, signing } from './release-record.mjs';
 
 const apk = { type: 'SINGLE', versionCode: 7, versionName: '1.0.0', outputFile: 'app-release.apk' };
 const metadata = {
@@ -113,6 +113,20 @@ test('Bluetooth control and playback capture do not authorize scanning or a micr
   for (const type of ['0x00000080', '0x000000a0', '160']) {
     const changed = manifest.replace('0x00000020', type);
     assert.throws(() => packagedPolicy(changed, resources, () => network), /Unexpected foreground service type/);
+  }
+});
+
+test('only a release with Scan Code has the camera, and it needs it', () => {
+  const camera = manifest + '\n' + permission('android.permission.CAMERA');
+  assert.equal(packagedPolicy(camera, resources, () => network, true).permissions.length, 14);
+  assert.throws(() => packagedPolicy(camera, resources, () => network), /Unexpected packaged permissions/);
+  assert.throws(() => packagedPolicy(manifest, resources, () => network, true), /Unexpected packaged permissions/);
+  const more = camera + '\n' + permission('android.permission.BLUETOOTH_SCAN');
+  assert.throws(() => packagedPolicy(more, resources, () => network, true), /Unexpected packaged permissions/);
+  assert.equal(scansCodes('val codeSetupInReleases = true\n'), true);
+  assert.equal(scansCodes('// text\nval codeSetupInReleases = false\n'), false);
+  for (const other of ['', '// val codeSetupInReleases = true', 'val codeSetupInReleases = debug\n']) {
+    assert.throws(() => scansCodes(other), /Missing the switch/);
   }
 });
 

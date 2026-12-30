@@ -305,6 +305,7 @@ With Node.js and Android SDK Build Tools 37.0.0 under `ANDROID_HOME`, run
 release certificate’s SHA-256 fingerprint as the sole argument (64 hex digits without separators).
 The command builds the release and checks its metadata, package, launcher, SDKs and signature.
 It checks the compiled manifest for the expected permissions, private services and disabled backup.
+The camera is only expected while `codeSetupInReleases` in `app/build.gradle.kts` is `true`.
 It follows the packaged network configuration and rejects cleartext exceptions. It writes a local
 record under `app/build/reports/release/` named for the APK’s SHA-256 digest.
 Check for `app.lumoremote`, **Lumo Remote**, the intended version and revision, a clean working

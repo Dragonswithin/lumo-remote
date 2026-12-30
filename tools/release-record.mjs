@@ -18,6 +18,8 @@ const platformPermissions = new Set([
 // receives multicast for a searching app, and only Android 10 checks for a wake lock permission
 // when a cast site's display gets its first window.
 const lastApi = { CHANGE_WIFI_MULTICAST_STATE: 36, WAKE_LOCK: 29 };
+// Scan Code (docs/bluetooth-setup.md) needs the camera. No release without it may have one.
+const codePermission = 'android.permission.CAMERA';
 const internalReceiver = expected + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION';
 
 export function releaseOutput(metadata) {
@@ -64,8 +66,16 @@ export function signing(apk, result, expectedSigner) {
   return { signingStatus: 'verified', signerSha256: certificates[0][2].toLowerCase() };
 }
 
+// Whether this source builds releases with Scan Code. The switch has to be there once.
+export function scansCodes(gradle) {
+  const values = [...gradle.matchAll(/^val codeSetupInReleases = (true|false)$/gm)];
+  if (values.length !== 1) throw new Error('Missing the switch for Scan Code.');
+  return values[0][1] === 'true';
+}
+
 // Read Build Tools 37's compiled XML, including library declarations and R8-renamed resources.
-export function packagedPolicy(manifest, resources, xml) {
+export function packagedPolicy(manifest, resources, xml, withCodes = false) {
+  const allowed = new Set([...platformPermissions, ...(withCodes ? [codePermission] : [])]);
   const nodes = manifest.split(/^\s*E: /m);
   const name = node => /android:name\([^)]*\)="([^"]+)"/.exec(node)?.[1];
   const permissions = nodes.filter(node => node.startsWith('uses-permission')).map(name);
@@ -73,9 +83,9 @@ export function packagedPolicy(manifest, resources, xml) {
   const internal = permissions.includes(internalReceiver);
   const limited = ([permission, api]) => new RegExp('android:maxSdkVersion\\([^)]*\\)=' + api + '\\b').test(
     nodes.find(node => node.startsWith('uses-permission') && name(node) === 'android.permission.' + permission) ?? '');
-  if (permissions.length !== platformPermissions.size + Number(internal) ||
-      [...platformPermissions].some(value => !permissions.includes(value)) ||
-      permissions.some(value => !platformPermissions.has(value) && value !== internalReceiver) ||
+  if (permissions.length !== allowed.size + Number(internal) ||
+      [...allowed].some(value => !permissions.includes(value)) ||
+      permissions.some(value => !allowed.has(value) && value !== internalReceiver) ||
       !Object.entries(lastApi).every(limited) ||
       declared.length !== Number(internal) ||
       internal && (name(declared[0]) !== internalReceiver ||
@@ -133,7 +143,8 @@ function build() {
   const dump = (...args) => read(join(tools, 'aapt2'), 'dump', ...args, path);
   const xml = file => dump('xmltree', '--file', file);
   const info = identity(apk, dump('badging'));
-  const policy = packagedPolicy(xml('AndroidManifest.xml'), dump('resources'), xml);
+  const withCodes = scansCodes(readFileSync(join(root, 'app/build.gradle.kts'), 'utf8'));
+  const policy = packagedPolicy(xml('AndroidManifest.xml'), dump('resources'), xml, withCodes);
   const signer = signing(apk, spawnSync(join(tools, 'apksigner'),
     ['verify', '--verbose', '--print-certs', path], { encoding: 'utf8' }), expectedSigner);
   if (digest() !== sha256 || read('git', 'rev-parse', 'HEAD') !== revision) {
