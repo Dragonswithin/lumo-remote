@@ -132,6 +132,11 @@ class LibraryWireTest {
     }
 
     @Test
+    fun aPollStillWorksWhenTheOriginalQueryHasBeenForgotten() {
+        assertEquals(LibraryState.PENDING, answer(search.copy(query = ""), result("PENDING"), poll = true))
+    }
+
+    @Test
     fun malformedRequestsDoNotReachEitherTransportMethod() {
         val invalid = listOf(
             ask.copy(visit = ref.uppercase()), ask.copy(visit = "ROOT"), ask.copy(visit = visit + "&SEQ=1"),

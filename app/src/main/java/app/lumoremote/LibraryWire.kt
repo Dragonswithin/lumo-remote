@@ -58,11 +58,11 @@ private fun String.withinScalars(limit: Int) =
 
 internal fun validLibraryQuery(query: String) = query.withinScalars(128) && query.isNotBlank()
 
-private fun LibraryRequest.validate() {
+private fun LibraryRequest.validate(poll: Boolean) {
     require(token.matches(visit) && seq in 1..MAX_SEQ)
     if (op != LibraryOp.ASK) require(op == LibraryOp.LIST && ref == "ROOT" || token.matches(ref))
     if (op == LibraryOp.LIST || op == LibraryOp.SEARCH) require(offset in 0..MAX_OFFSET && limit in 1..20)
-    if (op == LibraryOp.SEARCH) require(validLibraryQuery(query))
+    if (op == LibraryOp.SEARCH && !poll) require(validLibraryQuery(query))
     if (op == LibraryOp.PLAY) require(token.matches(list))
 }
 
@@ -157,7 +157,7 @@ private fun JSONObject.art(): LibraryArt {
 }
 
 internal fun Device.libraryExchange(request: LibraryRequest, poll: Boolean): LibraryReply {
-    request.validate()
+    request.validate(poll)
     val reply =
         if (poll) get("$LIBRARY_PATH?VISIT=${request.visit}&SEQ=${request.seq}")
         else put(LIBRARY_PATH, request.body())

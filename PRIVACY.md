@@ -12,6 +12,8 @@ If you turn on **Control without Wi-Fi** for a paired TV running Lumo TV, the ap
 
 Group names, membership and the last selected group stay on this phone. Removing a pairing removes it from all groups.
 
+Browsing the **Player library** on Lumo TV requires separate permission on the TV for each paired phone. You can revoke it in Player settings. The phone sends searches and playback choices to the selected TV. The TV returns the permitted titles, descriptions and resume positions. Small preview images travel only over Wi-Fi. Server credentials and file paths stay on the TV. The app keeps this view in memory, clears it when you leave or put the app in the background, and saves no library or search history.
+
 If a TV reports that its SmartCast terms are pending, Lumo remembers this with the pairing so it can disable TV app launches. It clears the reminder when the TV confirms acceptance. You review and accept the SmartCast terms on the TV. Lumo saves each TV’s app switch, Home choice, fallback input, pin order and button names on your phone.
 
 Google’s privacy opt-in is separate from the SmartCast terms. The remote, Shortcuts and Cast Settings read it from the selected TV. Lumo sends your opt-in only to that TV and only after you review the policy and explicitly confirm. This may allow the TV to share data with Google. Lumo cannot undo the choice. Lumo keeps the review in memory and excludes both choices from settings backups and restores.

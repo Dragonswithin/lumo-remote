@@ -1,7 +1,8 @@
 /**
  * Hosts Shortcuts on the main thread and lists saved buttons followed by apps from this TV.
  * Each page keeps its scroll position. AddShortcutPages and AppDirectory present what can be added.
- * The ViewModel handles I/O, saves and launch errors.
+ * LibraryModel checks availability on a paired Lumo TV. A tap opens its private view.
+ * The ViewModels handle I/O, saves and launch errors.
  */
 package app.lumoremote
 
@@ -28,6 +29,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 @Composable
 internal fun AppsScreen(
     model: AppsModel,
+    library: LibraryModel,
     tvNotice: String?,
     tv: RemoteDevice,
     shell: RemoteShellModel,
@@ -42,6 +44,15 @@ internal fun AppsScreen(
     // An unread opt-in keeps an open page. Only a TV that says no closes it.
     val page = model.page.available(tv.appsAllowed, reading?.allowed != false, draft?.opens, lumo)
     val tvReady = tvNotice == null && shell.appsAvailable(tv)
+    val browse = tvReady && model.loaded && page == AppsPage.SHORTCUTS && (lumo || library.available)
+    LifecycleStartEffect(library, tv.id, browse) {
+        if (browse) library.enter(tv.id)
+        onStopOrDispose { if (browse) library.leave() }
+    }
+    if (browse && library.opened) {
+        LibraryScreen(library, target) { navigate("remote") }
+        return
+    }
     val visible = page.showsInstalledApps(model.loaded, tvReady)
     LifecycleStartEffect(model, tv.id, visible, knownLumo) {
         if (visible) model.watchDirectory(tv.id, knownLumo)
@@ -104,7 +115,8 @@ internal fun AppsScreen(
             ) {
                 if (tvNotice != null && page != AppsPage.SHORTCUTS) item("notice") { SettingsNote(tvNotice) }
                 when (page) {
-                    AppsPage.SHORTCUTS -> savedShortcuts(model, listed, tv, tvNotice, tvReady, navigate, web)
+                    AppsPage.SHORTCUTS ->
+                        savedShortcuts(model, listed, tv, tvNotice, tvReady, navigate, web, library)
                     AppsPage.ADD ->
                         addShortcutPage(
                             model, tv, target, shell, lumo, tvNotice == null, review, navigate,
@@ -156,6 +168,7 @@ private fun LazyListScope.savedShortcuts(
     tvReady: Boolean,
     navigate: (String) -> Unit,
     web: WebsiteActions,
+    library: LibraryModel,
 ) {
     // Apps the remote can't show now. Your own shortcuts stay in the main list.
     val hidden = model.buttons.pins.filter { pin -> listed.none { it.app == pin.app } }.distinctBy { it.app }
@@ -168,6 +181,8 @@ private fun LazyListScope.savedShortcuts(
                 enabled = !model.saving,
                 active = true,
             )
+            if (library.available && tvReady)
+                SettingsButton(stringResource(R.string.library_title), library::open, Modifier.fillMaxWidth())
             tvNotice?.let { SettingsNote(it) }
             if (LocalLumoTv.current && model.pendingJellyfin)
                 SettingsLink(stringResource(R.string.label_edit_jellyfin_server), { navigate("jellyfin") })

@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private val monitor by lazy { ViewModelProvider(this)[MonitorSettingsModel::class.java] }
     private val jellyfin by lazy { ViewModelProvider(this)[JellyfinSettingsModel::class.java] }
     private val apps by lazy { ViewModelProvider(this)[AppsModel::class.java] }
+    private val library by lazy { ViewModelProvider(this)[LibraryModel::class.java] }
     private val menu by lazy { ViewModelProvider(this)[MenuSettingsModel::class.java] }
     private val documents by lazy { ViewModelProvider(this)[BackupDocuments::class.java] }
     private val saveCopies = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
@@ -654,6 +655,7 @@ class MainActivity : ComponentActivity() {
                 appPositions.SaveableStateProvider("apps") {
                     AppsScreen(
                         apps,
+                        library,
                         tvNotice,
                         row,
                         shell,

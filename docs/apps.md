@@ -16,6 +16,30 @@ Only apps the TV reports as enabled and unlocked are offered. Stock buttons stay
 **Hidden from the remote for now** and return on stock firmware. **Phone browser** and
 **TV mode via Cast** still run on the phone.
 
+## Browse Player on Lumo TV
+
+On a TV that offers library browsing, open the grid on the remote and choose
+**Player library** beneath **Add shortcut**. TV apps must be allowed. If the TV
+is on another input, open Player there first. The remote never switches inputs
+just to show the library.
+
+Pairing lets a phone control the TV. Browsing requires a separate **Allow** on the TV
+for that phone, including for photos. While a video plays, grant access in Player
+settings. You can also revoke access there. After two **Not Now** replies, the TV
+accepts permission changes only through those settings.
+
+Choose a source and browse its folders. Sources with search show a search field.
+USB supports folders. **Next page** continues a list, and **Back** returns to the
+previous page or folder. Choose an item, then tap **Play** or **Resume** for the
+named TV. When playback starts, the remote shows its usual playback controls.
+If the phone misses the confirmation, check the TV before pressing Play again.
+
+Server sign-ins stay on the TV. The remote keeps the current view in memory and
+clears it when you leave. Over Bluetooth, lists and playback still work with
+**Control without Wi-Fi**. Small cover images load only over Wi-Fi.
+
+This feature has been tested with a simulated TV only.
+
 ## Edit the buttons on the remote
 
 Hold any shortcut button. The buttons start to wiggle and the other keys switch off.

@@ -144,6 +144,34 @@ create `missing-report` and restart the app. Photos should still open. Remove `m
 and set `lock-photos`. Tap Photos again. Expect one `Rejected locked program` followed by
 one fresh report and a disabled button. A tap on the disabled button sends nothing.
 
+## Paired Player library
+
+The [v1 contract](../../docs/player-library.md) has an offline simulator. Run
+`node --test tools/smoke/playerLibrary.test.mjs` in the project scratch directory.
+For the phone UI use the isolated, headless screenshot TV with `LUMO_LIBRARY=1`,
+virtual Wi-Fi enabled and audio disabled. The files below are empty flags under
+`$TMPDIR`. The fixture prints operation names and counters, never search text.
+
+1. Open Shortcuts. Expect no ASK. Open **Player library** while the TV is on HDMI.
+   Expect the instruction to open Player on the selected TV. Create `library-open`.
+   Until allowed, no sources or titles should be visible. Tap **Ask on TV** once.
+   Check the ASK count stays at one through the next recheck.
+2. Create `library-allow`. Browse **Harbor Media → Films**. Create `library-stale`,
+   tap **Next page** and expect City Gates after the list is reread at offset 2.
+   Remove the flag. Go back to page one and again to Harbor Media.
+3. Create `library-slow-search` and `library-slow-art`. Search for Harbor.
+   Expect one SEARCH followed by polls, with no access GET between them. Open
+   Harbor Lights while its picture is still pending. TITLE should replace ART.
+4. Create `library-lost-play` and tap **Resume**. Require one PLAY, one resume,
+   one lost reply and a GET with the same number. No duplicate operation. The
+   regular remote should show the film and its transport controls.
+5. Remove all three delay/loss flags. Return to the list. Remove `library-allow`
+   and expect the titles to disappear by the next permission check. Grant again,
+   set `library-locked` and check the updated film list omits Harbor Lights.
+   Set `library-closed` during a pending operation and expect the closed message.
+   Set `library-old` or `library-version` and reopen Shortcuts. Neither should
+   offer a library. Stop the fixture and discard the emulator with its scratch.
+
 ## Saved TV websites
 
 Start the screenshot TV with `LUMO_WEBSITE=1` on virtual Wi-Fi. It seeds a TV page and a

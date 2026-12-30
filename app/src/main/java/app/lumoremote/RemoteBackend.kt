@@ -216,6 +216,22 @@ internal class RemoteBackend(context: Context) {
 
     fun device(target: String, kind: String) = selection(target).device(kind)
 
+    /** A grant belongs to a single paired TV. Never carry a list over to a group or a new pairing. */
+    fun libraryDevice(target: String, art: Boolean, active: () -> Boolean): Device {
+        val tv = selection(target).row("tv")
+        val transport = net.libraryTransport(art)
+        fun requireVisit() {
+            val current = selection(target)
+            requireInput(active() && tv.id == target && current.controlTv == tv &&
+                publicDevices(current.state).activeTv?.appsAllowed == true
+            ) { Guidance(R.string.issue_remote_changed) }
+        }
+        return tv.connect { peer, method, path, body ->
+            requireVisit()
+            transport.exchange(peer, method, path, body).also { requireVisit() }
+        }
+    }
+
     fun changeIp(target: String, type: WifiDevice, original: IpSettings, wanted: IpSettings) =
         synchronized(settingsLock) {
             settings.device(target, type).changeIp(type, original, wanted) { host ->
