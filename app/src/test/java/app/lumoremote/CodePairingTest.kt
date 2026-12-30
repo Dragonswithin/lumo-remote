@@ -138,13 +138,24 @@ class CodePairingTest {
     }
 
     @Test
-    fun finishIsRepeatedOnceWithTheSameKey() {
+    fun finishIsRepeatedWithTheSameKey() {
         val tv = run(listOf(asking, allowed, null), listOf(paired))
         assertEquals("key-1", tv.auth)
         assertEquals(listOf("PROVE", "WAIT", "FINISH key-1", "FINISH key-1"), log)
-        assertEquals(R.string.code_lost, refusal(listOf(asking, allowed, null), listOf(null), listOf(paired)))
+        val lost = listOf(null)
+        assertEquals("key-1", run(listOf(asking, allowed, null), lost, lost, listOf(paired)).auth)
+        assertEquals(R.string.code_lost, refusal(listOf(asking, allowed, null), lost, lost, lost, listOf(paired)))
         assertEquals(R.string.code_lost, refusal(listOf(asking, allowed, "BLOCKED"), listOf(paired)))
         assertEquals(R.string.code_unreachable, refusal(listOf(asking, allowed, null)))
+    }
+
+    @Test
+    fun aBusyTvIsAskedAgainWhetherOrNotItEndsTheLink() {
+        val tv = run(listOf(asking, "BUSY", asking, allowed, "FAILURE", "BUSY", null), listOf(paired))
+        assertEquals("key-1", tv.auth)
+        assertEquals(List(3) { "WAIT" }, log.filter { it == "WAIT" })
+        assertEquals(List(4) { "FINISH key-1" }, log.filter { it.startsWith("FINISH") })
+        assertEquals(1, numbers.size)
     }
 
     @Test

@@ -72,7 +72,8 @@ proof to this one connection, so a copy of it is worthless on another.
 
 **No half pairing.** At Allow the TV creates a key but keeps it in memory, where it is good only for `FINISH`.
 `FINISH` saves it in one step and may be repeated. The phone saves the pairing only after `PAIRED`. If the link
-drops in between, the phone reconnects once and repeats `FINISH`. Without `PAIRED` it saves nothing.
+drops in between, the phone reconnects and repeats `FINISH`. Without `PAIRED` it saves nothing. `BUSY` or `FAILURE`
+as the answer to `WAIT` or `FINISH` means that the TV could not do it just now. The phone asks again.
 
 **A key nobody has.** If the phone dies after the TV has saved, its key is never used. Paired Devices lists such a
 phone as “Not finished” until its first normal request. After 24 hours of running time without one, the TV removes

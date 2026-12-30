@@ -141,7 +141,8 @@ export class SetupRules {
 
 /**
  * Serves one TV on 127.0.0.1. `faults.next` may hold a function that sees each setup request first
- * and returns 'drop' to end the link without an answer, or 'mute' to apply it and then end the link.
+ * and returns 'drop' to end the link without an answer, 'mute' to apply it and then end the link, or
+ * 'busy' to answer BUSY without applying it. As on the TV, only WAIT then keeps its link.
  */
 export async function startSetupTv({port, key, cert, rules, ordinary, faults = {}, seen = () => {}}) {
   const server = createServer({key, cert, minVersion: 'TLSv1.3', maxVersion: 'TLSv1.3'}, socket => {
@@ -157,7 +158,7 @@ export async function startSetupTv({port, key, cert, rules, ordinary, faults = {
         const message = method === 'PUT' && headers.host === 'lumo' ? JSON.parse(body) : null;
         const fault = faults.next?.(message);
         if (fault === 'drop') return socket.destroy();
-        answer = rules.request(link, headers.auth, message);
+        answer = fault === 'busy' ? {result: 'BUSY', end: message.OP !== 'WAIT'} : rules.request(link, headers.auth, message);
         seen(message?.OP, answer.item?.STATE ?? answer.result);
         if (fault === 'mute') return socket.destroy();
         payload = {STATUS: {RESULT: answer.result}, ...(answer.item && {ITEM: answer.item})};

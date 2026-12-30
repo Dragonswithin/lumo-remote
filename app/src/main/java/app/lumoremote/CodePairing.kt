@@ -113,7 +113,12 @@ internal class CodePairing(
         try {
             while (System.nanoTime() < end) {
                 if (cancelled.await(timing.poll, TimeUnit.MILLISECONDS)) withdraw(connection)
-                val reply = connection.exchange(message("WAIT"), null, timing.reply)
+                val reply = try {
+                    connection.exchange(message("WAIT"), null, timing.reply)
+                } catch (refusal: RemoteException) {
+                    if (refusal.result in askAgain) continue
+                    throw refusal
+                }
                 when (reply.string("STATE")) {
                     "ASKING" -> Unit
                     "ALLOWED" -> {
@@ -140,25 +145,27 @@ internal class CodePairing(
     }
 
     /**
-     * The TV may have saved the key although its answer was lost. FINISH is safe to repeat once.
-     * A cancel is too late here. It would leave a key on the TV that no phone has.
+     * The TV may have saved the key although its answer was lost or it is still busy, so FINISH is
+     * repeated with the same key, on a new link if the old one ended. A cancel is too late here. It
+     * would leave a key on the TV that no phone has.
      */
     private fun finish(key: String): CodeTv {
-        var connection = current.get() ?: throw CancellationException()
-        for (attempt in 0..1) {
+        var connection = current.get()
+        repeat(FINISH_TRIES) {
             try {
-                if (attempt == 1) connection = reach()
-                val reply = connection.exchange(message("FINISH"), key, timing.reply)
+                val link = connection ?: reach().also { connection = it }
+                val reply = link.exchange(message("FINISH"), key, timing.reply)
                 if (reply.string("STATE") != "PAIRED") throw IOException("Unknown setup reply.")
                 return CodeTv(
                     key,
                     reply.string("MODEL").takeIf(::safeDeviceText).orEmpty(),
                     stableDeviceSerial(reply.string("SERIAL")).orEmpty(),
                 )
-            } catch (_: RemoteException) {
-                break
+            } catch (refusal: RemoteException) {
+                if (refusal.result !in askAgain) unavailable(Guidance(R.string.code_lost))
+                Thread.sleep(timing.poll)
             } catch (_: IOException) {
-                // Reconnect once and ask again with the same key.
+                connection = null
             }
         }
         unavailable(Guidance(R.string.code_lost))
@@ -188,6 +195,10 @@ internal class CodePairing(
 
     private companion object {
         const val CANCEL_MS = 1_000
+        const val FINISH_TRIES = 4
+
+        /** The TV could not decide or save just now. The question and the new key are still good. */
+        val askAgain = setOf("BUSY", "FAILURE")
     }
 }
 

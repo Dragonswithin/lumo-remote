@@ -284,16 +284,18 @@ try {
   });
   assert.equal(rules.phones.size, 0);
   assert.equal((await saved()).length, 0);
-  await step('Allow, with the answer to FINISH lost once', async () => {
+  await step('Allow, with a busy TV and the answer to FINISH lost once', async () => {
     rules.showCode(secret);
     await attempt();
     await asked();
-    let first = true;
-    faults.next = message => message.OP === 'FINISH' && first ? (first = false, 'mute') : null;
+    // The first WAIT and the second FINISH meet a busy TV. The first FINISH is applied without an answer.
+    const plan = {WAIT: ['busy'], FINISH: ['mute', 'busy']};
+    faults.next = message => plan[message.OP]?.shift();
+    await until('the busy answer', () => !plan.WAIT.length);
     rules.answer(true);
     await see(texts.code_ready);
     await keep('ready');
-    assert.deepEqual(seen.filter(line => line.startsWith('FINISH')), ['FINISH:PAIRED', 'FINISH:PAIRED']);
+    assert.deepEqual(seen.filter(line => line.startsWith('FINISH')), ['FINISH:PAIRED', 'FINISH:BUSY', 'FINISH:PAIRED']);
     const [tv, ...others] = await saved();
     assert.equal(others.length, 0);
     assert.equal(tv.host, '0.0.0.0');
