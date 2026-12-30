@@ -44,8 +44,9 @@ const xml = '/data/local/tmp/lumo-bluetooth-screens-'+process.pid+'.xml';
 const controller = new AbortController();
 const {signal} = controller;
 for (const event of ['SIGTERM','SIGINT','SIGHUP']) process.once(event, () => controller.abort());
-const adb = async (...args) => (await exec(join(process.env.ANDROID_HOME,'platform-tools/adb'),
-  ['-s',serial,...args], {timeout:20000,signal})).stdout.trim();
+const runAdb = async (timeout,...args) => (await exec(join(process.env.ANDROID_HOME,'platform-tools/adb'),
+  ['-s',serial,...args], {timeout,signal})).stdout.trim();
+const adb = (...args) => runAdb(20000,...args);
 const shell = (...args) => adb('shell',...args);
 const labelMatches = (node,label) => node.text === label || node['content-desc'] === label;
 
@@ -110,8 +111,9 @@ function pointerFixture() {
   }
   // A single synthetic phone owns the display. Retain only the active visit for deduplication.
   let visit, sequence = 0, held = 0, lastX = false, previous = 0, timer;
+  const snapshot = () => ({...counts, held:Number(Boolean(held)), lastX:Number(lastX)});
   function report() {
-    console.log('Pointer',Object.entries({...counts, held:Number(Boolean(held)), lastX:Number(lastX)})
+    console.log('Pointer',Object.entries(snapshot())
       .map(([name,value]) => name+'='+value).join(' '));
   }
   function invalid() {
@@ -159,7 +161,7 @@ function pointerFixture() {
     if (lastX && body.EVENTS.length) report();
     return {};
   }
-  return {request,report,counts};
+  return {request,report,counts,snapshot};
 }
 
 // The virtual peer adds a final marker only on the private loopback hop. Strip it before
@@ -417,6 +419,14 @@ async function main() {
     await writeFile(ready,'ready\n',{flag:'wx'});
     published = true;
     console.log('Ready for virtual remote screenshots.');
+    if (process.env.LUMO_HANDOVER === '1') {
+      assert(api === 37 && pointer && !wifiOnly && !permissionTest && libraryBluetooth);
+      const {handover} = await import('./handover.mjs');
+      const check = handover({devices,shell,pointer});
+      await check(() => runAdb(175000,'shell','am','instrument','-w','-r','-e','link','handover',
+        pkg+'.test/'+pkg+'.testing.PointerCheck'));
+      return;
+    }
     if (process.env.LUMO_VERSION_CHECK === '1') {
       assert(pointer && library && (api < 34 || (permissionTest && !wifiOnly)));
       const {checkVersion} = await import('./remoteVersions.mjs');

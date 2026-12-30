@@ -1,5 +1,5 @@
 /**
- * Measures touchpad movement from the Android 17 debug remote over virtual Wi-Fi or LE.
+ * Measures touchpad movement or checks a handover from virtual Wi-Fi to LE on Android 17.
  * Main owns real pad state. A test-only transport times paired writes on the pointer worker.
  * Only aggregate timings and counts leave the process. No saved data, physical radio or TV.
  */
@@ -32,7 +32,7 @@ class PointerCheck : Instrumentation() {
     override fun onStart() {
         val trial = runCatching {
             check(Build.VERSION.SDK_INT == 37 && Build.HARDWARE in setOf("ranchu", "goldfish"))
-            check(link == "wifi" || link == "bluetooth")
+            check(link == "wifi" || link == "bluetooth" || link == "handover")
             check(targetContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
             val backend = RemoteBackend.get(targetContext)
             val tv = backend.device(checkNotNull(backend.roster().selected), "tv")
@@ -40,7 +40,13 @@ class PointerCheck : Instrumentation() {
             val launch = Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val activity = startActivitySync(launch) as MainActivity
             try {
-                measure(activity, backend, tv)
+                if (link == "handover") {
+                    handover(activity, backend, tv, metrics) {
+                        stage = it
+                        sendStatus(1, Bundle().apply { putString("stage", stage) })
+                    }
+                    stage = "complete"
+                } else measure(activity, backend, tv)
             } finally {
                 runOnMainSync { if (!activity.isFinishing) activity.finish() }
             }
@@ -49,7 +55,8 @@ class PointerCheck : Instrumentation() {
         metrics.putString("result", if (trial.isSuccess) "PASS" else "FAIL")
         trial.exceptionOrNull()?.let { error ->
             metrics.putString("failure", error.javaClass.simpleName)
-            metrics.putInt("line", error.stackTrace.firstOrNull { it.className == javaClass.name }?.lineNumber ?: 0)
+            val frame = error.stackTrace.firstOrNull { it.fileName == "Handover.kt" || it.className == javaClass.name }
+            metrics.putInt("line", frame?.lineNumber ?: 0)
         }
         finish(if (trial.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, metrics)
     }
