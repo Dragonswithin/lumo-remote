@@ -27,6 +27,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.BluetoothPermissionCheck"
         android:targetPackage="app.lumoremote" />
+    <!-- Observe the already-open fixture. Targeting the remote would restart it and clear the visit. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.LibraryScrollCheck"
+        android:targetPackage="app.lumoremote.test" />
     <!-- Manual diagnostic only. It runs inside this project's debug app and defaults to read-only. -->
     <instrumentation
         android:name="app.lumoremote.testing.PictureMap"

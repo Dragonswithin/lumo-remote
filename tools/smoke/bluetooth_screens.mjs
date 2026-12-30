@@ -10,6 +10,7 @@
 // $TMPDIR/library-open. The other library-* switches are documented in playerLibrary.mjs.
 // LUMO_LIBRARY_BT=1 starts Player on the same TV with virtual Bluetooth enabled. Touch
 // $TMPDIR/library-allow for consent. After ready, disable virtual Wi-Fi and open Library.
+// bluetooth-old omits the Bluetooth endpoint. bluetooth-off reports the TV switch turned off.
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
@@ -264,7 +265,10 @@ async function prepare(temp, devices, identity, volumeFile, hub) {
         return {};
       }
     }
-    if (!bar && path === '/lumo/bluetooth' && method === 'GET') return {ITEM:bluetooth};
+    if (!bar && path === '/lumo/bluetooth' && method === 'GET') {
+      if (flag('bluetooth-old')) return {STATUS:{RESULT:'URI_NOT_FOUND'}};
+      return {ITEM:flag('bluetooth-off') ? {ENABLED:false} : bluetooth};
+    }
     if (!bar && path === '/lumo/volume' && method === 'GET') return volumeReply(volumeFile);
     if (!bar && path === '/lumo/pointer')
       return pointer?.request(method,body) ?? {STATUS:{RESULT:'URI_NOT_FOUND'}};

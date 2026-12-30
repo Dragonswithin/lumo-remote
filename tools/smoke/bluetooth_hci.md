@@ -12,7 +12,7 @@ The Android Gradle plugin gives the first instrumentation entry the default runn
 ```bash
 test_apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree "$test_apk" AndroidManifest.xml > "$TMPDIR/manifest"
-for check in BluetoothPermissionCheck LanKeyCheck BluetoothCheck BluetoothWalkCheck PointerCheck; do
+for check in BluetoothPermissionCheck LanKeyCheck BluetoothCheck BluetoothWalkCheck PointerCheck LibraryScrollCheck; do
     grep -q "app.lumoremote.testing.$check" "$TMPDIR/manifest" || exit 1
 done
 ```
@@ -153,12 +153,12 @@ virtual Wi-Fi enabled and audio disabled. The files below are empty flags under
 `$TMPDIR`. The fixture prints operation names and counters, never search text.
 
 1. Open Shortcuts. Expect no ASK. Open **Player library** while the TV is on HDMI.
-   Expect the instruction to open Player on the selected TV. Create `library-open`.
+   Expect the instruction to open Player on the selected TV. Tap **Open Player**.
    Until allowed, no sources or titles should be visible. Tap **Ask on TV** once.
    Check the ASK count stays at one through the next recheck.
-2. Create `library-allow`. Browse **Harbor Media → Films**. Create `library-stale`,
-   tap **Next page** and expect City Gates after the list is reread at offset 2.
-   Remove the flag. Go back to page one and again to Harbor Media.
+2. Create `library-allow`. Browse **Harbor Media → Films**. Create `library-stale`
+   and tap Harbor Lights. Expect the list to reload once. Remove the flag,
+   open the title and return to Films. Back again goes to Harbor Media.
 3. Create `library-slow-search` and `library-slow-art`. Search for Harbor.
    Expect one SEARCH followed by polls, with no access GET between them. Open
    Harbor Lights while its picture is still pending. TITLE should replace ART.
@@ -168,9 +168,60 @@ virtual Wi-Fi enabled and audio disabled. The files below are empty flags under
 5. Remove all three delay/loss flags. Return to the list. Remove `library-allow`
    and expect the titles to disappear by the next permission check. Grant again,
    set `library-locked` and check the updated film list omits Harbor Lights.
-   Set `library-closed` during a pending operation and expect the closed message.
+   Set `library-closed` during a pending operation and expect **Open Player** again.
    Set `library-old` or `library-version` and reopen Shortcuts. Neither should
    offer a library. Stop the fixture and discard the emulator with its scratch.
+
+### Long lists and handover
+
+For the scrolling check, enable `library-many`, `library-lost-list` and
+`library-allow`. Open **Harbor Media → Artists** at the top in English.
+Run the following on a fresh, isolated Android 17 emulator with the test APK
+installed, `-no-audio` and no other accessibility service enabled. Turn on
+TalkBack only inside that emulator. Dismiss its notification prompt if shown
+and check that the Artists list is still in front before starting the walk.
+
+```bash
+test "$(avd_adb shell getprop ro.kernel.qemu)" = 1
+test "$(avd_adb shell getprop ro.build.version.sdk)" = 37
+test "$(avd_adb shell settings get secure enabled_accessibility_services)" = null
+avd_adb shell settings put secure enabled_accessibility_services com.google.android.marvin.talkback/.TalkBackService
+sleep 4
+if avd_adb shell dumpsys window | grep mCurrentFocus | grep -q GrantPermissionsActivity; then
+    avd_adb shell input keyevent KEYCODE_BACK
+    sleep 1
+fi
+avd_adb shell dumpsys window | grep mCurrentFocus | grep app.lumoremote.MainActivity
+avd_adb shell am instrument -w -r -e mode full \
+  app.lumoremote.test/app.lumoremote.testing.LibraryScrollCheck
+avd_adb shell settings delete secure enabled_accessibility_services
+```
+
+Expect 1,000 artists down and back, one dropped reply at offset 500, one recovered
+page and no more than 200 references per list. The check counts changes to the polite
+accessibility status with TalkBack running. The count is a description on a stable
+node, with no text row or gap in the list. After the initial 20, expect 49
+updates. Layout events are counted separately. Returning through old rows must
+make no new announcements. No speech is played or recorded.
+To check revocation, reopen Artists and use `-e mode revoke`. Remove `library-allow`
+within 25 seconds of `stage=bottom`. Verify that the visible rows disappear.
+
+For Bluetooth use `LUMO_LIBRARY_BT=1` and `library-allow` in the same isolated setup.
+Start a search with `library-slow-search` and turn off the emulator's Wi-Fi while
+the search is pending. Expect a fresh search on the virtual radio. Check the
+`Virtual LE library` counters for a maximum limit of eight, zero wide polls and
+zero artwork requests. Restore virtual Wi-Fi and stop the fixture.
+
+### Checking a TV without the new features
+
+Use the virtual TV with `LUMO_LIBRARY=1` and `LUMO_CATALOG=1`, leaving
+`LUMO_POINTER` unset. Create `library-old` and `bluetooth-old` in scratch.
+Restart the disposable app. Look for Keyboard without Touchpad, Shortcuts without
+Player library and TV Settings without Control without Wi-Fi. Installed TV apps
+should still be available. Close Settings. Replace `bluetooth-old` with
+`bluetooth-off` and reopen Settings. The switch should be disabled with a prompt
+to enable control on the TV first. Remove `bluetooth-off` and wait for the
+switch to become available without leaving Settings.
 
 ## Saved TV websites
 
