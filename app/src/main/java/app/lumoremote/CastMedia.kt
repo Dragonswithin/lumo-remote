@@ -93,12 +93,14 @@ internal class CastMedia(
                 nextReport = now + 250_000_000
             }
             if (soundPackets != null && audio != null) {
-                // Both tracks share a clock. Send Opus silence when the page has no audio.
+                // Both tracks share a clock. A ready frame can use the current interval right
+                // away. Sending silence here too early pushes real samples into later intervals.
                 val tick = elapsed / 20_000
                 if (tick - 3 > nextAudio) audio.skip(tick - 3 - nextAudio)
                 nextAudio = maxOf(nextAudio, tick - 3)
                 while (nextAudio <= tick) {
-                    soundPackets.frame(audio.next(), true, nextAudio++ * CAST_SAMPLE_RATE / 50)
+                    val packet = audio.next(complete = nextAudio < tick) ?: break
+                    soundPackets.frame(packet, true, nextAudio++ * CAST_SAMPLE_RATE / 50)
                 }
             }
             // The encoder can go quiet indefinitely on a still page. After the first video

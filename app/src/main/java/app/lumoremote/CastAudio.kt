@@ -2,7 +2,7 @@
  * Carries stereo samples from the page or its movie decoder to the encoder and Opus packets
  * to the sender. Changing sources retires both queues and any outstanding codec output.
  * Only the encoder waits for input. Each in-memory queue drops old frames when full. Detached
- * pages and underruns give the sender silence. No audio is saved.
+ * pages and underruns give the sender silence once a 20 ms interval ends. No audio is saved.
  */
 package app.lumoremote
 
@@ -20,7 +20,9 @@ internal class CastAudio {
 
     fun begin() = Source().also { current.set(it) }
 
-    fun next(): ByteArray = current.get()?.track?.read() ?: silence
+    // The packet timestamp marks the start of its 20 ms of sound. Leave the current interval
+    // open for the encoder. Once it ends, fill a missing packet with silence to keep the clock.
+    fun next(complete: Boolean): ByteArray? = current.get()?.track?.read() ?: silence.takeIf { complete }
 
     /** Drop old Opus packets when the media clock skips ticks during a video encoder change. */
     fun skip(ticks: Long) {
@@ -54,7 +56,6 @@ internal class CastAudio {
 
             private val samples = ArrayBlockingQueue<ByteArray>(BUFFER_FRAMES)
             private val frames = ArrayBlockingQueue<ByteArray>(BUFFER_FRAMES)
-            private var primingTicks = 0
 
             fun submit(pcm: ByteArray) {
                 if (pcm.size == PCM_BYTES && active()) samples.keepLatest(pcm)
@@ -77,20 +78,7 @@ internal class CastAudio {
                 }
             }
 
-            // The sender alone calls read, once per 20 ms tick. When WebView starts in small bursts,
-            // reserve at most 40 ms to bridge the gap between callbacks. Larger bursts can play now.
-            fun read(): ByteArray? {
-                if (frames.isEmpty()) {
-                    primingTicks = 0
-                    return null
-                }
-                if (primingTicks < 2 && frames.size < 6) {
-                    primingTicks++
-                    return null
-                }
-                primingTicks = 2
-                return frames.poll()?.takeIf { active() }
-            }
+            fun read(): ByteArray? = frames.poll()?.takeIf { active() }
         }
     }
 }
