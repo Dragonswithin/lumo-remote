@@ -15,6 +15,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.BluetoothCheck"
         android:targetPackage="app.lumoremote" />
+    <!-- Switches only a disposable emulator's Wi-Fi and screen. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.BluetoothWalkCheck"
+        android:targetPackage="app.lumoremote" />
     <!-- Android's Nearby devices question on a fresh, isolated virtual phone. -->
     <instrumentation
         android:name="app.lumoremote.testing.BluetoothPermissionCheck"

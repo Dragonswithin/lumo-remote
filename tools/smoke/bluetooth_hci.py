@@ -1,33 +1,52 @@
 """Short-lived virtual Lumo TV on netsim's H4 socket, in the offline emulator namespace.
 
-Two sequential LE credit-based channels share an ephemeral TLS leaf. The virtual TV closes
-each channel partway through a reply and changes PSM between sessions. The only socket
-opened here is TCP to a fixed loopback port. No host Bluetooth adapter is involved.
+By default the TV closes two channels partway through replies and changes PSM in between.
+With --drop-first it first drops an LE link before accepting any L2CAP channel.
+With --walk Android closes seven channels after full replies, five upon Wi-Fi recovery,
+one on screen off and one on leaving the app. The Wi-Fi fixture shares the ephemeral TLS
+leaf with the LE peer. Both sockets use fixed loopback ports. No host Bluetooth adapter.
 """
 from collections import deque
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
 import runpy
+import select
 import signal
 import socket
 import ssl
 from struct import pack, unpack, unpack_from
+import sys
 import tempfile
 import time
 import uuid
 
 
 PORT = 39431
+WIFI_PORT = 17345
 BEACON = bytes([2, 1, 6, 17, 7]) + uuid.UUID("64b0f7d5-93a2-42e0-90e9-3b7d89898a3a").bytes[::-1]
 CID = 0x40
 MTU = 512
 MPS = 128
 ENDPOINT = b"GET /lumo/bluetooth"
+VOLUME = b"GET /lumo/volume"
+SPEAKERS = b"GET /menu_native/dynamic/tv_settings/audio/tv_speakers"
 POWER = b"GET /state/device/power_mode"
 KEY = b"PUT /key_command/"
 SESSIONS = ((128, (ENDPOINT, POWER, KEY, POWER, POWER)), (191, (ENDPOINT, POWER, KEY)))
 BACK = {"KEYLIST": [{"CODESET": 4, "CODE": 0, "ACTION": "KEYPRESS"}]}
+VOLUME_UP = {"KEYLIST": [{"CODESET": 5, "CODE": 1, "ACTION": "KEYPRESS"}]}
+# One live destination per channel. KEY always means Back. Only the second channel takes Volume Up.
+WALK = (
+    ("TV", (ENDPOINT, VOLUME, KEY, KEY)),
+    ("SOUNDBAR", (ENDPOINT, VOLUME, KEY, VOLUME_UP, KEY)),
+    ("NONE", (ENDPOINT, VOLUME, KEY, KEY)),
+    (None, (ENDPOINT, VOLUME, SPEAKERS, KEY, KEY)),
+    ("TV", (ENDPOINT, VOLUME, KEY, KEY)),
+    ("SOUNDBAR", (ENDPOINT, VOLUME, KEY)),
+    ("NONE", (ENDPOINT, VOLUME, KEY)),
+)
 
 
 def require(condition):
@@ -41,18 +60,21 @@ def terminate(_signum, _frame):
 
 
 class Television:
-    def __init__(self, context, item, token):
+    def __init__(self, context, item, token, walk):
+        self.walk = walk
+        self.plan = tuple((128, order) for _, order in WALK) if walk else SESSIONS
+        self.host = f"10.0.2.2:{WIFI_PORT}".encode() if walk else b"192.168.66.1:7345"
+        self.wifi_keys = self.wifi_reads = 0
+        self.volume_reads = self.speaker_reads = 0
+        self.wifi_checked = False
         self.item = item
         self.auth = token.encode()
         context.num_tickets = 0
         self.context = context
-        self.sessions = 0
-        self.requests = 0
-        self.keys = 0
-        self.partial = 0
+        self.sessions = self.requests = self.keys = self.partial = 0
 
     def begin(self, psm):
-        expected, self.order = SESSIONS[self.sessions]
+        expected, self.order = self.plan[self.sessions]
         require(psm == expected)
         self.item = dict(self.item, PSM=expected)
         self.input = ssl.MemoryBIO()
@@ -61,6 +83,7 @@ class Television:
         self.handshake = False
         self.buffer = bytearray()
         self.count = 0
+        self.volume_at = None
 
     @property
     def complete(self):
@@ -78,54 +101,132 @@ class Television:
                     break
                 self.buffer.extend(chunk)
                 require(len(self.buffer) < 8192)
-                self.request()
+                reply = self.request(self.buffer)
+                if reply:
+                    self.tls.write(reply)
+                    self.buffer.clear()
         except ssl.SSLWantReadError:
             pass
         return self.output.read()
 
-    def request(self):
-        head, split, body = self.buffer.partition(b"\r\n\r\n")
+    def request(self, buffer, wifi=False):
+        head, split, body = buffer.partition(b"\r\n\r\n")
         if not split:
             return
         first, *lines = bytes(head).split(b"\r\n")
-        require(not self.complete and first == self.order[self.count] + b" HTTP/1.1")
-        request = self.order[self.count]
-        fields = dict(line.split(b": ", 1) for line in lines)
-        require(len(fields) == len(lines) and fields[b"AUTH"] == self.auth)
-        require(fields[b"Host"] == b"192.168.66.1:7345")
-        size = int(fields.get(b"Content-Length", b"0"))
+        request, protocol = first.rsplit(b" ", 1)
+        require(protocol == b"HTTP/1.1")
+        fields = {name.lower(): value for name, value in (line.split(b": ", 1) for line in lines)}
+        require(len(fields) == len(lines) and fields[b"auth"] == self.auth)
+        require(fields[b"host"] == self.host and b"transfer-encoding" not in fields)
+        size = int(fields.get(b"content-length", b"0"))
         require(0 <= size <= 4096)
         if len(body) < size:
             return
-        # No pipelining or replay. Expect exactly one native Back key on each channel.
-        require(len(body) == size and (json.loads(body) == BACK if request == KEY else not body))
-        self.buffer.clear()
+        key = BACK
+        if wifi:
+            require(request in (ENDPOINT, KEY))
+        else:
+            if self.walk and request == VOLUME and self.volume_at is not None:
+                # A slow Wi-Fi return may cross the next four-second meter refresh.
+                require(time.monotonic() - self.volume_at >= 3.95)
+                reads = (VOLUME, SPEAKERS) if WALK[self.sessions][0] is None else (VOLUME,)
+                self.order = self.order[:self.count] + reads + self.order[self.count:]
+            require(not self.complete)
+            expected = self.order[self.count]
+            if expected is VOLUME_UP:
+                key, expected = VOLUME_UP, KEY
+            require(request == expected)
+        require(len(body) == size and (json.loads(body) == key if request == KEY else not body))
         reply = {"STATUS": {"RESULT": "SUCCESS"}, "URI": first.split()[1].decode()}
         if request == ENDPOINT:
             reply["ITEM"] = self.item
             reply["PADDING"] = "x" * 1024  # Force multiple SDUs for one HTTP body.
         elif request == POWER:
             reply["ITEMS"] = [{"CNAME": "power_mode", "VALUE": 1}]
-        else:
-            self.keys += 1
+        elif request == VOLUME:
+            self.volume_at = time.monotonic()
+            self.volume_reads += 1
+            target = WALK[self.sessions][0]
+            if target is None:
+                reply["STATUS"]["RESULT"] = "URI_NOT_FOUND"
+            else:
+                reply["ITEM"] = {"VERSION": 1, "TARGET": target}
+        elif request == SPEAKERS:
+            self.speaker_reads += 1
+            reply["ITEMS"] = [{"CNAME": "tv_speakers", "VALUE": "On"}]
         payload = json.dumps(reply).encode()
-        header = f"HTTP/1.1 200 OK\r\nContent-Length: {len(payload)}\r\n\r\n".encode()
+        header = f"HTTP/1.1 200 OK\r\nContent-Length: {len(payload)}\r\n".encode()
+        if wifi:
+            if request == ENDPOINT:
+                self.wifi_reads += 1
+                self.wifi_checked = True
+            else:
+                require(self.wifi_checked and self.wifi_keys < 5)
+                self.wifi_keys += 1
+                self.wifi_checked = False
+            return header + b"Connection: keep-alive\r\n\r\n" + payload
+        if request == KEY:
+            self.keys += 1
         self.requests += 1
         self.count += 1
-        if self.complete:
+        if self.complete and not self.walk:
             # A valid TLS record, but a short HTTP body. The key has already been applied.
             payload = payload[:3]
             self.partial += 1
-        self.tls.write(header + payload)
+        return header + b"\r\n" + payload
+
+
+class WifiClient:
+    """One pooled TLS connection. Every step returns control to HCI without waiting for I/O."""
+
+    def __init__(self, sock, context):
+        sock.setblocking(False)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.tls = context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
+        self.buffer = bytearray()
+        self.output = b""
+        self.write = False
+        self.requests = 0
+
+    def step(self, peer):
+        try:
+            if self.output:
+                sent = self.tls.send(self.output)
+                require(sent > 0)
+                self.output = self.output[sent:]
+            else:
+                part = self.tls.recv(8192)
+                if not part:
+                    return False
+                self.buffer.extend(part)
+                require(len(self.buffer) < 8192)
+                reply = peer.tv.request(self.buffer, wifi=True)
+                if reply:
+                    if self.requests and self.buffer.startswith(KEY + b" "):
+                        peer.pooled_keys += 1
+                    self.requests += 1
+                    self.output = reply
+                    self.buffer.clear()
+            self.write = bool(self.output)
+        except ssl.SSLWantReadError:
+            self.write = False
+        except ssl.SSLWantWriteError:
+            self.write = True
+        except (ConnectionError, ssl.SSLEOFError):
+            return False
+        return True
 
 
 class Peripheral:
     """HCI runs over loopback TCP. Remote L2CAP credits and controller ACL slots are independent."""
 
-    def __init__(self, link, tv):
+    def __init__(self, link, tv, drop_first):
         self.link = link
         self.tv = tv
-        self.deadline = time.monotonic() + 90
+        self.drop_first = drop_first
+        self.first_control = self.first_data = 0
+        self.deadline = time.monotonic() + (170 if tv.walk else 90)
         self.handle = None
         self.acl = bytearray()
         self.sdu = bytearray()
@@ -137,15 +238,31 @@ class Peripheral:
         self.att_links = set()
         self.channel_links = set()
         self.updates = 0
+        self.local_closes = self.link_closes = self.wifi_probes = 0
+        self.clients = {}
+        self.pooled_keys = 0
+        self.teardown = None
+        self.closed_at = None
         self.disconnecting = None
-        self.opcode = 0
-        self.signal_code = 0
+        self.opcode = self.signal_code = 0
         self.stage = "controller"
 
     def counts(self):
+        closes = (f" localCloses={self.local_closes} linkCloses={self.link_closes} "
+                  f"wifiKeys={self.tv.wifi_keys} wifiReads={self.tv.wifi_reads} "
+                  f"wifiProbes={self.wifi_probes}") if self.tv.walk else ""
+        if self.teardown is not None:
+            closes += f" volumeReads={self.tv.volume_reads} speakerReads={self.tv.speaker_reads}"
+            closes += (f" pooledKeys={self.pooled_keys} screenLeMs={self.teardown[6]} "
+                       f"exitLeMs={self.teardown[7]}")
+            if self.closed_at is not None:
+                closes += f" waitingMs={round((time.monotonic() - self.closed_at) * 1000)}"
+        if self.drop_first:
+            closes = (f" emptyLinks={self.links - len(self.channel_links)} firstData={self.first_data} "
+                      f"firstControl={self.first_control}")
         return (f"sessions={self.tv.sessions} requests={self.tv.requests} keys={self.tv.keys} "
                 f"partial={self.tv.partial} links={self.links} attLinks={len(self.att_links)} "
-                f"shared={len(self.att_links & self.channel_links)} updates={self.updates}")
+                f"shared={len(self.att_links & self.channel_links)} updates={self.updates}{closes}")
 
     def take(self, size):
         packet = bytearray()
@@ -208,15 +325,59 @@ class Peripheral:
         self.command(0x200a, b"\x01")
         self.stage = "waiting for LE"
 
-    def serve(self):
-        while self.tv.sessions < len(SESSIONS):
+    def walk_ready(self, server):
+        reads, writes = [self.link, server], []
+        for tls, client in self.clients.items():
+            (writes if client.write else reads).append(tls)
+        limit = self.deadline
+        if self.closed_at is not None and self.tv.sessions == 7:
+            limit = min(limit, self.closed_at + 10)
+        if time.monotonic() >= limit:
+            if self.closed_at is not None:
+                self.teardown[self.tv.sessions] = "retained"
+                self.stage = "LE retained after " + ("screen off" if self.tv.sessions == 6 else "exit")
+            raise TimeoutError()
+        readable, writable, _ = select.select(reads, writes, [], max(0, limit - time.monotonic()))
+        previous, self.stage = self.stage, "Wi-Fi HTTP"
+        if server in readable:
+            try:
+                sock, _ = server.accept()
+            except BlockingIOError:
+                pass  # A reachability probe can disappear after select.
+            else:
+                with sock:
+                    require(len(self.clients) < 32)
+                    client = WifiClient(sock, self.tv.context)
+                    self.clients[client.tls] = client
+        for tls in readable + writable:
+            client = self.clients.get(tls)
+            if client and not client.step(self):
+                require(not client.buffer and not client.output)
+                if not client.requests:
+                    self.wifi_probes += 1
+                tls.close()
+                del self.clients[tls]
+        self.stage = previous
+        return self.link in readable
+
+    def serve(self, server):
+        total = len(self.tv.plan)
+        if server is not None:
+            server.setblocking(False)
+            self.teardown = {6: "pending", 7: "pending"}
+        while self.tv.sessions < total or self.handle is not None:
+            if server is not None and not self.walk_ready(server):
+                continue
             event, data = self.packet()
             if event == 0x3e and data[0] in (1, 10):
                 require(data[1] == 0 and self.handle is None and data[4] == 1)
                 self.handle = unpack_from("<H", data, 2)[0]
                 self.links += 1
                 self.stage = "waiting for L2CAP"
-            elif event == 0x3e and data[0] == 6:
+                if self.drop_first and self.links == 1:
+                    self.stage = "dropping first LE"
+                    self.send_command(0x0406, pack("<HB", self.handle, 0x13))
+            elif event == 0x3e and data[0] == 6 and self.opcode != 0x0406:
                 # Accept the central's proposed interval, latency and supervision timeout.
                 # Service ACL traffic while waiting for the command completion.
                 require(len(data) == 11 and unpack_from("<H", data, 1)[0] == self.handle)
@@ -224,6 +385,8 @@ class Peripheral:
             elif event == 0x0e and self.opcode == 0x2020:
                 require(unpack_from("<H", data, 1)[0] == self.opcode and data[3] == 0)
                 self.opcode = 0
+            elif event == 0x0f and self.opcode == 0x0406:
+                require(unpack_from("<H", data, 2)[0] == self.opcode and data[0] == 0)
             elif event == 0x3e and data[0] == 3:
                 if data[1] == 0 and unpack_from("<H", data, 2)[0] == self.handle:
                     self.updates += 1
@@ -234,25 +397,59 @@ class Peripheral:
                         self.slots += count
             elif event == 5:  # Android may drop LE between credit-based channels.
                 require(data[0] == 0 and unpack_from("<H", data, 1)[0] == self.handle)
-                if self.peer is not None:
+                direct = self.peer is not None
+                if direct:
+                    if self.tv.walk:
+                        require(data[3] == 0x13)  # Remote user terminated the connection.
+                        self.link_closes += 1
                     self.finish_channel()
+                if self.closed_at is not None:
+                    elapsed = round((time.monotonic() - self.closed_at) * 1000)
+                    self.teardown[self.tv.sessions] = "combined" if direct else elapsed
+                    self.closed_at = None
                 self.handle = None
+                self.opcode = 0
                 self.acl.clear()
                 self.pending.clear()
                 self.slots = self.capacity
-                if self.tv.sessions < len(SESSIONS):
+                if self.tv.sessions < total:
                     self.listen()
                 continue
             self.flush()
-        require(self.tv.requests == 8 and self.tv.keys == self.tv.partial == 2)
+            if server is not None:
+                continue  # Both final LE disconnects must come from Android.
+            if self.tv.sessions == total and not self.opcode and not self.pending and self.slots == self.capacity:
+                # Only after the last channel close and the controller has sent its ACK.
+                # Release the address before another process starts on this same AVD.
+                self.stage = "closing LE"
+                self.send_command(0x0406, pack("<HB", self.handle, 0x13))
+        if self.tv.walk:
+            self.stage = "walk totals"
+            require(self.tv.volume_reads >= 7 and self.tv.speaker_reads >= 1)
+            require(self.tv.requests == 20 + self.tv.volume_reads + self.tv.speaker_reads)
+            require(self.tv.keys == 13 and self.tv.partial == 0)
+            require(self.local_closes + self.link_closes == 7 and self.tv.wifi_keys == self.pooled_keys == 5)
+            if self.teardown is not None:
+                for session, name in ((6, "screen off"), (7, "exit")):
+                    if self.teardown[session] in ("pending", "retained"):
+                        self.stage = "LE retained after " + name
+                        raise ValueError()
+        else:
+            require(self.tv.requests == 8 and self.tv.keys == self.tv.partial == 2)
+            if self.drop_first:
+                self.stage = "first link totals"
+                require(self.links == 2 and self.channel_links == {2} and self.first_data == 0)
 
     def finish_channel(self):
-        require(self.disconnecting is not None and self.tv.complete)
+        require((self.tv.walk or self.disconnecting is not None) and self.tv.complete)
         require(not self.tv.buffer and not self.data and not self.sdu)
         self.peer = self.disconnecting = None
         self.credits = 0
         self.tv.sessions += 1
         self.stage = "waiting for L2CAP"
+        if self.teardown is not None and self.tv.sessions in self.teardown:
+            self.closed_at = time.monotonic()
+            self.stage = "waiting for LE disconnect after " + ("screen off" if self.tv.sessions == 6 else "exit")
 
     def flush(self):
         while self.slots:
@@ -263,6 +460,9 @@ class Peripheral:
                 pdu = pack("<H", len(chunk)) + chunk
                 self.credits -= 1
             elif self.peer is not None and self.tv.complete and not self.data and self.disconnecting is None:
+                if self.tv.walk:
+                    self.stage = "waiting for Android close"
+                    return
                 # Give the Android socket reader time to consume the partial body. Signalling
                 # uses the same ACL queue, so the disconnect follows the last encrypted SDU.
                 time.sleep(.15)
@@ -290,6 +490,13 @@ class Peripheral:
             return
         pdu = bytes(self.acl[4:])
         self.acl.clear()
+        if self.drop_first and self.links == 1:
+            # GATT and signalling can race our disconnect. Never accept a channel here.
+            if cid >= 0x40:
+                self.first_data += 1
+            else:
+                self.first_control += 1
+            return
         if cid == 5:
             self.signal(pdu)
         elif cid == 4:  # Empty ATT table. Discovery is optional and never gates L2CAP.
@@ -311,6 +518,10 @@ class Peripheral:
         require(ident and len(pdu) == size + 4)
         body = pdu[4:]
         if code == 0x14:  # LE Credit Based Connection Request
+            if self.closed_at is not None:
+                # Android reused the previous link. Keep the exit measurement independent.
+                self.teardown[self.tv.sessions] = "retained"
+                self.closed_at = None
             psm, peer, mtu, mps, credits = unpack("<5H", body)
             require(self.peer is None and 64 <= peer < 128)
             require(mtu >= 23 and mps >= 23)
@@ -329,9 +540,13 @@ class Peripheral:
             require(ident == self.disconnecting and unpack("<HH", body) == (self.peer, CID))
             self.finish_channel()
             return
-        elif code == 6:  # A crossed disconnect still gets its own acknowledgement.
-            require(self.disconnecting is not None)
+        elif code == 6:
             require(unpack("<HH", body) == (CID, self.peer))
+            if self.tv.walk:
+                self.finish_channel()
+                self.local_closes += 1
+            else:
+                require(self.disconnecting is not None)  # Crossed disconnect.
             reply = 7, body
         elif code == 1:
             raise ValueError()
@@ -360,6 +575,7 @@ def main():
     device = None
     try:
         signal.signal(signal.SIGTERM, terminate)
+        require(sys.argv[1:] in ([], ["--walk"], ["--drop-first"]))
         require({name for _, name in socket.if_nameindex()} == {"lo"})
         scratch = Path(os.environ["TMPDIR"]).resolve()
         require(Path("/var/tmp") in scratch.parents)
@@ -368,18 +584,21 @@ def main():
         with tempfile.TemporaryDirectory(dir=scratch) as directory:
             folder = Path(directory)
             context, pin = fixture["certificate"](folder)
-            tv = Television(context, fixture["ITEM"], fixture["TOKEN"])
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as link:
+            tv = Television(context, fixture["ITEM"], fixture["TOKEN"], sys.argv[1:] == ["--walk"])
+            wifi = socket.create_server(("127.0.0.1", WIFI_PORT)) if tv.walk else nullcontext()
+            with wifi as server, socket.socket(socket.AF_INET, socket.SOCK_STREAM) as link:
                 link.settimeout(4)
                 link.connect(("127.0.0.1", PORT))
                 link.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                device = Peripheral(link, tv)
+                device = Peripheral(link, tv, sys.argv[1:] == ["--drop-first"])
                 device.advertise()
                 (folder / "pin").write_text(pin)
                 os.link(folder / "pin", ready)
                 try:
-                    device.serve()
+                    device.serve(server)
                 finally:
+                    for tls in device.clients:
+                        tls.close()
                     ready.unlink(missing_ok=True)
         print("PASS virtual LE", device.counts())
         return 0
