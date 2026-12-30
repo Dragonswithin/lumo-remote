@@ -1,6 +1,7 @@
 /**
  * Plays one bounded synthetic track per emulator app. The worker reports only the selected test
- * signal and playback head progress. No samples are stored. Setup failures report no progress.
+ * signal and playback head progress. Tone A remembers whether to play on picker re-entry.
+ * No samples are stored. Setup failures report no progress.
  */
 package app.lumoremote.fixture.tone;
 
@@ -9,6 +10,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -16,6 +18,8 @@ import android.media.AudioTrack;
 import android.os.IBinder;
 import android.os.SystemClock;
 import android.util.Log;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 public final class ToneService extends Service {
     enum Tone {
@@ -40,11 +44,16 @@ public final class ToneService extends Service {
     private static final String TAG = "LumoToneTest";
     private static final int RATE = 48_000;
     private static final String CHANNEL = "tone";
+    private final LinkedBlockingQueue<String> commands = new LinkedBlockingQueue<>();
     private final Thread player = new Thread(this::play, "fixture-tone");
 
     @Override
     public void onCreate() {
         super.onCreate();
+        if (!MainActivity.emulator()) {
+            stopSelf();
+            return;
+        }
         NotificationChannel channel = new NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW);
         channel.setSound(null, null);
         channel.enableVibration(false);
@@ -85,7 +94,7 @@ public final class ToneService extends Service {
                 + " advanced=" + (frames > 0) + " frames=" + frames);
     }
 
-    private void play() {
+    private AudioTrack prepare() {
         // A tenth of a second contains an exact number of cycles for every signal.
         int frames = RATE / 10;
         short[] samples = new short[frames * 2];
@@ -94,21 +103,51 @@ public final class ToneService extends Service {
             short value = (short) Math.round(peak * Math.sin(2 * Math.PI * TONE.frequency * i / RATE));
             samples[2 * i] = samples[2 * i + 1] = value;
         }
-        AudioTrack track = null;
+        AudioTrack track = createTrack(samples.length);
         try {
-            track = createTrack(samples.length);
             if (track.write(samples, 0, samples.length) != samples.length ||
                     track.setLoopPoints(0, frames, -1) != AudioTrack.SUCCESS) {
                 throw new IllegalStateException("Could not loop fixture tone");
             }
-            track.play();
-            long deadline = SystemClock.elapsedRealtime() + 120_000;
-            int previous = track.getPlaybackHeadPosition();
-            while (SystemClock.elapsedRealtime() + 1000 <= deadline) {
-                Thread.sleep(1000);
-                int current = track.getPlaybackHeadPosition();
-                progress(track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING ? current - previous : 0);
-                previous = current;
+            return track;
+        } catch (RuntimeException failure) {
+            track.release();
+            throw failure;
+        }
+    }
+
+    private void play() {
+        AudioTrack track = null;
+        try {
+            SharedPreferences settings = getSharedPreferences("tone", MODE_PRIVATE);
+            boolean playing = TONE != Tone.A || settings.getBoolean("playing", true);
+            long now = SystemClock.elapsedRealtime();
+            long deadline = now + (TONE == Tone.A ? 180_000 : 120_000);
+            long reportAt = now + 1000;
+            int previous = 0;
+            while (now < deadline) {
+                String command = commands.poll(Math.min(reportAt, deadline) - now, TimeUnit.MILLISECONDS);
+                if (command != null) {
+                    // The system picker can launch the selected activity again with no extras.
+                    if (!command.isEmpty()) {
+                        playing = command.equals("play");
+                        settings.edit().putBoolean("playing", playing).apply();
+                    }
+                    if (playing && track == null) track = prepare();
+                    if (track != null && playing != (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING)) {
+                        if (playing) track.play();
+                        else track.pause();
+                        previous = track.getPlaybackHeadPosition();
+                    }
+                }
+                now = SystemClock.elapsedRealtime();
+                if (now >= reportAt) {
+                    int current = track == null ? 0 : track.getPlaybackHeadPosition();
+                    boolean active = track != null && track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING;
+                    progress(active ? current - previous : 0);
+                    previous = current;
+                    reportAt = now + 1000;
+                }
             }
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
@@ -122,6 +161,9 @@ public final class ToneService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (!MainActivity.emulator() || intent == null) return START_NOT_STICKY;
+        String command = intent.getStringExtra("playback");
+        commands.offer(command == null ? "" : command);
         return START_NOT_STICKY;
     }
 

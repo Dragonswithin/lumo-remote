@@ -10,10 +10,14 @@ import android.view.Gravity;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
+    static boolean emulator() {
+        return Build.VERSION.SDK_INT == 37 && ("ranchu".equals(Build.HARDWARE) || "goldfish".equals(Build.HARDWARE));
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (Build.VERSION.SDK_INT != 37 || !("ranchu".equals(Build.HARDWARE) || "goldfish".equals(Build.HARDWARE))) {
+        if (!emulator()) {
             finish();
             return;
         }
@@ -33,6 +37,26 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(title);
-        startForegroundService(new Intent(this, ToneService.class));
+        playback(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        playback(intent);
+    }
+
+    private void playback(Intent intent) {
+        if (!emulator()) return;
+        Intent service = new Intent(this, ToneService.class);
+        if (ToneService.TONE == ToneService.Tone.A) {
+            String command = intent.getStringExtra("playback");
+            if (command != null) {
+                if (!command.equals("play") && !command.equals("pause") && !command.equals("silent")) return;
+                service.putExtra("playback", command);
+            }
+        }
+        startForegroundService(service);
     }
 }

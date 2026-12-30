@@ -66,7 +66,8 @@ internal class CastReceiverCheck(
     private var withheld: DatagramPacket? = null
 
     private class Projection(val withSound: Boolean) {
-        val deadline = SystemClock.elapsedRealtime() + 45_000L
+        // The projection check includes a silent start and a 30-second pause.
+        val deadline = SystemClock.elapsedRealtime() + 120_000L
         @Volatile var picture = false
     }
 
@@ -390,7 +391,7 @@ internal class CastReceiverCheck(
                 if (rehearsal != null) peer.soTimeout = minOf(7000L, rehearsal.remaining()).toInt()
                 if (projection != null) {
                     val remaining = projection.deadline - SystemClock.elapsedRealtime()
-                    check(remaining > 0) { "Projection exceeded 45 seconds" }
+                    check(remaining > 0) { "Projection exceeded two minutes" }
                     peer.soTimeout = minOf(7000L, remaining).toInt()
                     if (!stopped && disconnected(input)) {
                         check(projection.picture) { "Sender disconnected before providing video" }

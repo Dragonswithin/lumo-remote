@@ -42,7 +42,8 @@ nothing else, so earlier versions don’t show the option.
 
 **The TV plays all music, video and game sound from your phone while you share.** This applies
 when you allow sound. It includes other apps in the same Android profile, even ones you start
-later. Your phone keeps playing too, at its current volume. Pause other apps before sharing.
+later. Your phone keeps playing too, at its current volume. Turn your phone's volume down to
+hear it only on the TV. Pause other apps before sharing.
 Lumo excludes calls and notifications. Some apps keep their sound private. You can still share
 their picture if they allow it.
 

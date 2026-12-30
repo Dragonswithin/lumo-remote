@@ -6,6 +6,7 @@ screen contents, raw logs, certificates or exceptions. Tests begin unpaired.
 import os
 from pathlib import Path
 import re
+from statistics import median
 import subprocess
 import time
 from xml.etree import ElementTree
@@ -163,6 +164,82 @@ class Scenario:
         self.wait("stage=idle stop=true quiet=true")
         self.report("Stop confirmed. No subsequent media.")
 
+    def player(self, action):
+        self.stage = "player " + action
+        self.shell("am", "start", "-W", "-n", APP + ".fixture.a/.MainActivity", "--es", "playback", action)
+
+    def read_volume(self):
+        result = self.shell("cmd", "media_session", "volume", "--stream", "3", "--get")
+        match = re.search(r"volume is (\d+) in range \[(\d+)\.\.(\d+)\]", result, re.IGNORECASE)
+        self.require(match is not None)
+        current, minimum, maximum = map(int, match.groups())
+        self.require(minimum == 0 and 0 <= current <= maximum <= 100)
+        return current, maximum
+
+    def set_volume(self, level):
+        # Tone A is playing. Use the disposable handset's volume keys, then read the
+        # media stream back independently. No mixer permission in the test players.
+        self.stage = f"emulator volume keys to {level}"
+        self.require(self.shell("getprop", "ro.kernel.qemu") == "1")
+        current, maximum = self.read_volume()
+        self.require(0 <= level <= maximum)
+        for _ in range(3):
+            delta = level - current
+            if delta == 0:
+                return
+            key = "KEYCODE_VOLUME_UP" if delta > 0 else "KEYCODE_VOLUME_DOWN"
+            self.shell("input", "keyevent", *([key] * abs(delta)))
+            time.sleep(.65)
+            current, _ = self.read_volume()
+        self.require(current == level)
+
+    def measure(self, phase, duration, audible=None):
+        self.stage = phase
+        # Drop the window straddling the command and the following decoder tail.
+        start = max((int(m[1]) for line in self.logs() if (m := LEVELS.fullmatch(line))), default=0)
+        end = start + 2 + duration
+        received = {}
+        deadline = time.monotonic() + duration + 12
+        while end not in received and time.monotonic() < deadline:
+            time.sleep(.5)
+            for line in self.logs():
+                sample = LEVELS.fullmatch(line)
+                if sample and start + 2 < int(sample[1]) <= end:
+                    received[int(sample[1])] = sample
+        rows = received.values()
+        self.require(len(rows) == duration)
+        tone = median(float(row[2]) for row in rows)
+        total = median(float(row[7]) for row in rows)
+        self.report(f"{phase} seconds={duration} f440={tone:.1f} total={total:.1f} dBFS")
+        if audible is True:
+            self.require(tone > -35)
+        elif audible is False:
+            self.require(all(float(row[6]) < -65 for row in rows))
+
+    def silence_and_volume(self):
+        for tone in TONES:
+            self.shell("am", "force-stop", APP + ".fixture." + tone.lower())
+        self.player("silent")
+        self.show()
+        self.tap(CAST)
+        self.tap("Allow sound", required=(NOTICE,))
+        self.pick(True)
+        original, maximum = self.read_volume()
+        try:
+            self.measure("Before first playback", 15, False)
+            self.player("play")
+            self.measure(f"First playback at {original}/{maximum}", 4, True)
+            self.set_volume(0)
+            self.measure(f"Muted at 0/{maximum}", 4)
+            self.set_volume(maximum // 2)
+            self.measure(f"Half volume at {maximum // 2}/{maximum}", 4, True)
+            self.player("pause")
+            self.measure("Paused", 30, False)
+            self.player("play")
+            self.measure("Resumed", 4, True)
+        finally:
+            self.set_volume(original)
+
     def allowed(self):
         self.first_request(True)
         self.pick(True)
@@ -170,10 +247,7 @@ class Scenario:
         self.stage = "decoded tone levels"
         self.require(evaluate(lines, self.report))
         self.stop(True)
-        self.tap(CAST)
-        self.tap("Allow sound", required=(NOTICE,))
-        self.pick(True)
-        self.wait("stage=window second=2 ")
+        self.silence_and_volume()
         self.stage = "withdraw recording permission"
         pid = self.shell("pidof", APP)
         self.require(pid.isdecimal())
