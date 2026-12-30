@@ -1,4 +1,15 @@
 <resources>
+    <string name="bluetooth_control">Control without Wi-Fi</string>
+    <string name="bluetooth_tv_setup">Turn on Control Without Wi-Fi on your TV first</string>
+    <string name="bluetooth_ready">Use Bluetooth when Wi-Fi is unavailable.</string>
+    <string name="bluetooth_wifi">Using Wi-Fi.</string>
+    <string name="bluetooth_connecting">Connecting to the TV over Bluetooth.</string>
+    <string name="bluetooth_in_use">Using Bluetooth.</string>
+    <string name="bluetooth_unavailable">Lumo can’t reach your TV.</string>
     <string name="bluetooth_limitations">Casting, large pictures and soundbar settings need Wi-Fi.</string>
     <string name="bluetooth_save_failed">Lumo couldn’t save this setting.</string>
+    <string name="bluetooth_permission">Allow Nearby devices in app settings.</string>
+    <string name="bluetooth_radio_off">Turn on Bluetooth on your phone.</string>
+    <string name="bluetooth_settings">Open Bluetooth settings</string>
+    <string name="bluetooth_settings_missing">Open Android settings to make this change.</string>
 </resources>

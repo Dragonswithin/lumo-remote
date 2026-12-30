@@ -251,6 +251,15 @@ internal fun PreferenceSwitch(
     checked: Boolean,
     enabled: Boolean,
     change: (Boolean) -> Unit,
+) = PreferenceSwitch(title, { SettingsNote(detail) }, checked, enabled, change)
+
+@Composable
+internal fun PreferenceSwitch(
+    title: String,
+    detail: @Composable () -> Unit,
+    checked: Boolean,
+    enabled: Boolean,
+    change: (Boolean) -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth()
@@ -266,7 +275,7 @@ internal fun PreferenceSwitch(
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold)
-            SettingsNote(detail)
+            detail()
         }
         Switch(checked, onCheckedChange = null, enabled = enabled)
     }
@@ -277,6 +286,7 @@ internal fun SettingsDirectory(
     roster: DeviceRoster,
     shell: RemoteShellModel,
     tvNotice: String?,
+    bluetoothControl: @Composable () -> Unit,
     navigate: (String) -> Unit,
     appCastSound: @Composable () -> Unit,
 ) {
@@ -296,6 +306,7 @@ internal fun SettingsDirectory(
                 // A Samsung TV has no privacy page or settings backups.
                 if (!current.smartCast) return@DirectoryGroup
                 if (type == WifiDevice.TV) {
+                    if (!shell.switching) bluetoothControl()
                     if (tvNotice != null) SettingsNote(tvNotice)
                     SettingsLink(
                         stringResource(R.string.label_tv_privacy),

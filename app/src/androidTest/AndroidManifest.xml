@@ -15,6 +15,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.BluetoothCheck"
         android:targetPackage="app.lumoremote" />
+    <!-- Android's Nearby devices question on a fresh, isolated virtual phone. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.BluetoothPermissionCheck"
+        android:targetPackage="app.lumoremote" />
     <!-- Manual diagnostic only. It runs inside this project's debug app and defaults to read-only. -->
     <instrumentation
         android:name="app.lumoremote.testing.PictureMap"

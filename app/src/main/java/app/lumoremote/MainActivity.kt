@@ -2,7 +2,8 @@
  * Hosts Compose screens, shortcuts, permissions, window display options and the service lifecycle.
  * Device and preference I/O runs on workers. Saves the open page and permission request history.
  * Web links go to a browser or a separate Cast display. The app picker restores the pending
- * TV ID and consent step. Disabled apps or a changed remote invalidate sharing.
+ * TV ID and consent step. Disabled apps or a changed remote invalidate sharing. An opted-in
+ * Lumo TV can use Bluetooth for controls while Cast and LAN setup still require network access.
  * Unavailable dimming leaves Android in control.
  * Feedback is handed to an email app or clipboard only from an explicit preview action.
  */
@@ -47,6 +48,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private val shell by lazy { ViewModelProvider(this)[RemoteShellModel::class.java] }
     private val remote by lazy { ViewModelProvider(this)[DeviceRemoteModel::class.java] }
+    private val bluetooth by lazy { ViewModelProvider(this)[BluetoothModel::class.java] }
     private val pins by lazy { ViewModelProvider(this)[RemotePinsModel::class.java] }
     private val samsung by lazy { ViewModelProvider(this)[SamsungRemoteModel::class.java] }
     private val feedback by lazy { ViewModelProvider(this)[FeedbackModel::class.java] }
@@ -77,7 +79,8 @@ class MainActivity : ComponentActivity() {
     private val platformWorker = Executors.newSingleThreadExecutor()
     private val picker = AppCastPicker(this, platformWorker, { shell.roster != null }) { target ->
         shell.roster?.current?.takeIf {
-            appCastAvailable(Build.VERSION.SDK_INT) && casting == null && localAccess() && it.allowsAppCast(target)
+            appCastAvailable(Build.VERSION.SDK_INT) && casting == null && localAccess() &&
+                !usingBluetooth && it.allowsAppCast(target)
         }
     }
     private var route by mutableStateOf("remote")
@@ -89,6 +92,12 @@ class MainActivity : ComponentActivity() {
     private var interruptedSetup = false
     private var settingsRequired by mutableStateOf(false)
     private var lanAllowed by mutableStateOf(false)
+    private var bluetoothAllowed by mutableStateOf(false)
+    private val usingBluetooth: Boolean
+        get() = bluetoothAllowed && bluetooth.state?.let {
+            it.id == shell.roster?.selected && it.enabled && it.status == BluetoothStatus.CONNECTED
+        } == true
+
     private val requestLan =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             updateAccess()
@@ -207,6 +216,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateBluetoothAccess()
         picker.resume()
         if (lanAllowed) RemoteMonitor.attach(this)
     }
@@ -244,7 +254,13 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun updateBluetoothAccess() {
+        bluetoothAllowed = Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+    }
+
     private fun updateAccess() {
+        updateBluetoothAccess()
         lanAllowed = localAccess()
         // Only Android 17 and newer can refuse local network access.
         if (lanAllowed || Build.VERSION.SDK_INT < LOCAL_ACCESS_API) return
@@ -410,19 +426,35 @@ class MainActivity : ComponentActivity() {
         // A Samsung TV has its own remote model and Apps page, and none of the SmartCast pages below.
         val samsungTv = row?.smartCast == false
         val tv = row?.kind == "tv" && !samsungTv
+        val page = route.substringBefore('/').substringBefore('?')
+        val connection = if (tv && Build.VERSION.SDK_INT >= 33) {
+            WatchBluetooth(bluetooth, id, page)
+            bluetooth.state?.takeIf { it.id == id && it.lumo }
+        } else null
+        val bluetoothAccess = connection?.enabled == true && bluetoothAllowed
+        val controlAccess = lanAllowed || bluetoothAccess
+        val bluetoothStatus = when {
+            connection?.enabled != true -> null
+            !bluetoothAllowed -> BluetoothStatus.PERMISSION
+            else -> connection.status
+        }
+        val overBluetooth = usingBluetooth
+        val controlVolume = row?.volume?.forControl(overBluetooth)
+        val canCast = lanAllowed && !overBluetooth
         val sharing = AppCastService.state.session
-        LaunchedEffect(sharing, id, row?.appsAllowed, lanAllowed) {
-            if (sharing?.active == true && (!lanAllowed || !row.allowsAppCast(sharing.target))) {
+        LaunchedEffect(sharing, id, row?.appsAllowed, canCast) {
+            if (sharing?.active == true && (!canCast || !row.allowsAppCast(sharing.target))) {
                 AppCastService.stop(this@MainActivity)
             }
         }
         // Capture the visible remote. A delayed tap from a previous layout cannot follow a
         // subsequent selection to a different TV.
-        val web = remember(id, tv) {
+        val web = remember(id, tv, canCast) {
             WebsiteActions({ openPhone(it) }) { shortcut ->
                 val current = shell.roster?.current
                 if (tv && current?.id == id && current.appsAllowed && lanAllowed) {
                     when {
+                        !canCast -> Toast.makeText(this, R.string.bluetooth_limitations, Toast.LENGTH_SHORT).show()
                         shell.castReading(current)?.allowed == false -> {
                             navigate("apps")
                             apps.show(AppsPage.ADD)
@@ -438,23 +470,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val page = route.substringBefore('/').substringBefore('?')
         val backupPage = WifiDevice.entries.find { it.backupRoute == page }
         val fullRemote = page == "remote"
-        val website = rememberTvPage(casting, row?.takeIf { lanAllowed && page !in setupPages },
+        val website = rememberTvPage(casting, row?.takeIf { canCast && page !in setupPages },
             page == "remote") { casting = null }
         val observePower =
             fullRemote || row != null && (page == "settings" || backupPage?.kind == row.kind) ||
                 tv && (page == "apps" || page in tvSettingsPages)
         val samsungPage = samsungTv && (fullRemote || page == "apps")
         LaunchedEffect(
-            id, row?.kind, row?.volume, inForeground, fullRemote, observePower, lanAllowed, samsungTv, samsungPage,
+            id, row?.kind, controlVolume, inForeground, fullRemote, observePower, controlAccess, samsungTv, samsungPage,
         ) {
-            if (inForeground && observePower && lanAllowed && !samsungTv)
-                remote.enter(id, row?.kind.orEmpty(), row?.volume, powerOnly = !fullRemote)
+            if (inForeground && observePower && controlAccess && !samsungTv)
+                remote.enter(id, row?.kind.orEmpty(), controlVolume, powerOnly = !fullRemote)
             else remote.leave()
             if (inForeground && samsungPage && lanAllowed) samsung.enter(id) else samsung.leave()
-            if (inForeground && fullRemote && lanAllowed && tv) pins.enter(id) else pins.leave()
+            if (inForeground && fullRemote && controlAccess && tv) pins.enter(id) else pins.leave()
         }
         // Retain editor state during the power check on resume, until the route or device changes.
         val settings =
@@ -469,21 +500,21 @@ class MainActivity : ComponentActivity() {
         val positions = key(route, id) { rememberSaveableStateHolder() }
         val appPositions = key(id) { rememberSaveableStateHolder() }
         val power = if (remote.target == id) remote.power else DevicePower.UNKNOWN
-        if (row != null && inForeground && observePower && lanAllowed && remote.target == id) {
+        if (row != null && inForeground && observePower && lanAllowed && !overBluetooth && remote.target == id) {
             if (power == DevicePower.UNKNOWN && !remote.checkingPower && !remote.changingPower)
                 Reconnect(id, row)
             if (fullRemote && remote.volumeOffline) roster.volumeBar?.let { Reconnect(id, it) }
         }
         val appPage = page == "remote" || page == "apps"
-        if (tv && inForeground && lanAllowed && power == DevicePower.ON && appPage)
+        if (tv && inForeground && controlAccess && power == DevicePower.ON && appPage)
             WatchTvApps(shell, row, page, remote.tv)
         val tvNotice =
             when {
                 !tv -> null
-                !lanAllowed -> stringResource(R.string.tv_needs_access)
+                !controlAccess -> stringResource(R.string.tv_needs_access)
                 else -> power.tvControlsNotice
             }
-        val backupReady = row != null && inForeground && lanAllowed && power == DevicePower.ON &&
+        val backupReady = row != null && inForeground && lanAllowed && !overBluetooth && power == DevicePower.ON &&
             casting == null && sharing == null
         val pictureOpen = tv && page == "picture" && !picture.busy
         if ((fullRemote || pictureOpen) && backupReady) {
@@ -540,7 +571,7 @@ class MainActivity : ComponentActivity() {
                     openPhone("https://github.com/Dragonswithin/lumo-tv")
                 }
             }
-            !lanAllowed && page in devicePages && roster.devices.isNotEmpty() -> {
+            !controlAccess && page in devicePages && roster.devices.isNotEmpty() -> {
                 val remotePage = page == "remote"
                 NativeSettingsPage(
                     if (remotePage)
@@ -549,7 +580,9 @@ class MainActivity : ComponentActivity() {
                     back = if (remotePage) null else ({ navigate("remote") }),
                     card = true,
                 ) {
-                    NearbyAccess(
+                    if (bluetoothStatus == BluetoothStatus.PERMISSION || bluetoothStatus == BluetoothStatus.RADIO_OFF)
+                        BluetoothHelp(bluetoothStatus)
+                    else NearbyAccess(
                         if (tv || samsungTv) stringResource(R.string.device_tv)
                         else if (row != null) stringResource(R.string.nearby_soundbar)
                         else stringResource(R.string.nearby_devices),
@@ -737,10 +770,17 @@ class MainActivity : ComponentActivity() {
                     roster,
                     shell,
                     tvNotice,
+                    {
+                        if (tv && Build.VERSION.SDK_INT >= 33) BluetoothControlRow(
+                            connection, id, bluetooth::change, bluetoothAllowed, ::updateBluetoothAccess,
+                        )
+                    },
                     ::navigate,
                 ) { picker.SoundPreference() }
             else ->
-                DeviceRemoteScreen(roster, remote, pins, samsung, shell, ::navigate, web, website) { remoteTop = it }
+                DeviceRemoteScreen(roster, remote, pins, samsung, shell, ::navigate, web, website) {
+                    remoteTop = it
+                }
         }
     }
 
