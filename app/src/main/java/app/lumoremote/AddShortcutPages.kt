@@ -28,6 +28,7 @@ internal fun LazyListScope.addShortcutPage(
     tv: RemoteDevice,
     target: String,
     shell: RemoteShellModel,
+    lumo: Boolean,
     canReview: Boolean,
     reviewTerms: () -> Unit,
     navigate: (String) -> Unit,
@@ -62,7 +63,7 @@ internal fun LazyListScope.addShortcutPage(
             model.show(AppsPage.INSTALLED)
         }
         kindRow(ShortcutKind.WEB_APP, R.string.web_apps, R.string.web_apps_detail) { model.show(AppsPage.WEB_APPS) }
-        kindRow(ShortcutKind.WEBSITE, R.string.label_tv_web_page, R.string.tv_page_detail) {
+        if (!lumo) kindRow(ShortcutKind.WEBSITE, R.string.label_tv_web_page, R.string.tv_page_detail) {
             model.create(CustomShortcut("", "", "", "tv"))
         }
     }

@@ -125,6 +125,11 @@ Enter a name, then the domain and path, or paste a full address. **Web address**
 TV pages, phone links and Cast pages require HTTPS. Edit any older HTTP links before opening them.
 Leave passwords and API keys out of links. Choose whether to pin the button, then tap **Save shortcut**.
 
+Lumo TV can open its installed Web apps. It cannot yet open an arbitrary web address.
+On a Lumo TV remote, saved TV pages say **Not on Lumo TV yet** and **TV web page** is
+absent from **Add shortcut**. Your saved pages stay on the phone. You can still edit them
+and use them with a compatible stock SmartCast TV. Phone links and Cast keep their own controls.
+
 To change or remove a shortcut later, tap its pencil in **Shortcuts**.
 
 Shortcuts are saved on this phone and can be used on several TVs. Unpinning removes the button

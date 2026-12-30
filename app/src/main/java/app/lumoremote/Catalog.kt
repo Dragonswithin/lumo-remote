@@ -95,7 +95,10 @@ internal class Catalog(
             failed,
             data.apps
                 .map { (id, app) ->
-                    ListedApp(id, app.name, categoryById[id] ?: R.string.category_other, app.payload.installed)
+                    ListedApp(
+                        id, app.name, categoryById[id] ?: R.string.category_other,
+                        installed = app.payload.installed, webPage = app.payload.webPage,
+                    )
                 }
                 .sortedBy { it.name.lowercase() },
         )

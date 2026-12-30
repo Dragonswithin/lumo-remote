@@ -80,6 +80,11 @@ internal fun RemoveShortcut(
 /** A new website, on its own page because its kind is already chosen. */
 @Composable
 internal fun NewShortcutForm(model: AppsModel, entry: CustomShortcut, navigate: (String) -> Unit) {
+    // The TV may identify itself after the form opens. Keep the draft and block a new TV website.
+    if (entry.opens == "tv" && LocalLumoTv.current) {
+        SettingsNote(stringResource(R.string.website_not_on_lumo))
+        return
+    }
     val enabled = !model.saving
     ShortcutFields(model, entry)
     Row(
@@ -131,7 +136,7 @@ private fun ShortcutFields(model: AppsModel, entry: CustomShortcut) {
             when (entry.opens) {
                 "cast" -> R.string.cast_hint
                 "phone" -> R.string.phone_opener_hint
-                else -> R.string.tv_opener_hint
+                else -> if (LocalLumoTv.current) R.string.website_not_on_lumo else R.string.tv_opener_hint
             }
         )
     )
@@ -147,6 +152,7 @@ private fun ShortcutEditor(
 ) {
     val enabled = !model.saving
     val original = model.buttons.custom.find { it.id == entry.id } ?: return
+    val allowTv = original.opens == "tv" || tvApps && !LocalLumoTv.current
     var warn by remember { mutableStateOf(false) }
     val cancel = {
         if (enabled) {
@@ -166,7 +172,7 @@ private fun ShortcutEditor(
             ) {
                 // The saved kind always stays available, so an edit never changes it by accident.
                 val modes = buildMap {
-                    if (tvApps || original.opens == "tv") put("tv", stringResource(R.string.label_tv_web_page))
+                    if (allowTv) put("tv", stringResource(R.string.label_tv_web_page))
                     put("phone", stringResource(R.string.label_phone_browser))
                     if (tvApps && cast || original.opens == "cast") put("cast", stringResource(R.string.cast_mode))
                 }
@@ -184,7 +190,7 @@ private fun ShortcutEditor(
             }
         },
         confirmButton = {
-            TextButton(onClick = { model.submit(navigate) }, enabled = enabled) {
+            TextButton(onClick = { model.submit(navigate) }, enabled = enabled && (allowTv || entry.opens != "tv")) {
                 Text(stringResource(R.string.label_save))
             }
         },

@@ -3,7 +3,8 @@
  * DeviceStore pairing and handset preferences. TV shortcuts respect the local switch and wait for
  * a terms check. Missing firmware support retains the last known state. The same check reads the
  * TV's Google privacy opt-in, which casting needs. An unreachable remote or linked volume soundbar
- * gets a foreground address check. The shell reports storage errors.
+ * gets a foreground address check. The TV's software identity is read for this visit only.
+ * The shell reports storage errors.
  */
 package app.lumoremote
 
@@ -21,6 +22,31 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     private var termsRequest = 0
     private var checkedTv by mutableStateOf<String?>(null)
     private var castRead by mutableStateOf<CastReading?>(null)
+    private var softwareTicket = 0
+    private var softwareChecked = false
+    var lumoTv by mutableStateOf(false)
+        private set
+
+    /** A paired TV can switch back to its original firmware. Never save this with its model. */
+    fun checkSoftware(tvId: String) {
+        if (softwareChecked) return
+        val ticket = ++softwareTicket
+        softwareChecked = true
+        run(RemoteWorker.READ, { device(tvId, "tv").reportsLumoTv() }, failed = {
+            if (ticket == softwareTicket) softwareChecked = false
+        }) {
+            if (ticket == softwareTicket && roster?.selected == tvId) lumoTv = it
+        }
+    }
+
+    private fun resetChecks() {
+        termsRequest++
+        checkedTv = null
+        castRead = null
+        softwareTicket++
+        softwareChecked = false
+        lumoTv = false
+    }
 
     fun appsAvailable(tv: RemoteDevice) = checkedTv == tv.id && tv.appsAllowed
 
@@ -87,11 +113,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     }
 
     fun accept(saved: DeviceRoster) {
-        if (saved.selected != roster?.selected || saved.groupTarget != roster?.groupTarget) {
-            termsRequest++
-            checkedTv = null
-            castRead = null
-        }
+        if (saved.selected != roster?.selected || saved.groupTarget != roster?.groupTarget) resetChecks()
         roster = saved
         for (row in listOfNotNull(saved.current, saved.volumeBar)) {
             if (!row.needsIdentity || !identified.add(row.id)) continue
@@ -241,8 +263,7 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
     override fun leave() {
         super.leave()
         identified.clear()
-        checkedTv = null
-        castRead = null
+        resetChecks()
         switching = false
     }
 }

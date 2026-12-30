@@ -20,9 +20,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun ShortcutDestination.wifiNotice(): String? =
-    if (this == ShortcutDestination.CAST && LocalTvBluetooth.current) stringResource(R.string.bluetooth_needs_wifi)
-    else null
+internal fun ShortcutDestination.launchNotice(website: () -> Boolean): String? = when {
+    this == ShortcutDestination.TV && LocalLumoTv.current && website() -> stringResource(R.string.website_not_on_lumo)
+    this == ShortcutDestination.CAST && LocalTvBluetooth.current -> stringResource(R.string.bluetooth_needs_wifi)
+    else -> null
+}
 
 @Composable
 internal fun AppLaunch(
@@ -38,7 +40,7 @@ internal fun AppLaunch(
     val custom = model.buttons.custom.find { it.id == id }
     val destination = model.buttons.destination(id)
     val phone = destination == ShortcutDestination.PHONE
-    val notice = destination.wifiNotice()
+    val notice = destination.launchNotice { model.lumoWebsite(id) }
     val current = model.active == id
     val pending = model.launching == id
     val enabled =
@@ -87,6 +89,7 @@ internal fun AppLaunch(
 internal fun PinButton(model: AppsModel, id: String, name: String, action: () -> Unit) {
     val resources = LocalResources.current
     val pinned = model.buttons.pins.any { it.app == id }
+    if (!pinned && LocalLumoTv.current && model.lumoWebsite(id)) return
     Box(
         Modifier.heightIn(min = 50.dp)
             .widthIn(min = 70.dp)

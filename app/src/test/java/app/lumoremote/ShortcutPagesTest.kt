@@ -11,6 +11,30 @@ import org.junit.Test
 
 class ShortcutPagesTest {
     @Test
+    fun lumoOnlyBlocksTheStockBrowserAndKeepsAllSavedButtons() {
+        val rows = listOf("tv", "phone", "cast").map { CustomShortcut(it, it, "https://example.org/", it) }
+        val pins = rows.map { PinnedShortcut(it.id, it.name) }
+        val buttons = ShortcutList(pins, rows)
+        assertTrue(buttons.lumoWebsite("tv"))
+        assertTrue(buttons.lumoWebsite("42", catalogWebPage = true))
+        for (id in listOf("phone", "cast", CAST_APP_ID, "lumo:web.photos", "lumo:lumoplayer")) {
+            assertFalse(buttons.lumoWebsite(id, catalogWebPage = true))
+        }
+        assertFalse(buttons.lumoWebsite("33"))
+        assertEquals(pins, buttons.remotePins(true).map { it.value })
+        assertEquals(rows, buttons.custom)
+    }
+
+    @Test
+    fun lumoDirectoryOmitsBrowserPayloadsAndCreatingTvWebsitesOnlyOnThatTv() {
+        val website = ListedApp("42", "Page", R.string.category_other, webPage = true)
+        val fixed = ListedApp("33", "Fixed app", R.string.category_other)
+        val apps = listOf(website, fixed)
+        assertEquals(listOf(fixed), webAppCategories(apps, lumo = true).values.flatten())
+        assertEquals(setOf(fixed, website, jellyfinListing), webAppCategories(apps).values.flatten().toSet())
+    }
+
+    @Test
     fun kindFollowsHowTheButtonOpens() {
         val installed = builtInApps.filterValues { it.payload.installed }.keys
         val custom = listOf("tv", "phone", "cast").map { CustomShortcut(it, it, "https://media.example/", it) }

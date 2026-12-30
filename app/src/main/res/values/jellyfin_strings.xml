@@ -1,4 +1,5 @@
 <resources>
+    <string name="jellyfin_connected">Phone connected to the server.</string>
     <string name="api_address_help">Use the TV address without its path</string>
     <string name="api_address_note">Use the server address without /web/. It can differ from the TV address.</string>
     <string name="api_connected">Phone connected to the server. Save, then open Jellyfin on the TV to sign in.</string>

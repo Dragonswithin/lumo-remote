@@ -293,11 +293,13 @@ internal class RemoteBackend(context: Context) {
     fun homeId() = store.snapshot().homeApp()
 
     fun remotePins() = store.snapshot().let { state ->
+        val apps = catalog.apps()
         RemotePins(
             shortcuts(state),
-            catalog.apps().filterValues { it.payload.installed }.keys,
+            apps.filterValues { it.payload.installed }.keys,
             hint = !state.optBoolean(PINS_EDITED),
             offerAdd = !state.optBoolean(ADD_SHORTCUT_HIDDEN),
+            webPages = apps.filterValues { it.payload.webPage }.keys,
         )
     }
 
@@ -690,6 +692,8 @@ internal class RemoteBackend(context: Context) {
     fun input(target: String, id: String) = lastInput.select(target, id, settingsLock)
 
     private fun launchOnTv(tv: Device, id: String, apps: Map<String, CatalogApp>): Boolean {
+        if (apps[id]?.payload?.webPage == true && tv.isLumoTv())
+            unavailable(Guidance(R.string.website_not_on_lumo))
         playerHints.forget(tv.peer)
         val confirmed = tv.launch(id, apps)
         if (confirmed && apps[id]?.payload?.webPage == true) {

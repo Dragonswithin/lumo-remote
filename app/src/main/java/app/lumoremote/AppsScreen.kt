@@ -57,7 +57,8 @@ internal fun AppsScreen(
     val shown =
         model.buttons.remotePins(tv.appsAllowed, appCastAvailable(Build.VERSION.SDK_INT)).map { it.index }.toSet()
     val listed = model.buttons.listed(shown)
-    val categories = remember(model.listing) { webAppCategories(model.listing?.apps.orEmpty()) }
+    val lumo = LocalLumoTv.current
+    val categories = remember(model.listing, lumo) { webAppCategories(model.listing?.apps.orEmpty(), lumo) }
     val positions = rememberSaveableStateHolder()
     NativeSettingsPage(
         pageTitle(page, model.category, draft),
@@ -103,7 +104,7 @@ internal fun AppsScreen(
                     AppsPage.SHORTCUTS -> savedShortcuts(model, listed, tv, tvNotice, tvReady, navigate, web)
                     AppsPage.ADD ->
                         addShortcutPage(
-                            model, tv, target, shell, tvNotice == null, review, navigate,
+                            model, tv, target, shell, lumo, tvNotice == null, review, navigate,
                             if (visible) model.installedApps?.preview() else null,
                         )
                     AppsPage.INSTALLED -> installedPage(model, tvReady, navigate, web)
@@ -165,6 +166,8 @@ private fun LazyListScope.savedShortcuts(
                 active = true,
             )
             tvNotice?.let { SettingsNote(it) }
+            if (LocalLumoTv.current && model.pendingJellyfin)
+                SettingsLink(stringResource(R.string.label_edit_jellyfin_server), { navigate("jellyfin") })
             if (listed.isNotEmpty()) SectionTitle(R.string.your_shortcuts)
             else if (hidden.isEmpty() && !tvReady) SettingsNote(stringResource(R.string.shortcut_summary))
         }
@@ -212,7 +215,7 @@ private fun ShortcutRow(
     val broken = shortcut?.addressError() != null
     val destination = model.buttons.destination(id)
     val needsTv = destination != ShortcutDestination.PHONE
-    val notice = destination.wifiNotice()
+    val notice = destination.launchNotice { model.lumoWebsite(id) }
     // While TV apps aren't allowed, a tap leads to the page that explains and allows them.
     val blocked = needsTv && !tv.appsAllowed
     val problem = if (tvReady) model.installedApps?.pinProblem(id) else null
@@ -240,9 +243,9 @@ private fun ShortcutRow(
                     if (model.launching == id) StatusMessage(stringResource(R.string.opening_app, name))
                     else Text(name, fontWeight = FontWeight.SemiBold)
                     SettingsNote(
-                        if (problem != null) problem.text()
+                        if (notice != null) notice
+                        else if (problem != null) problem.text()
                         else if (broken) stringResource(R.string.label_edit_to_fix_this_address)
-                        else if (notice != null) notice
                         else if (shortcut == null) stringResource(model.kind(id).title)
                         else
                             stringResource(
@@ -308,13 +311,15 @@ private fun ServerDialog(
                         PinButton(model, server.id, server.name) {
                             model.toggle(server.id, server.name)
                         }
-                    else
+                    else {
+                        val notice = model.buttons.destination(server.id).launchNotice { model.lumoWebsite(server.id) }
                         SettingsButton(
-                            stringResource(R.string.label_open_on_tv),
+                            notice ?: stringResource(R.string.label_open_on_tv),
                             { model.open(server.id, server.name, web) },
-                            enabled = tvReady,
-                            description = stringResource(R.string.launch_on_tv, server.name),
+                            enabled = tvReady && notice == null,
+                            description = notice ?: stringResource(R.string.launch_on_tv, server.name),
                         )
+                    }
                 }
                 StatusMessage(model.message)
             }

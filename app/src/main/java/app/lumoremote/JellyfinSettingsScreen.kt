@@ -2,6 +2,7 @@
  * Shows the optional Jellyfin shortcut and API setup on the UI thread. The ViewModel retains the
  * draft in memory and reports errors from worker requests. Address examples never enter the draft
  * or storage. The key field only accepts a replacement and never exposes the saved key.
+ * Lumo TV can manage existing connections but cannot add a new TV web shortcut.
  */
 package app.lumoremote
 
@@ -32,13 +33,15 @@ internal fun JellyfinSettingsScreen(
     saved: (String) -> Unit,
     openHelperGuide: () -> Unit,
 ) {
+    val lumo = LocalLumoTv.current
+    val apiOnly = lumo && !editingServer
     val enabled = !model.busy
     val problem = model.problems
     val leave = { route: String -> model.leaveFor(route, navigate) }
     LaunchedEffect(model.result) { model.result?.let(saved) }
     BackHandler { leave("apps") }
     NativeSettingsPage(
-        if (editingServer) stringResource(R.string.label_edit_jellyfin_server)
+        if (editingServer || lumo) stringResource(R.string.label_edit_jellyfin_server)
         else stringResource(R.string.label_add_jellyfin_server),
         back = { leave("apps") },
         backLabel = stringResource(R.string.label_shortcuts),
@@ -49,23 +52,27 @@ internal fun JellyfinSettingsScreen(
             if (!model.busy) SettingsButton(stringResource(R.string.label_reload), model::reload)
             return@NativeSettingsPage
         }
-        SettingsNote(stringResource(R.string.jellyfin_summary))
-        ServerField(
-            stringResource(R.string.label_shortcut_name),
-            model.name,
-            model::editName,
-            enabled,
-            problem.name,
-        )
-        ServerField(
-            stringResource(R.string.label_web_address_the_tv_opens),
-            model.player,
-            model::editPlayer,
-            enabled,
-            problem.player,
-            example = stringResource(R.string.example_tv_address),
-        )
-        SettingsNote(stringResource(R.string.player_address_help))
+        SettingsNote(stringResource(if (lumo) R.string.website_not_on_lumo else R.string.jellyfin_summary))
+        // An old connection can have a key without a shortcut. Saving it would add a TV website.
+        if (apiOnly && !model.enabled) return@NativeSettingsPage
+        if (!apiOnly) {
+            ServerField(
+                stringResource(R.string.label_shortcut_name),
+                model.name,
+                model::editName,
+                enabled,
+                problem.name,
+            )
+            ServerField(
+                stringResource(R.string.label_web_address_the_tv_opens),
+                model.player,
+                model::editPlayer,
+                enabled,
+                problem.player,
+                example = stringResource(R.string.example_tv_address),
+            )
+            SettingsNote(stringResource(R.string.player_address_help))
+        }
         Text(
             stringResource(R.string.label_create_an_api_key),
             style = MaterialTheme.typography.titleMedium,
@@ -117,7 +124,7 @@ internal fun JellyfinSettingsScreen(
                 }
             )
         )
-        if (!editingServer)
+        if (!editingServer && !lumo)
             Row(
                 Modifier.fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -154,9 +161,11 @@ internal fun JellyfinSettingsScreen(
                 problem.addresses,
                 example = stringResource(R.string.example_tv_ip),
             )
-            SettingsNote(stringResource(R.string.helper_page_hint))
-            TextButton(onClick = openHelperGuide) {
-                Text(stringResource(R.string.label_helper_guide))
+            if (!lumo) {
+                SettingsNote(stringResource(R.string.helper_page_hint))
+                TextButton(onClick = openHelperGuide) {
+                    Text(stringResource(R.string.label_helper_guide))
+                }
             }
         }
         if (!model.confirmRemoval)
@@ -166,19 +175,20 @@ internal fun JellyfinSettingsScreen(
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SettingsButton(
                 stringResource(R.string.label_test_api_connection),
-                model::test,
+                { model.test(lumo) },
                 Modifier.weight(2f),
                 enabled,
             )
-            SettingsButton(
-                stringResource(R.string.label_save),
-                model::save,
-                Modifier.weight(1f),
-                enabled,
-                active = true,
-            )
+            if (!apiOnly)
+                SettingsButton(
+                    stringResource(R.string.label_save),
+                    model::save,
+                    Modifier.weight(1f),
+                    enabled,
+                    active = true,
+                )
         }
-        if (editingServer)
+        if (editingServer && !lumo)
             SettingsButton(
                 stringResource(R.string.label_add_jellyfin_server),
                 { leave("jellyfin") },

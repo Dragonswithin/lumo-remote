@@ -3,8 +3,8 @@
  * opens the Home choice; other entries open background controls, including the opt-ins for the
  * phone's volume buttons and for the selected TV's return to its last input, which RemoteBackend
  * saves with that TV. Workers check TV app access and save preferences. An allowed TV offers
- * its inputs beside the apps. A restricted TV offers inputs only. The picker keeps unsaved state in
- * memory on failure.
+ * its inputs beside the apps. A restricted TV offers inputs only. On Lumo TV, saved web pages
+ * stay visible but cannot be selected. The picker keeps unsaved state in memory on failure.
  */
 package app.lumoremote
 
@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -204,7 +205,8 @@ internal fun MonitorSettingsScreen(
             return@NativeSettingsPage
         }
         val app = data.apps.find { it.id == data.selected }
-        val plan = data.roster.monitorPlan(app != null, localAccess, model.volumeKeys)
+        val blocked = LocalLumoTv.current && !app?.host.isNullOrEmpty()
+        val plan = data.roster.monitorPlan(app != null && !blocked, localAccess, model.volumeKeys)
         if (editHome && data.useInput) HomeInputPanel(model, data, plan)
         else if (editHome)
             SettingsPanel {
@@ -225,7 +227,7 @@ internal fun MonitorSettingsScreen(
                         else -> app?.displayName ?: stringResource(R.string.app_missing)
                     },
                     { model.pick(true) },
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().alpha(if (input == null && blocked) .6f else 1f),
                     enabled =
                         !model.busy && (plan.target.isNotEmpty() || data.selected.isNotEmpty()),
                 )
@@ -233,7 +235,9 @@ internal fun MonitorSettingsScreen(
                     SettingsNote(stringResource(R.string.home_input_active, plan.target))
                     if (data.inputs.isEmpty())
                         SettingsNote(stringResource(R.string.home_input_retry))
-                } else if (app != null && plan.target.isNotEmpty())
+                } else if (blocked)
+                    SettingsNote(stringResource(R.string.website_not_on_lumo))
+                else if (app != null && plan.target.isNotEmpty())
                     SettingsNote(stringResource(R.string.home_app_active, plan.target, app.label))
                 else if (data.selected.isNotEmpty() && app == null)
                     SettingsNote(stringResource(R.string.home_app_missing))
@@ -373,6 +377,10 @@ private val HomeApp.displayName
 @Composable
 private fun HomePicker(model: MonitorSettingsModel) {
     val choices = model.choices ?: return
+    val lumo = LocalLumoTv.current
+    val selected = model.selected
+    val blockedSelection = lumo && selected != null && !selected.input &&
+        choices.apps.any { it.id == selected.id && it.host.isNotEmpty() }
     val query = model.search.trim()
     val results = choices.apps.filter { it.displayName.contains(query, true) }
     val inputs = choices.inputs.filter { it.label.contains(query, true) }
@@ -443,12 +451,16 @@ private fun HomePicker(model: MonitorSettingsModel) {
                             }
                         items(results, key = { "home:" + it.id }) { app ->
                             val target = HomeTarget(app.id)
-                            SingleChoice(
-                                app.displayName,
-                                model.selected == target,
-                                !model.busy && choices.roster.activeTv?.appsAllowed == true,
-                            ) {
-                                model.select(target)
+                            val blocked = lumo && app.host.isNotEmpty()
+                            Box(Modifier.alpha(if (blocked) .6f else 1f)) {
+                                SingleChoice(
+                                    if (blocked) app.displayName + "\n" + stringResource(R.string.website_not_on_lumo)
+                                    else app.displayName,
+                                    selected == target,
+                                    !model.busy && !blocked && choices.roster.activeTv?.appsAllowed == true,
+                                ) {
+                                    model.select(target)
+                                }
                             }
                         }
                     }
@@ -458,7 +470,7 @@ private fun HomePicker(model: MonitorSettingsModel) {
         confirmButton = {
             TextButton(
                 onClick = model::apply,
-                enabled = !model.busy && model.selected != null && model.selected != choices.choice,
+                enabled = !model.busy && selected != null && selected != choices.choice && !blockedSelection,
             ) {
                 Text(stringResource(R.string.label_apply))
             }

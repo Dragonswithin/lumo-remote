@@ -42,6 +42,13 @@ internal enum class ServerPicker {
     PIN,
 }
 
+private data class ShortcutPage(
+    val saved: ShortcutList,
+    val catalog: CatalogListing,
+    val home: String,
+    val pendingJellyfin: Boolean,
+)
+
 internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     var buttons by mutableStateOf(ShortcutList(emptyList(), emptyList()))
         private set
@@ -62,6 +69,9 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         private set
 
     var home by mutableStateOf("")
+        private set
+
+    var pendingJellyfin by mutableStateOf(false)
         private set
 
     var page by mutableStateOf(AppsPage.SHORTCUTS)
@@ -102,6 +112,9 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     fun kind(id: String) =
         buttons.kind(id, listing?.apps.orEmpty().filter { it.installed }.map { it.id }.toSet())
 
+    fun lumoWebsite(id: String) =
+        buttons.lumoWebsite(id, listing?.apps?.any { it.id == id && it.webPage } == true)
+
     private var target = ""
     private var savedId = ""
     private var editId = ""
@@ -124,11 +137,13 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
     }
 
     fun reload() {
-        run(RemoteWorker.CATALOG, { Triple(shortcuts(), catalog.list(), homeId()) }) {
-            (saved, cached, selected) ->
+        run(RemoteWorker.CATALOG, {
+            ShortcutPage(shortcuts(), catalog.list(), homeId(), jellyfin.settings(null).connection.enabled)
+        }) { (saved, cached, selected, pending) ->
             buttons = saved
             loaded = true
             home = selected
+            pendingJellyfin = pending
             listing = cached
             val edit = draft?.id
             if (edit != null && edit.isNotBlank() && saved.custom.none { it.id == edit })
@@ -390,7 +405,7 @@ internal class AppsModel(app: Application) : RemoteScreenModel(app) {
         if (errors.first != null) return
         val creating = form.id.isEmpty()
         val toRemote = creating && pinNew
-        val updated = buttons.editShortcut(form, pinNew)
+        val updated = buttons.editShortcut(form, toRemote)
         save(updated) {
             closeEditor()
             if (creating) show(AppsPage.SHORTCUTS)

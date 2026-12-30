@@ -1,4 +1,5 @@
 <resources>
+    <string name="website_not_on_lumo">Not on Lumo TV yet</string>
     <string name="catalog_download_failed">Connect to the internet to download TV apps. Local controls still work.</string>
     <string name="catalog_offline">Using the saved list from %1$s. Local controls still work.</string>
     <string name="category_art_and_relaxation">Art &amp; relaxation</string>

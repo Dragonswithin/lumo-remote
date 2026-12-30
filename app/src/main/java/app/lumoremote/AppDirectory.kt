@@ -13,8 +13,11 @@ import java.text.DateFormat
 import java.util.Date
 
 /** Web apps by category, in the categories' own order. Installed apps have their own page. */
-internal fun webAppCategories(apps: List<ListedApp>): Map<Int, List<ListedApp>> {
-    val groups = tvAppDirectory(apps).filterNot { it.installed }.groupBy { it.category }
+internal fun webAppCategories(apps: List<ListedApp>, lumo: Boolean = false): Map<Int, List<ListedApp>> {
+    // The Jellyfin setup row creates a TV website. Installed programs keep their own launch path.
+    val groups = tvAppDirectory(apps)
+        .filterNot { it.installed || lumo && (it.webPage || it == jellyfinListing) }
+        .groupBy { it.category }
     return (categoryIds.keys + R.string.category_other).filter { it in groups }.associateWith(groups::getValue)
 }
 

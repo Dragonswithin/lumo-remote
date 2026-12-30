@@ -257,7 +257,7 @@ private fun PinKey(
     val destination = pins.buttons.destination(pin.app)
     val onPhone = destination == ShortcutDestination.PHONE
     val opening = model.launching == pin.app
-    val notice = if (pins.editing) null else destination.wifiNotice()
+    val notice = if (pins.editing) null else destination.launchNotice { pins.lumoWebsite(pin.app) }
     ConsoleButton(
         click,
         modifier.heightIn(min = 48.dp).semantics {
@@ -293,7 +293,7 @@ private fun PinKey(
                 Modifier.clearAndSetSemantics {},
                 color = keyInk,
                 style = keyLabelStyle().copy(lineHeight = 1.1.em),
-                autoSize = TextAutoSize.StepBased(9.sp, KEY_LABEL_SP.sp, 1.sp),
+                autoSize = TextAutoSize.StepBased(6.sp, KEY_LABEL_SP.sp, .5.sp),
             )
         }
         if (!pins.editing)

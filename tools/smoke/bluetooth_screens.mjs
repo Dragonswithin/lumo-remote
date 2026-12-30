@@ -3,9 +3,11 @@
 // LUMO_BLUETOOTH_BAR=1 keeps the paired Wi-Fi soundbar as the saved volume route.
 // Set $TMPDIR/bluetooth-volume-target to TV, SOUNDBAR, UNREPORTED or NONE. Remove for missing.
 // LUMO_POINTER=1 enables the simulated touchpad. Only aggregate counters reach stdout.
+// LUMO_WEBSITE=1 seeds a TV page and a phone link. Create stock-software in scratch,
+// then reopen the remote to check original firmware with the same saved shortcuts.
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -19,6 +21,7 @@ const exec = promisify(execFile);
 const pkg = 'app.lumoremote';
 const pairedBar = process.env.LUMO_BLUETOOTH_BAR === '1';
 const pointer = process.env.LUMO_POINTER === '1' ? pointerFixture() : null;
+const websites = process.env.LUMO_WEBSITE === '1';
 const bluetooth = {ENABLED:true,ADDRESS:'C1:02:03:04:05:06',ADDRESS_TYPE:'random',PSM:128,VERSION:1};
 const serial = 'emulator-5584';
 const owner = process.ppid;
@@ -146,7 +149,17 @@ function pointerFixture() {
 async function prepare(temp, devices, identity, volumeFile) {
   // The same simulated TV answers both the virtual LAN and the pinned LE stream.
   const {request,extend} = devices.controls;
+  const stock = () => websites && existsSync(join(process.env.TMPDIR,'stock-software'));
   devices.controls.request = function(bar,path,method,body) {
+    if (websites && !bar && path === '/app/list' && method === 'GET') {
+      if (stock()) return {STATUS:{RESULT:'URI_NOT_FOUND'}};
+      return {COMPLETE:true,ITEMS:[{TYPE:'T_APP_V1',NAME:'Lumo Player',ENABLED:true,LOCKED:false,
+        VALUE:{NAME_SPACE:3,APP_ID:'lumoplayer',MESSAGE:null}}]};
+    }
+    if (websites && !bar && path === '/app/launch' && method === 'PUT') {
+      console.log(stock() ? 'Stock launch' : 'Unexpected Lumo TV launch');
+      if (!stock()) process.exitCode = 1;
+    }
     if (!bar && path === '/lumo/bluetooth' && method === 'GET') return {ITEM:bluetooth};
     if (!bar && path === '/lumo/volume' && method === 'GET') return volumeReply(volumeFile);
     if (!bar && path === '/lumo/pointer')
@@ -165,7 +178,7 @@ async function prepare(temp, devices, identity, volumeFile) {
         if (unknown && ['volume','mute'].includes(row.CNAME)) row.ENABLED = 'FALSE';
       }
     }
-    if (!bar && path.endsWith('/system/system_information/tv_information'))
+    if (!bar && path.endsWith('/system/system_information/tv_information') && !stock())
       rows.push({CNAME:'software',TYPE:'T_STRING_V1',VALUE:'Lumo TV'});
     return rows;
   };
@@ -177,6 +190,10 @@ async function prepare(temp, devices, identity, volumeFile) {
   const shortcuts = [
     {app:'44',label:'YouTube'}, {app:'33',label:'Prime Video'}, {app:'local:cast-app',label:'Cast an app'},
   ];
+  const customApps = websites ? ['tv','phone'].map(opens => ({
+    id:'demo-'+opens, name:opens === 'tv' ? 'TV page' : 'Phone link', opens, url:'https://example.invalid/',
+  })) : undefined;
+  if (websites) shortcuts.splice(0,2,...customApps.map(row => ({app:row.id,label:row.name})));
   // Customize the generated pairing before its first and only transfer to the disposable app.
   const push = async (command,file,target) => {
     assert.equal(command,'push');
@@ -184,6 +201,7 @@ async function prepare(temp, devices, identity, volumeFile) {
     const state = JSON.parse(await readFile(file,'utf8'));
     const tv = state.devices.find(row => row.id === state.selected);
     Object.assign(tv,{model:'Living Room TV', bluetooth_control:bluetooth});
+    if (websites) delete tv.bluetooth_control;
     if (pairedBar) {
       const bar = state.devices.find(row => row.kind === 'soundbar');
       Object.assign(tv,{volume_output:'SOUNDBAR', volume_bar:bar.id});
@@ -202,7 +220,7 @@ async function prepare(temp, devices, identity, volumeFile) {
   await shell('wm','dismiss-keyguard');
   try {
     await startPaired({adb:push,shell,api:37,pkg,devices,identity,temp,ui,until,labelMatches},
-      {shortcuts,channels:false,fullScreen:true});
+      {shortcuts,customApps,channels:false,fullScreen:true});
     await until('HDMI signal',async () => {
       const nodes = await ui();
       return nodes.some(node => labelMatches(node,'HDMI-1')) && nodes.some(node => node.text?.startsWith('1080p'));
@@ -234,16 +252,18 @@ async function main() {
       const tls = {key:await readFile(key),cert:await readFile(cert)};
       devices = await startDevices(tls,{tv:17345,bar:pairedBar ? 9000 : 0},tls,{player:() => ({ITEM:{state:'idle'}})});
       await prepare(temp,devices,identity,join(scratch,'bluetooth-volume-target'));
-      const script = fileURLToPath(new URL('./bluetooth_display.py',import.meta.url));
-      peer = spawn('python3',['-I','-B','-u',script,temp],{stdio:'inherit'});
-      stopped = new Promise(resolve => {
-        peer.once('error',resolve);
-        peer.once('close',resolve);
-      });
-      await until('virtual Bluetooth display',async () => {
-        assert(peer.pid && peer.exitCode === null && !peer.signalCode);
-        return readFile(join(temp,'display-ready'),'utf8').catch(() => '');
-      },10000);
+      if (!websites) {
+        const script = fileURLToPath(new URL('./bluetooth_display.py',import.meta.url));
+        peer = spawn('python3',['-I','-B','-u',script,temp],{stdio:'inherit'});
+        stopped = new Promise(resolve => {
+          peer.once('error',resolve);
+          peer.once('close',resolve);
+        });
+        await until('virtual Bluetooth display',async () => {
+          assert(peer.pid && peer.exitCode === null && !peer.signalCode);
+          return readFile(join(temp,'display-ready'),'utf8').catch(() => '');
+        },10000);
+      }
     } finally {
       await rm(temp,{recursive:true,force:true});
     }
@@ -251,7 +271,7 @@ async function main() {
     published = true;
     console.log('Ready for virtual remote screenshots.');
     while (!signal.aborted && process.ppid === owner) {
-      assert(peer.exitCode === null && !peer.signalCode);
+      if (peer) assert(peer.exitCode === null && !peer.signalCode);
       await delay(300);
     }
   } finally {

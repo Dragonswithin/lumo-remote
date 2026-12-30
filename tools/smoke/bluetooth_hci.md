@@ -123,6 +123,17 @@ and Keyboard on Wi-Fi, then over LE with `NONE`, `UNREPORTED` and `SOUNDBAR`. Al
 Check both lines on the disabled Cast tile. With virtual Wi-Fi off, tap Prime Video and
 YouTube in turn. The simulator should report each as the current TV app.
 
+## Saved TV websites
+
+Start the screenshot TV with `LUMO_WEBSITE=1` on virtual Wi-Fi. It seeds a TV page and a
+phone link on one pairing, without enabling Bluetooth. The TV page should be disabled with
+**Not on Lumo TV yet** on the remote and under Shortcuts. Tap the disabled tile and check
+that the simulator receives no launch. Add shortcut still offers Phone browser and omits
+TV web page. Create `$TMPDIR/stock-software` and restart the disposable app without clearing
+its data. The same saved page should now be enabled and TV web page offered again. Tap the
+TV page once and expect one `Stock launch` in the fixture. It records the request without
+loading a site. Leave the phone link alone.
+
 ## Virtual touchpad
 
 Use the same isolated emulator with virtual Wi-Fi restored. Start the simulated TV in scratch.

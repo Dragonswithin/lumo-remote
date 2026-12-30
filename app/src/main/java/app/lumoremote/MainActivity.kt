@@ -47,6 +47,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import java.util.concurrent.Executors
 
 internal val LocalTvBluetooth = staticCompositionLocalOf { false }
+internal val LocalLumoTv = staticCompositionLocalOf { false }
 
 class MainActivity : ComponentActivity() {
     private val shell by lazy { ViewModelProvider(this)[RemoteShellModel::class.java] }
@@ -166,6 +167,8 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalFeedback provides ::openFeedback,
                         LocalTvBluetooth provides usingBluetooth,
+                        LocalLumoTv provides (shell.lumoTv ||
+                            bluetooth.state?.let { it.id == shell.roster?.selected && it.lumo } == true),
                         LocalControlsFlipped provides (shell.roster?.placement?.flipped == true),
                     ) {
                         Box(Modifier.weight(1f)) { Screens() }
@@ -509,6 +512,11 @@ class MainActivity : ComponentActivity() {
         val positions = key(route, id) { rememberSaveableStateHolder() }
         val appPositions = key(id) { rememberSaveableStateHolder() }
         val power = if (remote.target == id) remote.power else DevicePower.UNKNOWN
+        LaunchedEffect(id, tv, inForeground, controlAccess, power, page) {
+            if (tv && inForeground && controlAccess &&
+                (power == DevicePower.ON || page == "monitor" || page == "jellyfin")
+            ) shell.checkSoftware(id)
+        }
         if (row != null && inForeground && observePower && lanAllowed && !overBluetooth && remote.target == id) {
             if (power == DevicePower.UNKNOWN && !remote.checkingPower && !remote.changingPower)
                 Reconnect(id, row)

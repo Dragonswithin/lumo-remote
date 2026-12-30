@@ -195,12 +195,12 @@ internal class JellyfinSettingsModel(app: Application) : ScreenWorkerModel(app) 
         }
     }
 
-    fun test() {
+    fun test(lumo: Boolean) {
         val form = validate(false) ?: return
         progress = uiString(R.string.label_testing_api_access)
         val id = profileId
         work({ RemoteBackend.get(getApplication()).jellyfin.test(id, form) }) {
-            status = uiString(R.string.api_connected)
+            status = uiString(if (lumo) R.string.jellyfin_connected else R.string.api_connected)
         }
     }
 
