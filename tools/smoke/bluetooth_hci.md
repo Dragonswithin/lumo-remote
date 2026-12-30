@@ -133,7 +133,14 @@ display=$!
 ```
 
 With the flag omitted, the TV returns `URI_NOT_FOUND` for `/lumo/pointer`. The enabled peer
-has an eight-minute deadline. After readiness, disable virtual Wi-Fi and wait for the Bluetooth
+has an eight-minute deadline. After readiness, measure the virtual Wi-Fi path first.
+
+```bash
+offline_check PointerCheck -e link wifi
+avd_adb shell am start -W -n app.lumoremote/.MainActivity
+```
+
+Disable virtual Wi-Fi on the disposable emulator and wait for the Bluetooth
 badge. Open the touchpad, move continuously for at least five seconds, tap, hold for more than
 a second and release. Close the pad and wait for the Bluetooth interval to settle.
 
@@ -142,11 +149,13 @@ contains `app.lumoremote.testing.PointerCheck` in its merged manifest. Run the f
 isolated emulator only, using the same guarded adb wrapper. The check opens the seeded remote
 and feeds motion for five seconds. It then holds a button stationary and backgrounds the activity.
 The last pointer request must release the button. A passing run reports all input deltas accounted
-for, with at least three idle heartbeats. The median and p95 measure Android's time from issuing
-the paired PUT until receiving its answer, including any wait for the shared channel.
+for, at most 62 movement requests per second and at least three idle heartbeats. The median
+and p95 measure Android's time from issuing
+the paired PUT until receiving its answer, including any wait for the shared channel. Each
+run checks the active route before and after every PUT to reject mixed timings.
 
 ```bash
-offline_check PointerCheck
+offline_check PointerCheck -e link bluetooth
 ```
 
 Stop the simulated TV and inspect the aggregate counters.

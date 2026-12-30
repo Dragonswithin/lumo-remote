@@ -1,5 +1,5 @@
 /**
- * Measures touchpad movement from the Android 17 debug remote through the virtual LE peer.
+ * Measures touchpad movement from the Android 17 debug remote over virtual Wi-Fi or LE.
  * Main owns real pad state. A test-only transport times paired writes on the pointer worker.
  * Only aggregate timings and counts leave the process. No saved data, physical radio or TV.
  */
@@ -21,15 +21,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 class PointerCheck : Instrumentation() {
     private val metrics = Bundle()
     private var stage = "emulator guard"
+    private var link = "bluetooth"
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        link = arguments?.getString("link") ?: "bluetooth"
         start()
     }
 
     override fun onStart() {
         val trial = runCatching {
             check(Build.VERSION.SDK_INT == 37 && Build.HARDWARE in setOf("ranchu", "goldfish"))
+            check(link == "wifi" || link == "bluetooth")
             check(targetContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
             val backend = RemoteBackend.get(targetContext)
             val tv = backend.device(checkNotNull(backend.roster().selected), "tv")
@@ -52,14 +55,16 @@ class PointerCheck : Instrumentation() {
     }
 
     private fun measure(activity: MainActivity, backend: RemoteBackend, tv: Device) {
-        stage = "virtual LE offered pad"
+        stage = "virtual TV offered pad"
+        val expected = if (link == "wifi") BluetoothStatus.WIFI else BluetoothStatus.CONNECTED
+        fun onLink() = backend.bluetooth.route(tv.peer)?.status == expected
         lateinit var pad: PointerModel
         runOnMainSync { pad = ViewModelProvider(activity)[DeviceRemoteModel::class.java].pointer }
         val deadline = SystemClock.elapsedRealtime() + 20_000L
         while (true) {
             var offered = false
             runOnMainSync { offered = pad.available && !pad.open }
-            if (offered && backend.bluetooth.route(tv.peer)?.viaBluetooth == true) break
+            if (offered && onLink()) break
             check(SystemClock.elapsedRealtime() < deadline)
             SystemClock.sleep(100)
         }
@@ -73,12 +78,13 @@ class PointerCheck : Instrumentation() {
         var empty = 0
         val timed = DeviceTransport { peer, method, path, payload ->
             try {
-                check(backend.bluetooth.route(peer)?.viaBluetooth == true)
+                check(peer == tv.peer && onLink())
                 check(method == "PUT" && path == POINTER_PATH && payload != null)
                 val events = payload.rows("EVENTS")
                 val start = SystemClock.elapsedRealtimeNanos()
                 val reply = tv.put(path, payload)
                 val end = SystemClock.elapsedRealtimeNanos()
+                check(onLink())
                 if (events.isEmpty()) empty++
                 if (events.any { it.string("T") == "M" }) {
                     if (elapsed.isEmpty()) first = start
@@ -116,9 +122,12 @@ class PointerCheck : Instrumentation() {
         runOnMainSync { check(!pad.open) }
         check(!failed.get() && sent == distance && empty >= 3 && elapsed.size > 1)
         elapsed.sort()
+        metrics.putString("link", link)
         metrics.putInt("samples", sent)
         metrics.putInt("updates", elapsed.size)
-        metrics.putDouble("updatesPerSec", elapsed.size * 1e9 / (last - first))
+        val rate = elapsed.size * 1e9 / (last - first)
+        metrics.putDouble("updatesPerSec", rate)
+        check(rate <= 62.0)
         metrics.putDouble("medianRttMs", elapsed[(elapsed.size - 1) / 2] / 1e6)
         metrics.putDouble("p95RttMs", elapsed[(95 * elapsed.size - 1) / 100] / 1e6)
         metrics.putInt("heartbeats", empty)

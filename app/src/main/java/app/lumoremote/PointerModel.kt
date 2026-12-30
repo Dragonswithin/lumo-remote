@@ -27,7 +27,7 @@ internal class PointerTarget(private val tv: Device, private val bluetooth: Blue
 internal class PointerModel {
     private val main = Handler(Looper.getMainLooper())
     private val worker = RemoteWorker.POINTER.executor
-    private val heartbeat = Runnable { drain() }
+    private val wake = Runnable { drain() }
     private var offer by mutableStateOf<PointerTarget?>(null)
     private var active: PointerTarget? = null
     private var stream: PointerStream? = null
@@ -76,7 +76,7 @@ internal class PointerModel {
     private fun drain() {
         val queue = stream ?: return
         val tv = checkNotNull(active)
-        main.removeCallbacks(heartbeat)
+        main.removeCallbacks(wake)
         if (queue.finished) {
             worker.execute {
                 tv.priority(false)
@@ -93,10 +93,11 @@ internal class PointerModel {
         }
         val batch = queue.next(SystemClock.uptimeMillis())
         if (batch == null) {
-            queue.wakeAt()?.let { main.postAtTime(heartbeat, it) }
+            queue.wakeAt()?.let { main.postAtTime(wake, it) }
             return
         }
         worker.execute {
+            val sentAt = SystemClock.uptimeMillis()
             val success = try {
                 tv.send(batch)
                 true
@@ -104,7 +105,7 @@ internal class PointerModel {
                 false
             }
             main.post {
-                queue.answered(success)
+                queue.answered(success, sentAt)
                 drain()
             }
         }

@@ -131,6 +131,62 @@ class PointerStreamTest {
     }
 
     @Test
+    fun fourMillisecondSamplesRespectTheFrameBudgetAndTheFinalFractionOfAFrameDrains() {
+        val queue = PointerStream()
+        val times = mutableListOf<Long>()
+        var x = 0
+        var y = 0
+        for (now in 0L..1020L) {
+            if (now < 1000 && now % 4 == 0L) queue.add(PointerEvent.Move(1, -3))
+            val batch = queue.next(now) ?: continue
+            times.add(now)
+            val move = batch.events.single() as PointerEvent.Move
+            x += move.dx
+            y += move.dy
+            queue.answered(true)
+        }
+        assertTrue(times.size in 57..62)
+        assertTrue(times.zipWithNext().all { (a, b) -> b - a >= 16 })
+        assertEquals(250, x)
+        assertEquals(-750, y)
+        assertNull(queue.wakeAt())
+    }
+
+    @Test
+    fun clickScrollStartAndReleaseFlushEarlyWithoutReorderingOrSlowingBluetooth() {
+        val queue = PointerStream()
+        val move = PointerEvent.Move(1, 2)
+        val wheel = PointerEvent.Wheel(0, 12)
+        queue.add(move)
+        assertNotNull(queue.next(0))
+        queue.answered(true, sentAt = 2)
+        queue.add(move)
+        assertNull(queue.next(4))
+        assertEquals(19L, queue.wakeAt())
+        queue.add(PointerEvent.Down(1))
+        assertEquals(listOf(move, PointerEvent.Down(1)), queue.next(6)!!.events)
+        queue.answered(true)
+        queue.add(PointerEvent.Up(1))
+        assertEquals(listOf(PointerEvent.Up(1)), queue.next(8)!!.events)
+        queue.answered(true)
+        queue.add(wheel)
+        assertEquals(listOf(wheel), queue.next(10)!!.events)
+        queue.answered(true)
+        queue.add(wheel)
+        assertNull(queue.next(12))
+        queue.add(PointerEvent.Cancel)
+        assertEquals(listOf(wheel, PointerEvent.Cancel), queue.next(14)!!.events)
+        queue.add(move)
+        assertNull(queue.next(40))
+        queue.answered(true)
+        assertEquals(listOf(move), queue.next(64)!!.events)
+        queue.answered(true)
+        queue.add(move)
+        queue.close()
+        assertEquals(listOf(PointerEvent.Cancel), queue.next(66)!!.events)
+    }
+
+    @Test
     fun thousandGesturesWithJitterAndLossBeforeAndAfterReceipt() {
         val rng = Random(7281)
         val queue = PointerStream { rng.nextInt() }

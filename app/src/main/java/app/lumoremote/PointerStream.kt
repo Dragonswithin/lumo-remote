@@ -14,6 +14,9 @@ internal const val POINTER_PATH = "/lumo/pointer"
 // Leave time to send a release or heartbeat within 400 ms, well before the TV's 1 s safety release.
 internal const val POINTER_INTERVAL_MS = 350
 private const val MAX_EVENTS = 32
+// Round a 60 Hz frame up to whole milliseconds. Faster links need one movement batch
+// per frame at most. A slow reply already covers this interval.
+private const val MOTION_MS = 17L
 
 internal fun JSONObject?.isPointerRelease(): Boolean {
     val events = this?.optJSONArray("EVENTS") ?: return false
@@ -71,6 +74,7 @@ internal class PointerStream(private val random: () -> Int = { ThreadLocalRandom
     private var pending: PointerBatch? = null
     private var releaseFirst = false
     private var lastSent = 0L
+    private var wheeling = false
     private var closing = false
     var finished = false
         private set
@@ -95,12 +99,20 @@ internal class PointerStream(private val random: () -> Int = { ThreadLocalRandom
         if (pending?.events?.lastOrNull() != PointerEvent.Cancel) waiting.add(PointerEvent.Cancel)
     }
 
-    /** No animation timer. Only a held button on a quiet pad needs a scheduled wake-up. */
-    fun wakeAt(): Long? =
-        if (pending == null && held != 0) lastSent + POINTER_INTERVAL_MS else null
+    /** Only schedule a wake-up for coalesced motion or for a stationary held button.
+     * An edge flushes the motion ahead of it immediately, in the same ordered request. */
+    fun wakeAt(): Long? {
+        if (pending != null || finished) return null
+        if (waiting.isEmpty()) return if (held != 0) lastSent + POINTER_INTERVAL_MS else null
+        if (sequence == 0L || releaseFirst) return null
+        val next = waiting.singleOrNull()
+        return if (next is PointerEvent.Move || next is PointerEvent.Wheel && wheeling)
+            lastSent + MOTION_MS else null
+    }
 
     fun next(now: Long): PointerBatch? {
         if (pending != null || finished) return null
+        if (now < (wakeAt() ?: Long.MIN_VALUE)) return null
         val events = mutableListOf<PointerEvent>()
         if (releaseFirst && waiting.isNotEmpty()) {
             if (waiting.first() != PointerEvent.Cancel) events.add(PointerEvent.Cancel)
@@ -124,14 +136,17 @@ internal class PointerStream(private val random: () -> Int = { ThreadLocalRandom
             }
             events.add(event)
         }
-        if (events.isEmpty() && now < (wakeAt() ?: return null)) return null
+        if (events.isEmpty() && (held == 0 || now < lastSent + POINTER_INTERVAL_MS)) return null
         lastSent = now
+        wheeling = events.lastOrNull() is PointerEvent.Wheel
         return PointerBatch(visit, ++sequence, events).also { pending = it }
     }
 
-    fun answered(success: Boolean) {
+    fun answered(success: Boolean, sentAt: Long = lastSent) {
         val batch = checkNotNull(pending)
         pending = null
+        // The worker may have started later than dispatch, especially when opening a pad.
+        lastSent = sentAt
         if (closing && waiting.isEmpty()) {
             finished = true
             return

@@ -181,8 +181,11 @@ wheel deltas in 120ths of a step, left and right button changes and a release-al
 Text uses the existing typing queue. The app saves no touch history and asks for no new permission.
 
 [PointerStream](../app/src/main/java/app/lumoremote/PointerStream.kt) allows one outstanding PUT.
-It combines adjacent motion of the same kind and sends at most 32 events per request. Each
-opening has a fresh 32-bit visit and sequences starting at one. After a lost answer the next
+It combines adjacent motion of the same kind and sends at most 32 events per request.
+Movement and continuing scroll batches leave at least 17 ms apart, one 60 Hz frame rounded up
+to whole milliseconds. Slow replies already cover this interval. A button change, the first
+wheel event or a release flushes earlier motion immediately once the outstanding request ends.
+Each opening has a fresh 32-bit visit and sequences starting at one. After a lost answer the next
 visit begins with a release. The phone never repeats an uncertain click. With a button held
 and no movement, the phone schedules an empty request 350 ms after the previous send.
 The receiver’s one-second release covers a disconnected or killed sender.
@@ -192,12 +195,24 @@ priority for the entire time the pad is open. Closing the pad sends a release be
 balanced priority or closing the link. The [virtual radio check](../tools/smoke/bluetooth_hci.md#virtual-touchpad)
 uses a simulated TV. Physical phone and TV behavior remains unverified.
 
-On the isolated Android 17 virtual radio, a six-second swipe delivered 106 movement batches
-at 17.5 updates/s. A separate five-second check sent 1,056 relative movements in 81 batches
-at 16.0 updates/s. The median PUT round trip was 49.9 ms and the 95th percentile was
-119.9 ms. This measures acknowledgement time. A TV's display latency is still unknown.
-The receiver counted four empty heartbeats, at most 351 ms apart, and a release when the app
-went into the background. The controller reported a 15 ms interval during use and 50 ms after.
+[TouchpadGestures](../app/src/main/java/app/lumoremote/TouchpadGestures.kt) estimates finger speed
+across three intervals. One smooth curve scales both axes from two to ten TV pixels per dp.
+Motion beyond 5 dp starts a slide even with Android's 400 ms long press. This leaves room for a
+slow adjustment without making ordinary taps move the pointer. Wheel speed stays constant.
+
+The isolated Android 17 check supplied motion about every 4 ms for five seconds on each
+virtual link. The simulated TV acknowledged the full movement on both links. Times measure
+the round trip for a PUT, including channel contention. They exclude the wait for the next
+batch and the time to draw the pointer on a TV.
+
+| Virtual link | Motion samples | Movement requests | Updates/s | Median | 95th percentile |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wi-Fi | 1,137 | 288 | 57.5 | 5.44 ms | 6.93 ms |
+| Bluetooth LE | 1,138 | 89 | 17.6 | 49.78 ms | 99.95 ms |
+
+The receiver counted four idle heartbeats per link, at most 353 ms apart, and a release when
+the app went into the background. The Bluetooth controller reported a 15 ms interval during
+use and 50 ms after. A separate slow swipe delivered 108 updates in 6.1 seconds over Bluetooth.
 
 ## Release builds
 
