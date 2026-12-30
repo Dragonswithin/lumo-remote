@@ -35,13 +35,7 @@ internal object PageAudio {
                 }
             }
             WebViewCompat.addDocumentStartJavaScript(view, PAGE_AUDIO_SCRIPT, origins)
-            RemoteWorker.CAST_AUDIO.executor.execute {
-                try {
-                    PageAudioEncoder(source).run()
-                } catch (_: Exception) {
-                    if (source.close()) main.execute(failed)
-                }
-            }
+            source.encode { main.execute(failed) }
             return source
         } catch (_: RuntimeException) {
             source.close()

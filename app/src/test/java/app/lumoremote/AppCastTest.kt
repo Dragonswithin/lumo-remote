@@ -1,5 +1,5 @@
 /**
- * Checks app picker pins, their routing and cancellation on the JVM. Uses only in-memory
+ * Checks app picker pins, routing, sound consent and cancellation on the JVM. Uses only in-memory
  * records, with no Android prompts, stored grants or receiver I/O. JUnit reports stale sessions.
  */
 package app.lumoremote
@@ -72,6 +72,45 @@ class AppCastTest {
         assertFalse(tv.copy(id = "all").allowsAppCast("all"))
         assertFalse(tv.copy(id = "").allowsAppCast(""))
         assertFalse(null.allowsAppCast("one"))
+    }
+
+    @Test
+    fun permissionIsPerShareAndAnAudioFailureLeavesThePictureRunning() {
+        val state = AppCastState()
+        val share = checkNotNull(state.begin("one", withSound = true))
+        assertEquals(R.string.cast_app_sound_connecting, share.detail)
+        state.connected(share)
+        assertTrue(state.sound(share, true))
+        assertEquals(R.string.cast_app_sound_active, share.detail)
+        assertTrue(state.sound(share, false))
+        assertFalse(state.sound(share, true))
+        assertFalse(state.sound(share, false))
+        assertTrue(share.receiving)
+        assertTrue(share.active)
+        assertEquals(R.string.cast_app_sound_unavailable, share.detail)
+        state.finish(share)
+        val quiet = checkNotNull(state.begin("one", withSound = false))
+        assertEquals(R.string.cast_app_connecting, quiet.detail)
+        state.connected(quiet)
+        assertFalse(state.sound(share, true))
+        assertFalse(state.sound(quiet, true))
+        assertFalse(quiet.withSound)
+        assertEquals(R.string.cast_app_active, quiet.detail)
+    }
+
+    @Test
+    fun aVideoOnlyAnswerOrRevokedPermissionCannotTurnOnSound() {
+        val state = AppCastState()
+        val share = checkNotNull(state.begin("one", withSound = true))
+        state.connected(share)
+        assertTrue(state.sound(share, false))
+        assertEquals(R.string.cast_app_sound_unavailable, share.detail)
+        state.finish(share)
+        val next = checkNotNull(state.begin("two", withSound = true))
+        assertFalse(state.sound(share, true))
+        assertEquals(R.string.cast_app_sound_connecting, next.detail)
+        state.finish(next)
+        assertFalse(state.sound(next, true))
     }
 
     @Test

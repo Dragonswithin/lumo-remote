@@ -1,5 +1,5 @@
 /**
- * Carries stereo samples from the page or its movie decoder to the encoder and Opus packets
+ * Carries stereo samples from the approved projection, page or movie decoder to the encoder and Opus packets
  * to the sender. PCM carries the start of its block on the video clock. The encoder pairs
  * packets with accepted inputs in order. Only the media worker advances the RTP timeline.
  * Changing sources retires both queues and any outstanding codec output.

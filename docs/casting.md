@@ -7,7 +7,7 @@ Google Cast video receiver that supports mirroring. Anyone watching the TV can s
 
 | What you want to share | How to start | Where sound plays |
 | --- | --- | --- |
-| One Android app, on Android 17 or newer | [Cast an app](#sharing-an-android-app) | On your phone |
+| One Android app, on Android 17 or newer | [Cast an app](#sharing-an-android-app) | On your phone and, if allowed, on the TV |
 | A website running on your phone | [TV mode via Cast](#cast-a-website) | On the TV when the site and receiver support it |
 
 **Current input → Chromecast** opens the built-in wallpaper. It can take a few seconds to appear.
@@ -32,15 +32,24 @@ approve sharing again.
 nothing else, so earlier versions don’t show the option.
 
 1. Open **Add shortcut → TV mode via Cast** and find **Cast an app**. Tap **Pin** if you want it on this remote.
-2. Tap **Cast an app**. Choose one app in Android’s prompt and approve sharing. Android asks each time.
-   Canceling leaves the TV alone.
-3. Use the shared app on your phone. The TV shows its picture. Portrait apps can have borders and
-   some apps or protected videos may show a blank screen.
+2. Tap **Cast an app**. Read the sound notice and choose **Allow sound** or **Picture only**.
+   The first time you allow sound, Android asks for audio recording permission. Lumo uses it
+   to read playback and never uses your microphone.
+3. Pick one app in Android’s prompt and approve sharing. Android asks each time. Canceling
+   leaves the TV alone. Portrait apps can have borders. Protected video may appear blank.
 4. Stop from Android’s sharing indicator, the notification’s **Stop** action or **Stop casting** in Lumo.
    Switching TVs or closing Lumo from Recents also ends sharing.
 
-Only the selected TV on your home network receives the app’s picture. The phone keeps playing the
-sound at the volume you set. Lumo saves no picture or sound from the cast.
+**The TV plays all music, video and game sound from your phone while you share.** This applies
+when you allow sound. It includes other apps in the same Android profile, even ones you start
+later. Your phone keeps playing too, at its current volume. Pause other apps before sharing.
+Lumo excludes calls and notifications. Some apps keep their sound private. You can still share
+their picture if they allow it.
+
+If you choose **Picture only** or deny Android’s permission, Lumo skips the sound prompt next
+time. To bring it back, turn on **Settings → App → Offer sound when casting an app**.
+Lumo sends your chosen app’s picture and any approved audio only to the selected TV on your
+home network. The stream ends with the share. Lumo saves no recording.
 
 ## Cast a website
 

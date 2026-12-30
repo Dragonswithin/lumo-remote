@@ -278,6 +278,7 @@ internal fun SettingsDirectory(
     shell: RemoteShellModel,
     tvNotice: String?,
     navigate: (String) -> Unit,
+    appCastSound: @Composable () -> Unit,
 ) {
     val current = roster.current
     NativeSettingsPage(stringResource(R.string.label_settings), back = { navigate("remote") }) {
@@ -339,6 +340,7 @@ internal fun SettingsDirectory(
                 { navigate("monitor/settings") },
                 detail = stringResource(R.string.background_summary),
             )
+            appCastSound()
         }
         DirectoryGroup(stringResource(R.string.settings_help)) {
             FeedbackLink()

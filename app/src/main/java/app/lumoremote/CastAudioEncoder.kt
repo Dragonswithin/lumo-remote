@@ -1,15 +1,26 @@
 /**
- * Converts a single page's 20 ms stereo frames into Opus on the audio worker. Queue a capture
+ * Converts one source’s 20 ms stereo frames into Opus on the audio worker. Queue a capture
  * timestamp only once the codec accepts the block, independently of its codec time. Input waits and
  * codec polls are bounded. No recording, playback, disk or network access. Release the codec on
- * disconnect and let the caller mark this page picture-only on failure.
+ * disconnect and let the caller continue with picture only on failure.
  */
 package app.lumoremote
 
 import android.media.MediaCodec
 import android.media.MediaFormat
 
-internal class PageAudioEncoder(private val source: CastAudio.Source) {
+/** The current source alone can report a codec error. Notify its owner on the audio worker. */
+internal fun CastAudio.Source.encode(failed: () -> Unit) {
+    RemoteWorker.CAST_AUDIO.executor.execute {
+        try {
+            CastAudioEncoder(this).run()
+        } catch (_: Exception) {
+            if (close()) failed()
+        }
+    }
+}
+
+private class CastAudioEncoder(private val source: CastAudio.Source) {
     fun run() {
         while (source.active()) runTrack(source.track)
     }

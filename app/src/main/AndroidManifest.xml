@@ -20,6 +20,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- Stream the single app approved in Android's picker to the selected TV until sharing stops. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Android requires this for optional media and game playback capture during a share.
+         Lumo never opens the microphone, and the phone need not have one. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Show ongoing notifications and stop buttons for background controls and app sharing. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

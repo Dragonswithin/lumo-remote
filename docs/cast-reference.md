@@ -4,33 +4,76 @@
 
 Lumo has two video sources. A website runs on a private Android display inside Lumo.
 For app sharing, Android grants access to one app picked by the user. Both paths verify the
-receiver on the selected TV. Only the website path can send sound.
+receiver on the selected TV. The two sources have separate audio permissions.
 
 ## Android app sharing
 
-**Cast an app** is a per-TV button. It opens the [Android app picker](https://developer.android.com/reference/android/media/projection/MediaProjectionConfig.Builder) with the single-app source enabled. Lumo requests no audio and never selects an app for you. Canceling the picker starts no cast. Pinning saves only the button and its label.
+**Cast an app** is a per-TV button. Each share needs a fresh [Android app picker](https://developer.android.com/reference/android/media/projection/MediaProjectionConfig.Builder)
+grant. Lumo allows only the single-app source. It starts a media projection foreground service
+after consent and verifies the chosen receiver on the home network. Android supplies that app’s
+picture. There is no shared screen, app inventory, file, external streaming server or recording.
 
-After [Android grants consent](https://developer.android.com/media/grow/media-projection), a foreground service verifies the same paired receiver as a web page, without looking up a web shortcut. The encoder receives the selected app’s picture through Android and sends H.264 video only. The TV may show borders around a portrait app. Control the app on the phone. Closing the app, system revocation, stopping the service or losing the connection ends sharing. A new session requires fresh consent.
+When sound is offered Lumo displays this notice before Android’s prompt.
 
-### Why app sound stays on the phone
+> The TV plays all music, video and game sound from your phone while you share.
 
-The earlier website experiment (`9136a37`) filtered playback to Lumo’s own Android user ID (UID).
-Lumo knew which app was playing the page. Direct page sound replaced that experiment in `92b94e1`.
-Sharing an arbitrary app through Android’s picker (`7a65590`) is different.
+The first opt-in requests `RECORD_AUDIO` for [playback capture](https://developer.android.com/media/platform/av-capture).
+Lumo sets [setAudioRequested](https://developer.android.com/reference/android/media/projection/MediaProjectionConfig.Builder#setAudioRequested(boolean))
+on the same single-app picker. Declining either sound choice keeps the picture working and
+disables further offers until the viewer enables them in Settings. Losing permission also disables
+offers. Lumo stores the preference on the phone and retains no projection grant after the share.
 
-Android’s [single-app picker](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-release/packages/SystemUI/src/com/android/systemui/mediaprojection/appselector/MediaProjectionAppSelectorActivity.kt#270)
-returns a [projection](https://developer.android.com/reference/android/media/projection/MediaProjection).
-Neither the grant nor the public callbacks identify the selected app to Lumo.
-The [audio option](https://developer.android.com/reference/android/media/projection/MediaProjectionConfig.Builder#setAudioRequested(boolean))
-requests consent. It supplies no UID for [addMatchingUid](https://developer.android.com/reference/android/media/AudioPlaybackCaptureConfiguration.Builder#addMatchingUid(int)).
-An app chosen separately or seen in the foreground could differ from the shared app.
-An audio filter based only on media or game usage could include other apps.
+### Which audio reaches the TV
 
-[Playback capture](https://developer.android.com/media/platform/av-capture) copies eligible playback
-in the same profile. Apps can opt out and call audio is ineligible. Silent samples alone cannot
-identify a refusal. Lumo leaves media volume alone because Android can
-[kill a process](https://developer.android.com/guide/components/activities/process-lifecycle)
-before it restores a global volume change.
+The old website experiment (`9136a37`) used Lumo’s own UID. Direct page sound replaced it in
+`92b94e1`. The Android [single-app picker](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-release/packages/SystemUI/src/com/android/systemui/mediaprojection/appselector/MediaProjectionAppSelectorActivity.kt#270)
+does not return the selected app’s UID. In an Android 17 emulator two apps playing simultaneously
+were audible after choosing only one picture. Requesting audio in the picker did not narrow the
+mix. An app that started after consent was also audible.
+
+When a receiver accepts Opus and confirms video, Lumo opens an AudioRecord with the projection’s
+playback capture configuration. The only included usages are `USAGE_MEDIA` and `USAGE_GAME`.
+This includes eligible players in other apps in the same Android profile. Calls, notifications,
+unknown usage and microphone input are excluded. Capture respects app opt-outs. Silence alone
+cannot distinguish an opt-out from a paused player, so Lumo explains that limit once before sharing.
+The phone keeps playing. Changing its global volume would be unsafe because Android can
+[kill the process](https://developer.android.com/guide/components/activities/process-lifecycle)
+before Lumo restores the previous setting.
+
+The capture worker supplies 20 ms stereo frames at 48 kHz to the same Opus encoder as website
+casting. A receiver with no audio track, missing audio permission at startup or a capture error
+leaves the picture running. Lumo shows the share status in its panel and foreground notification.
+Android shows its own projection indicator. Stop closes capture and releases the projection.
+
+During capture Lumo rechecks permission every 250 ms. Revoking permission can also cause
+[Android to terminate the process](https://developer.android.com/reference/android/app/ApplicationExitInfo#REASON_PERMISSION_CHANGE).
+That [ends the projection](https://developer.android.com/media/grow/media-projection#resource-recovery)
+and prevents Lumo from sending Stop. The receiver must handle loss of the sender. A killed
+service cannot restart with the old grant.
+
+Run `tools/smoke/cast-tv --rehearse-sound` for the offline Android 17 check. The disposable build
+hosts Lumo’s actual sound notice, permission flow, Android picker and foreground service. A second
+APK runs the local receiver so it can observe a sender process dying. The paired TV lookup alone
+is replaced in the scratch build. The receiver supplies its temporary public certificate through
+a signature-protected provider. No test endpoint or test certificate ships in the app.
+
+Four fixture apps play media (440 Hz), game audio (1 kHz), a notification (1.6 kHz) and media that
+refuses capture (2.1 kHz). The check selects the first app, verifies all four playback heads advance
+and measures the decoded Opus levels. It checks the offered tracks and changing video, including
+after permission denial. Stop requires a fresh receiver status. The abrupt disconnect case requires
+the receiver to observe the connection close without Stop. Both require 750 ms without further media
+after a short drain interval. The fixture models an idle receiver. Only the TV can verify returning
+to a physical input.
+
+On the Android 17 emulator the first share showed the notice before Android requested permission.
+After approval both allowed tones were present for all six one-second windows. Each settled at
+−18 dBFS. The notification and opted-out tones stayed below −88 dBFS. On a second share, revoking
+permission killed the sender. The receiver observed a disconnect without Stop and the restarted
+sender showed no active share.
+
+On a fresh start, denial produced picture only. The next share skipped both sound prompts. Only
+an explicit request in Settings asked again. After permanent denial the switch led to Android’s
+app settings. Website casting runs in a separate test with recording permission denied.
 
 ### Release checklist for Cast
 
@@ -39,16 +82,17 @@ before it restores a global volume change.
   immediately and what the viewer loses if interrupted. Show selection, consent, the ongoing
   notification and Stop in the demo.
 - Review [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469)
-  for video and supported website audio sent directly to the chosen TV. Record the purpose,
+  for video, app playback audio and supported website audio sent directly to the chosen TV. Record the purpose,
   encryption, recipients and temporary memory use. Verify the conditions for end-to-end encryption
   and user-initiated transfers separately before claiming an exception.
 - Update the published [privacy policy](../PRIVACY.md), site and listing together at release.
-  Distinguish shared app pictures from website pictures and sound. Explain who can see or hear
+  Explain app playback audio separately from website sound. Explain who can see or hear
   the cast, that Lumo saves no recording, what website data can persist, and how to stop.
-- If Android makes a reliable single-app audio filter possible, review [disclosure and consent](https://support.google.com/googleplay/android-developer/answer/10144311)
-  before adding `RECORD_AUDIO`. Explain the selected app, TV destination, no microphone use and
-  retention before the permission prompt. Keep picture-only sharing after denial and make another
-  request only on explicit opt-in. Update the store disclosures and policy for app audio then.
+- Review [disclosure and consent](https://support.google.com/googleplay/android-developer/answer/10144311)
+  for `RECORD_AUDIO` before publication. Show the all-app media and game notice, permission denial,
+  picture-only fallback, stop controls and local-only processing. State that Lumo never opens
+  microphone input, changes phone volume or saves the stream. Keep the published policy and
+  store description in sync with the in-app notice.
 
 ## Website casting and receiver selection
 
@@ -96,10 +140,21 @@ size before Full HD. Each step up requires ten calm seconds of advancing receive
 without discarded pictures.
 
 The sender timestamps video from the display surface and audio from the start of each 20 ms PCM block
-on the same monotonic clock. Replacing an encoder keeps that clock running. The encoder can use half
-of the 250 ms playout delay, leaving the other half for transmission and decoding. The sender discards
-older pictures and their dependents, requests a new key frame and reports an encoder failure if no
-usable picture returns within seven seconds. It also discards expired sound packets during a stall.
+on the same monotonic clock. Replacing an encoder keeps that clock running. Lumo asks for
+[one frame of latency](https://developer.android.com/reference/android/media/MediaFormat#KEY_LATENCY)
+and retries without the hint if the encoder rejects it. Normally half the 250 ms playout delay is
+reserved for transmission and decoding. A late picture and its dependents are discarded until a
+new key frame arrives. Expired sound packets are also discarded during a stall.
+
+Each second of consistently late output adds 25 ms to the encoder allowance, up to 200 ms. For
+longer delays the sender shifts video timestamps by the common excess over 175 ms. This trades
+some sync accuracy for a moving picture. Timely pictures restore the original capture clock.
+
+A still page may run out of repeated pictures before a requested key frame arrives. After 500 ms
+without output while waiting for a key frame, Lumo attaches a fresh encoder surface to the same
+display once to request a redraw. Seven seconds without advancing encoder output during recovery
+ends the cast. A healthy still page needs no redraw. The TV timeout starts with the first sent
+picture.
 
 After 100 outstanding pictures the sender limits video to occasional recovery frames. It leaves enough
 room to distinguish the receiver’s eight-bit frame numbers as they wrap. Repeating the last confirmation
@@ -247,7 +302,19 @@ It ended before the clip started and did not confirm Stop. An offline broadcast 
 reproduced the failure. After the ownership fix, a second real receiver check negotiated 1080p60
 and confirmed Stop. The sender timed out waiting for video confirmation. A subsequent 720p30
 check sent 428 datagrams. The TV firewall dropped all 428 because the receiver had chosen a port
-outside the allowed range. Playback, timing and recovery on this configuration remain unverified.
+outside the allowed range. The separate control-only check then launched twice and negotiated
+UDP port 10008 both times. This port is outside 32768 to 61000. Casting with this version has
+yet to be verified on a real TV. The earlier phone test below used a previous build.
+
+In the Android 17 software-encoder stress run, three competing workers shared ten logical CPUs.
+The sender stepped from 1080p60 to 1080p30 after 1.46 s and to 720p15 after 3.46 s. It recovered
+feedback at 6.03 s and confirmed Stop after 40 seconds. It measured the 100 ms calibration gap
+correctly. Six of seven pairs after second three were detected. Audio minus video was +40.8,
+−85.0, +15.0, −3.3, −73.8 and +38.1 ms, with a signed median of +5.85 ms. Two pairs exceeded
+the 60 ms early limit, so the load case remains open. The detector missed the tone near second
+11. It needs two full 600 Hz blocks without intervening silence and searches for flashes near
+detected tones. These totals cannot identify the cause of the missing pair. The offsets are RTP
+times measured in the sender, without the physical panel or speakers.
 
 ### Physical receiver test
 
@@ -258,7 +325,7 @@ track and acknowledged the video. Lumo’s WebView was muted on the phone.
 The page generated eight tones paired with color changes. A temporary test package used the
 phone’s rear camera to measure average color and its microphone to measure tone levels. The
 camera matched the color sequence and the microphone detected all eight tones in order.
-The test saved no photos or audio recordings. Lumo itself has no camera or microphone permission.
+The test saved no photos or audio recordings. That build had neither permission.
 
 The sound appeared to follow the picture by roughly a quarter second. The measurement includes
 the phone’s camera and microphone processing delays, so the exact playback offset is unknown.

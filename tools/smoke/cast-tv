@@ -5,6 +5,7 @@
 --port negotiates twice with a confirmed Stop after each launch and sends no media.
 --rehearse runs directed, broadcast and fallback checks on loopback in one boot.
 --rehearse-load runs one loopback check with three competing CPU workers.
+--rehearse-sound verifies media and game capture with four isolated apps and the Android picker.
 
 --rehearse-path takes synthetic RTP through the emulator, nft and pasta to an isolated receiver.
 
@@ -16,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import select
 import shutil
 import signal
@@ -36,8 +38,9 @@ FIXTURE = "192.168.57.1"
 SERIAL = "emulator-5584"
 IMAGE = "system-images;android-37.0;google_apis_ps16k;x86_64"
 PORT_TEST = "--rehearse-port"
+SOUND_TEST = "--rehearse-sound"
 REHEARSALS = {"--rehearse": ("directed", "broadcast", "fallback"), "--rehearse-load": ("load",),
-              PORT_TEST: ("port",)}
+              PORT_TEST: ("port",), SOUND_TEST: ()}
 CPU_WORK = """import math,time
 end=time.monotonic()+43
 while time.monotonic()<end: sum(math.sqrt(n) for n in range(6000))
@@ -78,7 +81,46 @@ def private_command(stage, target):
             str(Path(__file__).resolve()), stage, target]
 
 
-def prepare(scratch):
+def projection_fixture(project):
+    # Only this disposable build has a receiver. Give it its own UID so a permission
+    # change that kills the sender leaves the receiver alive to observe disconnection.
+    fixture = ROOT / "tools/smoke/projection"
+    app = project / "app"
+    src = app / "src"
+    classes = src / "main/java/app/lumoremote"
+    for variant, folder in (("debug", "probe"), ("loopback", "receiver")):
+        (src / variant).mkdir(exist_ok=True)
+        shutil.copyfile(fixture / folder / "AndroidManifest.xml", src / variant / "AndroidManifest.xml")
+    with (app / "build.gradle.kts").open("a") as script:
+        script.write("""
+android.buildTypes.create("loopback") {
+    initWith(android.buildTypes.getByName("debug"))
+    applicationIdSuffix = ".sink"
+    matchingFallbacks += "debug"
+}
+""")
+    shutil.copytree(fixture / "probe/src", src / "main/java", dirs_exist_ok=True)
+    checks = src / "androidTest/java/app/lumoremote/testing"
+    shutil.copyfile(src / "castTest/java/app/lumoremote/TestCastIdentity.kt", classes / "TestCastIdentity.kt")
+    for file in ("CastReceiverCheck.kt", "CastVideoCheck.kt", "CastAudioCheck.kt"):
+        shutil.copyfile(checks / file, classes / file)
+    port = next(line for line in (checks / "CastPathCheck.kt").read_text().splitlines()
+                if line.startswith("internal const val PATH_PORT = "))
+    with (classes / "CastReceiverCheck.kt").open("a") as receiver:
+        receiver.write("\n" + port + "\n")
+    # Keep the real picker and service. Only the chosen synthetic TV uses the loopback channel.
+    backend = classes / "RemoteBackend.kt"
+    source = backend.read_text()
+    original = "castToTv(target, null, active, withSound) { _, media -> ready(media) }"
+    if source.count(original) != 1:
+        raise ValueError("Missing app cast fixture boundary")
+    source = source.replace("class RemoteBackend(context: Context)", "class RemoteBackend(private val context: Context)")
+    backend.write_text(source.replace(original, "app.lumoremote.fixture.probe.castFixture(" +
+                                      "context, target, active, withSound, ready)"))
+    return fixture / "tones/build.sh"
+
+
+def prepare(scratch, target):
     project = scratch / "source"
     project.mkdir()
     for folder in ("sdk", "tmp", "android/avd", "runtime", "home"):
@@ -95,8 +137,12 @@ def prepare(scratch):
                       ANDROID_USER_HOME=str(scratch / "android"))
     report("Building the debug app and instrumentation offline.")
     try:
-        command(["unshare", "-Urn", "bash", "-ec", 'ip link set lo up; exec "$@"', "build", *BUILD],
-                cwd=project, timeout=480)
+        offline = ["unshare", "-Urn", "bash", "-ec", 'ip link set lo up; exec "$@"', "build"]
+        build = BUILD
+        if target == SOUND_TEST:
+            command([*offline, "bash", projection_fixture(project)], cwd=project, timeout=160)
+            build = [*BUILD[:-1], "assembleLoopback"]
+        command([*offline, *build], cwd=project, timeout=480)
     except subprocess.CalledProcessError as error:
         for line in error.stdout.splitlines():
             match = re.search(r"\b[\w-]+\.kt:\d+:\d+", line)
@@ -113,7 +159,7 @@ def supervise(target):
     # The outer CLI consumes this private line to verify project_step cleanup.
     report("scratch=" + str(scratch))
     try:
-        prepare(scratch)
+        prepare(scratch, target)
         if cancelled():
             return 1
         if target in PATHS:
@@ -219,7 +265,7 @@ def adb(*args, timeout=15):
     return command([SDK / "platform-tools/adb", "-s", SERIAL, *args], timeout=timeout)
 
 
-def boot(scratch):
+def boot(scratch, with_tests):
     for key in ("ADB_SERVER_SOCKET", "ANDROID_ADB_SERVER_PORT", "ANDROID_SERIAL", "ADB_VENDOR_KEYS",
                 "ANDROID_ADB_SERVER_ADDRESS", "DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "WAYLAND_DISPLAY"):
         os.environ.pop(key, None)
@@ -250,8 +296,12 @@ def boot(scratch):
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
     apks = scratch / "source/app/build/outputs/apk"
-    for apk in ("debug/app-debug.apk", "androidTest/debug/app-debug-androidTest.apk"):
-        adb("install", "-t", "--no-streaming", apks / apk, timeout=40)
+    if not with_tests:
+        adb("install", "-t", "--no-streaming", apks / "loopback/app-loopback.apk", timeout=40)
+        adb("shell", "pm", "grant", PACKAGE + ".sink", "android.permission.ACCESS_LOCAL_NETWORK")
+    adb("install", "-t", "--no-streaming", apks / "debug/app-debug.apk", timeout=40)
+    if with_tests:
+        adb("install", "-t", "--no-streaming", apks / "androidTest/debug/app-debug-androidTest.apk", timeout=40)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.ACCESS_LOCAL_NETWORK")
     for _ in range(30):
         if "inet " in adb("shell", "ip", "-4", "addr", "show", "wlan0"):
@@ -393,7 +443,7 @@ def run_android(target):
                 report("The load rehearsal requires ten available logical CPUs.")
                 return 1
             os.sched_setaffinity(0, cpus)
-        boot(scratch)
+        boot(scratch, with_tests=target != SOUND_TEST)
     except Exception as error:
         failure("Emulator setup", error)
         return 1
@@ -408,6 +458,8 @@ def run_android(target):
         return 0 if passed and stopped and not cancelled() else 1
     if target in REHEARSALS:
         try:
+            if target == SOUND_TEST:
+                return runpy.run_path(str(ROOT / "tools/smoke/projection/check.py"))["check"](adb, report)
             return rehearse(target)
         except Exception as error:
             failure("Offline rehearsal", error)
@@ -446,7 +498,7 @@ def main():
                 raise ValueError()
         except ValueError:
             report("Usage: tools/smoke/cast-tv [--plain | --port] <private IPv4> | [--plain] --rehearse-path"
-                   " | [--port] --rehearse | --rehearse-load")
+                   " | [--port] --rehearse | --rehearse-load | --rehearse-sound")
             return 2
         if option:
             target = option[2:] + ":" + target

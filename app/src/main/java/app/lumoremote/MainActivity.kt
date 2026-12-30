@@ -1,8 +1,9 @@
 /**
  * Hosts Compose screens, shortcuts, permissions, window display options and the service lifecycle.
  * Device and preference I/O runs on workers. Saves the open page and permission request history.
- * Web links go to a browser or a separate Cast display. The app picker saves only the pending
- * TV ID. Disabled apps or a changed remote invalidate sharing. Unavailable dimming leaves Android in control.
+ * Web links go to a browser or a separate Cast display. The app picker restores the pending
+ * TV ID and consent step. Disabled apps or a changed remote invalidate sharing.
+ * Unavailable dimming leaves Android in control.
  * Feedback is handed to an email app or clipboard only from an explicit preview action.
  */
 package app.lumoremote
@@ -73,11 +74,12 @@ class MainActivity : ComponentActivity() {
     private val picture by lazy { ViewModelProvider(this)[PictureScreenModel::class.java] }
     private var casting by mutableStateOf<TvPageRequest?>(null)
     private var remoteTop by mutableStateOf<Float?>(null)
-    private val picker = AppCastPicker(this) { target ->
-        appCastAvailable(Build.VERSION.SDK_INT) && casting == null && localAccess() &&
-            shell.roster?.current.allowsAppCast(target)
-    }
     private val platformWorker = Executors.newSingleThreadExecutor()
+    private val picker = AppCastPicker(this, platformWorker, { shell.roster != null }) { target ->
+        shell.roster?.current?.takeIf {
+            appCastAvailable(Build.VERSION.SDK_INT) && casting == null && localAccess() && it.allowsAppCast(target)
+        }
+    }
     private var route by mutableStateOf("remote")
     private var inForeground by mutableStateOf(false)
     private var ready by mutableStateOf(false)
@@ -116,7 +118,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         route = savedInstanceState?.getString("route") ?: "remote"
-        picker.target = savedInstanceState?.getString("appCastTarget")
+        picker.restore(savedInstanceState)
         resumeSetup = savedInstanceState?.getString("setupStep")
         interruptedSetup = savedInstanceState?.getBoolean("interruptedSetup") == true
         if (savedInstanceState?.containsKey("leftAt") == true)
@@ -148,6 +150,7 @@ class MainActivity : ComponentActivity() {
                         .imePadding()
                 ) {
                     AppCastPanel()
+                    picker.SoundNotice()
                     CompositionLocalProvider(
                         LocalFeedback provides ::openFeedback,
                         LocalControlsFlipped provides (shell.roster?.placement?.flipped == true),
@@ -182,7 +185,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("route", route)
-        outState.putString("appCastTarget", picker.target)
+        picker.save(outState)
         // Android saves the state after onStop, so this is the time the user left.
         opening.left?.let { outState.putLong("leftAt", it) }
         outState.putBoolean("leftLocked", opening.locked)
@@ -204,6 +207,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        picker.resume()
         if (lanAllowed) RemoteMonitor.attach(this)
     }
 
@@ -734,7 +738,7 @@ class MainActivity : ComponentActivity() {
                     shell,
                     tvNotice,
                     ::navigate,
-                )
+                ) { picker.SoundPreference() }
             else ->
                 DeviceRemoteScreen(roster, remote, pins, samsung, shell, ::navigate, web, website) { remoteTop = it }
         }

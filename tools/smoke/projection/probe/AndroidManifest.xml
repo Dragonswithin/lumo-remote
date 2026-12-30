@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied only into a disposable debug build for the offline Android 17 emulator. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="app.lumoremote.fixture.RECEIVE" />
+    <queries><package android:name="app.lumoremote.sink" /></queries>
+    <application>
+        <activity android:name="app.lumoremote.fixture.probe.MainActivity" android:label="Tone probe"
+            android:permission="android.permission.DUMP" android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" android:launchMode="singleTask" />
+    </application>
+</manifest>

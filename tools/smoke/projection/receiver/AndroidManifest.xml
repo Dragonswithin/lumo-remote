@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the other disposable debug APK can start this emulator-local receiver. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="app.lumoremote.fixture.RECEIVE" android:protectionLevel="signature" />
+    <application>
+        <provider android:name="app.lumoremote.fixture.probe.Receiver"
+            android:authorities="app.lumoremote.sink.receiver" android:exported="true"
+            android:permission="app.lumoremote.fixture.RECEIVE" />
+    </application>
+</manifest>

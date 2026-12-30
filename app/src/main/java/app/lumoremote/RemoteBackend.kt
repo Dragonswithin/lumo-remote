@@ -1,6 +1,7 @@
 /**
  * Supplies device domains to native ViewModels and the monitor on workers. Rechecks the selected TV
  * and reports the active input and app for launches, Home, seeking and player commands.
+ * A page or a user-approved app share can negotiate sound with the verified Cast receiver.
  * Lumo Hub supplies its own foreground label independently of the SmartCast catalog. DeviceStore
  * persists state. Groups use the exact approved membership. PowerLinks switches the devices linked to
  * a Power button and turns on those chosen for when Lumo opens. Selecting a source leaves per-port
@@ -365,16 +366,17 @@ internal class RemoteBackend(context: Context) {
         id: String,
         active: () -> Boolean,
         ready: (TvPage, CastMedia) -> Unit,
-    ) = castToTv(target, id, active) { page, media -> ready(checkNotNull(page), media) }
+    ) = castToTv(target, id, active, withSound = true) { page, media -> ready(checkNotNull(page), media) }
 
-    fun castApp(target: String, active: () -> Boolean, ready: (CastMedia) -> Unit) =
-        castToTv(target, null, active) { _, media -> ready(media) }
+    fun castApp(target: String, active: () -> Boolean, withSound: Boolean, ready: (CastMedia) -> Unit) =
+        castToTv(target, null, active, withSound) { _, media -> ready(media) }
 
-    /** Both kinds of Cast use the same paired receiver. Only a saved page can also send audio. */
+    /** Both kinds of Cast use the same paired receiver. */
     private fun castToTv(
         target: String,
         pageId: String?,
         active: () -> Boolean,
+        withSound: Boolean,
         ready: (TvPage?, CastMedia) -> Unit,
     ) {
         requireInput(target.isNotBlank() && target != "all") { Guidance(R.string.issue_remote_changed) }
@@ -398,7 +400,7 @@ internal class RemoteBackend(context: Context) {
                         choice.current()
                 ) { Guidance(R.string.issue_remote_changed) }
             },
-            withSound = page != null,
+            withSound = withSound,
         ) { media -> ready(page, media) }
     }
 

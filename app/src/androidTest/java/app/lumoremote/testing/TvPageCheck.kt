@@ -8,6 +8,7 @@ package app.lumoremote.testing
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -76,6 +77,11 @@ class TvPageCheck : Instrumentation() {
                 try {
                     val audio = checkNotNull(activity.getSystemService(AudioManager::class.java))
                     val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    fun checkNoRecordingGrant() {
+                        val granted = activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                        check(granted == PackageManager.PERMISSION_DENIED) { "Website test requires no audio grant" }
+                    }
+                    checkNoRecordingGrant()
                     require(selected == null || selected == "steps" || selected == "stalls") { "Unknown Cast check" }
                     if (selected == null) {
                         exercise(activity, sink, launch)
@@ -92,6 +98,7 @@ class TvPageCheck : Instrumentation() {
                         result.putString("stalls", CastStallCheck(activity) { operation -> ui(operation) }.run())
                     }
                     check(volume == audio.getStreamVolume(AudioManager.STREAM_MUSIC)) { "Handset volume changed" }
+                    checkNoRecordingGrant()
                 } finally {
                     ui {
                         if (::tv.isInitialized) tv.dismiss()

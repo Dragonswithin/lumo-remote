@@ -3,6 +3,8 @@
  * verifies the offered video form and both RTP clocks, and decrypts the tracks while workers run the sender.
  * A test can delay confirmations, drop video feedback or deliver a late reply after Stop. Two rehearsal
  * workers handle control and media, including broadcast replies and a rejected first offer.
+ * Projection runs in a separate test process. It checks the requested tracks and UDP silence
+ * after confirmed Stop or a sender disconnect between control messages once video has arrived.
  * The plain path rehearsal leaves media to the isolated UDP fixture. The port check repeats just
  * the control exchange on one authenticated connection, advertising two different ports. Keys and
  * sockets last only for the test. Missing status after Stop, timeouts and bad frames fail it.
@@ -20,6 +22,8 @@ import android.view.Display
 import app.lumoremote.*
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -60,6 +64,75 @@ internal class CastReceiverCheck(
     private val running = AtomicBoolean(true)
     private val executor = Executors.newFixedThreadPool(2)
     private var withheld: DatagramPacket? = null
+
+    private class Projection(val withSound: Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + 45_000L
+        @Volatile var picture = false
+    }
+
+    /** Blocks on the receiver worker. False means the sender disconnected without Stop. */
+    fun project(
+        withSound: Boolean,
+        onListening: (ByteArray) -> Unit,
+        consume: (ByteArray, Boolean, Long) -> Unit,
+    ): Boolean {
+        check(Build.HARDWARE in setOf("ranchu", "goldfish"))
+        check(!withSound || audio != null)
+        try {
+            return server().use { listener ->
+                listener.soTimeout = 45_000
+                listener.bind(InetSocketAddress(address, CAST_PORT))
+                onListening(identity.root.encoded)
+                listener.accept().use { peer ->
+                    check(peer.inetAddress == address)
+                    peer.soTimeout = 7000
+                    val projection = Projection(withSound)
+                    exchange(peer, { bytes, key, pts ->
+                        consume(bytes, key, pts)
+                        projection.picture = true
+                        false
+                    }, projection = projection)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    // Peek only at the start of a message. A partial Stop or truncated frame must fail.
+    private fun disconnected(input: DataInputStream): Boolean {
+        input.mark(1)
+        try {
+            if (input.read() == -1) return true
+        } catch (_: EOFException) {
+            return true
+        } catch (error: IOException) {
+            val reset = generateSequence<Throwable>(error) { it.cause }.any {
+                it.message.orEmpty().contains("connection reset", ignoreCase = true) ||
+                    it.message.orEmpty().contains("ECONNRESET")
+            }
+            if (!reset) throw error
+            return true
+        }
+        input.reset()
+        return false
+    }
+
+    private fun quiet(socket: DatagramSocket) {
+        val packet = DatagramPacket(ByteArray(1500), 1500)
+        val drain = SystemClock.elapsedRealtime() + 150L
+        while (true) {
+            socket.soTimeout = (drain + 750L - SystemClock.elapsedRealtime()).coerceAtLeast(1L).toInt()
+            try {
+                socket.receive(packet)
+            } catch (_: SocketTimeoutException) {
+                return
+            }
+            check(packet.address == address && SystemClock.elapsedRealtime() < drain) {
+                "UDP media continued after the projection ended"
+            }
+        }
+    }
 
     /** Use the same challenge and offer checks as the decoder tests, with a caller-owned sender. */
     fun rehearse(
@@ -225,15 +298,19 @@ internal class CastReceiverCheck(
         return context.serverSocketFactory.createServerSocket()
     }
 
-    private class Offer(command: JSONObject, form: CastVideo) {
+    private class Offer(command: JSONObject, form: CastVideo, withSound: Boolean) {
         val sequence = command.getInt("seqNum")
         private val streams = command.getJSONObject("offer").rows("supportedStreams")
         val video = streams.single { it.string("type") == "video_source" }
-        val sound = streams.single { it.string("type") == "audio_source" }
+        val sound = streams.singleOrNull { it.string("type") == "audio_source" }
 
         init {
-            check(sound.string("codecName") == "opus" && sound.getInt("channels") == 2)
-            check(sound.string("timeBase") == "1/48000" && sound.getInt("rtpPayloadType") == 96)
+            check(streams.size == if (withSound) 2 else 1)
+            check((sound != null) == withSound) { "Cast audio offer did not match consent" }
+            if (sound != null) {
+                check(sound.string("codecName") == "opus" && sound.getInt("channels") == 2)
+                check(sound.string("timeBase") == "1/48000" && sound.getInt("rtpPayloadType") == 96)
+            }
             val sizes = video.getJSONArray("resolutions")
             val expected = listOf(form, CastVideo.HD).distinct()
             check(sizes.length() == expected.size && expected.indices.all { index ->
@@ -252,8 +329,9 @@ internal class CastReceiverCheck(
         consume: (ByteArray, Boolean, Long) -> Boolean,
         rehearsal: Rehearsal? = null,
         again: Boolean = false,
-    ) {
-        val input = DataInputStream(peer.inputStream)
+        projection: Projection? = null,
+    ): Boolean {
+        val input = DataInputStream(if (projection == null) peer.inputStream else peer.inputStream.buffered())
         val output = DataOutputStream(peer.outputStream)
         if (!again) identity.reply(CastMessage.read(input)).write(output)
         val first = CastMessage.read(input)
@@ -291,7 +369,8 @@ internal class CastReceiverCheck(
         apps.put(json("appId" to CAST_MIRROR, "sessionId" to "fixture", "transportId" to "fixture"))
         status(launch)
         expect("CONNECT")
-        val firstOffer = Offer(expect("OFFER"), form)
+        val withSound = projection?.withSound ?: true
+        val firstOffer = Offer(expect("OFFER"), form, withSound)
         val offer = if (rehearsal?.fallback == true) {
             reply(
                 "webrtc",
@@ -299,16 +378,25 @@ internal class CastReceiverCheck(
                 "fixture",
             )
             // No new LAUNCH or CONNECT. The next offer must use the same sender and transport.
-            Offer(expect("OFFER"), CastVideo.HD).also { check(it.sequence != firstOffer.sequence) }
+            Offer(expect("OFFER"), CastVideo.HD, withSound).also { check(it.sequence != firstOffer.sequence) }
         } else firstOffer
         val video = offer.video
         val sound = offer.sound
 
-        fun confirmStop() {
+        fun confirmStop(): Boolean {
             var stopped = false
             var reconnected = false
             repeat(48) {
                 if (rehearsal != null) peer.soTimeout = minOf(7000L, rehearsal.remaining()).toInt()
+                if (projection != null) {
+                    val remaining = projection.deadline - SystemClock.elapsedRealtime()
+                    check(remaining > 0) { "Projection exceeded 45 seconds" }
+                    peer.soTimeout = minOf(7000L, remaining).toInt()
+                    if (!stopped && disconnected(input)) {
+                        check(projection.picture) { "Sender disconnected before providing video" }
+                        return false
+                    }
+                }
                 val event = CastMessage.read(input)
                 check(event.source == sender && event.destination == PLATFORM_RECEIVER)
                 val command = body(event)
@@ -333,7 +421,7 @@ internal class CastReceiverCheck(
                             "Expected a fresh request after Stop"
                         }
                         status(command)
-                        return
+                        return true
                     }
                 }
             }
@@ -341,9 +429,9 @@ internal class CastReceiverCheck(
         }
         val receivers = JSONArray().put(517)
         val indexes = JSONArray().put(video.getInt("index"))
-        if (audio != null || rehearsal?.plain == true) {
+        if (withSound && (audio != null || rehearsal?.plain == true)) {
             receivers.put(518)
-            indexes.put(sound.getInt("index"))
+            indexes.put(checkNotNull(sound).getInt("index"))
         }
         fun accept(port: Int) {
             val answer = json(
@@ -358,25 +446,25 @@ internal class CastReceiverCheck(
             )
         }
         if (rehearsal?.plain == true) {
-            check(!video.has("receiverRtcpEventLog") && !sound.has("receiverRtcpEventLog"))
+            check(!video.has("receiverRtcpEventLog") && !checkNotNull(sound).has("receiverRtcpEventLog"))
             check(video.string("profile") == "baseline" && video.string("level") == "3.1")
             accept(if (again) 62001 else PATH_PORT)
-            confirmStop()
-            return
+            return confirmStop()
         }
         DatagramSocket(0, address).use { socket ->
             socket.soTimeout = 250
             accept(socket.localPort)
-            if (rehearsal != null) {
+            if (rehearsal != null || projection != null) {
                 // Stop must be answered even when media has stopped arriving and the sender is still waiting.
-                val media = executor.submit { receive(socket, video, sound, consume, rehearsal) {} }
-                try {
+                val media = executor.submit { receive(socket, video, sound, consume, rehearsal, projection) {} }
+                val confirmed = try {
                     confirmStop()
                 } finally {
                     running.set(false)
-                    media.get(rehearsal.remaining(), TimeUnit.MILLISECONDS)
+                    media.get(rehearsal?.remaining() ?: 1500L, TimeUnit.MILLISECONDS)
                 }
-                return
+                if (projection != null) quiet(socket)
+                return confirmed
             }
             expect("PING")
             reply("tp.heartbeat", json("type" to "PONG"))
@@ -389,7 +477,7 @@ internal class CastReceiverCheck(
                 }
             }
             running.set(false)
-            confirmStop()
+            check(confirmStop())
             onStop?.invoke {
                 val late = checkNotNull(withheld) { "No withheld video feedback" }
                 check(!dropVideoFeedback()) { "Feedback is still disabled" }
@@ -402,23 +490,25 @@ internal class CastReceiverCheck(
                     // The old media socket stayed quiet for three sender report periods.
                 }
             }
+            return true
         }
     }
 
     private fun receive(
         socket: DatagramSocket,
         stream: JSONObject,
-        sound: JSONObject,
+        sound: JSONObject?,
         consume: (ByteArray, Boolean, Long) -> Boolean,
         rehearsal: Rehearsal? = null,
+        projection: Projection? = null,
         heartbeat: () -> Unit,
     ) {
         val picture = Track(stream, 517, dropVideoFeedback)
-        val music = audio?.let { Track(sound, 518) }
+        val music = if (audio != null && sound != null) Track(sound, 518) else null
         val bytes = ByteArray(1500)
-        val end = rehearsal?.deadline ?: (SystemClock.elapsedRealtime() + 24000)
+        val end = rehearsal?.deadline ?: projection?.deadline ?: (SystemClock.elapsedRealtime() + 24000)
         var lastData = SystemClock.elapsedRealtime()
-        repeat(if (rehearsal != null) 100_000 else 10_000) {
+        repeat(if (rehearsal != null || projection != null) 100_000 else 10_000) {
             if (!running.get()) return
             check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for the page to change" }
             val packet = DatagramPacket(bytes, bytes.size)

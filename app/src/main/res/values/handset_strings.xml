@@ -49,7 +49,7 @@
     <string name="guide_settings">Tap the gear at the top of the remote to add devices or change app settings.</string>
     <string name="stop_tv_back">Stop (sends Back on TV)</string>
     <string name="guide_cast_shortcut">Keep Lumo open while casting a page. Use Tab or Shift+Tab to move between controls and OK to select.</string>
-    <string name="guide_cast_app">With Cast an app, you pick an app in Android each time. Sound stays on your phone. Stop from Android’s sharing indicator or in Lumo.</string>
+    <string name="guide_cast_app">With Cast an app, you choose one app’s picture. If you allow sound, other apps’ music, video and games can also be heard on the TV. Your phone keeps playing too. Stop from Android’s sharing indicator or in Lumo.</string>
     <string name="guide_screen">Tap the screen icon to listen with the picture off. A red check means the TV accepted the request. Tap the screen icon again to bring the picture back. Amber means the TV didn’t confirm the change.</string>
     <string name="guide_sleep">Tap the moon to choose when the TV turns off.</string>
     <string name="input_unconfirmed">The device did not confirm the selected input.</string>

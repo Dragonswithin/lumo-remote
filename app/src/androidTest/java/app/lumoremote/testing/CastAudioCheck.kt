@@ -2,7 +2,7 @@
  * Supplies offline Web Audio and HTML media tones. On the emulator's instrumentation thread an
  * independent Opus decoder associates each decoded block with its original packet time and checks
  * silence for embedded, restricted and muted players. A quieter cue can use a lower crossing threshold.
- * Codec waits are bounded. No device access, recording or storage.
+ * The projection probe can inspect decoded PCM. Codec waits are bounded. No device access or storage.
  */
 package app.lumoremote.testing
 
@@ -18,6 +18,7 @@ import kotlin.math.sin
 internal class CastAudioCheck(
     private val threshold: Int = 1000,
     private val burst: ((Long) -> Unit)? = null,
+    private val samples: ((ByteBuffer) -> Unit)? = null,
     private val heard: (frequency: Int, ptsUs: Long) -> Unit = { _, _ -> },
 ) : AutoCloseable {
     private val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
@@ -67,7 +68,7 @@ internal class CastAudioCheck(
                 check(pcm.remaining() == 3840) { "Unexpected Opus output duration" }
                 val pts = timestamps.removeFirst()
                 maxClockDifferenceUs = maxOf(maxClockDifferenceUs, abs(pts - info.presentationTimeUs))
-                listen(pcm, pts)
+                if (samples != null) samples.invoke(pcm) else listen(pcm, pts)
             } finally {
                 decoder.releaseOutputBuffer(index, false)
             }

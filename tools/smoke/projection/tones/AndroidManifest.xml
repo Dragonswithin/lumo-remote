@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.lumoremote.fixture.tone">
+    <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37" />
+    <!-- Keep the selected app playing while the picker or the other fixture is on screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <application android:label="Tone" android:allowBackup="false" android:allowAudioPlaybackCapture="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".MainActivity" android:label="Tone" android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service android:name=".ToneService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+    </application>
+</manifest>

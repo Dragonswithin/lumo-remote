@@ -2,7 +2,7 @@
  * Sends a private web display or approved app projection over Cast RTP. A media worker owns the
  * connected, nonblocking UDP socket and drives the encoder and RTCP loop together. [CastFlow] turns the
  * receiver's feedback into the bit rate and picture rate that the encoder follows.
- * No persisted frames or listener.
+ * Both page and projection audio require an accepted sound track. No persisted frames or listener.
  * Distinguishes no initial confirmation from a later loss. Either timeout, a stopped display
  * or an encoder failure closes the session.
  */
@@ -45,7 +45,6 @@ internal class CastMedia(
         send(CastEncoder(flow, context, screen, encoderName), active, receiving)
 
     fun project(projection: MediaProjection, active: () -> Boolean, receiving: () -> Unit) {
-        check(audio == null)
         send(CastEncoder(flow, projection, encoderName), active, receiving)
     }
 

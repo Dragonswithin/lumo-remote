@@ -1,7 +1,8 @@
 /**
  * Owns a single user-approved Android media projection while the chosen app is in front.
- * Service callbacks and notifications run on main. Receiver validation, control and video run on
- * dedicated workers. Stop, revocation or failure releases the projection and invalidates all work.
+ * Service callbacks and notifications run on main. Receiver validation, control, video, optional
+ * playback capture and Opus encoding run on dedicated workers. Sound starts after video confirmation.
+ * An audio failure leaves the picture running. Stop or revocation invalidates all work.
  * Nothing is recorded or persisted. A killed service cannot restart with a previous grant.
  * Only [AppCastPicker] starts it, on Android 17 or newer. An earlier version stops it at once.
  */
@@ -82,7 +83,7 @@ class AppCastService : Service() {
         RemoteWorker.CAST_CONTROL.executor.execute {
             if (!active()) return@execute
             try {
-                RemoteBackend.get(app).castApp(request.target, active) { media ->
+                RemoteBackend.get(app).castApp(request.target, active, request.withSound) { media ->
                     RemoteWorker.CAST_MEDIA.executor.execute { project(request, approved, media) }
                 }
                 if (active()) main.post { end(request, Guidance(R.string.cast_lost)) }
@@ -97,6 +98,7 @@ class AppCastService : Service() {
         try {
             media.project(approved, { request.active }) {
                 main.post { connected(request) }
+                if (request.withSound && request.active) shareSound(request, approved, media.audio)
             }
         } catch (error: Exception) {
             val reason = (error as? GuidedFailure)?.reason ?: Guidance(R.string.cast_encode_failed)
@@ -104,9 +106,37 @@ class AppCastService : Service() {
         }
     }
 
+    private fun shareSound(request: AppCastSession, approved: MediaProjection, audio: CastAudio?) {
+        fun status(available: Boolean) {
+            main.post {
+                if (!state.sound(request, available)) return@post
+                updateNotification(request)
+                if (!available) Toast.makeText(this, request.detail, Toast.LENGTH_LONG).show()
+            }
+        }
+        if (audio == null) return status(false)
+        val source = audio.begin()
+        val active = { request.active && source.active() }
+        source.encode { status(false) }
+        RemoteWorker.CAST_SOUNDTRACK.executor.execute {
+            try {
+                if (!active()) return@execute
+                AppCastAudio(applicationContext, approved).capture(active, { status(true) }, source::submit)
+            } catch (_: Exception) {
+                if (source.close()) status(false)
+            } finally {
+                source.close()
+            }
+        }
+    }
+
     private fun connected(request: AppCastSession) {
         if (!request.active) return
         state.connected(request)
+        updateNotification(request)
+    }
+
+    private fun updateNotification(request: AppCastSession) {
         if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(request))
         }
@@ -121,11 +151,10 @@ class AppCastService : Service() {
             Intent(this, AppCastService::class.java).setAction(STOP).putExtra(TICKET, request.ticket),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val detail = if (request.receiving) R.string.cast_app_active else R.string.cast_app_connecting
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_monitor)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(detail))
+            .setContentText(getString(request.detail))
             .setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(true)
@@ -168,8 +197,8 @@ class AppCastService : Service() {
         private const val TICKET = "ticket"
         internal val state = AppCastState()
 
-        internal fun start(context: Context, target: String, grant: Intent) {
-            val request = state.begin(target) ?: return
+        internal fun start(context: Context, target: String, grant: Intent, withSound: Boolean) {
+            val request = state.begin(target, withSound) ?: return
             try {
                 val intent = Intent(context, AppCastService::class.java)
                     .putExtra(TICKET, request.ticket)
