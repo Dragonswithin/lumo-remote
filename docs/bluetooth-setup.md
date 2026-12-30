@@ -104,8 +104,8 @@ new key on the same link. That claims the key. Until then an earlier key of the 
 
 **A key nobody has.** If the phone dies after the TV has saved, its key is never used. Paired Devices lists such a
 phone as “Not finished” until its first normal request. After 24 hours of running time without one, the TV removes
-the new key. An earlier key of that phone stays. **Control Without Wi-Fi** stays on, because the TV had finished the
-setup. The owner sees the switch and can turn it off.
+the new key. An earlier key of that phone stays. **Control Without Wi-Fi** stays on in this case. The owner sees
+the switch and can turn it off.
 
 **A TV without a network address.** The phone saves it with the host `0.0.0.0`, which every earlier app version can
 read. When the phone finds the same certificate and serial number on the home network, it saves the real address.
