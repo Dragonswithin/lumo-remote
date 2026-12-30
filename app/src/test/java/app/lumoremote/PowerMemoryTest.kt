@@ -86,6 +86,13 @@ class PowerMemoryTest {
     }
 
     @Test
+    fun aSoundbarHasNoKeyToRefuse() {
+        val bar = PairedDevice("bar", "soundbar", "", Endpoint("first", 9000, "test"))
+        powerFailure = RemoteException("", "REQUIRES_PAIRING")
+        repeat(2) { assertEquals(PowerReading(DevicePower.UNKNOWN), power.read(bar)) }
+    }
+
+    @Test
     fun ordinaryPowerOffSavesBothFlagsAndSendsExactlyOneKey() {
         store.saveScreenOff(tv.id, "hdmi1")
         val memorySaved = power.request(tv, DevicePower.OFF, { TvInput("hdmi1", "HDMI-1", "", true, true) })

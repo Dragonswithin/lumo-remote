@@ -3,7 +3,8 @@
  * the saved key in a row confirm it, because a TV may give one wrong answer. Over Bluetooth the
  * second can be [BluetoothPause] repeating the first, but only a Lumo TV has that link. An
  * unreachable or busy TV refuses nothing. It ends an unconfirmed series and leaves a confirmed one,
- * and any power state ends both. In memory, main thread only. Compose observes [confirmed].
+ * and any power state ends both. A soundbar is saved without a key, so [PowerCommands] never reports
+ * a refusal for one. In memory, main thread only. Compose observes [confirmed].
  */
 package app.lumoremote
 
