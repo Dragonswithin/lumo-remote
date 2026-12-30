@@ -1,7 +1,8 @@
 /**
  * Runs an offline page and an emulator-local Cast session on a private virtual display. The
  * emulator supplies an empty app install with local network access. UI calls run on main and
- * bounded waits on the test thread. No pairing, external accounts or saved test data.
+ * bounded waits on the test thread. The steps and stalls options run the rate transition or
+ * feedback outages alone. No pairing, external accounts or saved test data.
  */
 package app.lumoremote.testing
 
@@ -35,6 +36,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class TvPageCheck : Instrumentation() {
+    private var selected: String? = null
     private lateinit var tv: TvPageDisplay
     private lateinit var browser: WebView
     private var output: VirtualDisplay? = null
@@ -59,6 +61,7 @@ class TvPageCheck : Instrumentation() {
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        selected = arguments?.getString("check")
         start()
     }
 
@@ -73,13 +76,22 @@ class TvPageCheck : Instrumentation() {
                 try {
                     val audio = checkNotNull(activity.getSystemService(AudioManager::class.java))
                     val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-                    exercise(activity, sink, launch)
-                    fun receiver(withAudio: Boolean, blockWorklets: Boolean = false) =
-                        CastVideoCheck(activity, blockWorklets) { operation -> ui(operation) }.run(withAudio)
-                    result.putString("audio", receiver(true))
-                    result.putString("restrictedScripts", receiver(true, blockWorklets = true))
-                    result.putString("fallback", receiver(false))
-                    check(volume == audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+                    require(selected == null || selected == "steps" || selected == "stalls") { "Unknown Cast check" }
+                    if (selected == null) {
+                        exercise(activity, sink, launch)
+                        fun receiver(withAudio: Boolean, blockWorklets: Boolean = false) =
+                            CastVideoCheck(activity, blockWorklets) { operation -> ui(operation) }.run(withAudio)
+                        result.putString("audio", receiver(true))
+                        result.putString("restrictedScripts", receiver(true, blockWorklets = true))
+                        result.putString("fallback", receiver(false))
+                    }
+                    if (selected == null || selected == "steps") {
+                        result.putString("steps", CastStepCheck(activity) { operation -> ui(operation) }.run())
+                    }
+                    if (selected == null || selected == "stalls") {
+                        result.putString("stalls", CastStallCheck(activity) { operation -> ui(operation) }.run())
+                    }
+                    check(volume == audio.getStreamVolume(AudioManager.STREAM_MUSIC)) { "Handset volume changed" }
                 } finally {
                     ui {
                         if (::tv.isInitialized) tv.dismiss()

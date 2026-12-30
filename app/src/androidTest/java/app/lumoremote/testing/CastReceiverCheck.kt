@@ -1,7 +1,9 @@
 /**
  * Runs a synthetic Cast receiver on an isolated Android emulator. The instrumentation worker
- * verifies control messages and decrypts both RTP tracks while workers run the production sender.
- * Keys and sockets last only for the test. Timeouts, mismatched sessions and bad frames fail it.
+ * verifies the offered video form and both RTP clocks, and decrypts the tracks while workers run the sender.
+ * A test can delay confirmations, drop video feedback or deliver a late reply after Stop. Keys and
+ * sockets last only for the test.
+ * Timeouts, mismatched sessions and bad frames fail it.
  */
 package app.lumoremote.testing
 
@@ -22,9 +24,11 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.security.KeyStore
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -36,7 +40,14 @@ import javax.net.ssl.SSLContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class CastReceiverCheck(private val context: Context, private val audio: CastAudioCheck?) {
+internal class CastReceiverCheck(
+    private val context: Context,
+    private val audio: CastAudioCheck?,
+    private val form: CastVideo = CastVideo.HD,
+    private val dropVideoFeedback: () -> Boolean = { false },
+    private val onStop: ((deliverLateFeedback: () -> Unit) -> Unit)? = null,
+    private val holdBack: () -> Long = { 0 },
+) {
     private val identity = TestCastIdentity()
     private val id = "1234567890abcdef1234567890abcdef"
     private val connection = checkNotNull(context.getSystemService(ConnectivityManager::class.java))
@@ -45,6 +56,7 @@ internal class CastReceiverCheck(private val context: Context, private val audio
         .map { it.address }.filterIsInstance<Inet4Address>().first()
     private val running = AtomicBoolean(true)
     private val executor = Executors.newFixedThreadPool(2)
+    private var withheld: DatagramPacket? = null
 
     fun run(
         screen: (Display) -> Unit,
@@ -59,23 +71,40 @@ internal class CastReceiverCheck(private val context: Context, private val audio
                 discover(network)
                 val opened = AtomicBoolean()
                 val client = executor.submit {
-                    CastChannel(identity.trust(), network, address).run(running::get, { opened.set(true) }) { media ->
+                    val channel = CastChannel(identity.trust(), network, address, form)
+                    channel.run(running::get, { opened.set(true) }) { media ->
                         val worker = executor.submit {
-                            media.play(context, running::get, screen) { ready(media.audio) }
+                            try {
+                                media.play(context, running::get, screen) { ready(media.audio) }
+                            } catch (failure: Throwable) {
+                                running.set(false)
+                                throw failure
+                            }
                         }
                         video = worker
                     }
                 }
-                try {
+                val exchanged = runCatching {
                     server.accept().use { peer ->
                         check(peer.inetAddress == address)
                         peer.soTimeout = 7000
                         exchange(peer, consume)
                     }
-                } finally {
-                    running.set(false)
-                    client.get(8, TimeUnit.SECONDS)
-                    checkNotNull(video).get(8, TimeUnit.SECONDS)
+                }
+                running.set(false)
+                // Preserve the media error even if closing the session also interrupted a control read.
+                val control = runCatching { client.get(8, TimeUnit.SECONDS) }
+                val media = runCatching { checkNotNull(video).get(8, TimeUnit.SECONDS) }
+                val sender = media.exceptionOrNull()
+                val failures = listOfNotNull(
+                    (sender as? ExecutionException)?.cause ?: sender.takeIf { video != null },
+                    exchanged.exceptionOrNull(),
+                    control.exceptionOrNull(),
+                )
+                if (failures.isNotEmpty()) {
+                    val first = failures.first()
+                    failures.drop(1).forEach(first::addSuppressed)
+                    throw first
                 }
                 check(opened.get())
             }
@@ -165,6 +194,12 @@ internal class CastReceiverCheck(private val context: Context, private val audio
         val sound = streams.single { it.string("type") == "audio_source" }
         check(sound.string("codecName") == "opus" && sound.getInt("channels") == 2)
         check(sound.string("timeBase") == "1/48000" && sound.getInt("rtpPayloadType") == 96)
+        val size = video.rows("resolutions").single()
+        check(
+            video.string("codecName") == "h264" && video.string("timeBase") == "1/90000" &&
+                size.getInt("width") == form.width && size.getInt("height") == form.height &&
+                video.string("maxFrameRate") == form.fps.toString() && video.getInt("maxBitRate") == form.rate
+        ) { "Expected a ${form.width}x${form.height} H.264 offer at ${form.fps} fps, ${form.rate} bits/s" }
         val receivers = JSONArray().put(517)
         val indexes = JSONArray().put(video.getInt("index"))
         if (audio != null) {
@@ -172,7 +207,7 @@ internal class CastReceiverCheck(private val context: Context, private val audio
             indexes.put(sound.getInt("index"))
         }
         DatagramSocket(0, address).use { socket ->
-            socket.soTimeout = 5000
+            socket.soTimeout = 250
             val answer = json(
                 "udpPort" to socket.localPort,
                 "ssrcs" to receivers,
@@ -193,11 +228,25 @@ internal class CastReceiverCheck(private val context: Context, private val audio
                     heartbeat += 5000L
                 }
             }
+            running.set(false)
+            var command = body(CastMessage.read(input))
+            while (command.string("type") == "PING") command = body(CastMessage.read(input))
+            check(command.string("type") == "STOP" && command.string("sessionId") == "fixture") {
+                "Expected Stop for the test session"
+            }
+            onStop?.invoke {
+                val late = checkNotNull(withheld) { "No withheld video feedback" }
+                check(!dropVideoFeedback()) { "Feedback is still disabled" }
+                socket.send(late)
+                socket.soTimeout = 750
+                try {
+                    socket.receive(DatagramPacket(ByteArray(1500), 1500))
+                    error("Media arrived after Stop and a late video confirmation")
+                } catch (_: SocketTimeoutException) {
+                    // The old media socket stayed quiet for three sender report periods.
+                }
+            }
         }
-        running.set(false)
-        var command = body(CastMessage.read(input))
-        while (command.string("type") == "PING") command = body(CastMessage.read(input))
-        check(command.string("type") == "STOP" && command.string("sessionId") == "fixture")
     }
 
     private fun receive(
@@ -207,14 +256,22 @@ internal class CastReceiverCheck(private val context: Context, private val audio
         consume: (ByteArray, Boolean, Long) -> Boolean,
         heartbeat: () -> Unit,
     ) {
-        val picture = Track(stream, 517)
+        val picture = Track(stream, 517, dropVideoFeedback)
         val music = audio?.let { Track(sound, 518) }
         val bytes = ByteArray(1500)
         val end = SystemClock.elapsedRealtime() + 24000
+        var lastData = SystemClock.elapsedRealtime()
         repeat(10000) {
+            if (!running.get()) return
             check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for the page to change" }
             val packet = DatagramPacket(bytes, bytes.size)
-            socket.receive(packet)
+            try {
+                socket.receive(packet)
+            } catch (timeout: SocketTimeoutException) {
+                if (SystemClock.elapsedRealtime() - lastData >= 5000) throw timeout
+                return@repeat
+            }
+            lastData = SystemClock.elapsedRealtime()
             check(packet.address == address)
             heartbeat()
             val data = ByteBuffer.wrap(bytes, 0, packet.length)
@@ -236,30 +293,50 @@ internal class CastReceiverCheck(private val context: Context, private val audio
         error("No decodable Cast picture")
     }
 
-    private class Track(private val stream: JSONObject, private val receiver: Int) {
+    private inner class Track(
+        private val stream: JSONObject,
+        private val receiver: Int,
+        private val drop: () -> Boolean = { false },
+    ) {
         val streamId = stream.getInt("ssrc")
         private val key = SecretKeySpec(stream.string("aesKey").hexToByteArray(), "AES")
         private val cipher = Cipher.getInstance("AES/CTR/NoPadding")
         private val frame = ByteBuffer.allocate(1_048_576)
+        private val held = ArrayDeque<Pair<Long, Int>>()
         private var id = 0
+        private var confirmed = -1
+        private var lastTimestamp = -1
 
         fun acknowledge(socket: DatagramSocket, packet: DatagramPacket) {
-            if (id == 0) return
+            while (held.isNotEmpty() && held.first().first <= SystemClock.elapsedRealtime()) {
+                confirmed = held.removeFirst().second
+            }
+            // Even a sender that paused for missing feedback still sends periodic reports.
+            if (confirmed < 0) return
             val response = ByteBuffer.allocate(20).putInt(0x8fce0004.toInt()).putInt(receiver)
-                .putInt(streamId).putInt(0x43415354).put((id - 1).toByte()).put(0).putShort(250).array()
-            socket.send(DatagramPacket(response, response.size, packet.socketAddress))
+                .putInt(streamId).putInt(0x43415354).put(confirmed.toByte()).put(0).putShort(250).array()
+            val feedback = DatagramPacket(response, response.size, packet.socketAddress)
+            if (drop()) withheld = feedback else socket.send(feedback)
         }
 
         fun read(socket: DatagramSocket, packet: DatagramPacket, data: ByteBuffer): ByteArray? {
-            check(data.getInt(8) == streamId && (data[13].toInt() and 255) == id % 256)
+            check(data.getInt(8) == streamId && (data[13].toInt() and 255) == id % 256) {
+                "Missing or out-of-order ${stream.string("codecName")} packet at frame $id"
+            }
             frame.put(packet.data, 19, packet.length - 19)
             if (data[1].toInt() and 128 == 0) return null
+            // The sender starts both clocks near zero. Neither can wrap during this bounded test.
+            val timestamp = data.getInt(4)
+            check(timestamp > lastTimestamp) {
+                "${stream.string("codecName")} clock stalled or restarted at frame $id ($lastTimestamp to $timestamp)"
+            }
+            lastTimestamp = timestamp
             val iv = ByteBuffer.wrap(stream.string("aesIvMask").hexToByteArray())
             iv.putInt(8, iv.getInt(8) xor id)
             cipher.init(Cipher.DECRYPT_MODE, key, IvParameterSpec(iv.array()))
             val payload = cipher.doFinal(frame.array(), 0, frame.position())
             frame.clear()
-            id++
+            held.addLast(SystemClock.elapsedRealtime() + holdBack() to id++)
             acknowledge(socket, packet)
             return payload
         }

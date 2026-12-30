@@ -80,6 +80,13 @@ Protected players, embedded frames and cross-origin media without permission to 
 ## Verification and limits
 
 - Unit tests cover destination matching, authentication, control messages, track selection, feedback, retransmission, audio buffering, public video request boundaries, seeks, stale clocks and audio conversion.
+- On the Android 17 emulator, `TvPageCheck` also exercises a 1080p offer at 60 fps and the switch
+  to a 30 fps encoder on the same display. The local receiver checks the page layout, decodes
+  changing pictures and hears a 600 Hz tone across the switch. The offer tests the rate limit.
+  Actual frame rates depend on the hardware. Run this case alone with `-e check steps`.
+- The `-e check stalls` case withholds feedback for three seconds, then checks for a visible response
+  to a key press. A ten-second outage must produce a connection message and Stop near the seven-second
+  deadline. Late feedback must leave the old session closed. A fresh cast must show new pictures.
 - On Android 15, 16 and 17 emulators, [`TvPageCheck`](../app/src/androidTest/java/app/lumoremote/testing/TvPageCheck.kt) uses an isolated receiver to verify the TLS challenge, track negotiation, encrypted packets and H.264 and Opus decoding. It recognizes distinct Web Audio and HTML media tones, verifies silence for muted players, embedded frames and media without cross-origin permission, and repeats with restricted scripts and a video-only receiver. It checks WebView mute state and unchanged phone media volume. A still page stays connected past the feedback timeout and responds to the Right key. Test identities are confined to test source sets.
 - An additional Android 17 check streamed a locally generated 720p MP4 with a 1 kHz soundtrack. The receiver decoded the moving picture and its sound with both script policies.
 - An earlier loopback test verified H.264 and Opus interoperability with the Open Screen standalone receiver. The automatic page audio path was tested with the Android fixture.
