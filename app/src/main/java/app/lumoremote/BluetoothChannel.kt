@@ -1,6 +1,6 @@
 /**
  * One pinned SmartCast connection over a known LE channel. Workers serialize requests under
- * individual deadlines. An app list read yields to queued work until it owns the stream.
+ * individual deadlines. App lists and Player library calls yield to queued controls until on the stream.
  * Closing from another thread aborts even a blocked Bluetooth connect.
  * A transport failure is terminal. A parsed device refusal is returned to the caller as usual.
  * Touchpad priority changes wait in memory until the raw link connects. No discovery, bonding,
@@ -70,10 +70,11 @@ internal class BluetoothChannel(
 
     override fun exchange(method: String, path: String, body: JSONObject?, timeoutMs: Int): DeviceReply {
         val request = BluetoothHttp.request(peer, method, path, body)
-        return withStream(timeoutMs, method == "GET" && path == APP_LIST_PATH) { tls ->
+        val deferred = path.isLibraryPath() || (method == "GET" && path == APP_LIST_PATH)
+        return withStream(timeoutMs, deferred) { tls ->
             if (path == KEY_COMMAND) raw.get()?.key()
             tls.send(request)
-            val response = BluetoothHttp.response(tls)
+            val response = BluetoothHttp.response(tls, path)
             ensureOpen()
             if (response.close) close()
             DeviceReply(SmartCastClient.readReply(response.status, response.body.inputStream()), pin)
@@ -96,12 +97,12 @@ internal class BluetoothChannel(
         return PinnedStream(engine, link.input, link.output, link.transmitSize)
     }
 
-    /** Only ordinary callers take FIFO tickets. A list read needs both a free stream and an empty queue. */
-    private fun acquire(list: Boolean, deadline: Long) {
+    /** Only ordinary callers take FIFO tickets. Deferred requests need both a free stream and an empty queue. */
+    private fun acquire(deferred: Boolean, deadline: Long) {
         if (!queue.tryLock(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) throw ChannelBusy()
         try {
             ensureOpen()
-            val ticket = if (list) null else Any().also(ordinary::addLast)
+            val ticket = if (deferred) null else Any().also(ordinary::addLast)
             try {
                 while (occupied || ordinary.firstOrNull() !== ticket) {
                     val left = deadline - System.nanoTime()
@@ -111,7 +112,7 @@ internal class BluetoothChannel(
                 occupied = true
             } finally {
                 if (ticket != null) ordinary.remove(ticket)
-                // A cancelled head waiter may have been the last thing blocking a list read.
+                // A cancelled head waiter may have been the last thing blocking a deferred request.
                 if (!occupied) available.signalAll()
             }
         } finally {
@@ -119,11 +120,11 @@ internal class BluetoothChannel(
         }
     }
 
-    private fun <T> withStream(timeoutMs: Int, list: Boolean = false, operation: (PinnedStream) -> T): T {
+    private fun <T> withStream(timeoutMs: Int, deferred: Boolean = false, operation: (PinnedStream) -> T): T {
         require(timeoutMs > 0)
         val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMs.toLong())
         val start = System.nanoTime()
-        acquire(list, start + budget)
+        acquire(deferred, start + budget)
         try {
             ensureOpen()
             val left = budget - (System.nanoTime() - start)

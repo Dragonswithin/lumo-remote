@@ -43,6 +43,21 @@ class BluetoothHttpTest {
     }
 
     @Test
+    fun libraryForbidsArtworkAndChecksEachLengthBeforeReadingTheBody() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BluetoothHttp.request(tv, "PUT", LIBRARY_PATH, json("OP" to "ART"))
+        }
+        fun head(size: Int) = "HTTP/1.1 200 OK\r\nContent-Length: $size\r\n\r\n"
+        for (path in listOf(LIBRARY_PATH, "$LIBRARY_PATH?VISIT=${"a".repeat(32)}&SEQ=1")) {
+            val ok = (head(4096) + " ".repeat(4096)).byteInputStream()
+            assertEquals(4096, BluetoothHttp.response(ok, path).body.size)
+            assertThrows(ProtocolException::class.java) {
+                BluetoothHttp.response(head(4097).byteInputStream(), path)
+            }
+        }
+    }
+
+    @Test
     fun readsExactlyOneBodyAtATime() {
         val ok = "HTTP/1.1 200 OK\r\ncOntent-lEngth: 2\r\n\r\n{}"
         val denied = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: keep-alive, Close\r\n\r\n"

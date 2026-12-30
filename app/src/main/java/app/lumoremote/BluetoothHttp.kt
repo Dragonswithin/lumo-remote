@@ -23,6 +23,7 @@ internal object BluetoothHttp {
         require(path.startsWith('/') && !path.startsWith("//") && path.length <= HEAD)
         require(peer.auth != null && peer.auth.length <= HEAD)
         require(path.all { it in '!'..'~' && it != '#' && it != '\\' })
+        if (path.isLibraryPath()) require(body?.opt("OP") != "ART")
         val payload = if (body == null) byteArrayOf() else body.toString().toByteArray()
         require(payload.size <= BODY)
         val header = buildString {
@@ -38,7 +39,7 @@ internal object BluetoothHttp {
 
     data class Response(val status: Int, val body: ByteArray, val close: Boolean)
 
-    fun response(source: InputStream): Response {
+    fun response(source: InputStream, path: String = ""): Response {
         val lines = header(source).split("\r\n")
         val status = statusLine.matchEntire(lines.first())?.groupValues?.get(1)?.toInt() ?: invalid()
         var length: Int? = null
@@ -52,7 +53,8 @@ internal object BluetoothHttp {
                 "connection" -> if (value.split(',').any { it.trim().equals("close", true) }) close = true
                 "content-length" -> {
                     if (length != null || !value.all { it in '0'..'9' }) invalid()
-                    length = value.toIntOrNull()?.takeIf { it <= SmartCastClient.MAX_REPLY_BYTES } ?: invalid()
+                    val limit = path.libraryReplyLimit(bluetooth = true)
+                    length = value.toIntOrNull()?.takeIf { it <= limit } ?: invalid()
                 }
             }
         }

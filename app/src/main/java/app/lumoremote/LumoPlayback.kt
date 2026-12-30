@@ -96,7 +96,7 @@ internal class LumoPlayback private constructor(
     }
 
     companion object {
-        private val itemId = Regex("[0-9]{1,20}\\.[0-9]{1,20}\\.[0-9]{1,20}")
+        internal val itemId = Regex("[0-9]{1,20}\\.[0-9]{1,20}\\.[0-9]{1,20}")
 
         private fun JSONObject.seconds(key: String): Double? {
             val value = opt(key)

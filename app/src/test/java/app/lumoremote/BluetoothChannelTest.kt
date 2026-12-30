@@ -32,6 +32,16 @@ class BluetoothChannelTest {
 
     @Test
     fun aKeyOvertakesAWaitingAppListWithoutInterruptingTheCurrentExchange() {
+        checkPriority("GET", APP_LIST_PATH)
+    }
+
+    @Test
+    fun keysOvertakeLibraryCommandsAndPolls() {
+        checkPriority("PUT", LIBRARY_PATH)
+        checkPriority("GET", "$LIBRARY_PATH?VISIT=${"a".repeat(32)}&SEQ=1")
+    }
+
+    private fun checkPriority(deferredMethod: String, deferredPath: String) {
         val link = MemoryLink(512)
         val firstRequest = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -58,7 +68,12 @@ class BluetoothChannelTest {
             fun enqueue(method: String, path: String) = CountDownLatch(1).let { entered ->
                 val task = workers.submit<DeviceReply> {
                     joining.set(entered)
-                    channel.exchange(method, path, if (method == "PUT") json("key" to 1) else null, TIMEOUT)
+                    val body = when {
+                        method == "GET" -> null
+                        path == LIBRARY_PATH -> json("OP" to "LIST")
+                        else -> json("key" to 1)
+                    }
+                    channel.exchange(method, path, body, TIMEOUT)
                 }
                 assertTrue(entered.await(5, TimeUnit.SECONDS))
                 task
@@ -66,11 +81,11 @@ class BluetoothChannelTest {
             val first = enqueue("GET", "/state")
             assertTrue(firstRequest.await(5, TimeUnit.SECONDS))
             assertThrows(ChannelBusy::class.java) { channel.exchange("GET", APP_LIST_PATH, null, 10) }
-            val apps = enqueue("GET", APP_LIST_PATH)
+            val deferred = enqueue(deferredMethod, deferredPath)
             val key = enqueue("PUT", KEY_COMMAND)
             release.countDown()
-            for (request in listOf(first, key, apps, server)) request.get(5, TimeUnit.SECONDS)
-            assertEquals(listOf("GET /state", "PUT $KEY_COMMAND", "GET $APP_LIST_PATH"), received)
+            for (request in listOf(first, key, deferred, server)) request.get(5, TimeUnit.SECONDS)
+            assertEquals(listOf("GET /state", "PUT $KEY_COMMAND", "$deferredMethod $deferredPath"), received)
             assertFalse(channel.closed)
         } finally {
             release.countDown()

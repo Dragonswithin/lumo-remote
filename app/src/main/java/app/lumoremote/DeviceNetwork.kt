@@ -90,6 +90,11 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
 
     fun viaBluetooth(endpoint: Endpoint) = bluetooth?.route(endpoint)?.viaBluetooth == true
 
+    fun libraryTransport(art: Boolean): DeviceTransport =
+        libraryRequests(art, this, ::viaBluetooth) { peer, method, path, body ->
+            exchangeOn(route(peer), peer, method, path, body, libraryArt = true)
+        }
+
     fun bluetoothVolume(peer: Endpoint) = bluetooth?.route(peer)?.volume ?: BluetoothVolume.CHECKING
 
     fun volumeTransport(tv: Endpoint, expected: VolumeRoute) =
@@ -261,6 +266,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         body: JSONObject?,
         timeoutMs: Int = SmartCastClient.TIMEOUT_MS,
         attempt: LanAttempt? = null,
+        libraryArt: Boolean = false,
     ): DeviceReply {
         requireInput(device.auth == null || device.pin != null) { Guidance(R.string.issue_pair_tv) }
         // SmartCast requests never go to another maker's TV, whichever caller asked.
@@ -270,7 +276,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
         }
         // Pinned clients share a TLS socket factory. Connections and response bodies are per call.
         // A first-contact client is private to one request, including its observed certificate.
-        val reply = client.call(method, path, device.auth, body, timeoutMs, attempt)
+        val reply = client.call(method, path, device.auth, body, timeoutMs, attempt, libraryArt)
         return DeviceReply(
             reply,
             device.pin

@@ -60,6 +60,23 @@ class SmartCastProtocolTest {
     }
 
     @Test
+    fun libraryWritesHaveAFixedUtf8BoundAndNoRetryAfterLoss() {
+        val body = json("OP" to "PLAY", "padding" to "é")
+        val remaining = 4096 - body.toString().toByteArray().size
+        body.put("padding", "é" + "x".repeat(remaining))
+        val lost = Request(failWrite = true)
+        assertThrows(IOException::class.java) { SmartCastClient.writePayload(lost, LIBRARY_PATH, body) }
+        assertEquals(listOf(4096), lost.lengths)
+        body.put("padding", "é" + "x".repeat(remaining + 1))
+        val blocked = Request()
+        assertThrows(IllegalArgumentException::class.java) {
+            SmartCastClient.writePayload(blocked, LIBRARY_PATH, body)
+        }
+        assertFalse(blocked.doOutput)
+        assertTrue(blocked.lengths.isEmpty())
+    }
+
+    @Test
     fun pinMustBeFourAsciiDigits() {
         assertTrue(SmartCastProtocol.isValidPin("0429"))
         assertFalse(SmartCastProtocol.isValidPin("429"))

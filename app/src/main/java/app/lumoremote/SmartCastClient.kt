@@ -2,8 +2,8 @@
  * Sends bounded SmartCast HTTPS requests on the LAN network selected by DeviceNetwork.
  * SmartCastProtocol checks firmware results. [PinnedTls] checks the certificate pin in the TLS
  * handshake before credentials are sent. DeviceStore owns the saved pin.
- * Keys, pointer events, player commands and all routed writes stream once. A routed worker checks its right to
- * send after opening the pinned connection and before writing the body. Requests block on
+ * Keys, pointer events, Player commands, library operations and all routed writes stream once.
+ * A worker checks its right to send routed writes before writing the body. Requests block on
  * workers and propagate network, certificate and device errors. No credentials are persisted.
  */
 package app.lumoremote
@@ -52,6 +52,7 @@ class SmartCastClient(
         payload: JSONObject?,
         timeoutMs: Int,
         attempt: LanAttempt?,
+        libraryArt: Boolean = false,
     ): JSONObject {
         // Leave healthy sockets in the network's pool by consuming and closing each response.
         val url = URL("https", host, port, path)
@@ -73,7 +74,7 @@ class SmartCastClient(
         }
         val status = connection.responseCode
         val stream = if (status < 400) connection.inputStream else connection.errorStream
-        return readReply(status, stream)
+        return readReply(status, stream, path.libraryReplyLimit(bluetooth = false, art = libraryArt))
     }
 
     companion object {
@@ -94,20 +95,25 @@ class SmartCastClient(
             attempt: LanAttempt? = null,
         ) {
             val bytes = payload.toString().toByteArray()
+            if (path == LIBRARY_PATH) require(bytes.size <= LIBRARY_REQUEST_BYTES)
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             // A second PUT could press a key or advance a track again. Disable the HTTP stack's retry buffer
             // before opening the stream. A failure is final even if the device may have acted.
-            if (attempt != null || path == KEY_COMMAND || path == LUMO_PLAYER_PATH || path == POINTER_PATH)
+            if (
+                attempt != null || path == KEY_COMMAND || path == LUMO_PLAYER_PATH ||
+                path == POINTER_PATH || path == LIBRARY_PATH
+            ) {
                 connection.setFixedLengthStreamingMode(bytes.size)
+            }
             if (attempt != null) connect(connection, attempt)
             connection.outputStream.use { it.write(bytes) }
         }
 
-        internal fun readReply(status: Int, stream: InputStream?): JSONObject {
+        internal fun readReply(status: Int, stream: InputStream?, limit: Int = MAX_REPLY_BYTES): JSONObject {
             val body =
                 stream?.use {
-                    it.limited(MAX_REPLY_BYTES) {
+                    it.limited(limit) {
                         RemoteException("Device reply exceeded expected size.")
                     }
                 }
