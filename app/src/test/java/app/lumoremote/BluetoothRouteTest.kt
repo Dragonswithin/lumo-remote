@@ -58,8 +58,8 @@ class BluetoothRouteTest {
                 time += ControlTime.CONNECT
                 throw SocketTimeoutException()
             }
-            attempt.connected()
-            if (method == "PUT") duringKey("wifi") else reading(path, attempt)
+            attempt?.connected()
+            if (method == "PUT") duringKey("wifi") else if (attempt != null) reading(path, attempt)
             reply()
         },
         { problem },
@@ -84,6 +84,33 @@ class BluetoothRouteTest {
             "cD:45:67:89:AB:01", "C0:00:00:00:00:00", "FF:FF:FF:FF:FF:FF", "02:45:67:89:AB:01", "",
         )) assertNull(BluetoothOffer.read(first.item().put("ADDRESS", address)))
         assertFalse(first.toString().contains(first.address))
+    }
+
+    @Test
+    fun aSlowWifiWakeRetainsTheOriginalLanClientForReadsAndKeysWithoutAnAlternative() {
+        for (reason in listOf(null, BluetoothStatus.PERMISSION, BluetoothStatus.RADIO_OFF)) {
+            val route = BluetoothRoute(
+                if (reason == null) null else first,
+                { method, path, _, attempt ->
+                    // No attempt means the original SmartCastClient connection and read limits.
+                    assertNull(attempt)
+                    assertTrue(SmartCastClient.TIMEOUT_MS > 1500)
+                    if (reason == BluetoothStatus.RADIO_OFF) CountDownLatch(1).await(1500, TimeUnit.MILLISECONDS)
+                    time += 1500
+                    calls += "$method $path"
+                    reply()
+                },
+                { reason },
+                { error("No usable radio") },
+                { error("No permission change") },
+                { time },
+            )
+            route.exchange("GET", "/slow", null)
+            route.networkChanged()
+            route.key()
+            assertEquals(listOf("GET /slow", "PUT $KEY_COMMAND"), calls.takeLast(2))
+        }
+        assertEquals(9000L, time)
     }
 
     @Test
@@ -154,6 +181,28 @@ class BluetoothRouteTest {
         assertEquals(3, calls.size)
         assertEquals(first, links.single().remote)
         assertEquals(BluetoothStatus.CONNECTED, route.status)
+    }
+
+    @Test
+    fun partialBluetoothResponseCanRescueAReadOverWifiButNeverRepeatsAKey() {
+        val route = route()
+        wifi = false
+        route.refresh(false)
+        reachable = false
+        wifi = true
+        route.exchange("GET", "/state", null)
+        assertEquals("wifi GET /state", calls.last())
+        assertFalse(route.viaBluetooth)
+        wifi = false
+        reachable = true
+        route.networkChanged()
+        route.refresh(false)
+        duringKey = {
+            wifi = true
+            throw java.io.EOFException()
+        }
+        assertThrows(java.io.EOFException::class.java) { route.key() }
+        assertEquals(listOf("bt PUT $KEY_COMMAND"), calls.filter { it.contains("PUT") })
     }
 
     @Test

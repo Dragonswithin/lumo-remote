@@ -23,7 +23,7 @@ internal enum class BluetoothStatus {
 
 internal class BluetoothRoute(
     saved: BluetoothAddress?,
-    private val lan: (String, String, JSONObject?, LanAttempt) -> DeviceReply,
+    private val lan: (String, String, JSONObject?, LanAttempt?) -> DeviceReply,
     private val blocked: () -> BluetoothStatus?,
     private val create: (BluetoothAddress) -> BluetoothConnection,
     private val remember: (BluetoothAddress?) -> Unit,
@@ -107,8 +107,12 @@ internal class BluetoothRoute(
         val ticket = generation.get()
         offer = null
         try {
-            val attempt = LanAttempt(ControlTime.CONNECT) { !stopped && active() }
-            val reply = attempt.run({ false }) { lan("GET", BLUETOOTH_PATH, null, attempt) }
+            val reply = if (!enabled || blocked() != null) {
+                lan("GET", BLUETOOTH_PATH, null, null)
+            } else {
+                val attempt = LanAttempt(ControlTime.CONNECT) { !stopped && active() }
+                attempt.run({ false }) { lan("GET", BLUETOOTH_PATH, null, attempt) }
+            }
             if (ticket != generation.get() || stopped) return
             val value = BluetoothOffer.read(reply.data.optJSONObject("ITEM"))
             offer = value
@@ -151,12 +155,18 @@ internal class BluetoothRoute(
 
     fun exchange(method: String, path: String, body: JSONObject?): DeviceReply {
         checkRunning()
+        if (!enabled) return lan(method, path, body, null)
+        blocked()?.let {
+            disconnect(it)
+            return lan(method, path, body, null)
+        }
         if (enabled && way == Way.NEW) synchronized(probe) {
             if (enabled && way == Way.NEW) inspect()
         }
         checkRunning()
-        if (!enabled) return lan(method, path, body, LanAttempt { !stopped && active() })
-        if (!viaBluetooth) {
+        if (!enabled || blocked() != null) return lan(method, path, body, null)
+        val startedOnRadio = viaBluetooth
+        if (!startedOnRadio) {
             val ticket = generation.get()
             val attempt = LanAttempt { !stopped && active() }
             try {
@@ -177,13 +187,20 @@ internal class BluetoothRoute(
                     checkRunning()
                     // The network changed while establishing the request. A newly confirmed LAN
                     // may take it once. If the probe also failed, use the saved radio channel.
-                    if (way == Way.WIFI) return lan(method, path, body, LanAttempt { !stopped && active() })
+                    if (way == Way.WIFI) return lan(method, path, body, null)
                 }
             }
         }
         return try {
             bluetooth(method, path, body)
         } catch (error: IOException) {
+            // A cut-off read can use a recovered LAN. A failed write or a read already
+            // handed over from Wi-Fi must never bounce back.
+            if (startedOnRadio && method == "GET" && error !is ChannelBusy && enabled) {
+                synchronized(probe) { if (enabled && way != Way.WIFI) inspect() }
+                checkRunning()
+                if (way == Way.WIFI) return lan(method, path, body, null)
+            }
             throw trustFailure ?: error
         }
     }
