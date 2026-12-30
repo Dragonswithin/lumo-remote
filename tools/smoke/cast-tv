@@ -4,6 +4,7 @@
 --plain selects one 15-second 720p30 + Opus offer with uninterrupted feedback.
 --port negotiates twice with a confirmed Stop after each launch and sends no media.
 --rehearse runs directed, broadcast and fallback checks on loopback in one boot.
+--rehearse-steps checks the website encoder change on a quiet host.
 --rehearse-load runs one loopback check with three competing CPU workers.
 --rehearse-sound verifies media and game capture with four isolated apps and the Android picker.
 
@@ -39,8 +40,9 @@ SERIAL = "emulator-5584"
 IMAGE = "system-images;android-37.0;google_apis_ps16k;x86_64"
 PORT_TEST = "--rehearse-port"
 SOUND_TEST = "--rehearse-sound"
+STEP_TEST = "--rehearse-steps"
 REHEARSALS = {"--rehearse": ("directed", "broadcast", "fallback"), "--rehearse-load": ("load",),
-              PORT_TEST: ("port",), SOUND_TEST: ()}
+              PORT_TEST: ("port",), SOUND_TEST: (), STEP_TEST: ()}
 CPU_WORK = """import math,time
 end=time.monotonic()+43
 while time.monotonic()<end: sum(math.sqrt(n) for n in range(6000))
@@ -430,6 +432,16 @@ def emulate(target):
                                        ("udpSent", "udpReceived", "udpAccepted", "icmpRefused")))
 
 
+def quiet_host():
+    threads = len(os.sched_getaffinity(0))
+    limit = threads * 7 / 8
+    load = os.getloadavg()[0]
+    if load <= limit:
+        return True
+    report(f"This check needs a quiet machine. One-minute load {load:.2f} exceeds {limit:g} for {threads} threads.")
+    return False
+
+
 def run_android(target):
     global SDK
     scratch = Path(os.environ["TMPDIR"])
@@ -458,6 +470,19 @@ def run_android(target):
         return 0 if passed and stopped and not cancelled() else 1
     if target in REHEARSALS:
         try:
+            if target in (STEP_TEST, "--rehearse") and not quiet_host():
+                return 1
+            if target == STEP_TEST:
+                check = PACKAGE + ".test/" + PACKAGE + ".testing.TvPageCheck"
+                result = adb("shell", "am", "instrument", "-w", "-e", "check", "steps", check, timeout=85)
+                for line in result.splitlines():
+                    if line.startswith("INSTRUMENTATION_RESULT: steps="):
+                        report(line.split("steps=", 1)[1])
+                if "INSTRUMENTATION_RESULT: result=PASS" in result and "INSTRUMENTATION_CODE: -1" in result:
+                    return 0
+                report("Encoder changed before delayed feedback" if "Encoder changed before delayed feedback" in result
+                       else "Website rate check failed.")
+                return 1
             if target == SOUND_TEST:
                 return runpy.run_path(str(ROOT / "tools/smoke/projection/check.py"))["check"](adb, report)
             return rehearse(target)
@@ -498,10 +523,12 @@ def main():
                 raise ValueError()
         except ValueError:
             report("Usage: tools/smoke/cast-tv [--plain | --port] <private IPv4> | [--plain] --rehearse-path"
-                   " | [--port] --rehearse | --rehearse-load | --rehearse-sound")
+                   " | [--port] --rehearse | --rehearse-steps | --rehearse-load | --rehearse-sound")
             return 2
         if option:
             target = option[2:] + ":" + target
+    if target in (STEP_TEST, "--rehearse") and not quiet_host():
+        return 1
     reader, writer = os.pipe()
 
     def close_pipe(*_):

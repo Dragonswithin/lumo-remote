@@ -195,7 +195,11 @@ Protected players, embedded frames and cross-origin media without permission to 
   changing pictures and checks for matching changes in tone between 600 Hz and 1 kHz. It reports
   decoded picture rates including repeated frames, the longest gap around the switch, key-to-decode
   times and the difference between audio and video presentation timestamps. Each audio frame lasts
-  20 ms. These measurements end at the decoder. Run this case alone with `-e check steps`.
+  20 ms. These measurements end at the decoder. Run this case with `tools/smoke/cast-tv --rehearse-steps`.
+  The rate test and the normal clip rehearsal need a quiet machine. They refuse to start if the
+  one-minute load exceeds seven eighths of the available threads (28 on a 32-thread host). Otherwise
+  the phone may lower the rate before the receiver introduces its deliberate delay.
+- Android 17, 60 fps cap, encoder median/p95 in ms and decoded fps before/after the switch, one-minute host load in parentheses. First boot e7425bc 22.8/39.5, 51.1→30.0 (33.60–35.33), 9bea763 41.9/140.3, early switch after 134 pictures (36.63–37.47). Fresh boot 9bea763 20.0/36.7, 53.6→30.2 (19.18–20.37), e7425bc 21.0/115.1, 44.4→30.0 (23.65–24.48). All used c2.android.avc.encoder, which accepted a one-frame latency request without reporting the effective value. The 80 ms sync target remains open for a physical phone.
 - The `-e check stalls` case withholds feedback for three seconds, then checks for a visible response
   to a key press. A ten-second outage must produce a connection message and Stop near the seven-second
   deadline. Late feedback must leave the old session closed. A fresh cast must show new pictures.
