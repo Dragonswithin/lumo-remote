@@ -3,7 +3,8 @@
  * verifies the offered video form and both RTP clocks, and decrypts the tracks while workers run the sender.
  * A test can delay confirmations, drop video feedback or deliver a late reply after Stop. Two rehearsal
  * workers handle control and media, including broadcast replies and a rejected first offer.
- * The plain path rehearsal handles control here and leaves media to the isolated UDP fixture. Keys and
+ * The plain path rehearsal leaves media to the isolated UDP fixture. The port check repeats just
+ * the control exchange on one authenticated connection, advertising two different ports. Keys and
  * sockets last only for the test. Missing status after Stop, timeouts and bad frames fail it.
  */
 package app.lumoremote.testing
@@ -67,7 +68,7 @@ internal class CastReceiverCheck(
         send: (InetAddress, CastTrust) -> Unit,
     ): String {
         check(Build.HARDWARE in setOf("ranchu", "goldfish"))
-        check(audio != null && (form == CastVideo.FULL_60 || form == CastVideo.HD && !fallback))
+        check(form == CastVideo.FULL_60 && audio != null || form == CastVideo.HD && !fallback)
         val rehearsal = Rehearsal(broadcast, fallback, plain = form == CastVideo.HD)
         try {
             return server().use { listener ->
@@ -78,6 +79,7 @@ internal class CastReceiverCheck(
                         check(peer.inetAddress == address)
                         peer.soTimeout = 7000
                         exchange(peer, rehearsal::picture, rehearsal)
+                        if (audio == null) exchange(peer, rehearsal::picture, rehearsal, again = true)
                     }
                 }
                 try {
@@ -245,10 +247,11 @@ internal class CastReceiverCheck(
         peer: Socket,
         consume: (ByteArray, Boolean, Long) -> Boolean,
         rehearsal: Rehearsal? = null,
+        again: Boolean = false,
     ) {
         val input = DataInputStream(peer.inputStream)
         val output = DataOutputStream(peer.outputStream)
-        identity.reply(CastMessage.read(input)).write(output)
+        if (!again) identity.reply(CastMessage.read(input)).write(output)
         val first = CastMessage.read(input)
         val sender = first.source
         val broadcast = rehearsal?.broadcast ?: (form == CastVideo.FULL_60)
@@ -334,7 +337,7 @@ internal class CastReceiverCheck(
         }
         val receivers = JSONArray().put(517)
         val indexes = JSONArray().put(video.getInt("index"))
-        if (audio != null) {
+        if (audio != null || rehearsal?.plain == true) {
             receivers.put(518)
             indexes.put(sound.getInt("index"))
         }
@@ -353,7 +356,7 @@ internal class CastReceiverCheck(
         if (rehearsal?.plain == true) {
             check(!video.has("receiverRtcpEventLog") && !sound.has("receiverRtcpEventLog"))
             check(video.string("profile") == "baseline" && video.string("level") == "3.1")
-            accept(PATH_PORT)
+            accept(if (again) 62001 else PATH_PORT)
             confirmStop()
             return
         }

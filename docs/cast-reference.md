@@ -149,6 +149,12 @@ That command accepts one private IPv4 address, limits outbound traffic to that d
 requires the production TLS and signed Cast challenge checks. It tests mirroring directly.
 Pairing, discovery and automatic hardware selection are outside this diagnostic.
 
+`tools/smoke/cast-tv --port TV_IPV4` negotiates 720p30 and stereo Opus twice on one authenticated
+connection. Each pass checks for an idle receiver, launches a fresh mirror, prints the negotiated
+`udpPort`, sends Stop and verifies a fresh status before continuing. It opens no window, creates
+no display and sends no UDP. Both passes share a 20-second limit after emulator setup.
+`tools/smoke/cast-tv --port --rehearse` exercises both launches offline with different ports.
+
 For a short baseline check, `tools/smoke/cast-tv --plain TV_IPV4` sends one 720p30 H.264 Baseline
 3.1 offer at 3 Mbit/s with stereo Opus. It requests no receiver event logs and forwards feedback
 without an artificial gap. It runs the same numbered clip for 15 seconds, stops the session and
@@ -209,7 +215,8 @@ the other port. A separate datagram to a closed endpoint on the fixture tests IC
 - `udpSent`, `exactPeer` and `wrongPort` count datagrams at the Android relay. `rtcpKnown`
   and `rtcpUnknown` count individual RTCP blocks, including withheld replies. A shape such as
   `pt204f0b1180` gives packet type, format and byte length. The report includes no payload,
-  address or stream ID. The negotiated port is classified only as inside 32768 to 61000 or outside.
+  address or stream ID. The report classifies the negotiated port as inside 32768 to 61000 or
+  outside. Only `--port` and `--plain` also print the number.
 - `firstVideoAckMs` and `firstAudioAckMs` measure the first advancing confirmation for each track
   at the relay, in milliseconds since the first RTP packet on either track. A value of −1 means
   none. `senderVideoReadyMs` includes encoder startup up to the sender’s first video confirmation.
@@ -218,8 +225,9 @@ the other port. A separate datagram to a closed endpoint on the fixture tests IC
 The first authorized real receiver check passed authentication, launch and video negotiation.
 It ended before the clip started and did not confirm Stop. An offline broadcast launch reply
 reproduced the failure. After the ownership fix, a second real receiver check negotiated 1080p60
-and confirmed Stop. The sender timed out waiting for video confirmation. Playback, timing and
-recovery on a real TV remain unverified.
+and confirmed Stop. The sender timed out waiting for video confirmation. A subsequent 720p30
+check sent 428 datagrams. The TV firewall dropped all 428 because the receiver had chosen a port
+outside the allowed range. Playback, timing and recovery on this configuration remain unverified.
 
 ### Physical receiver test
 

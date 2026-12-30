@@ -2,6 +2,7 @@
 """TV-session only. Run one Cast check with a private TV address.
 
 --plain selects one 15-second 720p30 + Opus offer with uninterrupted feedback.
+--port negotiates twice with a confirmed Stop after each launch and sends no media.
 --rehearse runs directed, broadcast and fallback checks on loopback in one boot.
 --rehearse-load runs one loopback check with three competing CPU workers.
 
@@ -34,7 +35,9 @@ PATHS = (PATH_TEST, PLAIN_TEST)
 FIXTURE = "192.168.57.1"
 SERIAL = "emulator-5584"
 IMAGE = "system-images;android-37.0;google_apis_ps16k;x86_64"
-REHEARSALS = {"--rehearse": ("directed", "broadcast", "fallback"), "--rehearse-load": ("load",)}
+PORT_TEST = "--rehearse-port"
+REHEARSALS = {"--rehearse": ("directed", "broadcast", "fallback"), "--rehearse-load": ("load",),
+              PORT_TEST: ("port",)}
 CPU_WORK = """import math,time
 end=time.monotonic()+43
 while time.monotonic()<end: sum(math.sqrt(n) for n in range(6000))
@@ -164,10 +167,11 @@ def isolated_run(target):
     for path in ("/dev/bus/usb", "/sys/bus/usb"):
         command(["mount", "-t", "tmpfs", "tmpfs", path])
     command(["ip", "link", "set", "lo", "up"])
-    address = FIXTURE if target in PATHS else target.removeprefix("plain:")
+    address = FIXTURE if target in PATHS else target.split(":")[-1]
     allow = "" if target in REHEARSALS else f"""
-        ip daddr {address} tcp dport 8009 accept
-        ip daddr {address} udp dport 1024-65535 counter name udpSent accept"""
+        ip daddr {address} tcp dport 8009 accept"""
+    if allow and not target.startswith("port:"):
+        allow += f"\n        ip daddr {address} udp dport 1024-65535 counter name udpSent accept"
     observe = "" if target in REHEARSALS else f"""
         ip saddr {address} udp length >= 8 counter name udpReceived
         ip saddr {address} udp length >= 8 ct state established counter name udpAccepted
@@ -293,13 +297,16 @@ def instrument(target, cleanup=False, variant=None):
     else:
         if variant is not None:
             raise ValueError()
-        args = ["-e", "host", target.removeprefix("plain:")]
+        args = ["-e", "host", target.split(":")[-1]]
         if target.startswith("plain:"):
             args.extend(["-e", "plain", "yes"])
+    ports = target == PORT_TEST or target.startswith("port:")
+    if ports:
+        args.extend(["-e", "ports", "yes"])
     if cleanup:
         args.extend(["-e", "cleanup", "yes"])
     cmd = [SDK / "platform-tools/adb", "-s", SERIAL, "shell", "am", "instrument", "-w", *args, check]
-    limit = time.monotonic() + (45 if cleanup else 95)
+    limit = time.monotonic() + (20 if ports else 45 if cleanup else 95)
     sent = False
     log = Path(os.environ["TMPDIR"]) / "output"
     with log.open("w") as output, subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=output) as process:
@@ -423,24 +430,26 @@ def run_android(target):
 
 def main():
     args = sys.argv[1:]
-    plain = "--plain" in args
-    if plain:
-        args.remove("--plain")
+    option = next((arg for arg in args if arg in ("--plain", "--port")), None)
+    if option:
+        args.remove(option)
     target = args[0] if len(args) == 1 else ""
-    if target == PATH_TEST:
-        if plain:
+    if target == "--rehearse" and option == "--port":
+        target = PORT_TEST
+    elif target == PATH_TEST and option != "--port":
+        if option:
             target = PLAIN_TEST
-    elif plain or target not in REHEARSALS:
+    elif option or target not in REHEARSALS:
         try:
             address = ipaddress.IPv4Address(target)
             if not any(address in ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
                 raise ValueError()
         except ValueError:
-            report("Usage: tools/smoke/cast-tv [--plain] <private IPv4> | [--plain] --rehearse-path"
-                   " | --rehearse | --rehearse-load")
+            report("Usage: tools/smoke/cast-tv [--plain | --port] <private IPv4> | [--plain] --rehearse-path"
+                   " | [--port] --rehearse | --rehearse-load")
             return 2
-        if plain:
-            target = "plain:" + target
+        if option:
+            target = option[2:] + ":" + target
     reader, writer = os.pipe()
 
     def close_pipe(*_):

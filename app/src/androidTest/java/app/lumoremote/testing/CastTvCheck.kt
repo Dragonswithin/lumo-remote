@@ -1,6 +1,7 @@
 /**
  * Drives the numbered Cast clip from a disposable emulator for 40 s or a plain 15 s. An instrumentation
- * worker uses production authentication, negotiation and media. A second worker sends the page.
+ * worker uses production authentication and negotiation. It can launch twice without a display
+ * or media. For a clip a second worker sends the page.
  * UI calls run on main. Only a temporary ownership record survives process death for Stop recovery.
  * Failure or cancellation ends this session only. Results contain no identifiers or addresses.
  */
@@ -41,7 +42,9 @@ class CastTvCheck : Instrumentation() {
     private var launching = false
     private var mode = CastVideo.FULL_60
     private var variant = "live"
-    private val plain get() = args.getString("plain") == "yes"
+    private val ports get() = args.getString("ports") == "yes"
+    private val plain get() = ports || args.getString("plain") == "yes"
+    private var deadline = 0L
     private val offer get() = if (plain) CastVideo.HD else CastVideo.FULL_60
     private val metrics = StringBuilder()
 
@@ -77,8 +80,11 @@ class CastTvCheck : Instrumentation() {
         val cleanup = args.getString("cleanup") == "yes"
         val rehearsal = args.getString("rehearsal") == "yes"
         if (!cleanup) check(!cancel.exists() && !owner.exists())
-        val launch = Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        activity = startActivitySync(launch)
+        if (ports) deadline = SystemClock.elapsedRealtime() + 18_000
+        else if (!cleanup) {
+            val launch = Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity = startActivitySync(launch)
+        }
         stage = "local network"
         val cm = checkNotNull(targetContext.getSystemService(ConnectivityManager::class.java))
         network = checkNotNull((0..100).firstNotNullOfOrNull {
@@ -92,9 +98,13 @@ class CastTvCheck : Instrumentation() {
         if (rehearsal) {
             check(!args.containsKey("host") && !cleanup)
             variant = checkNotNull(args.getString("variant"))
-            check(if (plain) variant == "plain" else variant in setOf("directed", "broadcast", "fallback", "load"))
-            CastAudioCheck().use { audio ->
-                audio.start()
+            check(when {
+                ports -> variant == "port"
+                plain -> variant == "plain"
+                else -> variant in setOf("directed", "broadcast", "fallback", "load")
+            })
+            (if (ports) null else CastAudioCheck()).use { audio ->
+                audio?.start()
                 val fixture = CastReceiverCheck(targetContext, audio, offer)
                 val result = fixture.rehearse(variant == "broadcast", variant == "fallback") { host, identity ->
                     connect(host, identity, false)
@@ -113,6 +123,10 @@ class CastTvCheck : Instrumentation() {
             connect(receiver, trust, cleanup)
         }
         if (cancel.exists() || cleanup) return
+        if (ports) {
+            stage = "done"
+            return
+        }
         if (plain) {
             val relay = checkNotNull(feedback)
             stage = "missing video confirmation"
@@ -146,61 +160,80 @@ class CastTvCheck : Instrumentation() {
         stage = "authentication"
         val channel = CastChannel(trust, network, host)
         channel.authenticated({ true }, Guidance(R.string.cast_declined)) { socket, input, output ->
-            channel.limit(16_000)
-            val control = Control(input, output)
             if (cleanup) {
                 stage = "recover Stop"
-                control.recover()
-            } else try {
+                channel.limit(4500)
+                Control(input, output).recover()
+                return@authenticated
+            }
+            val launches = if (ports) 2 else 1
+            for (attempt in 1..launches) {
+                if (ports) {
+                    metrics.append("launch=$attempt ")
+                    stage = "control deadline"
+                    // Reserve time for Stop and the independent status check after either launch.
+                    val left = deadline - SystemClock.elapsedRealtime()
+                    check(left > 4500)
+                    channel.limit(left - 3500)
+                } else channel.limit(16_000)
+                exchange(channel, socket, input, Control(input, output))
+            }
+        }
+    }
+
+    private fun exchange(channel: CastChannel, socket: SSLSocket, input: DataInputStream, control: Control) {
+        try {
+            stage = "launch"
+            val destination = control.session.start(true, offer, control::remember) { idle ->
+                stage = "receiver busy"
+                check(idle)
                 stage = "launch"
-                val destination = control.session.start(true, offer, control::remember) { idle ->
-                    stage = "receiver busy"
-                    check(idle)
-                    stage = "launch"
-                    check(!cancel.exists())
-                    launching = true
-                }
-                mode = destination.video
-                metrics.append("negotiated=").append(if (mode == CastVideo.HD) "720p30 " else "1080p60 ")
-                metrics.append(if (destination.port in 32768..61000) "port=inside 32768 to 61000 " else "port=outside ")
-                stage = "missing ownership record"
-                check(owner.exists())
-                if (variant != "live") {
-                    stage = "unexpected video format"
-                    check(mode == if (variant == "fallback") CastVideo.HD else offer)
-                }
-                stage = "missing audio track"
-                val audio = checkNotNull(destination.soundReceiver)
-                stage = "media relay"
-                channel.limit(48_000)
-                // Only the isolated plain fixture splits local control from off-emulator UDP.
-                val mediaHost = if (variant == "plain") pathReceiver else address
-                val relay = CastTvFeedback(
-                    network, mediaHost, destination.port, destination.receiver, audio,
-                    control.session.stream, control.session.sound, withhold = !plain,
+                check(!cancel.exists())
+                launching = true
+            }
+            mode = destination.video
+            metrics.append("negotiated=").append(if (mode == CastVideo.HD) "720p30 " else "1080p60 ")
+            metrics.append(if (destination.port in 32768..61000) "port=inside 32768 to 61000 " else "port=outside ")
+            if (plain) metrics.append("udpPort=${destination.port} ")
+            stage = "missing ownership record"
+            check(owner.exists())
+            if (variant != "live") {
+                stage = "unexpected video format"
+                check(mode == if (variant == "fallback") CastVideo.HD else offer)
+            }
+            stage = "missing audio track"
+            val audio = checkNotNull(destination.soundReceiver)
+            if (ports) return
+            stage = "media relay"
+            channel.limit(48_000)
+            // Only the isolated plain fixture splits local control from off-emulator UDP.
+            val mediaHost = if (variant == "plain") pathReceiver else address
+            val relay = CastTvFeedback(
+                network, mediaHost, destination.port, destination.receiver, audio,
+                control.session.stream, control.session.sound, withhold = !plain,
+            )
+            feedback = relay
+            relay.use {
+                val route = CastDestination(relay.port, destination.receiver, audio, destination.video)
+                val media = CastMedia(
+                    network, relay.address, control.session.stream, control.session.sound, route, null,
                 )
-                feedback = relay
-                relay.use {
-                    val route = CastDestination(relay.port, destination.receiver, audio, destination.video)
-                    val media = CastMedia(
-                        network, relay.address, control.session.stream, control.session.sound, route, null,
-                    )
-                    stage = "stream"
-                    play(media, control.session, socket, input)
+                stage = "stream"
+                play(media, control.session, socket, input)
+            }
+        } finally {
+            try {
+                if (control.launched) {
+                    val lastStage = stage
+                    stage = "Stop confirmation"
+                    channel.limit(if (ports) minOf(4500L, deadline - SystemClock.elapsedRealtime()) else 4500)
+                    runCatching { socket.soTimeout = 3500 }
+                    control.stop()
+                    if (ports) metrics.append("stopConfirmed=yes ")
+                    stage = lastStage
                 }
             } finally {
-                try {
-                    if (control.launched) {
-                        val lastStage = stage
-                        stage = "Stop confirmation"
-                        channel.limit(4500)
-                        runCatching { socket.soTimeout = 3500 }
-                        control.stop()
-                        stage = lastStage
-                    }
-                } finally {
-                    feedback?.let { metrics.append(it.report()) }
-                }
+                feedback?.let { metrics.append(it.report()) }
             }
         }
     }
