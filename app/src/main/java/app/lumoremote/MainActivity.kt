@@ -45,6 +45,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import java.util.concurrent.Executors
 
+internal val LocalTvBluetooth = staticCompositionLocalOf { false }
+
 class MainActivity : ComponentActivity() {
     private val shell by lazy { ViewModelProvider(this)[RemoteShellModel::class.java] }
     private val remote by lazy { ViewModelProvider(this)[DeviceRemoteModel::class.java] }
@@ -162,6 +164,7 @@ class MainActivity : ComponentActivity() {
                     picker.SoundNotice()
                     CompositionLocalProvider(
                         LocalFeedback provides ::openFeedback,
+                        LocalTvBluetooth provides usingBluetooth,
                         LocalControlsFlipped provides (shell.roster?.placement?.flipped == true),
                     ) {
                         Box(Modifier.weight(1f)) { Screens() }
@@ -438,7 +441,7 @@ class MainActivity : ComponentActivity() {
             !bluetoothAllowed -> BluetoothStatus.PERMISSION
             else -> connection.status
         }
-        val overBluetooth = usingBluetooth
+        val overBluetooth = LocalTvBluetooth.current
         val controlVolume = row?.volume?.forControl(overBluetooth)
         val canCast = lanAllowed && !overBluetooth
         val sharing = AppCastService.state.session

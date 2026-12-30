@@ -1,7 +1,8 @@
 /**
  * Fits the selected remote and its key guide to the safe window on the UI thread, at the top or, if
  * the user chose it, at the bottom. A taller remote fills the window and scrolls. A Samsung TV gets
- * [SamsungRemoteControls] and its own model. Layout, gestures and drafts are transient. The
+ * [SamsungRemoteControls] and its own model. The header shows the active link
+ * without moving the controls. Layout, gestures and drafts are transient. The
  * ViewModels handle blocking work, saved changes, commands and errors.
  */
 package app.lumoremote
@@ -133,7 +134,7 @@ internal fun DeviceRemoteScreen(
                                 pins,
                                 selected,
                                 shell,
-                                checkNotNull(selected.volume),
+                                checkNotNull(selected.volume).forControl(LocalTvBluetooth.current),
                                 channels,
                                 layout,
                                 web,
@@ -261,11 +262,21 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
             if (arrows) HeaderArrow(next = !flipped, shell)
             if (device != null && model.target == device.id)
                 HandsetGuide(if (device.kind == "tv") model.tvFeatures else null)
-            IconButton(onClick = { navigate("settings") }, enabled = !shell.switching) {
-                Icon(
-                    painterResource(R.drawable.remote_settings),
-                    stringResource(R.string.label_settings),
-                    tint = litInk,
+            Box {
+                IconButton(onClick = { navigate("settings") }, enabled = !shell.switching) {
+                    Icon(
+                        painterResource(R.drawable.remote_settings),
+                        stringResource(R.string.label_settings),
+                        tint = litInk,
+                    )
+                }
+                // Keep the badge outside the circular button clip and inside its existing footprint.
+                if (LocalTvBluetooth.current) Icon(
+                    painterResource(R.drawable.remote_bluetooth),
+                    stringResource(R.string.bluetooth_connected),
+                    Modifier.align(Alignment.TopEnd).size(16.dp)
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)).padding(1.dp),
+                    tint = MaterialTheme.colorScheme.onPrimary,
                 )
             }
         }

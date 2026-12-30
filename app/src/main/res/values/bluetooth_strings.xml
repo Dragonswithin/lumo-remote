@@ -4,6 +4,7 @@
     <string name="bluetooth_ready">Use Bluetooth when Wi-Fi is unavailable.</string>
     <string name="bluetooth_wifi">Using Wi-Fi.</string>
     <string name="bluetooth_connecting">Connecting to the TV over Bluetooth.</string>
+    <string name="bluetooth_connected">Bluetooth</string>
     <string name="bluetooth_in_use">Using Bluetooth.</string>
     <string name="bluetooth_unavailable">Lumo can’t reach your TV.</string>
     <string name="bluetooth_limitations">Casting, large pictures and soundbar settings need Wi-Fi.</string>
