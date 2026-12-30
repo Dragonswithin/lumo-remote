@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const phone = {DEVICE_ID:'paired-start', DEVICE_NAME:'Lumo Remote'};
 const powerMode = '/menu_native/dynamic/tv_settings/system/power_mode';
 
-export async function startPaired(context) {
+export async function startPaired(context, {customApps, shortcuts, channels, bottom, fullScreen} = {}) {
   const {adb, api, devices, identity, pkg, shell, temp} = context;
   const put = (path, body, auth = '') => new Promise((resolve, reject) => {
     const request = https.request({host:'127.0.0.1', port:devices.ports.tv, path, method:'PUT',
@@ -42,6 +42,8 @@ export async function startPaired(context) {
     settings_pair:'paired-start-bar'};
   const file = join(temp,'remote.json');
   await writeFile(file,JSON.stringify({devices:[tv,bar], selected:tv.id, last_tv:tv.id, setup_complete:true,
+    custom_apps:customApps, shortcuts, pins_edited:shortcuts ? true : undefined,
+    show_channels:channels, align_bottom:bottom, full_screen:fullScreen,
     linked_volume:false, show_all_devices:true, device_groups:[]}));
   await adb('push',file,'/data/local/tmp/lumo-test-remote.json');
   await shell('su',identity,'cp','/data/local/tmp/lumo-test-remote.json','/data/data/'+pkg+'/files/remote.json');

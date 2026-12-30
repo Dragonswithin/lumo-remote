@@ -5,6 +5,7 @@
 // and the crash log. LUMO_SMOKE_ONLY lists the closing sections to run, such as "keys,moved".
 // LUMO_SMOKE_QUICK=1 skips the setup flow and starts with a paired TV and soundbar. Use it while
 // working on the closing sections. Only a run without it checks setup, pairing and groups.
+// Use LUMO_SMOKE_QUICK=1 with LUMO_SMOKE_ONLY=playbackLayout for the two portrait playback fixtures alone.
 // LUMO_SMOKE_HOLD keeps a failed emulator and its fixtures for that many seconds, or until a file
 // named "release" appears in the screenshots folder.
 import assert from 'node:assert/strict';
@@ -31,6 +32,7 @@ import { startAccessPoints } from './accessPoints.mjs';
 import { checkMovedDevices } from './discovery.mjs';
 import { homePassword, networkNames, startDevices } from './devices.mjs';
 import { startPaired } from './pairedStart.mjs';
+import { checkPlaybackLayout, layoutHub } from './playbackLayout.mjs';
 import { startSamsung } from './samsung.mjs';
 import { checkSamsung } from './samsungChecks.mjs';
 import { jellyfinCertificate } from './trustStore.mjs';
@@ -38,6 +40,8 @@ import { jellyfinCertificate } from './trustStore.mjs';
 const [avd, apk, mode] = process.argv.slice(2);
 const interactive = mode === '--interactive';
 const quick = process.env.LUMO_SMOKE_QUICK === '1';
+const hub = process.env.LUMO_SMOKE_ONLY === 'playbackLayout' ? layoutHub() : null;
+assert(!hub || quick, 'The playback layout check needs LUMO_SMOKE_QUICK=1.');
 assert(!mode || interactive, 'Unknown emulator option');
 assert(!interactive || apk, 'Supply a debug APK for the interactive wizard.');
 assert(!quick || apk && !interactive, 'The quick start needs a debug APK and no wizard.');
@@ -264,7 +268,7 @@ try {
   const tls = await certificate('cert','-subj','/CN=Test fixture');
   const webTls = await certificate(jellyfinCertificate,'-subj','/CN=Test Jellyfin',
     '-addext','subjectAltName=IP:10.0.2.2');
-  devices = await startDevices(tls, interactive ? {tv:0,bar:0} : undefined, webTls);
+  devices = await startDevices(tls, interactive ? {tv:0,bar:0} : undefined, webTls, hub);
   if (!interactive) samsung = await startSamsung(tls);
   if (!interactive) {
     devices.setLink('bar', 'ethernet', true);
@@ -378,6 +382,7 @@ async function exerciseApp(context) {
   // Setup treats a Wi-Fi network that appears later as the device's own. Start on home Wi-Fi.
   await until('emulator Wi-Fi connected',async () => (await shell('ip','-4','addr','show','wlan0')).includes('inet '),
     120000);
+  if (hub) return checkPlaybackLayout(context,hub);
   if (quick) await startPaired(context);
   else await setUpDevices(context);
   if (apk) await checkSections(context);

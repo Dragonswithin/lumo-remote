@@ -1,7 +1,7 @@
 /**
- * Lays out the TV remote, native and SmartCast playback, pins and input picker on the UI thread. While a
- * TV page is cast, the arrows, Back and the keyboard drive that page, and the source shows its name
- * and opens the page options. The display includes the HDMI signal or presented Hub app. While the user
+ * Lays out the TV remote, pins and input picker on the UI thread. In one column the whole playback
+ * section follows the keyboard. While casting a page, the arrows, Back and keyboard drive it. The source
+ * shows its name and opens its options. The display includes the HDMI signal or presented Hub app. While the user
  * edits the shortcut buttons, the other keys are off and the edit bar covers the input display.
  * Focus and popovers are transient. The model sends commands and reports errors. No I/O or persistence.
  */
@@ -100,7 +100,9 @@ internal fun TvRemoteControls(
             }
         }
     val playback =
-        @Composable { Box(if (pins.editing) Modifier.switchedOff() else Modifier) { PlaybackControls(model) } }
+        @Composable {
+            Box(if (pins.editing) Modifier.switchedOff() else Modifier) { PlaybackControls(model, layout.split) }
+        }
     val columnSpacing = Arrangement.spacedBy(layout.gap)
     if (layout.split) {
         SidesRow(horizontalArrangement = Arrangement.spacedBy(layout.columnGap)) {
@@ -120,9 +122,6 @@ internal fun TvRemoteControls(
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = columnSpacing) {
             source()
-            // Keep an active native player above the navigation pad without scrolling the
-            // handset when a film starts. Older TV and Jellyfin keys stay beside Keyboard.
-            if (model.showPlayback && model.lumo != null) playback()
             if (website != null) PageFocusKeys(website.display)
             apps()
             MenuKeys(model, enabled)
@@ -130,7 +129,7 @@ internal fun TvRemoteControls(
             if (showChannels) ChannelControls(model, enabled)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             KeyboardRow(keyboard, typing)
-            if (model.showPlayback && model.lumo == null) {
+            if (model.showPlayback) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 playback()
             }

@@ -1,8 +1,8 @@
 /**
  * Renders the compact playback summary, seek bar and transport keys on the main thread. Timers
  * update progress independently of TV replies and repeat held seek keys without blocking.
- * Lifting a finger, sliding off the key or
- * leaving the player ends repetition. No persistence. The model handles failures.
+ * A single-column remote reserves the seek row while Lumo Player determines the length.
+ * Releasing or leaving a key ends repetition. No persistence. The model handles failures.
  */
 package app.lumoremote
 
@@ -55,10 +55,16 @@ internal fun playbackTime(value: Double): String {
 }
 
 @Composable
-internal fun PlaybackControls(model: DeviceRemoteModel) {
+internal fun PlaybackControls(model: DeviceRemoteModel, split: Boolean) {
     // A drag or press that began on the last track cannot end on its replacement.
     key(model.lumo?.session?.id) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { PlaybackPanel(model) }
+        // The first report can include a title before the duration. Leave room for the slider
+        // from that first frame so the bottom-aligned remote moves up only once.
+        val pendingLength = !split && model.lumo?.session?.duration == 0.0
+        Column(
+            Modifier.padding(bottom = if (pendingLength) PlaybackLayout.seekHeight else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) { PlaybackPanel(model) }
     }
 }
 

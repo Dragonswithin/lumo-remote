@@ -8,8 +8,8 @@ import { createTuner } from './tuner.mjs';
 import { createPicture, pictureItems, picturePresets, signalInfo } from './picture.mjs';
 import { controlFixture } from './controlFixture.mjs';
 
-const tvInputs = ['HDMI-1', 'HDMI-2', 'HDMI-3', 'Antenna', 'SmartCast'];
-const inputId = (name, i) => name === 'SmartCast' ? 'cast' : name === 'Antenna' ? 'tuner' : 'hdmi'+(i+1);
+const inputId = (name, i) =>
+  ({SmartCast:'cast', Antenna:'tuner', 'Lumo Hub':'lumohub'})[name] ?? 'hdmi'+(i+1);
 const barInputs = ['AUX 1', 'AUX 2', 'Digital', 'Optical', 'Bluetooth', 'USB'];
 const privacyDefaults = {smart_interactivity:'On', limit_ad_tracking:'Off', ad_replacement:'On'};
 const barDefaults = {vizio_tv_remote:'On', eco_power:'On'};
@@ -21,7 +21,9 @@ const next = (options, current) => options[(options.indexOf(current) + 1) % opti
 
 // The TV and soundbar share a certificate that Lumo pins. Jellyfin has its own, because Lumo accepts only
 // one that Android trusts.
-export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tls) {
+export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tls, hub) {
+  const tvInputs = ['HDMI-1', 'HDMI-2', 'HDMI-3', 'Antenna', 'SmartCast'];
+  if (hub) tvInputs.push('Lumo Hub');
   const boundPorts = {};
   let token = randomBytes(16).toString('hex');
   const keys = [];
@@ -40,11 +42,12 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
   let source = 'HDMI-1', pairedPhone, pendingPin = false, tvPower = 1, barPower = 1;
   let slowStandby = false, enteringStandby = false;
   let tuner = createTuner();
-  function selectSource(input) {
+  function selectSource(input, app) {
     if (!tvInputs.includes(input)) throw Error('INVALID_PARAMETER');
     tuner.cancel();
     terms.close();
     source = input;
+    if (app) foreground = app;
   }
   function setTvPower(on) {
     tvPower = on === null ? null : Number(on);
@@ -228,6 +231,10 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
       return { ITEM: { AUTH_TOKEN: token } };
     }
     if (!bar && auth !== token) throw Error('UNAUTHORIZED');
+    if (path === '/lumo/player') {
+      if (bar || !hub) throw Error('URI_NOT_FOUND');
+      return hub.player(method,body);
+    }
     const override = controls.request(bar,path,method,body);
     if (override) return override;
     if (!bar && method === 'PUT' && rejectedWrite && path.endsWith('/'+rejectedWrite)) {
@@ -352,6 +359,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
       return items({CNAME:'tv_information', NAME:'TV information', TYPE:'T_MENU_V1'});
     if (path.endsWith('/system/mobile_devices')) return items({CNAME:'paired_devices', NAME:'Paired devices',
       TYPE:'T_LIST_PAIRED_DEVICES_V1', VALUE:[...otherPhones, ...(pairedPhone ? [pairedPhone] : [])]});
+    if (path === '/app/current' && source === 'Lumo Hub')
+      return {ITEM:{TYPE:'T_APP_V1', VALUE:{NAME_SPACE:3, APP_ID:'lumoplayer', MESSAGE:null}}};
     if (path === '/app/current') return {ITEM: {VALUE: foreground}};
     if (path === '/app/launch' && method === 'PUT') {
       launched.push(body.VALUE);
