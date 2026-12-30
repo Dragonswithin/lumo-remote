@@ -9,6 +9,9 @@
 // LUMO_POINTER=1 enables the simulated touchpad. Use pointer-old to omit the endpoint.
 // LUMO_POINTER_SWITCH=1 runs the API 37 HDMI/Hub touchpad check over virtual Wi-Fi
 // with TalkBack, or over virtual Bluetooth when combined with LUMO_LIBRARY_BT=1.
+// LUMO_DESKTOP=1 LUMO_POINTER=1 checks the desktop on API 37 over Wi-Fi. Wait for
+// $TMPDIR/desktop-ready after the layout and recovery pictures. Touch desktop-off to
+// switch away or desktop-old to omit the endpoint. The paired fixture stays up.
 // LUMO_WEBSITE=1 seeds a TV page and a phone link. Create stock-software in scratch,
 // then reopen the remote to check original firmware with the same saved shortcuts.
 // LUMO_CATALOG=1 adds stock pins next to installed programs on a Wi-Fi-only pairing.
@@ -26,6 +29,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {startDevices} from './devices.mjs';
+import {desktopKeys,checkDesktop} from './desktopKeys.mjs';
 import {startPaired} from './pairedStart.mjs';
 import {playerLibrary} from './playerLibrary.mjs';
 import {dismissFullScreenTip} from './resilience.mjs';
@@ -35,6 +39,7 @@ const pkg = 'app.lumoremote';
 const pairedBar = process.env.LUMO_BLUETOOTH_BAR === '1';
 const pointerSwitch = process.env.LUMO_POINTER_SWITCH === '1';
 const pointer = pointerSwitch || process.env.LUMO_POINTER === '1' ? pointerFixture() : null;
+const desktop = process.env.LUMO_DESKTOP === '1' ? desktopKeys() : null;
 const websites = process.env.LUMO_WEBSITE === '1';
 const catalog = process.env.LUMO_CATALOG === '1';
 const libraryBluetooth = process.env.LUMO_LIBRARY_BT === '1';
@@ -52,6 +57,17 @@ const runAdb = async (timeout,...args) => (await exec(join(process.env.ANDROID_H
 const adb = (...args) => runAdb(20000,...args);
 const shell = (...args) => adb('shell',...args);
 const labelMatches = (node,label) => node.text === label || node['content-desc'] === label;
+
+async function captureDesktop(name,width,height) {
+  const {stdout} = await exec(join(process.env.ANDROID_HOME,'platform-tools/adb'),
+    ['-s',serial,'exec-out','screencap','-p'], {encoding:'buffer',maxBuffer:12*1024*1024,timeout:20000,signal});
+  assert(stdout.readUInt32BE(0) === 0x89504e47);
+  if (stdout.readUInt32BE(16) !== width || stdout.readUInt32BE(20) !== height) {
+    console.error('Display changed during capture',stdout.readUInt32BE(16),stdout.readUInt32BE(20));
+    throw Error('Wrong screen size');
+  }
+  await writeFile(join(process.env.TMPDIR,'desktop-'+name+'.png'),stdout,{mode:0o600});
+}
 
 async function until(label, check, timeout = 30000) {
   const end = Date.now()+timeout;
@@ -247,6 +263,10 @@ async function prepare(temp, devices, identity, volumeFile, hub, api, wifiOnly) 
   }
   hub.back = back;
   devices.controls.request = function(bar,path,method,body,viaBluetooth) {
+    if (!bar && path === '/lumo/keyboard') {
+      if (!desktop || flag('desktop-old')) return {STATUS:{RESULT:'URI_NOT_FOUND'}};
+      return desktop.request(method,body,!flag('desktop-off'));
+    }
     if (!bar && path === '/key_command/' && method === 'PUT') {
       const presses = body.KEYLIST.filter(key => key.CODESET === 4 && key.CODE === 0 && key.ACTION === 'KEYPRESS');
       if (presses.length) {
@@ -387,16 +407,18 @@ async function main() {
   assert.match(await shell('getprop','ro.hardware'),/^(ranchu|goldfish)$/);
   const api = Number(await shell('getprop','ro.build.version.sdk'));
   assert([29,33,34,36,37].includes(api));
-  const wifiOnly = api < 34 || process.env.LUMO_WIFI_ONLY === '1' || websites || catalog ||
+  const wifiOnly = !!desktop || api < 34 || process.env.LUMO_WIFI_ONLY === '1' || websites || catalog ||
     (!libraryBluetooth && (api !== 37 || library || permissionTest || pointerSwitch));
   if (pointerSwitch) assert(api === 37 && !permissionTest && !pairedBar && wifiOnly !== libraryBluetooth);
+  if (desktop) assert(api === 37 && pointer && !pointerSwitch && !libraryBluetooth && !pairedBar);
   assert.match(await shell('pm','path',pkg+'.test'),/^package:/);
   const identity = await shell('run-as',pkg,'id','-u');
   assert.match(identity,/^[1-9]\d{4,}$/);
   const ready = join(scratch,'bluetooth-screens-ready');
+  const desktopReady = join(scratch,'desktop-ready');
   const temp = await mkdtemp(join(scratch,'bluetooth-screens-'));
   const hub = {player:() => ({ITEM:{state:'idle'}})};
-  let devices, peer, stopped, published = false;
+  let devices, peer, stopped, published = false, checked = false;
   try {
     try {
       const key = join(temp,'key'), cert = join(temp,'cert');
@@ -423,6 +445,15 @@ async function main() {
     await writeFile(ready,'ready\n',{flag:'wx'});
     published = true;
     console.log('Ready for virtual remote screenshots.');
+    if (desktop) {
+      try {
+        await checkDesktop({desktop,pointer,devices,shell,ui,until,pkg,capture:captureDesktop});
+      } finally {
+        await shell('rm','-f',xml).catch(() => {});
+      }
+      await writeFile(desktopReady,'ready\n',{flag:'wx'});
+      checked = true;
+    }
     if (pointerSwitch) {
       const {checkPointerSwitch} = await import('./pointerSwitch.mjs');
       await checkPointerSwitch({devices,pointer,shell,pkg,until,back:hub.back,radio:!wifiOnly},() =>
@@ -454,6 +485,7 @@ async function main() {
     devices?.close();
     pointer?.report();
     hub.report?.();
+    if (checked) await rm(desktopReady,{force:true});
     if (published) await rm(ready,{force:true});
   }
 }

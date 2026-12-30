@@ -51,11 +51,35 @@ last eight visits. It acknowledges a duplicate with success and no effect.
 The phone sends one batch at a time. If its answer is lost, the same batch
 may travel again with identical events, visit and sequence on either route
 for at most ten seconds from the first attempt. Once that window closes the
-phone discards the uncertain batch. Only certainly unsent text stays in the
-open field, waiting for an explicit **Send**.
+phone discards the uncertain batch. On interruption or refusal, only certainly
+unsent text before the first queued key stays in the field, waiting for an
+explicit **Send**. The phone drops that key and everything after it and tells
+the user. Even Backspace is a boundary. Text from different fields or commands
+must never be joined.
 
 The desktop does not tell the phone whether a field is secret. The phone
 masks input, disables suggestions and autocorrection, and requests no
 personalized learning from Android's keyboard. No text goes to logs,
 diagnostics or saved state. Closing the keyboard discards its draft,
 modifier state and pending repeats.
+
+## Phone controls
+
+Keyboard opens the touchpad and phone keyboard together when the desktop
+is in front. The pad shrinks in portrait and sits beside the field in
+landscape. Tap a modifier once for the next key, twice to lock it and once
+more to release it. One underline means the next key, two mean locked.
+TalkBack announces the state and offers a Lock action. Fn opens F1 to F12,
+Nav opens the editing and navigation keys, and ABC returns to the main row.
+
+## Offline check
+
+Use a disposable, isolated Android 17 emulator with audio and windows off,
+the debug app and its test APK. In the smoke harness run
+`LUMO_POINTER=1 LUMO_DESKTOP=1 node tools/smoke/bluetooth_screens.mjs`.
+The simulated TV withholds acknowledgements after applying one event and
+checks that Send delivers only the portion before Tab. The check also
+switches back to the ordinary TV field. Wait for `$TMPDIR/desktop-ready`
+before collecting the layout and recovery pictures and stopping the peer.
+This check uses virtual Wi-Fi. The JVM tests simulate a handover during
+delivery. Neither check establishes compatibility with a real TV desktop.
