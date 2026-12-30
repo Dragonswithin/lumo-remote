@@ -30,6 +30,38 @@ class BluetoothChannelTest {
     private val peer = Endpoint("192.168.3.4", 7345, SmartCastProtocol.sha256Hex(identity.peer.encoded), "test-token")
 
     @Test
+    fun onlyTheLatestTouchpadStateIsAppliedWhenTheLinkConnects() {
+        for (open in listOf(true, false)) {
+            val link = MemoryLink(512)
+            val server = link.serve { tls ->
+                request(tls)
+                tls.send(reply("""{"STATUS":{"RESULT":"SUCCESS"}}"""))
+            }
+            var created = false
+            val channel = BluetoothChannel(peer) {
+                created = true
+                link
+            }
+            channel.use {
+                channel.pointer(!open)
+                assertFalse(created)
+                link.connecting = {
+                    channel.pointer(open)
+                    assertTrue(link.hints.isEmpty())
+                }
+                channel.open(TIMEOUT)
+                assertEquals(if (open) listOf(true) else emptyList<Boolean>(), link.hints)
+                channel.pointer(true)
+                channel.exchange("GET", "/state", null, TIMEOUT)
+                channel.pointer(false)
+            }
+            channel.pointer(true)
+            assertEquals(listOf(true, false), link.hints)
+            server.get(5, TimeUnit.SECONDS)
+        }
+    }
+
+    @Test
     fun fragmentedRequestsAndRepliesKeepOnePinnedChannelUntilTheServerCloses() {
         val link = MemoryLink(61)
         val opened = CountDownLatch(1)
@@ -221,7 +253,12 @@ class BluetoothChannelTest {
             }
         }
 
-        override fun connect() = Unit
+        val hints = mutableListOf<Boolean>()
+        var connecting: () -> Unit = {}
+        override fun connect() = connecting()
+        override fun pointer(open: Boolean) {
+            hints.add(open)
+        }
         override fun close() {
             output.close()
             input.close()

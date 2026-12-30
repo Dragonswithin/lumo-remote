@@ -2,7 +2,8 @@
  * One pinned SmartCast connection over a known LE channel. Workers serialize requests under
  * individual deadlines. Closing from another thread aborts even a blocked Bluetooth connect.
  * A transport failure is terminal. A parsed device refusal is returned to the caller as usual.
- * No discovery, bonding, network fallback, retries or persistent state.
+ * Touchpad priority changes wait in memory until the raw link connects. No discovery, bonding,
+ * network fallback, retries or persistent state.
  */
 package app.lumoremote
 
@@ -21,6 +22,7 @@ import org.json.JSONObject
 internal interface BluetoothLink : AutoCloseable {
     fun connect()
     fun key() = Unit
+    fun pointer(open: Boolean) = Unit
     val input: InputStream
     val output: OutputStream
     val transmitSize: Int
@@ -42,6 +44,8 @@ internal class BluetoothChannel(
         private set
     private val raw = AtomicReference<BluetoothLink?>()
     private var stream: PinnedStream? = null
+    private var connected = false
+    private var pointerOpen = false
 
     init {
         require(peer.maker == DeviceMaker.VIZIO && isLanIpv4(peer.host) && peer.port in 1..65535)
@@ -51,6 +55,13 @@ internal class BluetoothChannel(
 
     /** Establish TLS without sending an HTTP request or exposing the token. */
     override fun open(timeoutMs: Int) = withStream(timeoutMs) { }
+
+    @Synchronized
+    override fun pointer(open: Boolean) {
+        if (closed || pointerOpen == open) return
+        pointerOpen = open
+        if (connected) raw.get()?.pointer(open)
+    }
 
     override fun exchange(method: String, path: String, body: JSONObject?, timeoutMs: Int): DeviceReply {
         val request = BluetoothHttp.request(peer, method, path, body)
@@ -72,7 +83,11 @@ internal class BluetoothChannel(
         // A close racing with creation must see this link or be observed before connect.
         ensureOpen()
         link.connect()
-        ensureOpen()
+        synchronized(this) {
+            ensureOpen()
+            connected = true
+            if (pointerOpen) link.pointer(true)
+        }
         return PinnedStream(engine, link.input, link.output, link.transmitSize)
     }
 

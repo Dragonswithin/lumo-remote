@@ -38,6 +38,52 @@ class BluetoothPriorityTest {
     }
 
     @Test
+    fun theTouchpadTakesOverABurstAndBalancesAsSoonAsItCloses() {
+        priority.key()
+        priority.pointer(true)
+        priority.pointer(true)
+        priority.key()
+        timers.removeFirst().run()
+        assertTrue(timers.isEmpty())
+        assertEquals(listOf(true), calls)
+        priority.pointer(false)
+        priority.pointer(false)
+        assertEquals(listOf(true, false), calls)
+        priority.key()
+        timers.removeFirst().run()
+        assertEquals(listOf(true, false, true, false), calls)
+    }
+
+    @Test
+    fun theTouchpadNeedsNoKeysAndADelayedTimerCannotBalanceANewerBurst() {
+        priority.pointer(true)
+        assertEquals(listOf(true), calls)
+        assertTrue(timers.isEmpty())
+        priority.pointer(false)
+        priority.key()
+        priority.pointer(true)
+        priority.pointer(false)
+        priority.key()
+        timers.removeFirst().run()
+        assertEquals(listOf(true, false, true, false, true), calls)
+        timers.removeFirst().run()
+        assertEquals(false, calls.last())
+    }
+
+    @Test
+    fun refusedTouchpadHintsDoNotStopKeysOrScheduleTimersWhileOpen() {
+        accept = { throw SecurityException() }
+        priority.pointer(true)
+        accept = { true }
+        priority.key()
+        assertTrue(timers.isEmpty())
+        priority.pointer(false)
+        priority.close()
+        priority.pointer(true)
+        assertEquals(listOf(true, true, false), calls)
+    }
+
+    @Test
     fun rejectedHighLeavesTheNextKeyFreeToTryAgain() {
         accept = { false }
         priority.key()

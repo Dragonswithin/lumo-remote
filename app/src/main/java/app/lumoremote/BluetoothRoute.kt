@@ -2,7 +2,8 @@
  * Chooses a transport for one foreground, already paired TV. A write can cross only if the
  * LAN worker never acquired permission to send it. Workers perform probes
  * and requests outside the channel bookkeeping lock. The caller owns saving the address and
- * closing the route on exit. Errors propagate to the same callers as ordinary LAN errors.
+ * closing the route on exit. Touchpad priority follows the route across reconnects in memory.
+ * Errors propagate to the same callers as ordinary LAN errors.
  */
 package app.lumoremote
 
@@ -14,6 +15,8 @@ import org.json.JSONObject
 
 internal interface BluetoothConnection : AutoCloseable {
     val closed: Boolean
+    /** Before the first open or exchange, only record the requested state. */
+    fun pointer(open: Boolean)
     fun open(timeoutMs: Int)
     fun exchange(method: String, path: String, body: JSONObject?, timeoutMs: Int): DeviceReply
 }
@@ -36,6 +39,7 @@ internal class BluetoothRoute(
 
     private val probe = Any()
     private val guard = Any()
+    private var pointerOpen = false
     private val generation = AtomicLong()
     @Volatile private var stopped = false
     @Volatile private var way = Way.NEW
@@ -71,6 +75,17 @@ internal class BluetoothRoute(
         generation.incrementAndGet()
         if (way == Way.WIFI) way = Way.NEW
         nextProbe = 0L
+    }
+
+    /** Ordered worker calls. Keep the preference on Wi-Fi without opening a Bluetooth link. */
+    @Synchronized
+    fun pointer(open: Boolean) {
+        val connection = synchronized(guard) {
+            if (stopped || !active() || pointerOpen == open) return
+            pointerOpen = open
+            channel?.connection
+        }
+        connection?.pointer(open)
     }
 
     /** The route's single status worker reads the target at the normal meter cadence. A
@@ -255,6 +270,8 @@ internal class BluetoothRoute(
                 throw CancellationException()
             val target = address ?: throw IOException("Bluetooth is disabled.")
             val link = channel?.takeUnless { it.connection.closed } ?: Stream(create(target)).also {
+                if (pointerOpen) it.connection.pointer(true)
+                lastReply = null
                 channel = it
                 radio = BluetoothStatus.CONNECTING
             }
@@ -263,7 +280,14 @@ internal class BluetoothRoute(
         }
         val connection = stream.connection
         try {
-            val reply = connection.exchange(method, path, body, ControlTime.CHANNEL)
+            val pointing = method == "PUT" && path == POINTER_PATH
+            // The first TLS handshake may need several advertising intervals. No pointer
+            // bytes have been sent yet. Give the write itself a short reply deadline.
+            if (pointing && lastReply == null) connection.open(ControlTime.CHANNEL)
+            // An isolated X has no heartbeat to meet. Let it wait behind a slow status
+            // read instead of losing the final release without ever writing a byte.
+            val timeout = if (pointing && !body.isPointerRelease()) POINTER_INTERVAL_MS else ControlTime.CHANNEL
+            val reply = connection.exchange(method, path, body, timeout)
             synchronized(guard) {
                 if (stream === channel) {
                     lastReply = now()

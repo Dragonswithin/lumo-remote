@@ -2,7 +2,7 @@
  * Sends bounded SmartCast HTTPS requests on the LAN network selected by DeviceNetwork.
  * SmartCastProtocol checks firmware results. [PinnedTls] checks the certificate pin in the TLS
  * handshake before credentials are sent. DeviceStore owns the saved pin.
- * Keys, player commands and all routed writes stream once. A routed worker checks its right to
+ * Keys, pointer events, player commands and all routed writes stream once. A routed worker checks its right to
  * send after opening the pinned connection and before writing the body. Requests block on
  * workers and propagate network, certificate and device errors. No credentials are persisted.
  */
@@ -59,8 +59,10 @@ class SmartCastClient(
         connection.instanceFollowRedirects = false
         connection.sslSocketFactory = tls.socketFactory
         connection.hostnameVerifier = tls.hostnameVerifier
-        connection.connectTimeout = if (attempt == null) timeoutMs else ControlTime.CONNECT
-        connection.readTimeout = timeoutMs
+        val pointing = method == "PUT" && path == POINTER_PATH
+        val connect = if (attempt == null) timeoutMs else ControlTime.CONNECT
+        connection.connectTimeout = if (pointing) minOf(connect, POINTER_INTERVAL_MS) else connect
+        connection.readTimeout = if (pointing) minOf(timeoutMs, POINTER_INTERVAL_MS) else timeoutMs
         connection.requestMethod = method
         connection.setRequestProperty("Accept", "application/json")
         auth?.let { connection.setRequestProperty("AUTH", it) }
@@ -96,7 +98,7 @@ class SmartCastClient(
             connection.setRequestProperty("Content-Type", "application/json")
             // A second PUT could press a key or advance a track again. Disable the HTTP stack's retry buffer
             // before opening the stream. A failure is final even if the device may have acted.
-            if (attempt != null || path == KEY_COMMAND || path == LUMO_PLAYER_PATH)
+            if (attempt != null || path == KEY_COMMAND || path == LUMO_PLAYER_PATH || path == POINTER_PATH)
                 connection.setFixedLengthStreamingMode(bytes.size)
             if (attempt != null) connect(connection, attempt)
             connection.outputStream.use { it.write(bytes) }

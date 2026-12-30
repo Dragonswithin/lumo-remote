@@ -2,7 +2,8 @@
  * Opens the selected LE link on a worker. GATT only holds the link with the correct address
  * type. No service discovery, reads or writes. A failed initial link may be retried once before
  * opening L2CAP. The channel deadline may cancel any phase from another thread. Socket and GATT
- * ownership end together. No persistence or logging.
+ * ownership end together. The link handles worker priority hints from keys and the touchpad.
+ * No persistence or logging.
  */
 package app.lumoremote
 
@@ -78,6 +79,7 @@ internal class BluetoothRadio(
     }
 
     override fun key() = priority.key()
+    override fun pointer(open: Boolean) = priority.pointer(open)
     private val socket get() = transport.get() ?: throw IOException("Bluetooth channel closed.")
     override val input get() = socket.inputStream
     override val output get() = socket.outputStream

@@ -1,7 +1,7 @@
 /**
- * Requests high connection priority during a burst of keys on one Bluetooth link.
- * Key, timer and close workers serialize the short hint calls. Only the newest timer can
- * restore balanced priority. Rejected hints never fail a key. Nothing is persisted.
+ * Requests high connection priority while the touchpad is open or keys are arriving.
+ * Workers serialize short hints on one Bluetooth link. Outside the touchpad only the newest
+ * key timer can restore balanced priority. Rejections never fail a command. No persistence.
  */
 package app.lumoremote
 
@@ -13,13 +13,22 @@ internal class BluetoothPriority(
 ) {
     private var closed = false
     private var high = false
+    private var pointing = false
     private var pending: Runnable? = null
+
+    @Synchronized
+    fun pointer(open: Boolean) {
+        if (closed || pointing == open) return
+        pointing = open
+        pending = null
+        if (high != open && request(open)) high = open
+    }
 
     @Synchronized
     fun key() {
         if (closed) return
         if (!high) high = request(true)
-        if (!high || closed) return
+        if (!high || closed || pointing) return
         val task = object : Runnable {
             override fun run() = balance(this)
         }

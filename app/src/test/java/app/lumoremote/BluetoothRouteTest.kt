@@ -37,8 +37,16 @@ class BluetoothRouteTest {
 
     private inner class Link(val remote: BluetoothAddress) : BluetoothConnection {
         override var closed = false
+        val hints = mutableListOf<Boolean>()
+        val budgets = mutableListOf<Int>()
+
+        override fun pointer(open: Boolean) {
+            assertFalse(closed)
+            hints.add(open)
+        }
 
         override fun open(timeoutMs: Int) {
+            budgets.add(timeoutMs)
             if (!reachable || closed) throw IOException()
         }
 
@@ -81,6 +89,78 @@ class BluetoothRouteTest {
     )
 
     private fun BluetoothRoute.key() = exchange("PUT", KEY_COMMAND, json("CODE" to TvKey.POWER_ON.code))
+
+    @Test
+    fun aColdPointerGetsTimeToConnectAndShortRepliesWithoutReplayingAnUncertainClick() {
+        val route = route()
+        wifi = false
+        route.pointer(true)
+        val move = PointerBatch(123, 1, listOf(PointerEvent.Move(1, 5)))
+        val click = PointerBatch(123, 2, listOf(PointerEvent.Down(1), PointerEvent.Up(1)))
+        route.exchange("PUT", POINTER_PATH, move.body())
+        val first = links.single()
+        assertEquals(listOf(ControlTime.CHANNEL, POINTER_INTERVAL_MS), first.budgets)
+        duringKey = { throw SocketTimeoutException() }
+        assertThrows(SocketTimeoutException::class.java) { route.exchange("PUT", POINTER_PATH, click.body()) }
+        assertTrue(first.closed)
+        assertEquals(listOf(ControlTime.CHANNEL, POINTER_INTERVAL_MS, POINTER_INTERVAL_MS), first.budgets)
+        assertEquals(listOf("bt PUT /lumo/pointer", "bt PUT /lumo/pointer"), calls.filter { "PUT" in it })
+        duringKey = {}
+        val release = PointerBatch(124, 1, listOf(PointerEvent.Cancel))
+        route.exchange("PUT", POINTER_PATH, release.body())
+        assertEquals(listOf(ControlTime.CHANNEL, ControlTime.CHANNEL), links.last().budgets)
+        route.close()
+    }
+
+    @Test
+    fun touchpadPriorityFollowsFallbackAndReconnectWithoutOpeningItsOwnChannel() {
+        val route = route()
+        route.refresh(false)
+        route.pointer(true)
+        assertTrue(links.isEmpty())
+        wifi = false
+        route.networkChanged()
+        duringKey = { assertEquals(listOf(true), links.last().hints) }
+        route.key()
+        problem = BluetoothStatus.RADIO_OFF
+        route.refresh(false)
+        assertTrue(links.single().closed)
+        problem = null
+        route.key()
+        assertEquals(2, links.size)
+        wifi = true
+        route.networkChanged()
+        route.refresh(false)
+        assertTrue(links.last().closed)
+        wifi = false
+        route.networkChanged()
+        route.key()
+        route.pointer(false)
+        route.pointer(false)
+        assertEquals(3, links.size)
+        assertEquals(listOf(true, false), links.last().hints)
+        route.close()
+        route.pointer(true)
+        assertTrue(links.all { it.closed })
+    }
+
+    @Test
+    fun closingTheTouchpadOnWifiLeavesTheNextRadioStreamAtItsDefault() {
+        val route = route()
+        wifi = false
+        route.pointer(true)
+        route.refresh(false)
+        assertEquals(listOf(true), links.single().hints)
+        wifi = true
+        route.networkChanged()
+        route.refresh(false)
+        route.pointer(false)
+        wifi = false
+        route.networkChanged()
+        route.refresh(false)
+        assertEquals(2, links.size)
+        assertTrue(links.last().hints.isEmpty())
+    }
 
     @Test
     fun aVolumeDestinationBelongsToOneStreamAndIsNeverProbedForEachKey() {
