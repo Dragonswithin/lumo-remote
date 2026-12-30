@@ -90,9 +90,11 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
 
     fun viaBluetooth(endpoint: Endpoint) = bluetooth?.route(endpoint)?.viaBluetooth == true
 
-    fun libraryTransport(art: Boolean): DeviceTransport =
-        libraryRequests(art, this, ::viaBluetooth) { peer, method, path, body ->
-            exchangeOn(route(peer), peer, method, path, body, libraryArt = true)
+    fun libraryTransport(art: Boolean, wide: Boolean = false): DeviceTransport =
+        libraryRequests(art, wide, this, ::viaBluetooth) { peer, method, path, body ->
+            val control = if (wide) bluetooth?.route(peer) else null
+            control?.exchange(method, path, body, wide = true)
+                ?: exchangeOn(route(peer), peer, method, path, body, libraryArt = art)
         }
 
     fun bluetoothVolume(peer: Endpoint) = bluetooth?.route(peer)?.volume ?: BluetoothVolume.CHECKING

@@ -91,6 +91,82 @@ class BluetoothRouteTest {
     private fun BluetoothRoute.key() = exchange("PUT", KEY_COMMAND, json("CODE" to TvKey.POWER_ON.code))
 
     @Test
+    fun losingWifiBeforeAListConnectsNeverForwardsTheWidePutOrPoll() {
+        val route = route()
+        route.refresh(false)
+        wifi = false
+        val wide = json("OP" to "LIST", "SEQ" to 1, "LIMIT" to 20)
+        assertThrows(LibraryHandover::class.java) { route.exchange("PUT", LIBRARY_PATH, wide, wide = true) }
+        assertTrue(route.viaBluetooth)
+        assertThrows(LibraryHandover::class.java) { route.exchange("PUT", LIBRARY_PATH, wide) }
+        val poll = "$LIBRARY_PATH?VISIT=${"b".repeat(32)}&SEQ=1"
+        assertThrows(LibraryHandover::class.java) { route.exchange("GET", poll, null, wide = true) }
+        assertTrue(links.isEmpty())
+        route.exchange("GET", LIBRARY_PATH, null)
+        route.exchange("PUT", LIBRARY_PATH, json("OP" to "LIST", "SEQ" to 2, "LIMIT" to 8))
+        assertEquals(listOf("bt GET $LIBRARY_PATH", "bt PUT $LIBRARY_PATH"), calls.filter { it.startsWith("bt") })
+    }
+
+    @Test
+    fun aLateWideReplyCannotRestoreThePageAfterANetworkChange() {
+        val route = route()
+        route.refresh(false)
+        duringKey = {
+            wifi = false
+            route.networkChanged()
+        }
+        val body = json("OP" to "LIST", "LIMIT" to 20)
+        assertThrows(LibraryHandover::class.java) { route.exchange("PUT", LIBRARY_PATH, body, wide = true) }
+        assertTrue(route.viaBluetooth)
+        assertTrue(links.isEmpty())
+    }
+
+    @Test
+    fun lostWideSearchResponseWithALiveLanCanOnlyBePolled() {
+        val route = route()
+        route.refresh(false)
+        val wide = json("OP" to "SEARCH", "SEQ" to 1, "LIMIT" to 20)
+        duringKey = { throw SocketTimeoutException() }
+        assertThrows(SocketTimeoutException::class.java) { route.exchange("PUT", LIBRARY_PATH, wide, wide = true) }
+        assertFalse(route.viaBluetooth)
+        val poll = "$LIBRARY_PATH?VISIT=${"b".repeat(32)}&SEQ=1"
+        route.exchange("GET", poll, null, wide = true)
+        assertEquals(listOf("wifi PUT $LIBRARY_PATH", "wifi GET $poll"), calls.filter { LIBRARY_PATH in it })
+        assertTrue(links.isEmpty())
+    }
+
+    @Test
+    fun aWidePageLosingWifiAfterDispatchSignalsHandoverEvenWhilePolling() {
+        val route = route()
+        route.refresh(false)
+        val wide = json("OP" to "SEARCH", "SEQ" to 1, "LIMIT" to 20)
+        val poll = "$LIBRARY_PATH?VISIT=${"b".repeat(32)}&SEQ=1"
+        route.exchange("PUT", LIBRARY_PATH, wide, wide = true)
+        reading = { path, _ ->
+            if (path == poll) {
+                wifi = false
+                throw IOException()
+            }
+        }
+        assertThrows(LibraryHandover::class.java) { route.exchange("GET", poll, null, wide = true) }
+        assertTrue(route.viaBluetooth)
+        assertTrue(links.isEmpty())
+        wifi = true
+        route.networkChanged()
+        route.refresh(false)
+        duringKey = {
+            wifi = false
+            route.networkChanged()
+            throw IOException()
+        }
+        assertThrows(LibraryHandover::class.java) {
+            route.exchange("PUT", LIBRARY_PATH, wide.put("SEQ", 2), wide = true)
+        }
+        assertTrue(route.viaBluetooth)
+        assertTrue(links.isEmpty())
+    }
+
+    @Test
     fun aColdPointerGetsTimeToConnectAndShortRepliesWithoutReplayingAnUncertainClick() {
         val route = route()
         wifi = false

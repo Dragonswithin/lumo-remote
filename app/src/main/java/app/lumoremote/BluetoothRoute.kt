@@ -3,7 +3,8 @@
  * LAN worker never acquired permission to send it. Workers perform probes
  * and requests outside the channel bookkeeping lock. The caller owns saving the address and
  * closing the route on exit. Touchpad priority follows the route across reconnects in memory.
- * Errors propagate to the same callers as ordinary LAN errors.
+ * A wide library page can only finish on LAN. A handover is reported before any radio send.
+ * Other errors propagate to the same callers as ordinary LAN errors.
  */
 package app.lumoremote
 
@@ -199,7 +200,23 @@ internal class BluetoothRoute(
         if (changed) volumeChanged()
     }
 
-    fun exchange(method: String, path: String, body: JSONObject?): DeviceReply {
+    /** One lost reply does not prove that Wi-Fi is down. Poll that same operation if the TV
+     * still answers the pinned LAN probe. Never forward a wide page or its poll to the radio. */
+    private fun checkPageRoute() {
+        synchronized(probe) {
+            if (enabled && !viaBluetooth && blocked() == null) inspect()
+        }
+        checkRunning()
+        if (viaBluetooth) throw LibraryHandover()
+    }
+
+    fun exchange(
+        method: String,
+        path: String,
+        body: JSONObject?,
+        // A PUT carries its own limit. The model also marks the matching bodyless GET polls.
+        wide: Boolean = path == LIBRARY_PATH && (body?.optInt("LIMIT") ?: 0) > 8,
+    ): DeviceReply {
         checkRunning()
         if (!enabled) return lan(method, path, body, null)
         blocked()?.let {
@@ -212,18 +229,25 @@ internal class BluetoothRoute(
         checkRunning()
         if (!enabled || blocked() != null) return lan(method, path, body, null)
         val startedOnRadio = viaBluetooth
+        if (wide && startedOnRadio) throw LibraryHandover()
         if (!startedOnRadio) {
             val ticket = generation.get()
             val attempt = LanAttempt { !stopped && active() }
             try {
-                return attempt.run({
+                val result = attempt.run({
                     synchronized(probe) {
                         if (ticket == generation.get() && !stopped && !viaBluetooth) inspect()
                         !viaBluetooth
                     }
                 }) { lan(method, path, body, attempt) }
+                if (wide && (ticket != generation.get() || viaBluetooth)) checkPageRoute()
+                return result
             } catch (error: IOException) {
                 if (stopped || !enabled) throw error
+                if (wide) {
+                    checkPageRoute()
+                    throw error
+                }
                 if (ticket == generation.get()) lostWifi(error)
                 if (method != "GET" && !attempt.notConnected()) throw error
                 if (ticket != generation.get() && !viaBluetooth) {

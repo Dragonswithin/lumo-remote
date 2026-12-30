@@ -19,7 +19,7 @@ class LibraryTransportTest {
     fun artworkAndItsPollUseOnlyTheLanAndStopOnBluetooth() {
         var bluetooth = false
         val calls = mutableListOf<String>()
-        val art = libraryRequests(true, forbidden, { bluetooth }) { peer, method, path, _ ->
+        val art = libraryRequests(true, false, forbidden, { bluetooth }) { peer, method, path, _ ->
             calls.add("$method $path")
             DeviceReply(json(), requireNotNull(peer.pin))
         }
@@ -33,6 +33,29 @@ class LibraryTransportTest {
     }
 
     @Test
+    fun wideListsAndSearchesStayOnLanIncludingTheirPolls() {
+        var bluetooth = false
+        val sent = mutableListOf<String>()
+        val wide = libraryRequests(false, true, forbidden, { bluetooth }) { peer, method, path, _ ->
+            sent.add("$method $path")
+            DeviceReply(json(), requireNotNull(peer.pin))
+        }
+        val narrow = libraryRequests(false, false, forbidden, { true }, forbidden)
+        for (operation in listOf("LIST", "SEARCH")) {
+            val body = json("OP" to operation, "LIMIT" to 20)
+            wide.exchange(tv, "PUT", LIBRARY_PATH, body)
+            wide.exchange(tv, "GET", poll, null)
+            bluetooth = true
+            assertThrows(LibraryHandover::class.java) { wide.exchange(tv, "GET", poll, null) }
+            assertThrows(LibraryHandover::class.java) { wide.exchange(tv, "PUT", LIBRARY_PATH, body) }
+            assertThrows(IllegalArgumentException::class.java) { narrow.exchange(tv, "PUT", LIBRARY_PATH, body) }
+            assertEquals(listOf("PUT $LIBRARY_PATH", "GET $poll"), sent)
+            sent.clear()
+            bluetooth = false
+        }
+    }
+
+    @Test
     fun discoveryPlayAndPollUseTheRoutedTransportWithoutReplayingALostPlay() {
         val calls = mutableListOf<String>()
         val routed = DeviceTransport { peer, method, path, _ ->
@@ -40,7 +63,7 @@ class LibraryTransportTest {
             if (method == "PUT") throw IOException()
             DeviceReply(json(), requireNotNull(peer.pin))
         }
-        val library = libraryRequests(false, routed, { true }, forbidden)
+        val library = libraryRequests(false, false, routed, { true }, forbidden)
         library.exchange(tv, "GET", LIBRARY_PATH, null)
         assertThrows(IOException::class.java) {
             library.exchange(tv, "PUT", LIBRARY_PATH, json("OP" to "PLAY"))
@@ -51,8 +74,8 @@ class LibraryTransportTest {
 
     @Test
     fun unpairedPeersOtherPathsAndWrongArtworkRouteAreRejectedBeforeSending() {
-        val library = libraryRequests(false, forbidden, { false }, forbidden)
-        val art = libraryRequests(true, forbidden, { false }, forbidden)
+        val library = libraryRequests(false, false, forbidden, { false }, forbidden)
+        val art = libraryRequests(true, false, forbidden, { false }, forbidden)
         for (peer in listOf(tv.copy(pin = null), tv.copy(auth = ""), tv.copy(maker = DeviceMaker.SAMSUNG))) {
             assertThrows(IllegalArgumentException::class.java) { library.exchange(peer, "GET", LIBRARY_PATH, null) }
         }

@@ -217,9 +217,9 @@ internal class RemoteBackend(context: Context) {
     fun device(target: String, kind: String) = selection(target).device(kind)
 
     /** A grant belongs to a single paired TV. Never carry a list over to a group or a new pairing. */
-    fun libraryDevice(target: String, art: Boolean, active: () -> Boolean): Device {
+    fun libraryDevice(target: String, art: Boolean, active: () -> Boolean, wide: Boolean = false): Device {
         val tv = selection(target).row("tv")
-        val transport = net.libraryTransport(art)
+        val transport = net.libraryTransport(art, wide)
         fun requireVisit() {
             val current = selection(target)
             requireInput(active() && tv.id == target && current.controlTv == tv &&
