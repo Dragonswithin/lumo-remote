@@ -7,6 +7,8 @@ package app.lumoremote
 
 internal const val LIBRARY_RECHECK_MS = 5_000L
 internal const val LIBRARY_ART_MS = 300L
+internal const val LIBRARY_RESULT_MS = 30_000L
+internal enum class LibraryRead { RESULT, PROBE, PLAYBACK }
 
 /** Each parent retains only its place. No page of titles is kept behind another folder. */
 internal data class LibraryLocation(
@@ -28,6 +30,7 @@ internal data class LibraryJob(
     val polls: Int = 0,
     val lost: Boolean = false,
     val busyAtSubmit: Boolean = false,
+    val play: LibraryPlayReceipt? = null,
 ) {
     val op get() = request.op
     val poll get() = polls > 0
@@ -41,12 +44,19 @@ internal data class LibraryJob(
     fun outcome(reply: LibraryReply): LibraryReply =
         if (busyAtSubmit && polls == 1 && reply == LibraryState.STALE) LibraryPlayFailure.BUSY else reply
 
-    /** A definitive result of a lost PLAY is as good as the original reply. */
-    fun unresolvedAfterLoss(reply: LibraryReply) = lost && when (reply) {
-        is LibraryStarted, is LibraryPlayFailure -> false
-        is LibraryPage -> destination.isEmpty()
-        else -> true
+    /** Never poll an expired sequence. After a loss, check reachability afresh before
+     * spending the single playback comparison. A cached power reading may predate the cut. */
+    fun nextRead(now: Long) = when {
+        play == null || play.remaining(now) > 0 -> LibraryRead.RESULT
+        lost -> LibraryRead.PROBE
+        else -> LibraryRead.PLAYBACK
     }
+
+    fun needsPlayback(reply: LibraryReply) =
+        play != null && (reply == LibraryState.CLOSED || reply == LibraryState.STALE)
+
+    fun needsNewVisit(reply: LibraryReply) =
+        lost && play == null && !(reply is LibraryPage && destination.isNotEmpty())
 
     /** A row belongs to the current list. A folder reference came from its parent. Search
      * and the source it searches use the same reference. Try only one ancestor, never PLAY. */
@@ -63,7 +73,7 @@ internal data class LibraryJob(
             !poll -> 500L
             else -> 1_000L
         }
-        return delay.takeIf { now - started + delay <= 30_000L }
+        return delay.takeIf { now - started + delay <= LIBRARY_RESULT_MS }
     }
 }
 
@@ -110,7 +120,10 @@ internal class LibraryVisit {
             list = if (op == LibraryOp.PLAY) requireNotNull(page).list else "", resume = resume,
         )
         access = current.copy(next = current.next + 1)
-        return LibraryJob(request, now, destination, refreshed, continuation).also { job = it }
+        val play = if (op == LibraryOp.PLAY) LibraryPlayReceipt(requireNotNull(row), now) else null
+        // PLAY can outlive this page. Never keep the parent names or search behind it.
+        val path = if (play == null) destination else emptyList()
+        return LibraryJob(request, now, path, refreshed, continuation, play = play).also { job = it }
     }
 
     fun poll(current: LibraryJob): LibraryJob {

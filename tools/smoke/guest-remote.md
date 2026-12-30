@@ -190,6 +190,13 @@ making another announcement.
 Set one play marker per tap. Check that `playPuts` rises by one, `playPolls` counts only result
 reads, and `actualStarts` rises by one only for legacy and pending. Clear each marker before the next tap.
 
+For the Android 17 outage check, start on the simulated remote with access granted,
+Player idle and no markers. Run `node tools/smoke/guest-phone.mjs library-recovery`
+in that same namespace. The driver drops the submission reply with a 2.8 s cut.
+It checks recovery on the title, leaving the title, a refusal, a 32 s cut past
+result expiry and revocation. Count all result polls, including those the TV can no
+longer associate with a PLAY. Require one submission per tap and no expired poll.
+
 For the separate virtual radio check add `LUMO_LIBRARY_BT=1` with the existing
 isolated LE simulator and disable virtual Wi-Fi after setup. Require
 `radio.maxLimit` of eight, no wide polls and no artwork. Use held pages and
@@ -222,3 +229,33 @@ polls. A BUSY error followed by STALE took one. All three kept the same title
 and list, with no extra title or page reads. The legacy BUSY error followed by
 PENDING and STARTED produced one PLAY, one start and no busy message. The peer
 received the four polls 269, 525, 1,534 and 2,544 ms after receiving PLAY.
+
+In a separate timing run at `b7cc4a9` a simulated start finished independently
+after 10 ms. The Android 17 clock measured the following times from the tap.
+
+| Observation | Elapsed |
+|---|---:|
+| Tap handler | 0 ms |
+| Current player read complete | 5 ms |
+| PLAY written | 34 ms |
+| PENDING returned | 40 ms |
+| STARTED read and parsed | 374 ms |
+| Remote visible by its second frame | 496 ms |
+
+The simulator saw the same socket on all three requests. Allowing for the required
+250 ms first poll delay leaves 246 ms including transport and drawing. These times
+describe one simulator run. They do not measure how fast the TV shows a picture.
+
+At `b7cc4a9` a 2.8 s cut reproduced the return to Shortcuts. The simulator
+still reported READY. An unanswered power read disposed the library and
+cancelled its pending result check. After the phone fix, Android 17 gave
+the following results against the isolated simulator. Each row dropped
+the PLAY reply and recorded one submission with zero duplicates.
+
+| Cut | Result reads | Starts | Phone after reconnect |
+|---|---:|---:|---|
+| 2,813 ms | 1 | 1 | Remote with playback controls |
+| 2,814 ms, Back during the cut | 1 | 1 | Stayed on Shortcuts until Back |
+| 2,813 ms, BUSY | 1 | 0 | Same title and busy message |
+| 32,052 ms, rotated during the cut | 0 | 1 | Remote with playback controls after comparing current playback |
+| 2,813 ms, grant revoked after start | 1 | 1 | Permission prompt, no library titles |

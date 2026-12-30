@@ -193,12 +193,49 @@ class LibraryVisitTest {
         assertEquals(250L, lost.waitMs(first.started))
         val poll = visit.poll(lost)
         assertEquals(250L, poll.waitMs(first.started + 250))
-        assertFalse(poll.unresolvedAfterLoss(LibraryPlayFailure.BUSY))
-        assertFalse(poll.unresolvedAfterLoss(LibraryPlayFailure.UNAVAILABLE))
-        assertFalse(poll.unresolvedAfterLoss(LibraryStarted("1.2.3")))
-        assertTrue(poll.unresolvedAfterLoss(LibraryState.STALE))
+        for (reply in listOf(LibraryPlayFailure.BUSY, LibraryPlayFailure.UNAVAILABLE, LibraryStarted("1.2.3"))) {
+            assertFalse(poll.needsPlayback(reply))
+            assertFalse(poll.needsNewVisit(reply))
+        }
+        assertTrue(poll.needsPlayback(LibraryState.STALE))
+        assertTrue(poll.needsPlayback(LibraryState.CLOSED))
+        assertFalse(poll.needsPlayback(LibraryState.ALLOW_ON_TV))
+        assertFalse(poll.needsNewVisit(LibraryState.ALLOW_ON_TV))
         assertEquals(first.request.seq, poll.request.seq)
         assertEquals(42L, visit.access?.next)
+    }
+
+    @Test
+    fun anOfflinePlayUsesTheOriginalDeadlineEvenIfThePollCallbackRunsLate() {
+        visit.reset(ready)
+        val sent = checkNotNull(begin(LibraryOp.PLAY))
+        val receipt = checkNotNull(sent.play)
+        assertTrue(sent.destination.isEmpty())
+        assertEquals(30_000L, receipt.remaining(sent.started))
+        assertEquals(LibraryRead.PLAYBACK, sent.nextRead(sent.started + 30_000))
+        val poll = visit.poll(visit.disconnect(sent))
+        assertSame(receipt, poll.play)
+        assertEquals(LibraryRead.RESULT, poll.nextRead(sent.started + 29_999))
+        assertEquals(1L, receipt.remaining(sent.started + 29_999))
+        assertEquals(LibraryRead.PROBE, poll.nextRead(sent.started + 30_000))
+        assertEquals(0L, receipt.remaining(sent.started + 31_000))
+        assertEquals(LibraryRead.PROBE, poll.nextRead(sent.started + 31_000))
+        val again = visit.disconnect(poll)
+        assertSame(receipt, again.play)
+        assertEquals(LibraryRead.PROBE, again.nextRead(sent.started + 45_000))
+    }
+
+    @Test
+    fun aDroppedPageCanOnlyReopenAListWithAReachableParent() {
+        visit.reset(ready)
+        val normal = checkNotNull(begin(LibraryOp.LIST))
+        assertFalse(normal.needsNewVisit(page))
+        val detached = visit.disconnect(normal)
+        assertFalse(detached.needsNewVisit(page))
+        assertTrue(detached.needsNewVisit(LibraryState.STALE))
+        val search = visit.disconnect(checkNotNull(begin(LibraryOp.SEARCH)))
+        assertTrue(search.needsNewVisit(page))
+        assertEquals(LibraryRead.RESULT, search.nextRead(search.started + 29_999))
     }
 
     @Test

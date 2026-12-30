@@ -5,6 +5,7 @@
  * TV ID and consent step. Disabled apps or a changed remote invalidate sharing. An opted-in
  * Lumo TV can use Bluetooth for controls while Cast and LAN setup still require network access.
  * Leaving the activity forgets desktop input and releases the TV touchpad before closing its link.
+ * A pending Player start follows the selected TV across pages only while the activity is visible.
  * Unavailable dimming leaves Android in control.
  * Feedback is handed to an email app or clipboard only from an explicit preview action.
  */
@@ -255,6 +256,7 @@ class MainActivity : ComponentActivity() {
         inForeground = false
         opening.leave(getSystemService(PowerManager::class.java).isInteractive)
         shell.leave()
+        library.stop(isChangingConfigurations)
         remote.leave()
         pins.stopReadingApps()
         samsung.leave()
@@ -517,6 +519,12 @@ class MainActivity : ComponentActivity() {
         val positions = key(route, id) { rememberSaveableStateHolder() }
         val appPositions = key(id) { rememberSaveableStateHolder() }
         val power = if (remote.target == id) remote.power else DevicePower.UNKNOWN
+        val libraryTv = id.takeIf { tv && controlAccess && row?.appsAllowed == true }
+        LaunchedEffect(inForeground, libraryTv, library.notice) {
+            if (inForeground) library.watchTv(libraryTv)?.let {
+                Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show()
+            }
+        }
         LaunchedEffect(id, tv, inForeground, controlAccess, power, page) {
             if (tv && inForeground && controlAccess &&
                 (power == DevicePower.ON || page == "monitor" || page == "jellyfin")

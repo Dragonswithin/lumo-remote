@@ -1,13 +1,14 @@
 /**
  * Hosts Shortcuts on the main thread and lists saved buttons followed by apps from this TV.
  * Each page keeps its scroll position. AddShortcutPages and AppDirectory present what can be added.
- * LibraryModel checks availability on a paired Lumo TV. A tap opens its private view.
+ * LibraryModel checks availability on a paired Lumo TV. A pending Play survives power-read gaps.
  * The ViewModels handle I/O, saves and launch errors.
  */
 package app.lumoremote
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -44,10 +45,12 @@ internal fun AppsScreen(
     // An unread opt-in keeps an open page. Only a TV that says no closes it.
     val page = model.page.available(tv.appsAllowed, reading?.allowed != false, draft?.opens, lumo)
     val tvReady = tvNotice == null && shell.appsAvailable(tv)
-    val browse = tvReady && model.loaded && page == AppsPage.SHORTCUTS && (lumo || library.forTv(tv.id))
+    val browse = page == AppsPage.SHORTCUTS && (library.keepTitle(tv.id) ||
+        tvReady && model.loaded && (lumo || library.forTv(tv.id)))
+    val activity = LocalActivity.current
     LifecycleStartEffect(library, tv.id, browse) {
         if (browse) library.enter(tv.id)
-        onStopOrDispose { if (browse) library.leave() }
+        onStopOrDispose { if (browse && activity?.isChangingConfigurations != true) library.detach() }
     }
     if (browse && library.forTv(tv.id) && library.opened) {
         LibraryScreen(library, target) { navigate("remote") }
@@ -181,8 +184,12 @@ private fun LazyListScope.savedShortcuts(
                 enabled = !model.saving,
                 active = true,
             )
-            if (library.forTv(tv.id) && tvReady)
-                SettingsButton(stringResource(R.string.library_title), library::open, Modifier.fillMaxWidth())
+            if (library.forTv(tv.id) && tvReady) {
+                SettingsButton(
+                    stringResource(R.string.library_title), library::open, Modifier.fillMaxWidth(),
+                    enabled = !library.playing,
+                )
+            }
             tvNotice?.let { SettingsNote(it) }
             if (LocalLumoTv.current && model.pendingJellyfin)
                 SettingsLink(stringResource(R.string.label_edit_jellyfin_server), { navigate("jellyfin") })

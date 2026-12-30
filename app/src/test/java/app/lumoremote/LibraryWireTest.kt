@@ -247,7 +247,7 @@ class LibraryWireTest {
         val poll = firstReadAfterBusy(LibraryVisit())
         val outcome = poll.outcome(answer(poll.request, result("STALE"), poll.poll))
         assertEquals(LibraryPlayFailure.BUSY, outcome)
-        assertFalse(poll.unresolvedAfterLoss(outcome))
+        assertFalse(poll.needsPlayback(outcome))
         assertEquals(listOf("PUT", "GET"), calls.map { it.method })
         assertEquals(Call("GET", "$path?VISIT=$visit&SEQ=$seq", null), calls.last())
     }

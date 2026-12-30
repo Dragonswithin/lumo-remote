@@ -10,6 +10,7 @@ import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {dismissFullScreenTip,waitForSystemApp} from './resilience.mjs';
 import {dismissKeyboard} from './navigation.mjs';
+import {libraryRecovery} from './libraryRecovery.mjs';
 
 const pkg = 'app.lumoremote';
 const serial = 'emulator-5584';
@@ -29,6 +30,9 @@ const labels = {
   pause:'Pause', play:'Play', seek:'Playback position', stop:'Stop', player:'Lumo Player',
   shortcuts:'Shortcuts', library:'Player library', grant:'Allow it on the TV', next:'Next track',
   mute:'Mute', home:'TV Home', off:'TV power · Turn off', on:'TV power · Turn on', cancel:'Cancel',
+  sampleServer:'Harbor Media', films:'Films', sampleFilm:'Harbor Lights',
+  sampleStart:'Play from the start on Living Room TV', busy:'The TV is busy. Try again in a moment.',
+  starting:'Starting playback…',
 };
 let stage = 'isolation';
 const byLabel = (nodes,key) => nodes.find(n => n.package === pkg &&
@@ -105,6 +109,7 @@ async function pair() {
 async function command(key) {
   stage = 'command';
   switch (key) {
+    case 'library-recovery': return libraryRecovery({tap,wait,byLabel,shell});
     case 'prepare': return prepare();
     case 'pair': return pair();
     case 'view': {

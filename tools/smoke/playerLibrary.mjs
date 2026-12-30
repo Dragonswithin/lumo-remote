@@ -350,7 +350,7 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
       counts.heldPages++;
     }
     const reply = answer();
-    if (reply.ITEM.STATE === 'STARTED' && flag('lost-play')) {
+    if (play && (reply.ITEM.STATE === 'STARTED' || last.refusal) && flag('lost-play')) {
       last.droppedPlay = true;
       counts.playDrops++;
       counts.drops++;

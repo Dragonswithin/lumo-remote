@@ -190,6 +190,19 @@ test('PLAY rejected before reservation leaves NEXT alone and one poll returns ST
   assert.equal(tv.observe().actualStarts,0);
 });
 
+test('a lost refusal stays on the same sequence and cannot start an item on reconnect', () => {
+  for (const state of ['BUSY','UNAVAILABLE']) {
+    const tv = joint('lost-play','play-'+state.toLowerCase());
+    const request = filmPlay(tv)(0);
+    assert.deepEqual(tv.put(request),{dropReply:true});
+    tv.advance(2800);
+    assert.deepEqual(tv.poll(request),{VERSION:1,SEQ:request.SEQ,STATE:state});
+    assert.equal(tv.observe().playPuts,1);
+    assert.equal(tv.observe().playPolls,1);
+    assert.equal(tv.observe().actualStarts,0);
+  }
+});
+
 for (const mode of ['pending','legacy']) test('delayed PLAY starts once without polling to finish it, '+mode, () => {
   const tv = joint('play-'+mode), request = filmPlay(tv)(0);
   const pending = {VERSION:1,SEQ:request.SEQ,STATE:'PENDING'};

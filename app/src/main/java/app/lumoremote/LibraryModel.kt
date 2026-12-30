@@ -1,7 +1,7 @@
 /**
- * Watches a paired TV's Player library while its page is visible. All presentation state belongs
- * to the main thread and stays in RAM. One worker serializes small exchanges. A lost PUT is only
- * polled, never repeated. Leaving, loss of permission or a change of visit clears private data.
+ * Watches a paired TV's Player library and finishes one submitted PLAY across foreground pages.
+ * Main-thread state stays in RAM. One worker serializes bounded exchanges. A lost PUT is only
+ * polled, never repeated. Leaving the page clears browsing data. Backgrounding cancels all work.
  */
 package app.lumoremote
 
@@ -24,10 +24,21 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
     private val covers = mutableStateMapOf<String, Bitmap>()
     private var radio = false
     private var barrier = false
+    private var rotating = false
+    private val probeInterval = PollInterval(1_000L)
     private var recheckAt = 0L
     private val refresh = Runnable { checkAccess() }
     private val paint = Runnable { nextCover() }
-    private val poll = Runnable { visit.job?.let { send(visit.poll(it)) } }
+    private val poll = Runnable {
+        if (rotating) return@Runnable
+        visit.job?.let { job ->
+            when (job.nextRead(now())) {
+                LibraryRead.RESULT -> send(visit.poll(job))
+                LibraryRead.PLAYBACK -> checkPlayback(job)
+                LibraryRead.PROBE -> waitForConnection(job)
+            }
+        }
+    }
 
     var available by mutableStateOf(false)
         private set
@@ -51,6 +62,9 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         private set
     var started by mutableStateOf(false)
         private set
+    class Notice(val tv: String, val text: Int)
+    var notice by mutableStateOf<Notice?>(null)
+        private set
 
     val location get() = path.last()
     val playing get() = working == LibraryOp.PLAY
@@ -59,14 +73,56 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
 
     fun forTv(id: String) = available && target == id
 
+    // Power monitoring and a PLAY run independently. An unanswered power read
+    // must not dispose this title or interrupt the transition after a successful start.
+    fun keepTitle(id: String) = forTv(id) && opened && (playing || started || playProblem.isNotEmpty())
+
+    // A page can be disposed in the same frame that produces a notice. Only the
+    // foreground activity consumes it, and only on the TV for which it was raised.
+    fun watchTv(id: String?): Int? {
+        if (target.isNotEmpty() && id != target) leave()
+        if (rotating) {
+            rotating = false
+            if (!sending) {
+                main.removeCallbacks(poll)
+                poll.run()
+            }
+        }
+        val value = notice
+        notice = null
+        return value?.takeIf { it.tv == id }?.text
+    }
+
+    fun stop(changingConfigurations: Boolean) {
+        if (changingConfigurations && playing) {
+            rotating = true
+        } else {
+            leave()
+            if (!changingConfigurations) notice = null
+        }
+    }
+
+    /** The user can leave the title without cancelling something the TV has already accepted. */
+    fun detach() {
+        if (!playing) {
+            leave()
+            return
+        }
+        opened = false
+        queued = null
+        clearTitles()
+    }
+
     fun enter(tv: String) {
+        // A result may have arrived between rotation and the new screen attaching.
+        if (target == tv && (playing || keepTitle(tv))) return
         leave()
         target = tv
         checkAccess()
     }
 
     fun open() {
-        if (!available || opened || sending) return
+        if (!available || opened || sending || playing) return
         opened = true
         dismiss()
         checkAccess(ask = true)
@@ -215,7 +271,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
     fun back() {
         queued = null
         when {
-            playing -> close()
+            playing -> detach()
             detail != null -> {
                 replacement.cancel()
                 playProblem = ""
@@ -284,10 +340,14 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
                 waitFor(job)
                 return@run
             }
+            if (job.needsPlayback(answer)) {
+                checkPlayback(job)
+                return@run
+            }
             visit.finish()
             working = null
-            if (job.unresolvedAfterLoss(answer)) {
-                if (job.op == LibraryOp.PLAY) uncertainPlay() else checkAccess()
+            if (job.needsNewVisit(answer)) {
+                checkAccess()
                 return@run
             }
             when (answer) {
@@ -299,7 +359,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
                 }
                 is LibraryArt -> if (bitmap != null && !radio) covers[job.request.ref] = bitmap
                 is LibraryStarted -> {
-                    started = true
+                    if (opened) started = true
                     return@run
                 }
                 is LibraryPlayFailure -> {
@@ -308,9 +368,11 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
                         LibraryPlayFailure.BUSY -> R.string.library_play_busy
                         LibraryPlayFailure.UNAVAILABLE -> R.string.library_play_unavailable
                     }
-                    // A refused submission may not have consumed SEQ. Refresh NEXT, never resubmit PLAY.
-                    if (detail == null) message = uiString(reason) else playProblem = uiString(reason)
-                    checkAccess()
+                    if (opened) {
+                        playProblem = uiString(reason)
+                        // A refused submission may not have consumed SEQ. Refresh NEXT, never resubmit PLAY.
+                        checkAccess()
+                    } else notice = Notice(id, reason)
                     return@run
                 }
                 LibraryState.CLOSED, LibraryState.ALLOW_ON_TV, LibraryState.READY -> {
@@ -396,16 +458,14 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             complete()
             if (visit.job !== job) return
         }
-        val delay = job.waitMs(now())
+        val time = now()
+        val delay = job.waitMs(time) ?: job.play?.remaining(time)
         if (delay != null) main.postDelayed(poll, delay)
         else {
             visit.finish()
             working = null
-            if (job.op == LibraryOp.PLAY) uncertainPlay()
-            else {
-                if (!job.art) message = uiString(R.string.library_timeout)
-                checkAccess()
-            }
+            if (!job.art) message = uiString(R.string.library_timeout)
+            checkAccess()
         }
     }
 
@@ -416,9 +476,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
                 waitFor(visit.checkBusy(job))
             } else {
                 // A second status error is not proof either way. Do not loop or repeat PLAY.
-                visit.finish()
-                working = null
-                uncertainPlay()
+                checkPlayback(job)
             }
             return
         }
@@ -441,8 +499,9 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
                 waitFor(job)
                 return
             }
-            // Drop display data. Only opaque handles and numeric positions can recover a list.
-            clearTitles()
+            // Keep the current title disabled while waiting for this PLAY. A revocation or
+            // new visit clears it before any other request. Never revive a page the user left.
+            if (job.play == null) clearTitles()
             queued = null
             waitFor(visit.disconnect(job))
             return
@@ -455,15 +514,50 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         failedAccess(error)
     }
 
-    private fun uncertainPlay() {
+    // The power monitor can be asleep on another page or backing off after the outage.
+    // Check only reachability here. Never retry a submission or query an expired SEQ.
+    private fun waitForConnection(job: LibraryJob) {
         clearTitles()
+        sending = true
         val id = target
         val active = operationActive()
-        message = uiString(R.string.library_check_tv)
-        run(RemoteWorker.LIBRARY, { LumoPlayback.read(device(id, "tv").whileActive(active)) }, {}) {
-            if (it != null) message = uiString(R.string.library_check_playing)
+        run(
+            RemoteWorker.LIBRARY,
+            { device(id, "tv").whileActive(active).power() },
+            { error ->
+                sending = false
+                if (error is IOException) main.postDelayed(poll, probeInterval.next(false))
+                else failedAccess(error)
+            },
+        ) { checkPlayback(job) }
+    }
+
+    private fun checkPlayback(job: LibraryJob) {
+        val play = requireNotNull(job.play)
+        probeInterval.reset()
+        visit.reset()
+        sending = true
+        queued = null
+        clearTitles()
+        access = null
+        val id = target
+        val active = operationActive()
+        fun finish(item: LumoPlayback?) {
+            sending = false
+            working = null
+            if (play.matches(item)) {
+                if (opened) started = true
+            } else {
+                notice = Notice(id, R.string.library_check_tv)
+                if (opened) checkAccess()
+            }
         }
-        schedule()
+        run(
+            RemoteWorker.LIBRARY,
+            { LumoPlayback.read(device(id, "tv").whileActive(active)) },
+            { finish(null) },
+            ::finish,
+        )
     }
 
     fun onRadio(value: Boolean) {
@@ -522,6 +616,8 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         access = null
         working = null
         started = false
+        rotating = false
+        probeInterval.reset()
         target = ""
         clearTitles()
     }

@@ -82,7 +82,16 @@ even if the phone disconnects. Polls only read the result.
 
 Poll GET /lumo/player/library?VISIT=v&SEQ=n for up to 30 s. For PLAY wait 250 ms before each of the first
 two polls. For other operations wait 500 ms before the first poll. After that poll every second.
-Free the link between polls. After a lost PUT poll only. Never retry PLAY. Check playback if uncertain.
+Free the link between polls. After a lost PUT poll only. Never retry PLAY.
+
+During a short outage leave the current title open with Play disabled. Keep the original PLAY
+deadline, VISIT and SEQ while the phone app is in the foreground on the same TV. On reconnect
+read that result first, even if the user left the library. STARTED needs no message. Show a
+refusal once on the title or as a short message on the current page. Never reopen a page.
+
+On STALE, CLOSED or expiry, read /lumo/player once when reachable. Stay quiet if the selected
+kind and title match the playing or paused item. Otherwise show “Check the TV to see whether
+playback started.” A first STALE after a BUSY error has the special meaning below.
 
 For PLAY, STATUS.RESULT=SUCCESS with ITEM.STATE=BUSY is final for that SEQ. Loading, seeking or
 changing tracks prevented the switch. Nothing changed. Keep the title and list and show
@@ -100,5 +109,6 @@ tap may start a new PLAY. Other operations retain their existing unavailable mes
 
 Recheck GET every 5 s while visible, except while polling an operation. Replies also report CLOSED or
 ALLOW_ON_TV without data on close or revocation. Either event, sign-out, lock changes or source removal
-cancels work and expires VISIT and references. Clear on change, disconnect or background. For expired visits
-return STATE=STALE and refresh GET. Other errors use STATUS.RESULT=INVALID_PARAMETER, BUSY or FAILURE.
+cancels work and expires VISIT and references. Clear on change, disconnect or background, except for
+the pending PLAY above. Revocation always clears the library immediately. For expired visits return
+STATE=STALE and refresh GET. Other errors use STATUS.RESULT=INVALID_PARAMETER, BUSY or FAILURE.

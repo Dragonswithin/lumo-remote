@@ -70,6 +70,7 @@ internal class PlaybackWarning(val title: String? = null)
 
 internal class LumoPlayback private constructor(
     val session: PlayingSession,
+    val kind: String,
     val waiting: Boolean,
     val previous: Boolean,
     val next: Boolean,
@@ -81,6 +82,7 @@ internal class LumoPlayback private constructor(
 
     fun seeking(seconds: Double) = LumoPlayback(
         session.copy(position = seekMillis(seconds) / 1000.0, canSeek = false),
+        kind = kind,
         waiting = true,
         previous = previous,
         next = next,
@@ -136,7 +138,8 @@ internal class LumoPlayback private constructor(
                 "opening", "waits" -> true
                 else -> return null
             }
-            when (item.opt("kind")) {
+            val kind = item.opt("kind") as? String ?: return null
+            when (kind) {
                 "song", "film", "chapter", "video" -> Unit
                 else -> return null
             }
@@ -159,7 +162,7 @@ internal class LumoPlayback private constructor(
                 serverName = "Lumo Player",
                 itemId = id,
             )
-            return LumoPlayback(session, waiting, previous && !waiting, next && !waiting)
+            return LumoPlayback(session, kind, waiting, previous && !waiting, next && !waiting)
         }
     }
 }

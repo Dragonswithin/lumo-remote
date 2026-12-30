@@ -1,6 +1,7 @@
 /**
  * Holds one library tap while a worker checks playback and the user makes a choice.
- * UI thread only, no I/O or persistence. A late answer cannot authorize a different tap.
+ * Tracks the submitted choice until its result arrives. UI thread only, no I/O or persistence.
+ * A late answer cannot authorize a different tap.
  * A failed read needs explicit confirmation. Only the TV can replace the current item.
  */
 package app.lumoremote
@@ -39,4 +40,17 @@ internal class LibraryPlay(private val start: (LibraryRow, Boolean) -> Unit) {
         question = null
         if (play) start(tap.row, tap.resume)
     }
+}
+
+/** Only this comparison and deadline follow the request across pages. A result poll is
+ * authoritative. If the TV no longer has it, compare one current player reading instead. */
+internal class LibraryPlayReceipt(row: LibraryRow, submitted: Long) {
+    private val deadline = submitted + LIBRARY_RESULT_MS
+    private val kind = row.kind
+    private val title = row.name
+
+    fun remaining(now: Long) = (deadline - now).coerceAtLeast(0L)
+
+    fun matches(item: LumoPlayback?) =
+        item != null && !item.waiting && title.isNotBlank() && item.kind == kind && item.session.title == title
 }

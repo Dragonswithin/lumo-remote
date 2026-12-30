@@ -44,6 +44,24 @@ class LumoPlaybackTest {
     )
 
     @Test
+    fun aMissingPlayResultRequiresTheChosenKindAndFullTitleToBePlayingOrPaused() {
+        val row = LibraryRow("ab".repeat(16), "song", "Track", "", null, null, setOf("PLAY"))
+        val request = LibraryPlayReceipt(row, 100L)
+        assertFalse(request.matches(null))
+        val track = checkNotNull(LumoPlayback.read(tv))
+        assertTrue(request.matches(track))
+        assertEquals(track.kind, track.seeking(8.0).kind)
+        assertFalse(LibraryPlayReceipt(row.copy(kind = "chapter"), 100L).matches(track))
+        assertFalse(LibraryPlayReceipt(row.copy(name = "Track 2"), 100L).matches(track))
+        item.put("state", "paused")
+        assertTrue(request.matches(LumoPlayback.read(tv)))
+        for (state in listOf("waits", "opening", "idle")) {
+            item.put("state", state)
+            assertFalse(request.matches(LumoPlayback.read(tv)))
+        }
+    }
+
+    @Test
     fun theHubIdAllowsDiscoveryEvenWhileTheSourceLabelIsStale() {
         val hdmi = TvInput("hdmi1", "HDMI-1", "Lumo Hub", true, true)
         val installed = hub.copy(selected = false)
