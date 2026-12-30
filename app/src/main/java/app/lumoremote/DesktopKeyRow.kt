@@ -52,19 +52,22 @@ internal fun DesktopKeyRow(model: DesktopKeyboard, modifier: Modifier = Modifier
                         DesktopModifier.SHIFT -> 1.25f
                         else -> 1f
                     }
-                    DesktopButton(model, label, label, width, mod = mod) { model.modifier(mod) }
+                    val description = if (mod == DesktopModifier.SUPER) {
+                        stringResource(R.string.desktop_row_super_key)
+                    } else label
+                    DesktopButton(model, description, label, width, mod = mod) { model.modifier(mod) }
                 }
                 SpecialKey(model, "LEFT", stringResource(R.string.desktop_row_left), "←", repeats = true)
                 SpecialKey(model, "UP", stringResource(R.string.desktop_row_up), "↑", repeats = true)
                 SpecialKey(model, "DOWN", stringResource(R.string.desktop_row_down), "↓", repeats = true)
                 SpecialKey(model, "RIGHT", stringResource(R.string.desktop_row_right), "→", repeats = true)
-                BankButton(model, stringResource(R.string.desktop_row_function_keys), "Fn") {
+                BankButton(model, stringResource(R.string.desktop_row_function_keys), "Fn", bank) {
                     bank = DesktopBank.FUNCTION
                 }
             }
             DesktopBank.FUNCTION -> {
                 for (number in 1..12) SpecialKey(model, "F$number")
-                BankButton(model, stringResource(R.string.desktop_row_navigation_keys), "Nav") {
+                BankButton(model, stringResource(R.string.desktop_row_navigation_keys), "Nav", bank) {
                     bank = DesktopBank.NAVIGATION
                 }
             }
@@ -82,7 +85,7 @@ internal fun DesktopKeyRow(model: DesktopKeyboard, modifier: Modifier = Modifier
                     model, "SUPER", stringResource(R.string.desktop_row_super_key),
                     stringResource(R.string.desktop_row_super), width = 1.4f,
                 )
-                BankButton(model, stringResource(R.string.desktop_row_main_keys), "ABC") {
+                BankButton(model, stringResource(R.string.desktop_row_main_keys), "ABC", bank) {
                     bank = DesktopBank.MAIN
                 }
             }
@@ -91,8 +94,14 @@ internal fun DesktopKeyRow(model: DesktopKeyboard, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun RowScope.BankButton(model: DesktopKeyboard, title: String, legend: String, swap: () -> Unit) {
-    DesktopButton(model, title, legend, width = 1.15f, bank = true, activate = swap)
+private fun RowScope.BankButton(
+    model: DesktopKeyboard,
+    title: String,
+    legend: String,
+    bank: DesktopBank,
+    swap: () -> Unit,
+) {
+    DesktopButton(model, title, legend, width = 1.15f, alternate = bank != DesktopBank.MAIN, activate = swap)
 }
 
 @Composable
@@ -115,7 +124,7 @@ private fun RowScope.DesktopButton(
     width: Float,
     mod: DesktopModifier? = null,
     heldKey: String? = null,
-    bank: Boolean = false,
+    alternate: Boolean = false,
     activate: () -> Unit,
 ) {
     val enabled = model.ready
@@ -168,7 +177,7 @@ private fun RowScope.DesktopButton(
     val highlighted = pressed || latch == DesktopLatch.ONCE
     val colors = MaterialTheme.colorScheme
     val (fill, ink) = when {
-        bank -> colors.tertiary to colors.onTertiary
+        alternate -> colors.tertiary to colors.onTertiary
         locked -> colors.primary to colors.onPrimary
         highlighted -> litFill to colors.onPrimaryContainer
         else -> keyFill to keyInk

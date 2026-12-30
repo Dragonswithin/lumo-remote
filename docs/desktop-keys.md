@@ -69,8 +69,10 @@ Keyboard opens the touchpad and phone keyboard together when the desktop
 is in front. The pad shrinks in portrait and sits beside the field in
 landscape. Tap a modifier once for the next key, twice to lock it and once
 more to release it. One underline means the next key, two mean locked.
-TalkBack announces the state and offers a Lock action. Fn opens F1 to F12,
+TalkBack announces the state and offers a Lock action. Start is announced
+as “Start key” and sends `SUPER`. Fn opens F1 to F12,
 Nav opens the editing and navigation keys, and ABC returns to the main row.
+Only the two extra rows highlight their row switch.
 
 ## Offline check
 

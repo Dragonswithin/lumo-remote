@@ -4,8 +4,8 @@
     <string name="desktop_row_ctrl">Ctrl</string>
     <string name="desktop_row_alt">Alt</string>
     <string name="desktop_row_shift">Shift</string>
-    <string name="desktop_row_super">Super</string>
-    <string name="desktop_row_super_key">Super key</string>
+    <string name="desktop_row_super">Start</string>
+    <string name="desktop_row_super_key">Start key</string>
     <string name="desktop_row_left">Left arrow</string>
     <string name="desktop_row_up">Up arrow</string>
     <string name="desktop_row_down">Down arrow</string>

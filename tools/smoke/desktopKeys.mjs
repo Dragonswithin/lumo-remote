@@ -32,7 +32,7 @@ function blocked({KEY,MODS = []}) {
 
 export function desktopKeys() {
   const counts = {gets:0,batches:0,characters:0,keys:0,shiftTab:0,plainTab:0,rejected:0,duplicate:0,invalid:0,
-    drops:0,closedTab:0};
+    drops:0,closedTab:0,startTab:0,start:0};
   const visits = new Map();
   const error = RESULT => ({STATUS:{RESULT}});
   let expected = sample, sampleMatches = true, dropNext = false, lost, closed = false;
@@ -90,6 +90,8 @@ export function desktopKeys() {
       } else {
         counts.keys++;
         if (KEY === 'TAB' && MODS.length === 1 && MODS[0] === 'SHIFT') counts.shiftTab++;
+        if (KEY === 'TAB' && MODS.length === 1 && MODS[0] === 'SUPER') counts.startTab++;
+        if (KEY === 'SUPER' && MODS.length === 0) counts.start++;
         if (KEY === 'TAB' && MODS.length === 0) counts.plainTab++;
       }
     }
@@ -168,7 +170,7 @@ export async function checkDesktop({desktop,pointer,devices,shell,ui,until,pkg,c
     });
     // Keep all three empty-field captures even if one of the layouts clips controls.
     await capture(name,width,height);
-    const controlsVisible = Boolean(find(rows,'Tab') && find(rows,pad) &&
+    const controlsVisible = Boolean(find(rows,'Tab') && find(rows,'Start key') && find(rows,pad) &&
       !rows.some(n => n.package === pkg && n.scrollable === 'true'));
     console.log('Desktop IME',name,'tab='+Number(!!find(rows,'Tab')),'pad='+Number(!!find(rows,pad)));
     layouts.push(controlsVisible);
@@ -197,6 +199,19 @@ export async function checkDesktop({desktop,pointer,devices,shell,ui,until,pkg,c
     await until('modified key',() => counts.shiftTab === 1,8000);
     await tap('Tab');
     await until('unmodified key',() => counts.plainTab === 1,8000);
+    stage = 'Start label and wire key';
+    await tap('Start key');
+    await tap('Tab');
+    await until('Start modifier',() => counts.startTab === 1,8000);
+    await tap('Show function keys');
+    await wait('F12');
+    await capture('function',1080,2340);
+    await tap('Show navigation keys');
+    await wait('Start key');
+    await capture('navigation',1080,2340);
+    await tap('Start key');
+    await until('standalone Start key',() => counts.start === 1,8000);
+    await tap('Show main keys');
     stage = 'refused shortcut';
     await tap('Ctrl');
     await tap('Alt');
@@ -204,7 +219,7 @@ export async function checkDesktop({desktop,pointer,devices,shell,ui,until,pkg,c
     await tap('F1');
     await wait('The TV declined that shortcut.');
     await delay(600);
-    assert(counts.gets > 0 && desktop.typed() && counts.keys === 2 && counts.rejected === 1 &&
+    assert(counts.gets > 0 && desktop.typed() && counts.keys === 4 && counts.rejected === 1 &&
       !counts.invalid && !counts.duplicate && !devices.keys.length);
     assert(pointer.counts.D1 === 1 && pointer.counts.U1 === 1 && !pointer.snapshot().held);
     console.log('PASS desktop IME layouts, touchpad, masked typing, latch and refusal.');
@@ -233,7 +248,7 @@ export async function checkDesktop({desktop,pointer,devices,shell,ui,until,pkg,c
     },12000);
     assert(!draft.some(n => [pending,discarded].some(part =>
       n.text?.includes(part) || n['content-desc']?.includes(part))));
-    assert(desktop.typed() && counts.batches === before+1 && counts.keys === 2 && !counts.invalid);
+    assert(desktop.typed() && counts.batches === before+1 && counts.keys === 4 && !counts.invalid);
     await capture('small-loss',720,1520);
     stage = 'explicit Send';
     const drops = counts.drops;
@@ -244,7 +259,7 @@ export async function checkDesktop({desktop,pointer,devices,shell,ui,until,pkg,c
       const nodes = await ui();
       return privateEditor(nodes) && !find(nodes,'Send') && find(nodes,'Tab')?.enabled === 'true' && nodes;
     });
-    assert(counts.batches === before+2 && counts.keys === 2 && !counts.invalid && !counts.duplicate);
+    assert(counts.batches === before+2 && counts.keys === 4 && !counts.invalid && !counts.duplicate);
     console.log('PASS desktop masked draft, one explicit Send and no delayed keys.');
 
     stage = 'desktop closed';
@@ -270,7 +285,7 @@ export async function checkDesktop({desktop,pointer,devices,shell,ui,until,pkg,c
       await wait('Down');
     }
     desktop.setClosed(false);
-    assert(desktop.typed() && counts.closedTab === 1 && counts.batches === before+2 && counts.keys === 2 &&
+    assert(desktop.typed() && counts.closedTab === 1 && counts.batches === before+2 && counts.keys === 4 &&
       counts.drops === drops && !counts.invalid && !counts.duplicate && !devices.keys.length);
     console.log('PASS desktop closed, ordinary keyboard empty and dismissed with no TV keys.');
   } catch (error) {
