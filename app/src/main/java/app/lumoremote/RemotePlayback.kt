@@ -63,7 +63,7 @@ internal fun PlaybackControls(model: DeviceRemoteModel, split: Boolean) {
         val pendingLength = !split && model.lumo?.session?.duration == 0.0
         Column(
             Modifier.padding(bottom = if (pendingLength) PlaybackLayout.seekHeight else 0.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (!split && model.playing != null) 2.dp else 6.dp),
         ) { PlaybackPanel(model) }
     }
 }

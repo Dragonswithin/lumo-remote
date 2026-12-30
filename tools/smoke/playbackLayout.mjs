@@ -73,30 +73,24 @@ export async function checkPlaybackLayout(context, hub) {
       checkPad(rows,labelMatches);
       assert.equal(Boolean(find(rows,'Number pad')),channels);
       assert.equal(new Set(labels.map(label => top(rows,label))).size,channels ? 3 : 2,'Shortcut row count');
-      let end = rows;
-      const scrolls = rows.some(n => n.scrollable === 'true');
-      if (scrolls) {
+      if (rows.some(n => n.scrollable === 'true')) {
         await scrollList(true);
-        end = await ui();
-        const pixels = top(rows,'Menu')-top(end,'Menu');
-        const message = shot+' overflows by '+pixels+' px';
-        // The third shortcut row and channels are a stress case. Report the shortfall on small windows.
-        assert(channels,message);
-        console.warn(message);
+        const pixels = top(rows,'Menu')-top(await ui(),'Menu');
+        assert.fail(shot+' overflows by '+pixels+' px');
       }
-      const keyboard = bounds(end,'Backspace on the TV')[3];
-      assert(bounds(end,'Down')[3] <= top(end,'Keyboard'),shot+' keyboard must follow the navigation pad');
-      for (const key of controls) assert(top(end,key) >= keyboard,shot+' misplaced '+key);
+      const keyboard = bounds(rows,'Backspace on the TV')[3];
+      assert(bounds(rows,'Down')[3] <= top(rows,'Keyboard'),shot+' keyboard must follow the navigation pad');
+      for (const key of controls) assert(top(rows,key) >= keyboard,shot+' misplaced '+key);
       if (controls === media) {
-        assert.equal(end.filter(n => labelMatches(n,position,true)).length,1,shot+' needs one slider');
-        const titleTop = top(end,find(end,title) ? title : 'Second server movie');
-        const time = end.find(n => n.text?.includes(' / '));
-        assert(time && top(end,time.text) === titleTop,shot+' clock must be next to the title');
-        assert(titleTop >= bounds(end,'Pause')[3] && top(end,position) > titleTop,shot+' misplaced timeline');
+        assert.equal(rows.filter(n => labelMatches(n,position,true)).length,1,shot+' needs one slider');
+        const titleTop = top(rows,find(rows,title) ? title : 'Second server movie');
+        const time = rows.find(n => n.text?.includes(' / '));
+        assert(time && top(rows,time.text) === titleTop,shot+' clock must be next to the title');
+        assert(titleTop >= bounds(rows,'Pause')[3] && top(rows,position) > titleTop,shot+' misplaced timeline');
       }
       console.log(shot, 'Settings, Menu, Keyboard y', ...['Settings','Menu','Keyboard'].map(k => top(rows,k)),
-        'playback y',controls.map(k => top(end,k)));
-      return {rows:end, places, scrolls};
+        'playback y',controls.map(k => top(rows,k)));
+      return {rows, places};
     };
     // The paired endpoint can report a film before the slower input poll replaces the HDMI signal.
     const signal = rows => find(rows,'HDMI-1') && rows.find(n => n.text?.startsWith('1080p'));
@@ -112,12 +106,10 @@ export async function checkPlaybackLayout(context, hub) {
     hub.start();
     const playing = await sample('lumo',rows => signal(rows) && find(rows,position),media);
     assert(find(playing.rows,title) && find(playing.rows,about),'Missing title or subtitle');
-    if (!playing.scrolls) {
-      const shift = top(before.rows,'Menu') - top(playing.rows,'Menu');
-      assert(shift > 0,'The controls did not move up');
-      assert.deepEqual(playing.places,before.places.map(([key,l,t,r,b]) => [key,l,t-shift,r,b-shift]),
-        'The remote must move together');
-    }
+    const shift = top(before.rows,'Menu') - top(playing.rows,'Menu');
+    assert(shift > 0,'The controls did not move up');
+    assert.deepEqual(playing.places,before.places.map(([key,l,t,r,b]) => [key,l,t-shift,r,b-shift]),
+      'The remote must move together');
     if (!channels) {
       assert.deepEqual(opening.places,playing.places,'Receiving the duration moved the remote twice');
       const hold = devices.holdReply('tv','/lumo/player');
@@ -143,7 +135,7 @@ export async function checkPlaybackLayout(context, hub) {
       await touch(find(pausedRows,position));
       await until('middle of the seek bar',() => Math.abs(fraction()-.5) < .02);
       assert(paused(),'Scrubbing resumed playback');
-      if (!current.scrolls) assert.deepEqual(locations(await ui()),current.places);
+      assert.deepEqual(locations(await ui()),current.places);
     };
     await pauseAndSeek(playing,hub.paused,hub.fraction);
     await touch(find(playing.rows,'Stop'));
