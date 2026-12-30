@@ -61,16 +61,19 @@ test('unsigned and failed verification are distinct and a signed APK must match 
 const receiver = 'app.lumoremote.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION';
 const permission = name => 'E: uses-permission (line=1)\n  A: android:name(0x01)="' + name + '"';
 const manifest = [
-  ...['INTERNET', 'ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'ACCESS_LOCAL_NETWORK',
+  ...['INTERNET', 'ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'ACCESS_LOCAL_NETWORK', 'BLUETOOTH_CONNECT',
     'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_CONNECTED_DEVICE', 'FOREGROUND_SERVICE_MEDIA_PROJECTION',
-    'POST_NOTIFICATIONS'].map(name => permission('android.permission.' + name)),
+    'RECORD_AUDIO', 'POST_NOTIFICATIONS'].map(name => permission('android.permission.' + name)),
   permission('android.permission.CHANGE_WIFI_MULTICAST_STATE') + '\n  A: android:maxSdkVersion(0x11)=36',
   permission('android.permission.WAKE_LOCK') + '\n  A: android:maxSdkVersion(0x11)=29',
   permission(receiver), 'E: permission (line=2)', '  A: android:name(0x01)="' + receiver + '"',
   '  A: android:protectionLevel(0x09)=0x00000002',
   'E: application (line=3)', '  A: android:allowBackup(0x02)=false',
   '  A: android:fullBackupContent(0x03)=false', '  A: android:networkSecurityConfig(0x04)=@0xabc',
-  '  E: service (line=4)', '    A: android:exported(0x10)=false',
+  '  E: service (line=4)', '    A: android:name(0x01)="app.lumoremote.MonitorService"',
+  '    A: android:exported(0x10)=false', '    A: android:foregroundServiceType(0x12)=0x00000010',
+  '  E: service (line=5)', '    A: android:name(0x01)="app.lumoremote.AppCastService"',
+  '    A: android:exported(0x10)=false', '    A: android:foregroundServiceType(0x12)=0x00000020',
   '  E: activity (line=5)', '    A: android:name(0x01)="app.lumoremote.MainActivity"',
   '    A: android:exported(0x10)=true',
 ].join('\n');
@@ -84,10 +87,12 @@ test('release permissions include only the expected platform features and signat
     assert.equal(file, 'res/renamed.xml');
     return network;
   });
-  assert.equal(policy.permissions.length, 11);
+  assert.equal(policy.permissions.length, 13);
   assert.deepEqual(policy.exported, ['app.lumoremote.MainActivity']);
   for (const changed of [
-    manifest + '\n' + permission('android.permission.ACCESS_FINE_LOCATION'),
+    manifest.replace(permission('android.permission.BLUETOOTH_CONNECT'), ''),
+    manifest.replace(permission('android.permission.RECORD_AUDIO'), ''),
+    manifest + '\n' + permission('android.permission.WAKE_LOCK'),
     manifest.replace('maxSdkVersion(0x11)=36', 'maxSdkVersion(0x11)=37'),
     manifest.replace('\n  A: android:maxSdkVersion(0x11)=36', ''),
     manifest.replace('maxSdkVersion(0x11)=29', 'maxSdkVersion(0x11)=30'),
@@ -97,6 +102,18 @@ test('release permissions include only the expected platform features and signat
     manifest.replace('exported(0x10)=false', 'exported(0x10)=true'),
     manifest.replace('allowBackup(0x02)=false', 'allowBackup(0x02)=true'),
   ]) assert.throws(() => packagedPolicy(changed, resources, () => network));
+});
+
+test('Bluetooth control and playback capture do not authorize scanning or a microphone service', () => {
+  for (const extra of ['BLUETOOTH_SCAN', 'BLUETOOTH_ADVERTISE', 'FOREGROUND_SERVICE_MICROPHONE',
+    'ACCESS_FINE_LOCATION', 'CAMERA']) {
+    const changed = manifest + '\n' + permission('android.permission.' + extra);
+    assert.throws(() => packagedPolicy(changed, resources, () => network), /Unexpected packaged permissions/);
+  }
+  for (const type of ['0x00000080', '0x000000a0', '160']) {
+    const changed = manifest.replace('0x00000020', type);
+    assert.throws(() => packagedPolicy(changed, resources, () => network), /Unexpected foreground service type/);
+  }
 });
 
 test('network policy is read from the manifest-selected file and denies every cleartext exception', () => {

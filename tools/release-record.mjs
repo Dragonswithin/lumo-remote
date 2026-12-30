@@ -10,9 +10,9 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const expected = 'app.lumoremote';
 const platformPermissions = new Set([
   'INTERNET', 'ACCESS_NETWORK_STATE', 'CHANGE_NETWORK_STATE', 'ACCESS_LOCAL_NETWORK',
-  'CHANGE_WIFI_MULTICAST_STATE', 'WAKE_LOCK',
+  'BLUETOOTH_CONNECT', 'CHANGE_WIFI_MULTICAST_STATE', 'WAKE_LOCK',
   'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_CONNECTED_DEVICE', 'FOREGROUND_SERVICE_MEDIA_PROJECTION',
-  'POST_NOTIFICATIONS',
+  'RECORD_AUDIO', 'POST_NOTIFICATIONS',
 ].map(name => 'android.permission.' + name));
 // Permissions only older Android versions may get, with the last API level for each. Android 17
 // receives multicast for a searching app, and only Android 10 checks for a wake lock permission
@@ -73,7 +73,8 @@ export function packagedPolicy(manifest, resources, xml) {
   const internal = permissions.includes(internalReceiver);
   const limited = ([permission, api]) => new RegExp('android:maxSdkVersion\\([^)]*\\)=' + api + '\\b').test(
     nodes.find(node => node.startsWith('uses-permission') && name(node) === 'android.permission.' + permission) ?? '');
-  if ([...platformPermissions].some(value => !permissions.includes(value)) ||
+  if (permissions.length !== platformPermissions.size + Number(internal) ||
+      [...platformPermissions].some(value => !permissions.includes(value)) ||
       permissions.some(value => !platformPermissions.has(value) && value !== internalReceiver) ||
       !Object.entries(lastApi).every(limited) ||
       declared.length !== Number(internal) ||
@@ -82,6 +83,13 @@ export function packagedPolicy(manifest, resources, xml) {
     throw new Error('Unexpected packaged permissions or receiver protection.');
   }
   const components = nodes.filter(node => /^(activity|activity-alias|provider|receiver|service) /.test(node));
+  // RECORD_AUDIO covers approved playback capture. Only connectedDevice (0x10) and
+  // mediaProjection (0x20) are expected. Reject extra bits even on a private service.
+  for (const service of components.filter(node => node.startsWith('service '))) {
+    if (!service.includes('android:foregroundServiceType')) continue;
+    const type = /android:foregroundServiceType\([^)]*\)=(\S+)/.exec(service)?.[1];
+    if (![0x10, 0x20].includes(Number(type))) throw new Error('Unexpected foreground service type.');
+  }
   const exported = components.filter(node => !/android:exported\([^)]*\)=false\b/.test(node));
   if (exported.length !== 1 || name(exported[0]) !== expected + '.MainActivity' ||
       !/android:exported\([^)]*\)=true\b/.test(exported[0])) {
