@@ -19,6 +19,8 @@
     <string name="library_from">Resume at %1$s on %2$s</string>
     <string name="library_start">Play from the start on %1$s</string>
     <string name="library_starting">Starting playback…</string>
+    <string name="library_replace">Stop “%1$s” and play this?</string>
+    <string name="library_replace_unknown">Something is playing. Stop it and play this?</string>
     <string name="library_check_tv">Check the TV to see whether playback started.</string>
     <string name="library_check_playing">Something is playing. Check the TV before pressing Play again.</string>
     <string name="library_unavailable">That item is unavailable. Refresh the library to see what you can play.</string>

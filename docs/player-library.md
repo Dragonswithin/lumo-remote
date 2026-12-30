@@ -31,8 +31,14 @@ opaque strings of 32 lowercase hex digits except ROOT.
 - **ART**  Item REF. STATE=ART adds JPEG (padded base64, ≤160 × 160 px, ≤24 KiB decoded). Wi-Fi only,
   including polls. Bluetooth returns UNAVAILABLE. Wait for 300 ms of continuous row visibility. One at a
   time, behind keys.
-- **PLAY**  LIST, REF, MODE="START"|"RESUME". Require a tap. Recheck membership and locks. Preserve the queue
-  for Next. STATE=STARTED adds ID from /lumo/player, null for photos.
+- **PLAY**  LIST, REF, MODE="START"|"RESUME". Require a tap. The TV checks membership and locks before
+  ending anything. On success it saves the current position, replaces playback and preserves the selected
+  queue for Next. STATE=STARTED adds ID from /lumo/player, null for photos.
+
+On Play or Resume the phone reads /lumo/player. For a playing or paused film or video ask once,
+‘Stop “[title]” and play this?’ If playback is unknown ask ‘Something is playing. Stop it and play this?’
+Cancel and dismissal send no command. Play sends the original choice once, even if the previous film
+ended during the question. Never send a separate Stop. Music, audio chapters, photos and idle need no prompt.
 
 ## Pages and privacy
 

@@ -199,6 +199,25 @@ private fun LibrarySearch(model: LibraryModel) {
 @Composable
 private fun LibraryDetail(model: LibraryModel, detail: LibraryTitle, tv: String) {
     val row = detail.row
+    val replacement = model.replacement
+    val enabled = !model.playing && !replacement.busy
+    replacement.question?.let { warning ->
+        AlertDialog(
+            onDismissRequest = replacement::cancel,
+            text = {
+                Text(
+                    warning.title?.let { stringResource(R.string.library_replace, it) }
+                        ?: stringResource(R.string.library_replace_unknown),
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = replacement::cancel) { Text(stringResource(R.string.label_cancel)) }
+            },
+            confirmButton = {
+                TextButton(onClick = replacement::confirm) { Text(stringResource(R.string.label_play)) }
+            },
+        )
+    }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -215,16 +234,17 @@ private fun LibraryDetail(model: LibraryModel, detail: LibraryTitle, tv: String)
             if (resume) {
                 val label = row.resumeMs?.let { stringResource(R.string.library_from, playbackTime(it / 1000.0), tv) }
                     ?: stringResource(R.string.library_resume, tv)
-                SettingsButton(label, { model.play(true) }, Modifier.fillMaxWidth(), !model.playing, active = true)
+                SettingsButton(label, { model.play(true) }, Modifier.fillMaxWidth(), enabled, active = true)
             }
             SettingsButton(
                 stringResource(if (resume) R.string.library_start else R.string.library_play, tv),
                 { model.play(false) },
                 Modifier.fillMaxWidth(),
-                enabled = !model.playing,
+                enabled = enabled,
                 active = !resume,
             )
             if (model.playing) StatusMessage(stringResource(R.string.library_starting))
+            else if (replacement.busy && replacement.question == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
 }

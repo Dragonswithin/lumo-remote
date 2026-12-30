@@ -52,6 +52,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
 
     val location get() = path.last()
     val playing get() = working == LibraryOp.PLAY
+    val replacement = LibraryPlay { row, resume -> submit(LibraryOp.PLAY, row = row, resume = resume) }
     val position get() = viewport
 
     fun forTv(id: String) = available && target == id
@@ -85,6 +86,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
     }
 
     private fun clearTitles() {
+        replacement.cancel()
         window = null
         viewport = LibraryViewport()
         loaded = 0
@@ -195,8 +197,15 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
     }
 
     fun play(resume: Boolean) {
-        val row = detail?.row ?: return
-        if (!playing) submit(LibraryOp.PLAY, row = row, resume = resume)
+        if (!opened || playing) return
+        val tap = replacement.begin(detail?.row ?: return, resume) ?: return
+        val id = target
+        val active = operationActive()
+        run(
+            RemoteWorker.LIBRARY,
+            { LumoPlayback.replacementWarning(device(id, "tv").whileActive(active)) },
+            { replacement.checked(tap, PlaybackWarning()) },
+        ) { warning -> replacement.checked(tap, warning) }
     }
 
     fun back() {
@@ -204,6 +213,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         when {
             playing -> close()
             detail != null -> {
+                replacement.cancel()
                 detail = null
                 dismiss()
             }

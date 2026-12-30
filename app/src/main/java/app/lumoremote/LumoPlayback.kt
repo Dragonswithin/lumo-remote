@@ -4,6 +4,7 @@
  * name the observed item so the TV can refuse a stale gesture. The pending seek and request
  * share one millisecond target. GET and PUT report the same item format. Errors reach the model.
  * The model owns one in-memory watch on its thread. Silence disables controls before hiding them.
+ * A library tap reads current playback separately. Unknown state requires a generic warning.
  */
 package app.lumoremote
 
@@ -64,6 +65,9 @@ internal class LumoWatch {
 
 internal enum class LumoAction { PLAY, PAUSE, SEEK, PREVIOUS, NEXT, STOP }
 
+/** No warning means it is safe to proceed. A warning without a title means playback is uncertain. */
+internal class PlaybackWarning(val title: String? = null)
+
 internal class LumoPlayback private constructor(
     val session: PlayingSession,
     val waiting: Boolean,
@@ -108,6 +112,21 @@ internal class LumoPlayback private constructor(
             (opt(key) as? String)?.takeIf { it.codePointCount(0, it.length) <= 64 }
 
         fun read(tv: Device) = parse(tv.get(LUMO_PLAYER_PATH))
+
+        fun replacementWarning(tv: Device): PlaybackWarning? {
+            val item = tv.get(LUMO_PLAYER_PATH).optJSONObject("ITEM") ?: return PlaybackWarning()
+            when (item.opt("state")) {
+                "idle" -> return null
+                "plays", "paused", "opening", "waits" -> Unit
+                else -> return PlaybackWarning()
+            }
+            return when (item.opt("kind")) {
+                "song", "chapter", "photo" -> null
+                "film", "video" -> PlaybackWarning(item.label("title")?.filterNot(Char::isISOControl)
+                    ?.takeIf { it.isNotBlank() })
+                else -> PlaybackWarning()
+            }
+        }
 
         private fun parse(reply: JSONObject): LumoPlayback? {
             val item = reply.optJSONObject("ITEM") ?: return null
