@@ -1,7 +1,8 @@
 /**
  * Opens the selected LE link on a worker. GATT only holds the link with the correct address
- * type. No service discovery, reads or writes. The channel deadline may cancel any phase from
- * another thread. Socket and GATT ownership end together. No persistence or logging.
+ * type. No service discovery, reads or writes. A failed initial link may be retried once before
+ * opening L2CAP. The channel deadline may cancel any phase from another thread. Socket and GATT
+ * ownership end together. No persistence or logging.
  */
 package app.lumoremote
 
@@ -16,8 +17,6 @@ import android.content.Context
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import java.io.IOException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 internal class BluetoothRadio(
@@ -27,18 +26,9 @@ internal class BluetoothRadio(
 ) : BluetoothLink {
     private val owner = AtomicReference<BluetoothGatt?>()
     private val transport = AtomicReference<BluetoothSocket?>()
-    private val ready = CountDownLatch(1)
-    @Volatile private var linked = false
-    @Volatile private var closed = false
+    private val handshake = GattHandshake()
+    private val closed get() = handshake.cancelled
     private val priority = BluetoothPriority(::priority, schedule)
-
-    private val callback = object : BluetoothGattCallback() {
-        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
-            linked = status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED
-            if (linked || newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS)
-                ready.countDown()
-        }
-    }
 
     // This overload is available on every supported version of Bluetooth control (API 33+).
     @Suppress("DEPRECATION")
@@ -50,11 +40,23 @@ internal class BluetoothRadio(
         require(target.psm in 128..255)
         val device = adapter.getRemoteLeDevice(target.address, BluetoothDevice.ADDRESS_TYPE_RANDOM)
         try {
-            val gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
-                ?: throw IOException("Bluetooth connection failed.")
-            owner.set(gatt)
-            if (closed || !ready.await(ControlTime.CHANNEL.toLong(), TimeUnit.MILLISECONDS) || !linked || closed)
-                throw IOException("Bluetooth link unavailable.")
+            val available = {
+                if (context.checkSelfPermission(BLUETOOTH_CONNECT) != PERMISSION_GRANTED) throw SecurityException()
+                adapter.isEnabled
+            }
+            handshake.connect(ControlTime.CHANNEL, available, ::releaseGatt) { report ->
+                val callback = object : BluetoothGattCallback() {
+                    override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+                        val connected = newState == BluetoothProfile.STATE_CONNECTED
+                        if (connected || newState == BluetoothProfile.STATE_DISCONNECTED ||
+                            status != BluetoothGatt.GATT_SUCCESS) report(status, connected)
+                    }
+                }
+                val gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+                    ?: throw IOException("Bluetooth connection failed.")
+                owner.set(gatt)
+            }
+            if (closed) throw IOException("Bluetooth channel closed.")
             val socket = device.createInsecureL2capChannel(target.psm)
             transport.set(socket)
             if (closed) throw IOException("Bluetooth channel closed.")
@@ -81,21 +83,24 @@ internal class BluetoothRadio(
     override val output get() = socket.outputStream
     override val transmitSize get() = socket.maxTransmitPacketSize
 
+    private fun releaseGatt() {
+        val gatt = owner.getAndSet(null) ?: return
+        if (context.checkSelfPermission(BLUETOOTH_CONNECT) == PERMISSION_GRANTED) {
+            try {
+                gatt.close()
+            } catch (_: SecurityException) {
+                // Revocation can race the permission check. No Bluetooth resource is reused.
+            }
+        }
+    }
+
     override fun close() {
-        closed = true
-        ready.countDown()
+        handshake.cancel()
         priority.close()
         try {
             transport.getAndSet(null)?.close()
         } finally {
-            val gatt = owner.getAndSet(null)
-            if (context.checkSelfPermission(BLUETOOTH_CONNECT) == PERMISSION_GRANTED) {
-                try {
-                    gatt?.close()
-                } catch (_: SecurityException) {
-                    // Revocation can race the permission check. No Bluetooth resource is reused.
-                }
-            }
+            releaseGatt()
         }
     }
 }
