@@ -137,6 +137,25 @@ class CodePairingTest {
     }
 
     @Test
+    fun aCodeThatTheTvReplacedAfterALostLinkIsRefusedOnceAndThenGivenUp() {
+        // The TV shows a new code by itself when its Bluetooth ended. This phone still has the old one.
+        val accepts = listOf(asking, allowed, paired)
+        for ((links, opened) in listOf(
+            listOf(listOf(null), listOf("CHALLENGE_INCORRECT"), accepts) to 2,
+            listOf(listOf("CHALLENGE_INCORRECT"), accepts) to 1,
+            listOf(listOf(asking, null), accepts) to 1,
+        )) {
+            log.clear()
+            val tv = Tv(*links.toTypedArray())
+            val failure = assertThrows(IllegalStateException::class.java) { pairing(tv).run() }
+            assertTrue(failure is GuidedFailure)
+            assertEquals(opened, tv.opened)
+            assertEquals(opened, log.count { it == "PROVE" })
+            assertTrue(log.none { it.startsWith("FINISH") })
+        }
+    }
+
+    @Test
     fun aLinkLostDuringTheQuestionEndsTheAttempt() {
         assertEquals(R.string.code_lost, refusal(listOf(asking, asking, null), listOf(asking)))
         assertEquals(R.string.code_lost, refusal(listOf(asking, state("PAIRED"))))

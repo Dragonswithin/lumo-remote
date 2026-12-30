@@ -23,9 +23,11 @@ The rear buttons are enough: Volume moves, Input selects.
 | 5 | “Finishing…” | “Finishing…” |
 | 6 | “Lumo Remote can control this TV now.” | “Your phone is ready. It controls this TV without Wi-Fi.” |
 
-Show the code only once the TV has its Bluetooth address and is advertising. After 8 s without both, say
-“Bluetooth isn’t ready. Try again.” The code lasts **120 s** and the question **60 s**. Close, Back, Screen
-Off, standby, another input or a restart ends either one. After Allow, leaving the page no longer ends the setup.
+Show the code only once the TV has its Bluetooth address and is advertising. Until then the page says “Starting
+Bluetooth…”. If Bluetooth stays away for 20 s, or the TV has given it up, say “Bluetooth isn’t ready. Try again.” If
+Bluetooth ends while a code is on the screen, the TV shows a new code by itself. The code lasts **120 s** and the
+question **60 s**. Close, Back, Screen Off, standby, another input or a restart ends either one. After Allow, leaving
+the page no longer ends the setup.
 Only standby, turning Phone Control off or 20 s without `FINISH` do: “The phone didn’t finish. Show a new code.”
 Every Show Code makes a new secret. The TV keeps it in memory only and erases it when the code ends or is used.
 
