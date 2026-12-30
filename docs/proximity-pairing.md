@@ -17,7 +17,7 @@ On TVs running the separate Lumo TV firmware, [Control without Wi-Fi](setup.md#c
 uses an existing pairing. The phone gets the Bluetooth address and channel number directly from
 the paired TV over the home network. It connects to that address without scanning or advertising,
 then checks the same certificate it saved at pairing. First-time Bluetooth pairing with Lumo TV
-remains on the [backlog](development.md#backlog).
+is [in development](development.md#scan-code). There a code and a question on the TV take the place of the PIN.
 
 ## How setup changed
 

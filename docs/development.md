@@ -174,6 +174,36 @@ rejoining, Back took 21–27 ms on LE, then 4–11 ms on Wi-Fi. The app closed i
 639 ms after the screen-off request and 430 ms after activity finish. Android’s controller
 reported the physical link gone about 4.03 seconds after each channel close.
 
+### Scan Code
+
+First pairing with a Lumo TV without Wi-Fi, by a code on its screen. [The contract](bluetooth-setup.md) lists
+the messages, the texts and what each failure does. It needs Android 14, a camera and Bluetooth LE.
+
+| Part | Owner |
+| --- | --- |
+| Code, proof and number | [SetupCode](../app/src/main/java/app/lumoremote/SetupCode.kt) |
+| Camera and reader | [CodeCamera](../app/src/main/java/app/lumoremote/CodeCamera.kt), [CodeReader](../app/src/main/java/app/lumoremote/CodeReader.kt) with ZXing |
+| One TLS 1.3 connection | [SetupChannel](../app/src/main/java/app/lumoremote/SetupChannel.kt) |
+| Exchange, retries and saving | [CodePairing](../app/src/main/java/app/lumoremote/CodePairing.kt) |
+| Pages | [CodeSetupModel](../app/src/main/java/app/lumoremote/CodeSetupModel.kt), [CodeSetupScreen](../app/src/main/java/app/lumoremote/CodeSetupScreen.kt) |
+
+`codeSetupInReleases` in [app/build.gradle.kts](../app/build.gradle.kts) decides whether release builds have it.
+Debug builds always do. While it is off, a release has no camera permission, no ZXing code and no privacy text
+about it. Those live in [app/src/codeSetup](../app/src/codeSetup). To turn it on, set the value to `true`, move the
+text of `app/src/codeSetup/PRIVACY.md` into [PRIVACY.md](../PRIVACY.md) and drop the `codeSetup` input of the
+privacy task.
+
+The TV offers the feature by showing a code, so the phone needs no other sign of support.
+A TV saved this way has the host `0.0.0.0` until the app finds its certificate and serial number on the home network.
+Never save a blank host. Earlier versions would then refuse the whole file and show no saved remotes.
+
+ZXing core is pinned by version in the [catalog](../gradle/libs.versions.toml) and by SHA-256 in
+[verification-metadata.xml](../gradle/verification-metadata.xml). An update has to change both.
+
+`node --test tools/smoke/setupTv.test.mjs` checks the simulated TV’s rules on the host.
+[codeSetup.mjs](../tools/smoke/codeSetup.mjs) then runs every row of the contract’s failure table on an
+[isolated emulator](../tools/smoke/bluetooth_hci.md#scan-code) with a virtual camera and radio.
+
 ### Touchpad for a paired TV
 
 The paired remote shows the touchpad button when `GET /lumo/pointer` reports version 1, even
@@ -385,10 +415,8 @@ art mode. Reading the volume level, which may be possible through UPnP.
 Each item waits until Lumo TV is installed on a TV to test with.
 
 - Explore controlling the separate Lumo TV project’s browser and media player on older SmartCast TVs.
-- First-time Bluetooth pairing with Lumo TV. Existing Bluetooth control requires a TV already
-  paired over the home network. Follow the
-  [requirements for any future Bluetooth setup](proximity-pairing.md#requirements-for-any-future-bluetooth-setup).
-  The [draft contract](bluetooth-setup.md) uses a code on the TV that the phone reads with its camera.
+- First-time Bluetooth pairing with Lumo TV. The phone half is [built](#scan-code) and stays out of release
+  builds until the TV half exists and the owner has tried it with a real TV.
 
 ## Website
 
