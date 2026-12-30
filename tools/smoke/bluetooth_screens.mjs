@@ -1,8 +1,12 @@
-// Run on a disposable, already booted API 37 AVD in a loopback-only namespace.
+// Run on a disposable, already booted API 29, 33, 34, 36 or 37 AVD in a loopback-only namespace.
 // Wait for $TMPDIR/bluetooth-screens-ready before capturing. SIGTERM closes the fixtures.
+// LUMO_WIFI_ONLY=1 omits the radio peer. API 29 and 33 use Wi-Fi only. API 34 and 36
+// use Wi-Fi by default and support the virtual peer with LUMO_LIBRARY_BT=1.
+// LUMO_PERMISSION_TEST=1 leaves Bluetooth opt-in and permission to the tester. Combine
+// with LUMO_LIBRARY_BT=1 for a virtual peer, initially on HDMI with Wi-Fi enabled.
 // LUMO_BLUETOOTH_BAR=1 keeps the paired Wi-Fi soundbar as the saved volume route.
 // Set $TMPDIR/bluetooth-volume-target to TV, SOUNDBAR, UNREPORTED or NONE. Remove for missing.
-// LUMO_POINTER=1 enables the simulated touchpad. Only aggregate counters reach stdout.
+// LUMO_POINTER=1 enables the simulated touchpad. Use pointer-old to omit the endpoint.
 // LUMO_WEBSITE=1 seeds a TV page and a phone link. Create stock-software in scratch,
 // then reopen the remote to check original firmware with the same saved shortcuts.
 // LUMO_CATALOG=1 adds stock pins next to installed programs on a Wi-Fi-only pairing.
@@ -32,8 +36,8 @@ const websites = process.env.LUMO_WEBSITE === '1';
 const catalog = process.env.LUMO_CATALOG === '1';
 const libraryBluetooth = process.env.LUMO_LIBRARY_BT === '1';
 const library = process.env.LUMO_LIBRARY === '1' || libraryBluetooth;
-const wifiOnly = websites || catalog || (library && !libraryBluetooth);
-const bluetooth = {ENABLED:true,ADDRESS:'C1:02:03:04:05:06',ADDRESS_TYPE:'random',PSM:128,VERSION:1};
+const permissionTest = process.env.LUMO_PERMISSION_TEST === '1';
+const offer = {ENABLED:true,ADDRESS:'C1:02:03:04:05:06',ADDRESS_TYPE:'random',PSM:128,VERSION:1};
 const serial = 'emulator-5584';
 const owner = process.ppid;
 const xml = '/data/local/tmp/lumo-bluetooth-screens-'+process.pid+'.xml';
@@ -53,6 +57,7 @@ async function until(label, check, timeout = 30000) {
     if (value) return value;
     await delay(300);
   } while (Date.now() < end);
+  console.error('Timeout waiting for',label);
   throw Error('Timeout waiting for '+label);
 }
 
@@ -154,7 +159,7 @@ function pointerFixture() {
     if (lastX && body.EVENTS.length) report();
     return {};
   }
-  return {request,report};
+  return {request,report,counts};
 }
 
 // The virtual peer adds a final marker only on the private loopback hop. Strip it before
@@ -204,7 +209,7 @@ function checkLibraryRadio(libraryRequest) {
   };
 }
 
-async function prepare(temp, devices, identity, volumeFile, hub) {
+async function prepare(temp, devices, identity, volumeFile, hub, api, wifiOnly) {
   // The same simulated TV answers both the virtual LAN and the pinned LE stream.
   const {request,extend} = devices.controls;
   const flag = name => existsSync(join(process.env.TMPDIR,name));
@@ -216,10 +221,13 @@ async function prepare(temp, devices, identity, volumeFile, hub) {
     row('app.notes','Notes'), row('web.locked','Locked demo',true,true), row('app.off','Disabled demo',false),
   ];
   let current, heldReport;
+  const back = {wifi:0, bluetooth:0};
+  const report = () => console.log('Virtual TV', 'api='+api,
+    'paired='+Number(devices.panel().paired), 'wifiBack='+back.wifi, 'bluetoothBack='+back.bluetooth);
   if (library) {
     let forced = false;
     hub.sync = () => {
-      const requested = libraryBluetooth || flag('library-open');
+      const requested = (libraryBluetooth && !permissionTest) || flag('library-open');
       if (requested === forced) return;
       forced = requested;
       current = forced ? programs()[0].VALUE : undefined;
@@ -228,9 +236,19 @@ async function prepare(temp, devices, identity, volumeFile, hub) {
     const opened = () => !stock() && devices.panel().tvPower && devices.panel().source === 'Lumo Hub' &&
       current?.APP_ID === 'lumoplayer';
     Object.assign(hub,playerLibrary(name => flag('library-'+name),opened));
-    if (libraryBluetooth) hub.library = checkLibraryRadio(hub.library);
+    if (libraryBluetooth && !wifiOnly) hub.library = checkLibraryRadio(hub.library);
+  } else {
+    hub.library = () => ({STATUS:{RESULT:'URI_NOT_FOUND'}});
   }
-  devices.controls.request = function(bar,path,method,body) {
+  hub.back = back;
+  devices.controls.request = function(bar,path,method,body,viaBluetooth) {
+    if (!bar && path === '/key_command/' && method === 'PUT') {
+      const presses = body.KEYLIST.filter(key => key.CODESET === 4 && key.CODE === 0 && key.ACTION === 'KEYPRESS');
+      if (presses.length) {
+        back[viaBluetooth ? 'bluetooth' : 'wifi'] += presses.length;
+        report();
+      }
+    }
     if (!bar && path === '/app/list' && method === 'GET') {
       if (catalog) {
         console.log('Program report requested');
@@ -267,11 +285,13 @@ async function prepare(temp, devices, identity, volumeFile, hub) {
     }
     if (!bar && path === '/lumo/bluetooth' && method === 'GET') {
       if (flag('bluetooth-old')) return {STATUS:{RESULT:'URI_NOT_FOUND'}};
-      return {ITEM:flag('bluetooth-off') ? {ENABLED:false} : bluetooth};
+      return {ITEM:flag('bluetooth-off') ? {ENABLED:false} : offer};
     }
     if (!bar && path === '/lumo/volume' && method === 'GET') return volumeReply(volumeFile);
-    if (!bar && path === '/lumo/pointer')
-      return pointer?.request(method,body) ?? {STATUS:{RESULT:'URI_NOT_FOUND'}};
+    if (!bar && path === '/lumo/pointer') {
+      if (!pointer || flag('pointer-old')) return {STATUS:{RESULT:'URI_NOT_FOUND'}};
+      return pointer.request(method,body);
+    }
     return request.call(this,bar,path,method,body);
   };
   devices.controls.extend = function(bar,path,items) {
@@ -312,8 +332,8 @@ async function prepare(temp, devices, identity, volumeFile, hub) {
     assert.equal(file,join(temp,'remote.json'));
     const state = JSON.parse(await readFile(file,'utf8'));
     const tv = state.devices.find(row => row.id === state.selected);
-    Object.assign(tv,{model:'Living Room TV', bluetooth_control:bluetooth});
-    if (wifiOnly) delete tv.bluetooth_control;
+    Object.assign(tv,{model:'Living Room TV', tv_apps_enabled:true, bluetooth_control:offer});
+    if (wifiOnly || permissionTest) delete tv.bluetooth_control;
     if (pairedBar) {
       const bar = state.devices.find(row => row.kind === 'soundbar');
       Object.assign(tv,{volume_output:'SOUNDBAR', volume_bar:bar.id});
@@ -325,20 +345,29 @@ async function prepare(temp, devices, identity, volumeFile, hub) {
     Object.assign(state,{show_all_devices:false, auto_dim:false});
     await writeFile(file,JSON.stringify(state));
     await adb(command,file,target);
+    if (permissionTest && !wifiOnly) {
+      // The LE simulator needs its own address. Only the private host copy gets it,
+      // after adb has finished copying the unmodified opt-in state to the emulator.
+      tv.bluetooth_control = offer;
+      await writeFile(file,JSON.stringify(state));
+    }
   };
   await shell('am','force-stop',pkg);
-  if (libraryBluetooth) await shell('pm','grant',pkg,'android.permission.BLUETOOTH_CONNECT');
+  if (!wifiOnly && libraryBluetooth && !permissionTest)
+    await shell('pm','grant',pkg,'android.permission.BLUETOOTH_CONNECT');
   await shell('su',identity,'mkdir','-p','/data/data/'+pkg+'/files');
   await shell('input','keyevent','KEYCODE_WAKEUP');
   await shell('wm','dismiss-keyguard');
   try {
-    await startPaired({adb:push,shell,api:37,pkg,devices,identity,temp,ui,until,labelMatches},
-      {shortcuts,customApps,channels:false,fullScreen:true});
+    await startPaired({adb:push,shell,api,pkg,devices,identity,temp,ui,until,labelMatches},
+      {shortcuts,customApps,channels:false,fullScreen:api >= 30});
     await until('HDMI signal',async () => {
       const nodes = await ui();
       return nodes.some(node => labelMatches(node,'HDMI-1')) && nodes.some(node => node.text?.startsWith('1080p'));
     });
-    if (libraryBluetooth) hub.sync();
+    if (libraryBluetooth && !permissionTest) hub.sync();
+    assert(devices.panel().paired);
+    report();
   } finally {
     await shell('rm','-f',xml,'/data/local/tmp/lumo-test-remote.json').catch(() => {});
   }
@@ -351,7 +380,10 @@ async function main() {
   assert.deepEqual([...net.matchAll(/^\s*([^\s:]+):/gm)].map(match => match[1]),['lo']);
   assert.equal(await shell('getprop','ro.kernel.qemu'),'1');
   assert.match(await shell('getprop','ro.hardware'),/^(ranchu|goldfish)$/);
-  assert.equal(await shell('getprop','ro.build.version.sdk'),'37');
+  const api = Number(await shell('getprop','ro.build.version.sdk'));
+  assert([29,33,34,36,37].includes(api));
+  const wifiOnly = api < 34 || process.env.LUMO_WIFI_ONLY === '1' || websites || catalog ||
+    (!libraryBluetooth && (api !== 37 || library || permissionTest));
   assert.match(await shell('pm','path',pkg+'.test'),/^package:/);
   const identity = await shell('run-as',pkg,'id','-u');
   assert.match(identity,/^[1-9]\d{4,}$/);
@@ -366,7 +398,7 @@ async function main() {
         '-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{timeout:15000,signal});
       const tls = {key:await readFile(key),cert:await readFile(cert)};
       devices = await startDevices(tls,{tv:17345,bar:pairedBar ? 9000 : 0},tls,hub);
-      await prepare(temp,devices,identity,join(scratch,'bluetooth-volume-target'),hub);
+      await prepare(temp,devices,identity,join(scratch,'bluetooth-volume-target'),hub,api,wifiOnly);
       if (!wifiOnly) {
         const script = fileURLToPath(new URL('./bluetooth_display.py',import.meta.url));
         peer = spawn('python3',['-I','-B','-u',script,temp],{stdio:'inherit'});
@@ -385,6 +417,12 @@ async function main() {
     await writeFile(ready,'ready\n',{flag:'wx'});
     published = true;
     console.log('Ready for virtual remote screenshots.');
+    if (process.env.LUMO_VERSION_CHECK === '1') {
+      assert(pointer && library && (api < 34 || (permissionTest && !wifiOnly)));
+      const {checkVersion} = await import('./remoteVersions.mjs');
+      await checkVersion({api,shell,ui,until,pkg,scratch,back:hub.back,pointer:pointer.counts,sync:hub.sync});
+      return;
+    }
     while (!signal.aborted && process.ppid === owner) {
       if (peer) assert(peer.exitCode === null && !peer.signalCode);
       hub.sync?.();

@@ -31,10 +31,10 @@ internal class BluetoothRadio(
     private val closed get() = handshake.cancelled
     private val priority = BluetoothPriority(::priority, schedule)
 
-    // This overload is available on every supported version of Bluetooth control (API 33+).
+    // This overload is available on every supported version of Bluetooth control.
     @Suppress("DEPRECATION")
     override fun connect() {
-        if (Build.VERSION.SDK_INT < 33 || closed) throw IOException("Bluetooth channel unavailable.")
+        if (Build.VERSION.SDK_INT < BLUETOOTH_MIN_API || closed) throw IOException("Bluetooth channel unavailable.")
         if (context.checkSelfPermission(BLUETOOTH_CONNECT) != PERMISSION_GRANTED) throw SecurityException()
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
             ?: throw IOException("Bluetooth unavailable.")

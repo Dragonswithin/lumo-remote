@@ -116,7 +116,7 @@ class Display(Television):
         if started - self.local_last > 2:
             self.local.close()
         self.local.request(method.decode("ascii"), path.decode("ascii"), bytes(body) if size else None,
-                           {"AUTH": self.auth.decode("ascii"), "Content-Type": "application/json"})
+                           {"AUTH": self.auth.decode("ascii"), "Content-Type": "application/json", "X-Virtual-LE": "1"})
         response = self.local.getresponse()
         limit = 4096 if library else 262144
         payload = response.read(limit + 1)

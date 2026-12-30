@@ -17,6 +17,9 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicReference
 
 internal const val BLUETOOTH_CONTROL = "bluetooth_control"
+// Android 13 loses the random address type at BluetoothGatt.clientConnect. Keep old
+// phones on Wi-Fi even if a preference was restored from a newer phone.
+internal const val BLUETOOTH_MIN_API = 34
 
 internal class BluetoothPairing(val tv: PairedDevice, val epoch: String, val saved: BluetoothAddress?)
 
@@ -68,7 +71,7 @@ internal class BluetoothControl(
 
     /** Runs in order with disable and close, without doing network or radio work. */
     fun select(visit: BluetoothVisit, enable: Boolean) {
-        if (Build.VERSION.SDK_INT < 33 || visit.ended) return
+        if (Build.VERSION.SDK_INT < BLUETOOTH_MIN_API || visit.ended) return
         val previous = current.get()
         if (previous?.visit === visit) {
             if (enable && visit.settings?.status == BluetoothStatus.READY && previous.route == null)
@@ -107,6 +110,13 @@ internal class BluetoothControl(
     }
 
     fun refresh(visit: BluetoothVisit, settings: Boolean, enable: Boolean): BluetoothState {
+        if (Build.VERSION.SDK_INT < BLUETOOTH_MIN_API) {
+            // One LAN check per Settings opening. No route, radio access or saved preference change.
+            val opening = visit.settings
+            val pair = if (settings && !visit.ended) store.bluetooth(visit.id) else null
+            return if (opening != null && pair != null) discovery.check(pair, direct, opening)
+            else BluetoothState(visit.id, false, false, BluetoothStatus.UNSUPPORTED)
+        }
         val selected = current.get()?.takeIf { it.visit === visit && !visit.ended }
             ?: return BluetoothState(visit.id, false, false, BluetoothStatus.UNSUPPORTED)
         val route = selected.route ?: run {
@@ -138,7 +148,7 @@ internal class BluetoothControl(
         }
     }
 
-    private fun permitted() = Build.VERSION.SDK_INT >= 33 &&
+    private fun permitted() = Build.VERSION.SDK_INT >= BLUETOOTH_MIN_API &&
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     private fun blocked(): BluetoothStatus? {

@@ -115,7 +115,7 @@ The earliest wizard screen that accepts a PIN request remains unverified. It may
 
 ### Bluetooth control for a paired Lumo TV
 
-[Control without Wi-Fi](setup.md#control-without-wi-fi-on-lumo-tv) needs Android 13 (API 33)
+[Control without Wi-Fi](setup.md#control-without-wi-fi-on-lumo-tv) needs Android 14 (API 34)
 or newer. The phone requests `BLUETOOTH_CONNECT` when the user enables the feature. Phones without
 Bluetooth Low Energy (BLE) can still install the app and use Wi-Fi. The app requests no scan,
 advertising or location permission.
@@ -158,8 +158,9 @@ L2CAP used that same link without a scan or GATT service discovery. The first Ba
 482 ms after opening, including a power read. Its own round trip was 40 ms. When the fixture
 dropped the first link, the first Back reply took 588 ms. No application data reached that first
 link. The app allows one new GATT attempt within the original deadline, before opening L2CAP.
-The virtual advertiser is faster than a standby TV. Android 13–16 and physical devices remain
-unverified for Bluetooth control.
+The virtual advertiser is faster than a standby TV. The [version tests and Android source
+review](bluetooth-versions.md) explain why Android 13 and earlier use Wi-Fi only.
+Android 15 and a physical phone-to-TV connection remain unverified.
 
 The app requests high priority while sending keys and balanced priority after ten quiet seconds.
 The TV switch is checked again while Settings is visible. Turning it off removes the saved details

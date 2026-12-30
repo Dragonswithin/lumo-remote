@@ -267,7 +267,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateBluetoothAccess() {
-        bluetoothAllowed = Build.VERSION.SDK_INT >= 33 &&
+        bluetoothAllowed = Build.VERSION.SDK_INT >= BLUETOOTH_MIN_API &&
             checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
     }
 
@@ -439,7 +439,7 @@ class MainActivity : ComponentActivity() {
         val samsungTv = row?.smartCast == false
         val tv = row?.kind == "tv" && !samsungTv
         val page = route.substringBefore('/').substringBefore('?')
-        val connection = if (tv && Build.VERSION.SDK_INT >= 33) {
+        val connection = if (tv && Build.VERSION.SDK_INT >= BLUETOOTH_MIN_API) {
             WatchBluetooth(bluetooth, id, page, remote.pointer)
             bluetooth.state?.takeIf { it.id == id && it.lumo }
         } else null
@@ -798,9 +798,11 @@ class MainActivity : ComponentActivity() {
                     shell,
                     tvNotice,
                     {
-                        if (tv && Build.VERSION.SDK_INT >= 33) BluetoothControlRow(
-                            connection, id, bluetooth::change, bluetoothAllowed, ::updateBluetoothAccess,
-                        )
+                        if (tv) {
+                            if (Build.VERSION.SDK_INT >= BLUETOOTH_MIN_API) BluetoothControlRow(
+                                connection, id, bluetooth::change, bluetoothAllowed, ::updateBluetoothAccess,
+                            ) else BluetoothVersionNote(bluetooth, id)
+                        }
                     },
                     ::navigate,
                 ) { picker.SoundPreference() }

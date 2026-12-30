@@ -15,7 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
 
-@RequiresApi(33)
+@RequiresApi(BLUETOOTH_MIN_API)
 @Composable
 internal fun BluetoothVisibility(id: String, start: () -> Unit, stop: () -> Unit) {
     val context = LocalContext.current

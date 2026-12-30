@@ -26,9 +26,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleStartEffect
+
+/** On older phones show the requirement only when the selected TV offers the feature. */
+@Composable
+internal fun BluetoothVersionNote(model: BluetoothModel, id: String) {
+    LifecycleStartEffect(id) {
+        model.enter(id, "settings")
+        onStopOrDispose { model.leave() }
+    }
+    if (model.state?.let { it.id == id && it.lumo } == true)
+        SettingsNote(stringResource(R.string.bluetooth_version))
+}
 
 /** Ordinary navigation keeps the same session. Only Settings needs to check for an offer. */
-@RequiresApi(33)
+@RequiresApi(BLUETOOTH_MIN_API)
 @Composable
 internal fun WatchBluetooth(model: BluetoothModel, id: String, page: String, pointer: PointerModel) {
     val mode = page.takeIf { it == "settings" }.orEmpty()
@@ -55,7 +67,7 @@ internal fun WatchBluetooth(model: BluetoothModel, id: String, page: String, poi
 
 private enum class BluetoothRequest { IDLE, ASKING, DENIED, APPROVED }
 
-@RequiresApi(33)
+@RequiresApi(BLUETOOTH_MIN_API)
 @Composable
 internal fun BluetoothControlRow(
     state: BluetoothState?,

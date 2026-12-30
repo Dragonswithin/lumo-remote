@@ -50,7 +50,7 @@ export async function startPaired(context, {customApps, shortcuts, channels, bot
   if (api >= 37) await shell('pm','grant',pkg,'android.permission.ACCESS_LOCAL_NETWORK');
   await openRemote(context);
   assert.equal(devices.panel().powerMode,'Quick Start');
-  console.log('PASS: started with a paired TV and soundbar.');
+  console.log('PASS: started with a paired TV.');
 }
 
 // Android can close a new app for low memory right after boot, so open it again if its remote never comes.

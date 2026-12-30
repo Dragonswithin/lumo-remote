@@ -1,6 +1,7 @@
 # Android virtual Bluetooth check
 
-Run only on a fresh disposable API 37 emulator inside a loopback-only Linux network namespace.
+Run only on a fresh disposable emulator inside a loopback-only Linux network namespace.
+Use API 37 except for the version checks below.
 Use the scratch and isolation setup of `tools/smoke/cast-tv` under `project_step.py`, with no
 USB devices or external bridge. Keep SDK copies, AVD, adb server and logs under the same
 `/var/tmp` scratch. Use `-no-audio -no-window -netsim-args '--hci-port 39431'` and keep the
@@ -17,8 +18,33 @@ for check in BluetoothPermissionCheck LanKeyCheck BluetoothCheck BluetoothWalkCh
 done
 ```
 
-Install both APKs on the guarded AVD without granting permissions. The example uses emulator
-port 5584. The permission test uses the real settings screen with a synthetic ready TV.
+Install both APKs on the guarded AVD without granting permissions. Use emulator port 5584.
+
+## Version checks for 1.8
+
+Start with virtual Wi-Fi on. The script pairs with the simulated TV and checks Back at the
+receiving end. It verifies the transport of each press. Run once per image, with a fresh
+AVD each time. The version check exits on completion. Use English and leave enough room
+for the remote without scrolling (810 × 1800 at 320 dpi works).
+
+```bash
+LUMO_VERSION_CHECK=1 LUMO_LIBRARY=1 LUMO_POINTER=1 LUMO_PERMISSION_TEST=1 LUMO_LIBRARY_BT=1 \
+    node tools/smoke/bluetooth_screens.mjs
+```
+
+API 29 and 33 skip the radio peer, check the Android 14 requirement in place of the switch,
+click on the touchpad and open a Player folder. API 34 grants access and checks one
+Bluetooth command. API 36 exercises denial, grant, radio, process and revocation cases.
+A second tap after denial must open app settings. The test sets Android's `user-fixed`
+permission flag for permanent denial because the app doesn't ask again.
+Opening Android settings backgrounds the remote, so also revoke the permission through
+Android's package manager while a confirmed Bluetooth connection is in use.
+API 37 checks opt-in with local network access already granted, radio off and on, background
+process death and Bluetooth control. Use a fresh AVD again for the separate checks below.
+
+## Android 17 instrumentation
+
+The permission test uses the real settings screen with a synthetic ready TV.
 It denies the system prompt, returns from app settings and opens the screen again. Require
 one result, zero setting changes and no second prompt. Grant only local network access and
 run the HTTPS test on the same AVD. Confirm that Bluetooth access is still denied. The server

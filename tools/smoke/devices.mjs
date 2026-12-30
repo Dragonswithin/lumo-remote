@@ -205,7 +205,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
       }
     }
   }
-  function reply(bar, path, method, body, auth) {
+  function reply(bar, path, method, body, auth, bluetooth) {
     const items = (...rows) => ({ ITEMS:controls.extend(bar,path,rows) });
     const value = VALUE => items({ VALUE });
     const audio = bar ? barAudio : tvAudio;
@@ -237,7 +237,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
       if (bar || !hub) throw Error('URI_NOT_FOUND');
       return hub.player(method,body);
     }
-    const override = controls.request(bar,path,method,body);
+    const override = controls.request(bar,path,method,body,bluetooth);
     if (override) return override;
     if (!bar && method === 'PUT' && rejectedWrite && path.endsWith('/'+rejectedWrite)) {
       rejectedWrite = undefined;
@@ -504,7 +504,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
           const chunks = [];
           for await (const chunk of req) chunks.push(chunk);
           const data = JSON.parse(Buffer.concat(chunks).toString() || '{}');
-          result = { STATUS: { RESULT:'SUCCESS' }, ...reply(bar,req.url,req.method,data,req.headers.auth) };
+          const bluetooth = req.headers['x-virtual-le'] === '1';
+          result = { STATUS: { RESULT:'SUCCESS' }, ...reply(bar,req.url,req.method,data,req.headers.auth,bluetooth) };
         } catch { result = { STATUS: { RESULT:'INVALID_PARAMETER' } }; }
         // A lost PLAY reply must leave the operation available to poll on a new connection.
         if (result.dropReply) {
