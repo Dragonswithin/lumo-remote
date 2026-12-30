@@ -32,8 +32,14 @@ From the remote repository, the TV session can request power status with
 python3 -I -B tools/smoke/bluetooth.py /private/pairing.json status
 ```
 
-Replace `status` with `up`, `down`, `left`, `right` or `back` for one real key
-press. A missing reply leaves the outcome uncertain. The client never retries.
+Replace `status` with `up`, `down`, `left`, `right` or `back` for one status read
+followed by one real key press on the same stream. To time 30 status reads
+and one key in a single visit, use the following command. Omit the last
+argument for a read-only measurement.
+
+```sh
+python3 -I -B tools/smoke/bluetooth.py /private/pairing.json measure back
+```
 
 The client checks the saved leaf certificate before sending credentials on
 each connection. Wi-Fi supplies the enabled version 1 endpoint through
@@ -42,15 +48,27 @@ random address and PSM (128–255), splitting the TLS stream into packets of
 at most 512 bytes. Over LE it repeats the authenticated endpoint read and
 checks for a match before `GET /state/device/power_mode` or `PUT /key_command/`.
 Both connections use the original IPv4 and port in the Host header.
-Only the outcome or failing step is printed for these commands.
 
-Use `measure` for a read-only timing check. The first time runs from the start
-of the LE connect through TLS and the first authenticated Bluetooth endpoint
-reply. The same stream carries 30 consecutive power status reads. The only
-output is the first time, warm median, warm nearest-rank p95 and failure count.
-The targets are 1,500 ms for the first and 150 ms for subsequent requests.
-A broken stream ends the run. Missing answers count as failures and are
-excluded from the timing distribution. The check never reconnects.
+Each run prints one JSON document on standard output. Each item of `requests`
+has a link, a request type (identity, status or key), UTC epoch milliseconds
+in `sentMs` and `answeredMs`, monotonic duration in `elapsedMs`, HTTP status
+in `http`, an allowlisted `result` word and HTTP byte counts `sentBytes` and
+`receivedBytes` including headers, before TLS. Missing values are null.
+Only `status` includes a power value (0 or 1). The report omits identifiers,
+credentials, response details and which key was sent.
+
+`firstMs` includes LE connection, TLS and the authenticated endpoint read.
+`longestMs`, `medianMs` and nearest-rank `p95Ms` cover answered status and key
+requests on that warm LE stream. Targets are 1,500 ms for the first and
+150 ms for subsequent requests. `failures` counts planned LE requests that
+failed or could no longer run.
+
+After a missing LE reply the client attempts exactly one status read on the
+same stream, marked `recovery` and excluded from timing statistics. The
+six-second deadline applies separately to each exchange. A complete refusal
+ends the check without that read. A missing key reply leaves its effect
+uncertain even if the read succeeds. The run exits with status 1 on either
+failure. It never reconnects or replays a key.
 
 ## Offline tests
 

@@ -1,7 +1,8 @@
 """One Linux phone check. Only the TV session runs this against a paired TV.
 
 The Wi-Fi and LE connections each have to prove the original certificate pin
-before the phone sends AUTH. No discovery, pairing, retries or saved results.
+before the phone sends AUTH. A missing LE answer gets one diagnostic read on
+that stream. No discovery, pairing, replayed keys or saved results.
 """
 import ctypes
 import errno
@@ -27,6 +28,10 @@ KEY = "/key_command/"
 KEYS = {"up": (3, 8), "down": (3, 0), "left": (3, 1), "right": (3, 7), "back": (4, 0)}
 LAN = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 SDU = 512
+RESULTS = ("SUCCESS", "FAILURE", "BLOCKED", "BUSY", "INVALID_PARAMETER", "VALUE_OUT_OF_RANGE",
+           "TYPE_ERROR", "HASHVAL_ERROR", "URI_NOT_FOUND", "READ_ONLY_ERROR", "REQUIRES_PAIRING",
+           "NOT_SUPPORTED", "AUTH_TOKEN_INVALID", "UNAUTHORIZED")
+ERRORS = (OSError, ValueError, TypeError, KeyError, RecursionError, AttributeError, struct.error)
 
 
 def require(condition):
@@ -100,7 +105,7 @@ def connect_le(link, target):
 
 
 class Channel:
-    """TLS byte stream over TCP or whole LE datagrams. One deadline covers all reads and writes."""
+    """TLS byte stream over TCP or whole LE datagrams. Bound each complete exchange."""
 
     def __init__(self, link, device, mtu=None):
         self.link, self.mtu = link, mtu
@@ -148,21 +153,42 @@ class Channel:
                 self.flush()
                 return result
 
-    def request(self, path, key=None, keep=False):
+    def request(self, trace, path, key=None, *, recovery=False):
         body = b""
         if key is not None:
             group, code = KEYS[key]
             body = json.dumps({"KEYLIST": [{"CODESET": group, "CODE": code, "ACTION": "KEYPRESS"}]}).encode()
         method = "PUT" if body else "GET"
-        connection = "keep-alive" if keep else "close"
+        connection = "keep-alive" if self.mtu else "close"
         request = (f"{method} {path} HTTP/1.1\r\nHost: {self.host}\r\nAUTH: {self.auth}\r\n"
                    f"Connection: {connection}\r\nContent-Type: application/json\r\n"
                    f"Content-Length: {len(body)}\r\n\r\n").encode("ascii") + body
-        require(self.perform(self.tls.write, request) == len(request))
-        return response(lambda: self.perform(self.tls.read, 4096), path)
+        # UTC for correlation with the receiver, monotonic time for all durations.
+        record = {
+            "link": "le" if self.mtu else "wifi",
+            "request": {BLUETOOTH: "identity", POWER: "status", KEY: "key"}[path],
+            "sentMs": time.time_ns() / 1_000_000, "answeredMs": None, "elapsedMs": None,
+            "http": None, "result": None, "sentBytes": 0, "receivedBytes": 0, "recovery": recovery,
+        }
+        trace.append(record)
+        start = time.monotonic_ns()
+        self.deadline = time.monotonic() + 6
+        record["sentBytes"] = self.perform(self.tls.write, request)
+        require(record["sentBytes"] == len(request))
+
+        def read():
+            chunk = self.perform(self.tls.read, 4096)
+            record["receivedBytes"] += len(chunk)
+            return chunk
+
+        try:
+            return response(read, path, record)
+        finally:
+            if record["answeredMs"] is not None:
+                record["elapsedMs"] = round((time.monotonic_ns() - start) / 1_000_000, 3)
 
 
-def response(read, path):
+def response(read, path, record=None):
     # Lumo Phone always emits one HTTP/1.1 response with an explicit byte count.
     data = bytearray()
     while b"\r\n\r\n" not in data:
@@ -171,7 +197,11 @@ def response(read, path):
         data.extend(chunk)
     head, body = data.split(b"\r\n\r\n", 1)
     lines = bytes(head).split(b"\r\n")
-    require(len(head) <= 4096 and lines[0] == b"HTTP/1.1 200 OK")
+    status_line = re.fullmatch(rb"HTTP/1\.1 ([1-5][0-9]{2}) [ -~]*", lines[0])
+    require(len(head) <= 4096 and status_line)
+    http = int(status_line[1])
+    if record is not None:
+        record["http"] = http
     headers = {}
     for line in lines[1:]:
         name, value = line.split(b":", 1)
@@ -186,34 +216,42 @@ def response(read, path):
         require(chunk)
         body.extend(chunk)
     require(len(body) == length)
+    if record is not None:
+        record["answeredMs"] = time.time_ns() / 1_000_000
     result = json.loads(body.decode("utf-8"), object_pairs_hook=unique)
-    require(result["STATUS"]["RESULT"] == "SUCCESS" and result["URI"] == path)
+    word = result["STATUS"]["RESULT"]
+    if record is not None and word in RESULTS:
+        record["result"] = word
+    require(http == 200 and word == "SUCCESS" and result["URI"] == path)
     return result
 
 
-def status(le, keep=False):
-    item, = le.request(POWER, keep=keep)["ITEMS"]
+def status(le, trace, *, recovery=False):
+    item, = le.request(trace, POWER, recovery=recovery)["ITEMS"]
     power = item["VALUE"]
     require(item["CNAME"] == "power_mode" and type(power) is int and power in (0, 1))
     return power
 
 
-def report(first, warm):
-    def ms(value):
-        return f"{value:.1f}ms" if value is not None else "unavailable"
-
-    median = statistics.median(warm) if warm else None
-    p95 = sorted(warm)[(95 * len(warm) - 1) // 100] if warm else None
-    failures = 30 - len(warm) + int(first is None)
-    print(f"first={ms(first)} median={ms(median)} p95={ms(p95)} failures={failures}")
+def summary(first, warm):
+    return {
+        "firstMs": first,
+        "p95Ms": sorted(warm)[(95 * len(warm) - 1) // 100] if warm else None,
+        "longestMs": max(warm, default=None),
+        "medianMs": round(statistics.median(warm), 3) if warm else None,
+    }
 
 
 def main(args):
-    if len(args) != 2 or args[1] not in ("status", "measure", *KEYS):
-        print("Usage: bluetooth.py PAIRING_FILE status|measure|up|down|left|right|back", file=sys.stderr)
+    if not (len(args) == 2 and args[1] in ("status", "measure", *KEYS)
+            or len(args) == 3 and args[1] == "measure" and args[2] in KEYS):
+        print("Usage: bluetooth.py PAIRING_FILE status|measure [KEY]|KEY", file=sys.stderr)
         return 2
-    path, action = args
-    first, warm = None, []
+    path, action = args[:2]
+    key = args[-1] if args[-1] in KEYS else None
+    count = 30 if action == "measure" else 1
+    first, power, trace = None, None, []
+    remaining = 1 + count + int(key is not None)
     stage = "private pairing file"
     try:
         device = pairing(path)
@@ -224,7 +262,7 @@ def main(args):
             stage = "Wi-Fi TLS and pin"
             wifi = Channel(link, device)
             stage = "Wi-Fi Bluetooth announcement"
-            target = endpoint(wifi.request(BLUETOOTH))
+            target = endpoint(wifi.request(trace, BLUETOOTH))
         stage = "LE channel"
         with socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP) as link:
             start = time.monotonic()
@@ -232,30 +270,34 @@ def main(args):
             stage = "LE TLS and pin"
             le = Channel(link, device, mtu)
             stage = "LE Bluetooth identity"
-            require(endpoint(le.request(BLUETOOTH, keep=True)) == target)
-            if action == "measure":
-                first = (time.monotonic() - start) * 1000
-                for index in range(30):
-                    start = time.monotonic()
-                    status(le, keep=index < 29)
-                    warm.append((time.monotonic() - start) * 1000)
-                report(first, warm)
-            elif action == "status":
+            try:
+                require(endpoint(le.request(trace, BLUETOOTH)) == target)
+                first = round((time.monotonic() - start) * 1000, 3)
+                remaining -= 1
                 stage = "LE power status"
-                power = status(le)
-                print("LE status OK, TV on." if power else "LE status OK, TV off.")
-            else:
-                stage = "LE key confirmation"
-                le.request(KEY, action)
-                print("LE key accepted.")
-        return 0
-    except (OSError, ValueError, TypeError, KeyError, RecursionError, AttributeError, struct.error):
-        # Even exception text could contain credentials, device identifiers or a path.
-        if action == "measure":
-            report(first, warm)
-        else:
-            print(f"Check failed during {stage}.", file=sys.stderr)
-        return 1
+                for _ in range(count):
+                    power = status(le, trace)
+                    remaining -= 1
+                if key:
+                    stage = "LE key confirmation"
+                    le.request(trace, KEY, key)
+                    remaining -= 1
+            except ERRORS:
+                # A complete refusal is an answer. On silence test the same stream once.
+                # A late key reply cannot count as that read because its URI differs.
+                if trace[-1]["link"] == "le" and trace[-1]["answeredMs"] is None:
+                    status(le, trace, recovery=True)
+                raise
+        stage = None
+    except ERRORS:
+        # Never include exception text, response details, paths or device identifiers.
+        pass
+    warm = [r["elapsedMs"] for r in trace if r["link"] == "le" and r["request"] != "identity"
+            and not r["recovery"] and r["elapsedMs"] is not None]
+    print(json.dumps({"requests": trace, "ok": stage is None, "stage": stage,
+                      "power": power if action == "status" else None,
+                      "failures": remaining, **summary(first, warm)}, separators=(",", ":")))
+    return int(stage is not None)
 
 
 if __name__ == "__main__":
