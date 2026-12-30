@@ -3,10 +3,12 @@
 **In development.** This is the contract between Lumo Remote and a TV running Lumo TV for pairing a phone when
 neither has Wi-Fi. The phone half is built. Every row of [the failure table](#when-something-goes-wrong) passed
 on Android 14 and 17 emulators without Wi-Fi, with a [simulated TV](../tools/smoke/setupTv.mjs), camera and
-radio. Release builds leave it out until the TV half exists. It needs Android 14. The link, the TLS connection
-and the saved key are the ones that [Bluetooth control](development.md#bluetooth-control-for-a-paired-lumo-tv)
-already uses. Pairing with a PIN on the home network stays as it is. Here the code’s secret and a question on
-the TV take the place of the PIN.
+radio. The app on Android 17 and the TV’s own programs then passed four steps [together](../tools/smoke/codeJoint.mjs),
+still with a simulated camera and radio: Don’t Allow, a link lost before `FINISH`, a link lost before the answer
+`PAIRED`, and the volume while neither had a network. Release builds leave it out until the TV half exists. It needs
+Android 14. The link, the TLS connection and the saved key are the ones that
+[Bluetooth control](development.md#bluetooth-control-for-a-paired-lumo-tv) already uses. Pairing with a PIN on the
+home network stays as it is. Here the code’s secret and a question on the TV take the place of the PIN.
 
 ## The steps
 
@@ -102,7 +104,8 @@ new key on the same link. That claims the key. Until then an earlier key of the 
 
 **A key nobody has.** If the phone dies after the TV has saved, its key is never used. Paired Devices lists such a
 phone as “Not finished” until its first normal request. After 24 hours of running time without one, the TV removes
-the new key. An earlier key of that phone stays.
+the new key. An earlier key of that phone stays. **Control Without Wi-Fi** stays on, because the TV had finished the
+setup. The owner sees the switch and can turn it off.
 
 **A TV without a network address.** The phone saves it with the host `0.0.0.0`, which every earlier app version can
 read. When the phone finds the same certificate and serial number on the home network, it saves the real address.

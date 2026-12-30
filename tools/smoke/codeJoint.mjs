@@ -1,7 +1,7 @@
 // The phone's half of the joint pairing test: the app on a disposable emulator against the real TV
 // programs in the closed guest of the Lumo TV project. The guest's script leads. It listens on
 // $JOINT/air.sock for the virtual radio (setup_radio.py) and sends its orders here, one JSON line
-// each, to $JOINT/phone.sock. Every order gets one JSON line back, in order:
+// each, to $JOINT/phone.sock. Every order except "end" gets one JSON line back, in order:
 //   {"do":"scan","picture":"/tv.png","address":"C1:...","psm":129}  {"number":"4821"} or {"says":"..."}
 //   {"do":"see","text":"code_ready","seconds":30}                   {"ok":true} or {"ok":false,"shown":[...]}
 //   {"do":"saved"}                                                  {"count":1,"host":"0.0.0.0"}
