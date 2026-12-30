@@ -2,7 +2,7 @@
  * Sends bounded SmartCast HTTPS requests on the LAN network selected by DeviceNetwork.
  * SmartCastProtocol checks firmware results. [PinnedTls] checks the certificate pin in the TLS
  * handshake before credentials are sent. DeviceStore owns the saved pin.
- * Keys, pointer events, Player commands, library operations and all routed writes stream once.
+ * Keys, desktop batches, pointer events, Player commands, library operations and routed writes stream once.
  * A worker checks its right to send routed writes before writing the body. Requests block on
  * workers and propagate network, certificate and device errors. No credentials are persisted.
  */
@@ -96,13 +96,14 @@ class SmartCastClient(
         ) {
             val bytes = payload.toString().toByteArray()
             if (path == LIBRARY_PATH) require(bytes.size <= LIBRARY_REQUEST_BYTES)
+            if (path == DESKTOP_PATH) require(bytes.size <= DESKTOP_REQUEST_BYTES)
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             // A second PUT could press a key or advance a track again. Disable the HTTP stack's retry buffer
             // before opening the stream. A failure is final even if the device may have acted.
             if (
                 attempt != null || path == KEY_COMMAND || path == LUMO_PLAYER_PATH ||
-                path == POINTER_PATH || path == LIBRARY_PATH
+                path == POINTER_PATH || path == LIBRARY_PATH || path == DESKTOP_PATH
             ) {
                 connection.setFixedLengthStreamingMode(bytes.size)
             }

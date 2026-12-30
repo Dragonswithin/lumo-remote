@@ -60,6 +60,20 @@ class SmartCastProtocolTest {
     }
 
     @Test
+    fun theDesktopOwnsItsRetriesAndRejectsAnOversizedWriteBeforeConnecting() {
+        val body = desktopBatch(12, 1, DesktopEvent.Text("🎵")).body()
+        val lost = Request(failWrite = true)
+        assertThrows(IOException::class.java) { SmartCastClient.writePayload(lost, DESKTOP_PATH, body) }
+        assertEquals(listOf(body.toString().toByteArray().size), lost.lengths)
+        body.put("padding", "é".repeat(512))
+        val blocked = Request()
+        assertThrows(IllegalArgumentException::class.java) {
+            SmartCastClient.writePayload(blocked, DESKTOP_PATH, body)
+        }
+        assertFalse(blocked.doOutput)
+    }
+
+    @Test
     fun libraryWritesHaveAFixedUtf8BoundAndNoRetryAfterLoss() {
         val body = json("OP" to "PLAY", "padding" to "é")
         val remaining = 4096 - body.toString().toByteArray().size
