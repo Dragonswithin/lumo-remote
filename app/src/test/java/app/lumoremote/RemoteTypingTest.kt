@@ -160,13 +160,30 @@ class RemoteTypingTest {
         replies.removeFirst()(TypingFailure(Guidance(R.string.typing_interrupted), 2))
         assertEquals("new", keyboard.text)
         keyboard.edit("")
-        keyboard.erase()
         keyboard.sendRemaining()
         keyboard.edit("other")
         assertTrue(keyboard.needsSend)
         assertTrue(replies.isEmpty())
         keyboard.sendRemaining()
         assertEquals("other" to 0, sends.last())
+        complete()
+    }
+
+    @Test
+    fun emptyManualDraftDeletesOncePerPressWithoutSendingNewTextOnReply() {
+        keyboard.edit("a".repeat(18))
+        replies.removeFirst()(TypingFailure(Guidance(R.string.typing_interrupted), 2))
+        keyboard.edit("")
+        keyboard.erase()
+        keyboard.erase()
+        keyboard.edit("new")
+        complete()
+        complete()
+        assertTrue(keyboard.needsSend)
+        assertEquals("new", keyboard.text)
+        assertEquals(listOf("" to 1, "" to 1), sends.drop(1))
+        keyboard.sendRemaining()
+        assertEquals("new" to 0, sends.last())
         complete()
     }
 

@@ -84,7 +84,14 @@ internal class RemoteTyping(
     fun erase() {
         if (!enabled()) return
         if (text.isNotEmpty()) edit(text.dropLast(1))
-        else if (!needsSend) {
+        else if (needsSend) {
+            // A deliberate delete still goes on the ordered key queue. Keep the manual
+            // draft separate so that its next edit cannot ride along with the deletion.
+            val draft = current
+            send(TypedEdit("", 1, "")) { failure ->
+                if (failure != null && current === draft && needsSend) problem = failure.reason
+            }
+        } else {
             problem = null
             current.backspaces++
             enqueue()
