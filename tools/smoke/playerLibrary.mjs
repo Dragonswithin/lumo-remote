@@ -1,0 +1,211 @@
+// One paired phone, one Wi-Fi TV. Touch/remove these files under $TMPDIR while running
+// bluetooth_screens.mjs with LUMO_LIBRARY=1. No real media, users or network sources.
+// library-open selects Player, library-closed forces CLOSED even there. library-allow
+// grants access, removing it revokes access. library-old hides the endpoint, library-version
+// reports a future version. library-slow-search and library-slow-art defer results 2 and 12 s.
+// library-locked changes parental locks, library-unavailable makes the first film disappear
+// on recheck. library-stale expires the next non-art read once. library-lost-play drops the
+// HTTP reply after starting playback. Only fixed operation names and counters go to stdout.
+import {isDeepStrictEqual} from 'node:util';
+
+const sources = {
+  ROOT:['','',['server','usb']],
+  server:['source','Harbor Media',['films','music']],
+  films:['shelf','Films',['lights','run','city']],
+  music:['shelf','Music',['tide']],
+  tide:['album','Morning Tide',['blue','dawn']],
+  usb:['source','USB Drive',['trips']],
+  trips:['folder','Trips',['shore']],
+};
+const titles = {
+  lights:['film','Harbor Lights','Drama · 2024',5400000,724000,'Two friends restore an old lighthouse.'],
+  run:['film','Harbor Run','Adventure · 2025',6480000,null,'A race along the coast.'],
+  city:['film','City Gates','Documentary · 2023',3600000,null,'A walk around the old city.'],
+  blue:['song','Blue Hour','Morning Tide',185000,null,'First track on Morning Tide.'],
+  dawn:['song','At Dawn','Morning Tide',236000,null,'Second track on Morning Tide.'],
+  shore:['video','Shore Walk','Trips',96000,null,'A short walk along the shore.'],
+};
+// Baseline 64 × 64 grayscale JPEG. Each block codes a DC change of +32 or -32 and EOB.
+const art = Buffer.from('ffd8ffdb004300'+'10'.repeat(64)+'ffc0000b080040004001011100'+
+  'ffc400260001'+'00'.repeat(15)+'061001'+'00'.repeat(15)+'00ffda0008010100003f00'+
+  '403e3e40'.repeat(16)+'ffd9','hex').toString('base64');
+
+const fields = {
+  ASK:[], LIST:['REF','OFFSET','LIMIT'], SEARCH:['REF','QUERY','OFFSET','LIMIT'],
+  TITLE:['REF'], ART:['REF'], PLAY:['LIST','REF','MODE'],
+};
+const hex = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+const range = (n,min,max) => Number.isInteger(n) && n >= min && n <= max;
+const error = RESULT => ({STATUS:{RESULT}});
+function valid(body) {
+  const {VERSION,VISIT,SEQ,OP,REF,OFFSET,LIMIT,QUERY,LIST,MODE} = body;
+  if (VERSION !== 1 || !hex(VISIT) || !range(SEQ,1,0xffffffff) || typeof OP !== 'string' ||
+      !Object.hasOwn(fields,OP) || Buffer.byteLength(JSON.stringify(body)) > 4096 ||
+      Object.keys(body).length !== fields[OP].length+4 || !fields[OP].every(k => Object.hasOwn(body,k))) return false;
+  if (OP === 'ASK') return true;
+  if (!hex(REF) && !(OP === 'LIST' && REF === 'ROOT')) return false;
+  if (OP === 'PLAY') return hex(LIST) && ['START','RESUME'].includes(MODE);
+  if (OP === 'SEARCH' && (typeof QUERY !== 'string' || !QUERY.trim() || [...QUERY].length > 128 ||
+      /[\ud800-\udfff]/u.test(QUERY))) return false;
+  return !['LIST','SEARCH'].includes(OP) || (range(OFFSET,0,5000) && range(LIMIT,1,20));
+}
+
+function row(key,REF) {
+  const [KIND,NAME,detail,duration,resume] = sources[key] ?? titles[key];
+  const FLAGS = sources[key] ? ['LIST'] : ['TITLE','ART','PLAY'];
+  if (key === 'server') FLAGS.push('SEARCH');
+  if (resume) FLAGS.push('RESUME');
+  return {REF,KIND,NAME,SUBTITLE:sources[key] ? '' : detail,DURATION_MS:duration ?? null,RESUME_MS:resume ?? null,FLAGS};
+}
+
+export function playerLibrary(flag,opened,now = () => performance.now(),log = console.log) {
+  const counts = {gets:0,asks:0,polls:0,pending:0,cancelled:0,stale:0,unavailable:0,art:0,playPuts:0,
+    starts:0,resumes:0,drops:0,duplicates:0,invalid:0};
+  const report = (...op) => log('Library',...op,Object.entries(counts).map(([k,v]) => k+'='+v).join(' '));
+  let serial = 0, visit, next, last, allowed, locked, stale = false;
+  const token = () => (++serial).toString(16).padStart(32,'0');
+  const lists = new Map();
+  const hidden = key => key === 'lights' && (locked || flag('unavailable'));
+  const result = (SEQ,STATE,extra) => ({ITEM:{VERSION:1,SEQ,STATE,...extra}});
+  function sync() {
+    const open = opened() && !flag('closed');
+    const grant = flag('allow'), lock = flag('locked');
+    if (!open || !visit || (allowed && !grant) || lock !== locked || next >= 0xffffffff) {
+      if (last && !last.reply) counts.cancelled++;
+      lists.clear();
+      last = undefined;
+      visit = open ? token() : undefined;
+      next = 1;
+    }
+    if (!open) playing = undefined;
+    allowed = grant;
+    locked = lock;
+    if (!flag('stale')) stale = false;
+    if (last && now()-last.at >= 30000) last = undefined;
+    return !open ? 'CLOSED' : grant ? 'READY' : 'ALLOW_ON_TV';
+  }
+
+  let playing, track = 0;
+  function start(queue,index,position) {
+    const [kind,title,about,length_ms] = titles[queue[index]];
+    const item = {kind,title,about,length_ms,state:'plays',position_ms:position,seekable:true,
+      previous:index > 0,next:index+1 < queue.length,id:'1.1.'+(++track)};
+    playing = {queue,index,item,at:now()};
+    return item.id;
+  }
+  function player(method,body) {
+    sync();
+    if (!playing) return {ITEM:{state:'idle'}};
+    const {queue,index,item,at} = playing;
+    if (item.state === 'plays') item.position_ms = Math.min(item.length_ms,item.position_ms+Math.floor(now()-at));
+    playing.at = now();
+    if (method === 'PUT') {
+      if (body.id !== item.id) return error('INVALID_PARAMETER');
+      if (body.action === 'pause') item.state = 'paused';
+      else if (body.action === 'play') item.state = 'plays';
+      else if (body.action === 'stop') playing = undefined;
+      else if (body.action === 'seek' && range(body.position_ms,0,item.length_ms)) item.position_ms = body.position_ms;
+      else if (body.action === 'next' && item.next && !hidden(queue[index+1])) start(queue,index+1,0);
+      else if (body.action === 'previous' && item.previous && !hidden(queue[index-1])) start(queue,index-1,0);
+      else return error('INVALID_PARAMETER');
+    }
+    return {ITEM:playing ? {...playing.item} : {state:'idle'}};
+  }
+
+  function execute({OP,SEQ,REF,OFFSET,LIMIT,QUERY,LIST,MODE}) {
+    if (!allowed || OP === 'ASK') return result(SEQ,allowed ? 'READY' : 'ALLOW_ON_TV');
+    if (OP !== 'ART' && OP !== 'PLAY' && !stale && flag('stale')) {
+      stale = true;
+      return result(SEQ,'STALE');
+    }
+    const page = OP === 'PLAY' ? lists.get(LIST) : [...lists.values()].find(rows => rows.has(REF));
+    const key = REF === 'ROOT' ? 'ROOT' : page?.get(REF);
+    if (!key) return result(SEQ,OP === 'PLAY' && page ? 'UNAVAILABLE' : 'STALE');
+    if (hidden(key)) return result(SEQ,'UNAVAILABLE');
+    if (OP === 'LIST' || OP === 'SEARCH') {
+      if (!sources[key] || (OP === 'SEARCH' && key !== 'server')) return result(SEQ,'UNAVAILABLE');
+      const items = OP === 'LIST' ? sources[key][2] : Object.keys(titles).filter(id =>
+        id !== 'shore' && titles[id][1].toLowerCase().includes(QUERY.trim().toLowerCase()));
+      const visible = items.filter(id => !hidden(id));
+      const rows = new Map(visible.slice(OFFSET,OFFSET+Math.min(LIMIT,2)).map(id => [token(),id]));
+      const list = token(), end = OFFSET+rows.size;
+      lists.set(list,rows);
+      if (lists.size > 8) lists.delete(lists.keys().next().value);
+      return result(SEQ,'PAGE',{LIST:list,ROWS:[...rows].map(([ref,id]) => row(id,ref)),
+        NEXT_OFFSET:end < visible.length ? end : null});
+    }
+    if (!titles[key]) return result(SEQ,'UNAVAILABLE');
+    if (OP === 'TITLE') return result(SEQ,'TITLE',{ROW:row(key,REF),ABOUT:titles[key][5]});
+    if (OP === 'ART') {
+      counts.art++;
+      return result(SEQ,'ART',{JPEG:art});
+    }
+    const resume = MODE === 'RESUME';
+    if (resume && !titles[key][4]) return result(SEQ,'UNAVAILABLE');
+    const queue = [...page.values()].filter(id => titles[id] && !hidden(id));
+    counts[resume ? 'resumes' : 'starts']++;
+    return result(SEQ,'STARTED',{ID:start(queue,queue.indexOf(key),resume ? titles[key][4] : 0)});
+  }
+
+  function answer() {
+    if (last.reply) return last.reply;
+    if (now() < last.due) {
+      counts.pending++;
+      return result(last.body.SEQ,'PENDING');
+    }
+    return last.reply = execute(last.body);
+  }
+  function request(body,poll) {
+    const {SEQ,OP} = body;
+    if (!visit) return result(SEQ,'CLOSED');
+    if (!allowed && (body.VISIT !== visit || poll)) return result(SEQ,'ALLOW_ON_TV');
+    if (body.VISIT !== visit) return result(SEQ,'STALE');
+    if (poll) return last?.body.SEQ === SEQ ? answer() : result(SEQ,'STALE');
+    if (OP === 'PLAY') counts.playPuts++;
+    if (last?.body.SEQ === SEQ) {
+      if (!isDeepStrictEqual(last.body,body)) return error('INVALID_PARAMETER');
+      counts.duplicates++;
+      return answer();
+    }
+    if (SEQ !== next) return error('INVALID_PARAMETER');
+    if (last && !last.reply) {
+      if (!['LIST','SEARCH','TITLE','PLAY'].includes(OP)) return error('BUSY');
+      counts.cancelled++;
+    }
+    next++;
+    if (OP === 'ASK') counts.asks++;
+    const wait = OP === 'SEARCH' && flag('slow-search') ? 2000 : OP === 'ART' && flag('slow-art') ? 12000 : 0;
+    last = {body,at:now(),due:now()+(allowed ? wait : 0)};
+    const reply = answer();
+    if (reply.ITEM.STATE === 'STARTED' && flag('lost-play')) {
+      counts.drops++;
+      return {dropReply:true};
+    }
+    return reply;
+  }
+  function library(path,method,body) {
+    const state = sync();
+    if (flag('old')) return error('URI_NOT_FOUND');
+    if (flag('version')) return {ITEM:{VERSION:2,STATE:'CLOSED'}};
+    const poll = path.includes('?');
+    if (method === 'GET' && !poll) {
+      counts.gets++;
+      report('GET');
+      return {ITEM:{VERSION:1,STATE:state,...(visit ? {VISIT:visit,NEXT:next} : {})}};
+    }
+    if (poll && method === 'GET') {
+      const params = new URLSearchParams(path.slice(path.indexOf('?')+1));
+      body = {VISIT:params.get('VISIT'),SEQ:Number(params.get('SEQ'))};
+      if ([...params].length !== 2 || !hex(body.VISIT) || !range(body.SEQ,1,0xffffffff)) body = null;
+      counts.polls++;
+    } else if (method !== 'PUT' || poll || !body || !valid(body)) body = null;
+    const reply = body ? request(body,poll) : error('INVALID_PARAMETER');
+    if (reply.STATUS?.RESULT === 'INVALID_PARAMETER') counts.invalid++;
+    if (reply.ITEM?.STATE === 'STALE') counts.stale++;
+    if (reply.ITEM?.STATE === 'UNAVAILABLE') counts.unavailable++;
+    if (body) report(poll ? 'POLL' : body.OP,'seq='+body.SEQ,...(body.OFFSET == null ? [] : ['offset='+body.OFFSET]));
+    else report();
+    return reply;
+  }
+  return {library,player,report};
+}

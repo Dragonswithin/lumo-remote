@@ -230,6 +230,8 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
       pairedPhone = {'DEVICE ID': body.DEVICE_ID, 'DEVICE NAME': body.DEVICE_NAME};
       return { ITEM: { AUTH_TOKEN: token } };
     }
+    if (!bar && hub?.library && (path === '/lumo/player/library' || path.startsWith('/lumo/player/library?')))
+      return auth === token ? hub.library(path,method,body) : {STATUS:{RESULT:'REQUIRES_PAIRING'}};
     if (!bar && auth !== token) throw Error('UNAUTHORIZED');
     if (path === '/lumo/player') {
       if (bar || !hub) throw Error('URI_NOT_FOUND');
@@ -504,6 +506,12 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
           const data = JSON.parse(Buffer.concat(chunks).toString() || '{}');
           result = { STATUS: { RESULT:'SUCCESS' }, ...reply(bar,req.url,req.method,data,req.headers.auth) };
         } catch { result = { STATUS: { RESULT:'INVALID_PARAMETER' } }; }
+        // A lost PLAY reply must leave the operation available to poll on a new connection.
+        if (result.dropReply) {
+          req.socket.destroy();
+          return;
+        }
+        if (result.STATUS.RESULT === 'REQUIRES_PAIRING') res.statusCode = 403;
         const hold = delays.get((bar ? 'bar' : 'tv') + req.url);
         if (hold && !hold.waiting) {
           hold.waiting = true;

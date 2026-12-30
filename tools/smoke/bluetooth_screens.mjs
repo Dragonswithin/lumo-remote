@@ -6,6 +6,8 @@
 // LUMO_WEBSITE=1 seeds a TV page and a phone link. Create stock-software in scratch,
 // then reopen the remote to check original firmware with the same saved shortcuts.
 // LUMO_CATALOG=1 adds stock pins next to installed programs on a Wi-Fi-only pairing.
+// LUMO_LIBRARY=1 simulates a paired Wi-Fi TV. After ready, tap Player or touch
+// $TMPDIR/library-open. The other library-* switches are documented in playerLibrary.mjs.
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
@@ -16,6 +18,7 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {startDevices} from './devices.mjs';
 import {startPaired} from './pairedStart.mjs';
+import {playerLibrary} from './playerLibrary.mjs';
 import {dismissFullScreenTip} from './resilience.mjs';
 
 const exec = promisify(execFile);
@@ -24,7 +27,8 @@ const pairedBar = process.env.LUMO_BLUETOOTH_BAR === '1';
 const pointer = process.env.LUMO_POINTER === '1' ? pointerFixture() : null;
 const websites = process.env.LUMO_WEBSITE === '1';
 const catalog = process.env.LUMO_CATALOG === '1';
-const wifiOnly = websites || catalog;
+const library = process.env.LUMO_LIBRARY === '1';
+const wifiOnly = websites || catalog || library;
 const bluetooth = {ENABLED:true,ADDRESS:'C1:02:03:04:05:06',ADDRESS_TYPE:'random',PSM:128,VERSION:1};
 const serial = 'emulator-5584';
 const owner = process.ppid;
@@ -149,7 +153,7 @@ function pointerFixture() {
   return {request,report};
 }
 
-async function prepare(temp, devices, identity, volumeFile) {
+async function prepare(temp, devices, identity, volumeFile, hub) {
   // The same simulated TV answers both the virtual LAN and the pinned LE stream.
   const {request,extend} = devices.controls;
   const flag = name => existsSync(join(process.env.TMPDIR,name));
@@ -161,6 +165,18 @@ async function prepare(temp, devices, identity, volumeFile) {
     row('app.notes','Notes'), row('web.locked','Locked demo',true,true), row('app.off','Disabled demo',false),
   ];
   let current, heldReport;
+  if (library) {
+    let forced = false;
+    hub.sync = () => {
+      if (flag('library-open') === forced) return;
+      forced = !forced;
+      current = forced ? programs()[0].VALUE : undefined;
+      devices.selectSource(forced ? 'Lumo Hub' : 'HDMI-1');
+    };
+    const opened = () => !stock() && devices.panel().tvPower && devices.panel().source === 'Lumo Hub' &&
+      current?.APP_ID === 'lumoplayer';
+    Object.assign(hub,playerLibrary(name => flag('library-'+name),opened));
+  }
   devices.controls.request = function(bar,path,method,body) {
     if (!bar && path === '/app/list' && method === 'GET') {
       if (catalog) {
@@ -283,6 +299,7 @@ async function main() {
   assert.match(identity,/^[1-9]\d{4,}$/);
   const ready = join(scratch,'bluetooth-screens-ready');
   const temp = await mkdtemp(join(scratch,'bluetooth-screens-'));
+  const hub = {player:() => ({ITEM:{state:'idle'}})};
   let devices, peer, stopped, published = false;
   try {
     try {
@@ -290,8 +307,8 @@ async function main() {
       await exec('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=Sample TV',
         '-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{timeout:15000,signal});
       const tls = {key:await readFile(key),cert:await readFile(cert)};
-      devices = await startDevices(tls,{tv:17345,bar:pairedBar ? 9000 : 0},tls,{player:() => ({ITEM:{state:'idle'}})});
-      await prepare(temp,devices,identity,join(scratch,'bluetooth-volume-target'));
+      devices = await startDevices(tls,{tv:17345,bar:pairedBar ? 9000 : 0},tls,hub);
+      await prepare(temp,devices,identity,join(scratch,'bluetooth-volume-target'),hub);
       if (!wifiOnly) {
         const script = fileURLToPath(new URL('./bluetooth_display.py',import.meta.url));
         peer = spawn('python3',['-I','-B','-u',script,temp],{stdio:'inherit'});
@@ -312,6 +329,7 @@ async function main() {
     console.log('Ready for virtual remote screenshots.');
     while (!signal.aborted && process.ppid === owner) {
       if (peer) assert(peer.exitCode === null && !peer.signalCode);
+      hub.sync?.();
       await delay(300);
     }
   } finally {
@@ -319,6 +337,7 @@ async function main() {
     await stopped;
     devices?.close();
     pointer?.report();
+    hub.report?.();
     if (published) await rm(ready,{force:true});
   }
 }
