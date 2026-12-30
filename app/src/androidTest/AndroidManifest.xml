@@ -11,6 +11,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.LanKeyCheck"
         android:targetPackage="app.lumoremote" />
+    <!-- One fixed virtual LE peer in an isolated netsim instance. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.BluetoothCheck"
+        android:targetPackage="app.lumoremote" />
     <!-- Manual diagnostic only. It runs inside this project's debug app and defaults to read-only. -->
     <instrumentation
         android:name="app.lumoremote.testing.PictureMap"

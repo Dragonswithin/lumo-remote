@@ -6,12 +6,7 @@
  */
 package app.lumoremote
 
-import android.Manifest
-import android.bluetooth.BluetoothDevice
-import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -25,6 +20,7 @@ import org.json.JSONObject
 
 internal interface BluetoothLink : AutoCloseable {
     fun connect()
+    fun key() = Unit
     val input: InputStream
     val output: OutputStream
     val transmitSize: Int
@@ -36,7 +32,9 @@ internal class BluetoothChannel(
     private val create: () -> BluetoothLink,
 ) : BluetoothConnection {
     constructor(context: Context, peer: Endpoint, address: BluetoothAddress, active: () -> Boolean = { true }) :
-        this(peer, active, { bluetoothLink(context, address) })
+        this(peer, active, {
+            BluetoothRadio(context, address) { task, delay -> deadlines.schedule(task, delay, TimeUnit.MILLISECONDS) }
+        })
 
     private val pin = requireNotNull(peer.pin)
     private val serial = ReentrantLock(true)
@@ -57,6 +55,7 @@ internal class BluetoothChannel(
     override fun exchange(method: String, path: String, body: JSONObject?, timeoutMs: Int): DeviceReply {
         val request = BluetoothHttp.request(peer, method, path, body)
         return withStream(timeoutMs) { tls ->
+            if (path == KEY_COMMAND) raw.get()?.key()
             tls.send(request)
             val response = BluetoothHttp.response(tls)
             ensureOpen()
@@ -128,28 +127,5 @@ internal class BluetoothChannel(
         val deadlines = ScheduledThreadPoolExecutor(1) { job ->
             Thread(job, "Bluetooth deadline").apply { isDaemon = true }
         }.apply { removeOnCancelPolicy = true }
-    }
-}
-
-private fun bluetoothLink(context: Context, address: BluetoothAddress): BluetoothLink {
-    if (Build.VERSION.SDK_INT < 33) throw IOException("Bluetooth channel unavailable.")
-    if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
-        throw SecurityException()
-    val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
-        ?: throw IOException("Bluetooth unavailable.")
-    require(address.psm in 128..255)
-    val device = adapter.getRemoteLeDevice(address.address, BluetoothDevice.ADDRESS_TYPE_RANDOM)
-    val socket = device.createInsecureL2capChannel(address.psm)
-    return object : BluetoothLink {
-        override fun connect() {
-            if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
-                throw SecurityException()
-            socket.connect()
-        }
-
-        override val input: InputStream get() = socket.inputStream
-        override val output: OutputStream get() = socket.outputStream
-        override val transmitSize: Int get() = socket.maxTransmitPacketSize
-        override fun close() = socket.close()
     }
 }
