@@ -22,6 +22,15 @@ class CastPacketsTest {
     }
 
     @Test
+    fun noInitialConfirmationIsDistinctFromLaterLossAndEncoderStartupFailure() {
+        assertEquals(R.string.cast_encode_failed, castMediaTimeout(false, false, false))
+        assertEquals(R.string.cast_blocked, castMediaTimeout(true, false, false))
+        assertEquals(R.string.cast_lost, castMediaTimeout(true, false, true))
+        assertEquals(R.string.cast_lost, castMediaTimeout(false, true, false))
+        assertEquals(R.string.cast_lost, castMediaTimeout(true, true, true))
+    }
+
+    @Test
     fun encryptedFramesHaveCorrectIdsReferencesTimestampsAndMarker() {
         val frame = ByteArray(3015) { it.toByte() }
         packets.frame(frame, true, 90000)

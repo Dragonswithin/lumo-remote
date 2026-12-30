@@ -1,5 +1,5 @@
 /**
- * Drives [CastFlow] with pictures over a modeled network of limited speed, and with fixed waits. The model has
+ * Drives [CastFlow] with encoder output alone, fixed waits or a modeled network of limited speed. The model has
  * a finite queue, asks again for lost packets and sends key frames nine times as large as others. Virtual time
  * and a fixed random seed keep it repeatable. No sockets, encoder or real clock.
  */
@@ -19,6 +19,7 @@ class CastFlowTest {
             val flow = CastFlow(requested, 0)
             flow.fallback()
             assertEquals(CastVideo.HD, flow.video)
+            assertEquals(30, flow.fps)
             assertEquals(CastVideo.HD.rate, flow.rate)
             pictures(flow, 0, 65) { 20 }
             assertEquals(CastVideo.HD, flow.video)
@@ -98,12 +99,13 @@ class CastFlowTest {
     fun aPageThatStandsStillChangesNothing() {
         val flow = CastFlow(CastVideo.FULL_30, 0)
         for (i in 1L..200) {
-            flow.encoded(0)
+            flow.encoded(0, i * CAST_REPEAT_US)
             flow.confirmed(if (i < 5) 10 * MS else 300 * MS)
-            flow.update(i * 100 * MS, null)
+            flow.update(i * CAST_REPEAT_US * 1000, null)
         }
         assertEquals(CastVideo.HD.rate, flow.rate)
         assertEquals(CastVideo.FULL_30, flow.video)
+        assertEquals(30, flow.fps)
     }
 
     @Test
@@ -118,16 +120,16 @@ class CastFlowTest {
         flow.update(cut, null)
         assertEquals(7_000_000, flow.rate)
         for (i in 1L..20) {
-            flow.encoded(0)
+            flow.encoded(0, i * CAST_REPEAT_US)
             flow.confirmed(300 * MS)
-            flow.update(cut + i * 100 * MS, null)
+            flow.update(cut + i * CAST_REPEAT_US * 1000, null)
         }
         assertEquals(7_000_000, flow.rate)
         assertEquals(CastVideo.FULL_60, flow.video)
     }
 
     @Test
-    fun aPhoneThatFallsBehindSendsHalfThePicturesAndTriesAgainLater() {
+    fun aPhoneThatFallsBehindSendsHalfThePicturesAndRetriesAfterTenCalmSeconds() {
         val flow = CastFlow(CastVideo.FULL_60, 0)
         // The encoder's clock may differ from ours, so only a growing distance means a delay.
         var now = pictures(flow, 0, 10, late = 5_000) { 20 }
@@ -135,15 +137,287 @@ class CastFlowTest {
         now = pictures(flow, now, 1, late = 5_150) { 20 }
         assertEquals(CastVideo.FULL_30, flow.video)
         assertEquals(CastVideo.FULL_30.rate, flow.rate)
-        now = pictures(flow, now, 25, late = 5_000) { 20 }
+        now = pictures(flow, now, 9, late = 5_000) { 20 }
         assertEquals(CastVideo.FULL_30, flow.video)
-        now = pictures(flow, now, 10, late = 5_000) { 20 }
+        now = pictures(flow, now, 1, late = 5_000) { 20 }
         assertEquals(CastVideo.FULL_60, flow.video)
         now = pictures(flow, now, 1, late = 5_150) { 20 }
-        now = pictures(flow, now, 50, late = 5_000) { 20 }
-        assertEquals("each new attempt waits longer", CastVideo.FULL_30, flow.video)
-        pictures(flow, now, 15, late = 5_000) { 20 }
+        now = pictures(flow, now, 9, late = 5_000) { 20 }
+        assertEquals(CastVideo.FULL_30, flow.video)
+        pictures(flow, now, 1, late = 5_000) { 20 }
         assertEquals(CastVideo.FULL_60, flow.video)
+    }
+
+    @Test
+    fun twoSlowSecondsStepDownWithoutNeedingFeedbackOrRisingLatency() {
+        for (actual in listOf(1, 6, 10, 12, 19)) {
+            val flow = CastFlow(CastVideo.FULL_60, 0)
+            output(flow, 0, 1, actual) {}
+            assertEquals(60, flow.fps)
+            output(flow, 1, 2, actual) {}
+            assertEquals("output $actual fps", 30, flow.fps)
+            assertEquals(CastVideo.FULL_30, flow.video)
+            output(flow, 2, 3, actual) {}
+            assertEquals(30, flow.fps)
+            output(flow, 3, 4, actual) {}
+            assertEquals(15, flow.fps)
+            assertEquals(CastVideo.FULL_30, flow.video)
+        }
+    }
+
+    @Test
+    fun twentyPicturesPerSecondAndShortDipsDoNotTriggerAChange() {
+        val flow = CastFlow(CastVideo.FULL_60, 0)
+        output(flow, 0, 4, 20)
+        output(flow, 4, 5, 19)
+        output(flow, 5, 6, 20)
+        output(flow, 6, 7, 6)
+        assertEquals(60, flow.fps)
+    }
+
+    @Test
+    fun twentyPicturesInEachOfTwoLongerWindowsFallBelowTwentyPerSecond() {
+        val flow = CastFlow(CastVideo.FULL_30, 0)
+        for (i in 1..40) {
+            val now = i * 52L * MS // Twenty pictures in 1040 ms.
+            flow.encoded(0, now / 1000)
+            flow.update(now, null)
+            assertEquals(if (i < 40) 30 else 15, flow.fps)
+        }
+    }
+
+    @Test
+    fun aMissedPollDoesNotCountAsTwoSlowSamples() {
+        val flow = CastFlow(CastVideo.FULL_30, 0)
+        flow.encoded(0, 0)
+        flow.update(2_000 * MS, null)
+        output(flow, 2, 3, 10)
+        assertEquals(30, flow.fps)
+        output(flow, 3, 4, 10)
+        assertEquals(15, flow.fps)
+    }
+
+    @Test
+    fun fifteenPicturesPerSecondKeepBothDisplaySizesAndLimitTheBitRate() {
+        for (video in listOf(CastVideo.FULL_30, CastVideo.HD)) {
+            val flow = CastFlow(video, 0)
+            output(flow, 0, 4, 30)
+            output(flow, 4, 9, 5)
+            assertEquals(15, flow.fps)
+            assertEquals(video, flow.video)
+            assertEquals(video.rate / 2, flow.rate)
+            output(flow, 9, 20, 15)
+            assertEquals(30, flow.fps)
+            assertEquals(video, flow.video)
+        }
+    }
+
+    @Test
+    fun sustainedOverloadUsesTheNegotiatedSmallerSizeOnlyAtTheLowestStep() {
+        val flow = CastFlow(CastVideo.FULL_60, 0, canScaleDown = true)
+        output(flow, 0, 2, 9)
+        assertEquals(CastVideo.FULL_30, flow.video)
+        output(flow, 2, 4, 12)
+        assertEquals(CastVideo.HD, flow.video)
+        assertEquals(15, flow.fps)
+        assertEquals(1_500_000, flow.rate)
+        output(flow, 4, 13, 15)
+        assertEquals(CastVideo.HD, flow.video)
+        assertEquals(15, flow.fps)
+        output(flow, 13, 14, 15)
+        assertEquals(CastVideo.HD, flow.video)
+        assertEquals(30, flow.fps)
+        output(flow, 14, 23, 30)
+        assertEquals(CastVideo.HD, flow.video)
+        output(flow, 23, 24, 30)
+        assertEquals(CastVideo.FULL_30, flow.video)
+        assertEquals(30, flow.fps)
+        output(flow, 24, 34, 30)
+        assertEquals(CastVideo.FULL_60, flow.video)
+        val fallback = CastFlow(CastVideo.FULL_30, 0, canScaleDown = true)
+        fallback.fallback()
+        output(fallback, 0, 2, 8)
+        output(fallback, 2, 12, 15)
+        assertEquals(CastVideo.HD, fallback.video)
+        assertEquals(30, fallback.fps)
+        // If output is still only 15 fps after recovery, two slow seconds lower the cap again.
+        output(fallback, 12, 14, 15)
+        assertEquals(15, fallback.fps)
+        assertEquals(CastVideo.HD, fallback.video)
+    }
+
+    @Test
+    fun aFullHdRetryWithTwentyFiveExpiredPicturesPerSecondStepsBackDownWithinOneSecond() {
+        val flow = CastFlow(CastVideo.FULL_30, 0, canScaleDown = true)
+        output(flow, 0, 2, 12)
+        output(flow, 2, 12, 15)
+        assertEquals(CastVideo.HD, flow.video)
+        assertEquals(30, flow.fps)
+        output(flow, 12, 22, 30)
+        assertEquals(CastVideo.FULL_30, flow.video)
+        // Even a fresh encoder that starts with a fixed backlog must be recognized before the 7 s timeout.
+        for (i in 1..19) {
+            discarded(flow, 22_000 + i * 40L, 310_000)
+            assertEquals(30, flow.fps)
+        }
+        discarded(flow, 22_800, 310_000)
+        assertEquals(15, flow.fps)
+        assertEquals(CastVideo.HD, flow.video)
+        assertTrue(flow.rate <= CastVideo.HD.rate / 2)
+    }
+
+    @Test
+    fun continuousExpiryNeedsNewEvidenceAtEachStepAndHonorsTheDisplayLimit() {
+        val flow = CastFlow(CastVideo.FULL_60, 0)
+        for (i in 1..48) {
+            discarded(flow, 1_000 + i * 34L, CAST_ENCODER_BUDGET_US + 1)
+            val expected = when {
+                i < 24 -> 60
+                i < 48 -> 30
+                else -> 15
+            }
+            assertEquals("after $i expired pictures", expected, flow.fps)
+            assertEquals(1080, flow.video.height)
+        }
+    }
+
+    @Test
+    fun onlyAUsableKeyBreaksTheWaitDespiteTimelyDependentPictures() {
+        for (recover in listOf(false, true)) {
+            val flow = CastFlow(CastVideo.FULL_30, 0, canScaleDown = true)
+            val clock = CastVideoClock(0)
+            for (i in 0..15) {
+                val now = (1000 + i * 50L) * MS
+                val key = i % 5 == 0
+                val age = if (key && !(recover && i == 10)) 130 * MS else 100 * MS
+                val captured = (now - age) / 1000
+                val pts = clock.timestamp(captured, now, key)
+                flow.encoded(age, captured, waitingForKeyFrame = clock.needsKeyFrame)
+                if (pts == null) flow.dropped(now) else flow.confirmed(20 * MS)
+                flow.update(now, null)
+                assertEquals(if (recover || i < 15) 30 else 15, flow.fps)
+            }
+            assertEquals(if (recover) CastVideo.FULL_30 else CastVideo.HD, flow.video)
+        }
+    }
+
+    @Test
+    fun briefExpiryQuietIntervalsAndNetworkDiscardsCannotSustainEncoderOverload() {
+        val flow = CastFlow(CastVideo.FULL_30, 0, canScaleDown = true)
+        // One timely capture resets each run even when the packet queue rejects every picture.
+        for (i in 1..100) {
+            val age = if (i % 15 == 0) CAST_ENCODER_BUDGET_US else 310_000L
+            discarded(flow, 1_000 + i * 40L, age)
+        }
+        flow.update(5_900 * MS, null)
+        discarded(flow, 6_000, 310_000)
+        assertEquals(CastVideo.FULL_30, flow.video)
+        assertEquals(30, flow.fps)
+        repeat(30) { discarded(flow, 6_107 + it * 107L, 310_000) }
+        assertEquals(30, flow.fps)
+    }
+
+    private fun discarded(flow: CastFlow, nowMs: Long, ageUs: Long) {
+        val now = nowMs * MS
+        flow.encoded(ageUs * 1000, now / 1000 - ageUs)
+        flow.dropped(now)
+        flow.update(now, null)
+    }
+
+    @Test
+    fun recoveryNeedsTenHealthySecondsAtEachStepAndCannotUseStillOrMissingPictures() {
+        val flow = CastFlow(CastVideo.FULL_60, 0)
+        output(flow, 0, 4, 12)
+        output(flow, 4, 18, 13)
+        assertEquals(15, flow.fps)
+        output(flow, 18, 30, 10)
+        output(flow, 30, 42, 0)
+        output(flow, 42, 51, 14)
+        assertEquals(15, flow.fps)
+        output(flow, 51, 52, 14)
+        assertEquals(30, flow.fps)
+        output(flow, 52, 61, 30)
+        assertEquals(30, flow.fps)
+        output(flow, 61, 62, 30)
+        assertEquals(60, flow.fps)
+    }
+
+    @Test
+    fun aQuietDisplayDoesNotStepDownAndRepeatedPicturesCannotRecoverOrCutTheRate() {
+        val flow = CastFlow(CastVideo.FULL_30, 0)
+        output(flow, 0, 3, 0)
+        assertEquals(30, flow.fps)
+        output(flow, 3, 5, 10)
+        assertEquals(15, flow.fps)
+        val rate = flow.rate
+        // Deliver repeats in batches. Twelve pictures per second on the worker could look like motion.
+        for (i in 1L..48) {
+            repeat(3) {
+                flow.encoded(0, (i * 3 + it) * CAST_REPEAT_US)
+                flow.confirmed(300 * MS)
+            }
+            flow.update((5000 + i * 250) * MS, null)
+        }
+        assertEquals(rate, flow.rate)
+        assertEquals(15, flow.fps)
+    }
+
+    @Test
+    fun recoveryNeedsForwardConfirmationInEverySecond() {
+        val flow = CastFlow(CastVideo.FULL_60, 0)
+        output(flow, 0, 2, 10)
+        output(flow, 2, 14, 30) {}
+        assertEquals(30, flow.fps)
+        output(flow, 14, 23, 30)
+        output(flow, 23, 24, 30) {}
+        output(flow, 24, 33, 30)
+        assertEquals(30, flow.fps)
+        output(flow, 33, 34, 30)
+        assertEquals(60, flow.fps)
+    }
+
+    @Test
+    fun dropsCountForEncoderThroughputButRestartTheCalmInterval() {
+        val flow = CastFlow(CastVideo.FULL_60, 0)
+        output(flow, 0, 2, 10, flow::dropped)
+        assertEquals(30, flow.fps)
+        output(flow, 2, 14, 30, flow::dropped)
+        assertEquals(30, flow.fps)
+        output(flow, 14, 24, 30) { now ->
+            if (now == 23_900 * MS) flow.dropped(now) else flow.confirmed(20 * MS)
+        }
+        output(flow, 24, 33, 30)
+        assertEquals(30, flow.fps)
+        output(flow, 33, 34, 30)
+        assertEquals(60, flow.fps)
+    }
+
+    @Test
+    fun receiverPressureAloneStopsAtThirtyPicturesPerSecond() {
+        val flow = CastFlow(CastVideo.FULL_60, 0)
+        val start = pictures(flow, 0, 5) { 20 }
+        pictures(flow, start, 7) { 300 }
+        assertEquals(CastVideo.FULL_30, flow.video)
+        assertEquals(30, flow.fps)
+        assertTrue(flow.rate < CastVideo.FULL_30.rate)
+    }
+
+    /** Actual output at a constant rate, polling the worker every 10 ms even when it has no picture. */
+    private fun output(
+        flow: CastFlow,
+        from: Int,
+        until: Int,
+        fps: Int,
+        deliver: (Long) -> Unit = { flow.confirmed(20 * MS) },
+    ) {
+        for (tick in from * 100 + 1..until * 100) {
+            val now = tick * 10L * MS
+            if (tick * fps / 100 > (tick - 1) * fps / 100) {
+                flow.encoded(0, now / 1000)
+                deliver(now)
+            }
+            flow.update(now, null)
+        }
     }
 
     /** Pictures at 60 per second for [seconds] with a wait and an encoder delay in milliseconds. */

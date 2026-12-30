@@ -424,9 +424,9 @@ internal class CastTvFeedback(
         }
     }
 
-    fun cues(mode: CastVideo = CastVideo.FULL_60): String {
+    fun cues(mode: CastVideo, allowResize: Boolean): String {
         check(!worker.isAlive) { "Close the relay before decoding the test clip" }
-        return clip.measure(mode, video.played::at, audio.played::at)
+        return clip.measure(mode, video.played::at, audio.played::at, allowResize)
     }
 
     override fun close() {

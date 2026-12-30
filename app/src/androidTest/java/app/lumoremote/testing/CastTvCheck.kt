@@ -140,7 +140,7 @@ class CastTvCheck : Instrumentation() {
         }
         val relay = checkNotNull(feedback)
         stage = "cue timing"
-        metrics.append(" ").append(relay.cues(mode))
+        metrics.append(" ").append(relay.cues(mode, allowResize = variant == "load"))
         stage = "missing feedback recovery"
         check(relay.resumed)
         stage = "missing calibration or cue"
@@ -214,7 +214,9 @@ class CastTvCheck : Instrumentation() {
             )
             feedback = relay
             relay.use {
-                val route = CastDestination(relay.port, destination.receiver, audio, destination.video)
+                val route = CastDestination(
+                    relay.port, destination.receiver, audio, destination.video, destination.canScaleDown,
+                )
                 val media = CastMedia(
                     network, relay.address, control.session.stream, control.session.sound, route, null,
                 )

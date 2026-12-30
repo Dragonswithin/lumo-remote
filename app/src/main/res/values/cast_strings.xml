@@ -25,6 +25,7 @@
     <string name="cast_declined">The TV didn’t accept Google Cast mirroring. Check the receiver and try again.</string>
     <string name="cast_tv_menu_hint">To check this TV’s receiver, hold Menu in Lumo and choose Cast Settings → Check Cast connection.</string>
     <string name="cast_lost">The TV stopped receiving video. Check the connection and try again.</string>
+    <string name="cast_blocked">The TV accepted the cast, but no picture or sound got through. A firewall or guest network may be blocking it.</string>
     <string name="cast_encode_failed">The phone couldn’t send video to the TV. Close other video apps and try again.</string>
     <string name="cast_connecting">Connecting to %1$s…</string>
     <string name="cast_starting">Starting the page on your phone…</string>

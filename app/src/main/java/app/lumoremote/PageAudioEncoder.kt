@@ -1,5 +1,6 @@
 /**
- * Converts a single page's 20 ms stereo frames into Opus on the audio worker. Input waits and
+ * Converts a single page's 20 ms stereo frames into Opus on the audio worker. Queue a capture
+ * timestamp only once the codec accepts the block, independently of its codec time. Input waits and
  * codec polls are bounded. No recording, playback, disk or network access. Release the codec on
  * disconnect and let the caller mark this page picture-only on failure.
  */
@@ -32,15 +33,16 @@ internal class PageAudioEncoder(private val source: CastAudio.Source) {
     private fun encode(codec: MediaCodec, track: CastAudio.Source.Track) {
         val info = MediaCodec.BufferInfo()
         var time = 0L
-        var pending: ByteArray? = null
+        var pending: CastAudio.Block? = null
         var stalled = 0
         while (track.active()) {
             val pcm = pending ?: track.input()
             if (pcm != null) {
                 val index = codec.dequeueInputBuffer(5000)
                 if (index >= 0) {
-                    checkNotNull(codec.getInputBuffer(index)).put(pcm)
-                    codec.queueInputBuffer(index, 0, pcm.size, time, 0)
+                    checkNotNull(codec.getInputBuffer(index)).put(pcm.data)
+                    codec.queueInputBuffer(index, 0, pcm.data.size, time, 0)
+                    track.queued(pcm.startNs)
                     time += 20_000
                     pending = null
                     stalled = 0

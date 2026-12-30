@@ -1,16 +1,27 @@
 /**
- * Fits a running cast to what the network and the phone manage. The media worker reports how long pictures wait
- * for the receiver's confirmation and how late the encoder delivers them, then applies [CastFlow.rate] and
- * [CastFlow.video]. Too long a wait lowers the bit rate at once, and it returns in small steps. Too few bits
- * for every picture, or an encoder that falls behind, halve the pictures per second. If the first encoder
- * cannot start, the worker can fall back to HD before creating the display. Its size then stays fixed.
- * One worker owns each instance. Times are nanoseconds of one steady clock. Nothing is saved.
+ * Fits a running cast to what the network and the phone manage. The media worker reports encoder output
+ * before discarding any late pictures, and separately reports receiver confirmations. It applies
+ * [CastFlow.rate], [CastFlow.video] and [CastFlow.fps]. Sustained low output or unusable pictures halve
+ * the picture rate down to 15 fps. At that cap, a compatible display can step down to HD. Ten calm
+ * seconds with forward confirmations restore one step in picture rate or size. Times use a steady clock in
+ * nanoseconds except for codec presentation timestamps and repeat intervals in microseconds. No storage.
  */
 package app.lumoremote
 
-internal class CastFlow(private var best: CastVideo, start: Long) {
+/** Keep repeats off the 100 ms cadence of a genuine ten-picture-per-second source. */
+internal const val CAST_REPEAT_US = 107_000L
+
+/** Reserve the other half of the playout delay for transmission and decoding. */
+internal const val CAST_ENCODER_BUDGET_US = CAST_DELAY * 1000L / 2
+
+internal class CastFlow(private var best: CastVideo, start: Long, private val canScaleDown: Boolean = false) {
     var video = best
         private set
+
+    /** The lowest cap also works on receivers that require a fixed resolution. */
+    var fps = best.fps
+        private set
+    private val ceiling get() = video.rate * fps / video.fps
 
     /** Bits per second. Every network in use so far carried [CastVideo.HD], so more than that has to prove itself. */
     var rate = CastVideo.HD.rate
@@ -18,61 +29,156 @@ internal class CastFlow(private var best: CastVideo, start: Long) {
 
     private val network = Queue(start)
     private val encoder = Queue(start)
+    private val output = Output(start)
     private var pictures = 0
     private var sampled = start
     private var next = start + PERIOD
     private var full: Long? = null
-    private var slowed = start
-    private var patience = 30 * SECOND
 
     /** The larger encoder failed at startup. Never retry that size on the live display. */
     fun fallback() {
         best = CastVideo.HD
         video = best
+        fps = best.fps
         rate = best.rate
     }
 
-    /** The encoder delivered a picture [late] after it was drawn. A constant difference between clocks is fine. */
-    fun encoded(late: Long) {
+    /** Report every output before discarding it. Only the capture clock can signal [waitingForKeyFrame]. */
+    fun encoded(late: Long, timeUs: Long = NO_TIME, waitingForKeyFrame: Boolean = false) {
+        if (!output.picture(timeUs, late, waitingForKeyFrame)) return
         pictures++
         encoder.add(late)
     }
 
-    /** The receiver confirmed a picture [wait] after it was sent. */
-    fun confirmed(wait: Long) = network.add(wait)
+    /** A discarded picture still counts toward encoder output, but interrupts recovery. */
+    fun dropped(now: Long) = output.disturbed(now)
+
+    /** The receiver advanced its checkpoint to a picture sent [wait] ago. */
+    fun confirmed(wait: Long) {
+        output.confirmed = true
+        network.add(wait)
+    }
 
     /** [oldest] is how long the oldest picture without a confirmation has been waiting. */
     fun update(now: Long, oldest: Long?) {
+        // Sample independently of the network's backoff. A fast receiver can still have a slow encoder.
+        if (output.slow(now, fps) && fps > 15) {
+            reduce(now)
+            return
+        }
         if (now < next) return
         next = now + PERIOD
         val waits = network.standing(now, oldest)
         val late = encoder.standing(now, null)
-        // The encoder repeats a still page ten times a second. Count pictures per unit of time,
-        // including during the longer wait after a rate cut or a delayed visit by the worker.
-        val moving = pictures * PERIOD >= 4 * (now - sampled)
+        // Count moving pictures per unit of time, including during the longer wait after a rate cut.
+        val moving = pictures * SECOND >= (if (fps == 15) 12 else 16) * (now - sampled)
         sampled = now
         pictures = 0
+        if (late || waits) output.disturbed(now)
         if (!moving) return
-        val slower = video.slower
         if (waits) {
             full = now
             rate = maxOf(rate / 10 * 7, LEAST)
             next = now + 2 * PERIOD // The queue has to drain before it can be judged again.
         }
-        if (slower != null && (late || waits && rate < video.rate / 2)) {
-            video = slower
-            rate = minOf(rate, slower.rate)
-            slowed = now
-        } else if (!waits) grow(now)
+        if (video.slower != null && (late || waits && rate < video.rate / 2)) {
+            reduce(now)
+        } else if (!waits && !late) grow(now)
+    }
+
+    private fun reduce(now: Long) {
+        val form = if (fps == 30 && canScaleDown) CastVideo.HD else video.slower ?: video
+        change(now, form, fps / 2)
+    }
+
+    private fun change(now: Long, form: CastVideo, target: Int) {
+        video = form
+        fps = target
+        rate = minOf(rate, ceiling)
+        pictures = 0
+        sampled = now
+        next = maxOf(next, now + PERIOD)
+        network.clearSample()
+        encoder.clearSample()
+        output.reset(now)
     }
 
     private fun grow(now: Long) {
         val last = full
         if (last != null && now - last < CALM) return
-        rate = minOf(rate + best.rate / if (last == null) 20 else 80, video.rate)
-        if (video == best || rate < video.rate || now - maxOf(slowed, last ?: slowed) < patience) return
-        video = best
-        patience *= 2
+        rate = minOf(rate + best.rate / if (last == null) 20 else 80, ceiling)
+        if (rate < ceiling || !output.ready(now)) return
+        // Recover 30 fps at the current size before asking for the extra pixels of Full HD.
+        when {
+            fps < video.fps -> change(now, video, video.fps)
+            video == CastVideo.HD && best != CastVideo.HD -> change(now, CastVideo.FULL_30, 30)
+            video != best -> change(now, best, best.fps)
+        }
+    }
+
+    /** Consecutive seconds of actual output, including frames that never reach the packet queue. */
+    private class Output(private var since: Long) {
+        var confirmed = false
+        private var previous = NO_TIME
+        private var frames = 0
+        private var repeats = 0
+        private var slowFor = 0L
+        private var blockedSince = NO_TIME
+        private var lastBlocked = NO_TIME
+        private var calmSince = since
+        private var calmSamples = 0
+
+        fun picture(timeUs: Long, late: Long, waitingForKeyFrame: Boolean): Boolean {
+            val repeat = previous != NO_TIME && timeUs != NO_TIME &&
+                timeUs - previous in CAST_REPEAT_US - 1000..CAST_REPEAT_US + 1000
+            frames++
+            if (repeat) repeats++
+            previous = timeUs
+            // After a late key frame, even timely dependents are unusable. Quiet intervals,
+            // duplicate stills and network-only drops cannot establish a run of blocked pictures.
+            if (!repeat && timeUs != NO_TIME && (waitingForKeyFrame || late / 1000 > CAST_ENCODER_BUDGET_US)) {
+                val now = timeUs * 1000 + late
+                if (blockedSince == NO_TIME || now - lastBlocked > PERIOD) blockedSince = now
+                lastBlocked = now
+            } else blockedSince = NO_TIME
+            return !repeat
+        }
+
+        fun slow(now: Long, fps: Int): Boolean {
+            if (fps > 15 && blockedSince != NO_TIME && lastBlocked - blockedSince >= 3 * PERIOD) return true
+            val elapsed = now - since
+            if (elapsed < SECOND) return false
+            // A still page can go quiet completely. Slower genuine output, even 1 fps, still counts.
+            val still = frames == 0 || repeats * 2 > frames
+            val enough = frames * SECOND >= elapsed * (if (fps == 15) 14 else 20)
+            // A single delayed poll cannot establish two consecutive seconds of slow output.
+            val missed = elapsed >= 2 * SECOND
+            if (still || !enough || !confirmed || missed) disturbed(now) else calmSamples++
+            confirmed = false
+            slowFor = if (still || enough || missed) 0 else slowFor + elapsed
+            since = now
+            frames = 0
+            repeats = 0
+            return slowFor >= 2 * SECOND
+        }
+
+        fun disturbed(now: Long) {
+            calmSince = now
+            calmSamples = 0
+            confirmed = false
+        }
+
+        fun ready(now: Long) = calmSamples >= 10 && now - calmSince >= 10 * SECOND
+
+        fun reset(now: Long) {
+            since = now
+            disturbed(now)
+            previous = NO_TIME
+            blockedSince = NO_TIME
+            frames = 0
+            repeats = 0
+            slowFor = 0
+        }
     }
 
     /**
@@ -88,11 +194,15 @@ internal class CastFlow(private var best: CastVideo, start: Long) {
             quickest = minOf(quickest, wait)
         }
 
+        fun clearSample() {
+            quickest = Long.MAX_VALUE
+        }
+
         fun standing(now: Long, oldest: Long?): Boolean {
             if (quickest == Long.MAX_VALUE) quickest = oldest ?: return false
             best = minOf(best, quickest)
             val waited = quickest - minOf(best, before)
-            quickest = Long.MAX_VALUE
+            clearSample()
             if (now - since >= MEMORY) {
                 since = now
                 before = best
@@ -103,6 +213,7 @@ internal class CastFlow(private var best: CastVideo, start: Long) {
     }
 
     private companion object {
+        const val NO_TIME = Long.MIN_VALUE
         const val SECOND = 1_000_000_000L
         const val PERIOD = SECOND / 4
         const val CALM = 5 * SECOND

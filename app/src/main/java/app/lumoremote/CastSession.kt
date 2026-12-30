@@ -1,7 +1,8 @@
 /**
  * Reads receiver status, opens the idle wallpaper or negotiates mirroring on an authenticated channel.
  * The channel worker supplies bounded reads. No website, pairing data or saved state. A rejected
- * Full HD offer can retry at 720p in the same session. Only a correlated launch grants ownership.
+ * Full HD offer can retry at 720p in the same session. An accepted one can step down within the
+ * receiver's resolution limits. Only a correlated launch grants ownership.
  * Stop checks a fresh receiver status. Unexpected replies or replacement end the session.
  */
 package app.lumoremote
@@ -41,17 +42,26 @@ internal class CastStream(private val audio: Boolean = false) {
             "aesIvMask" to mask.toHexString(),
         )
         if (audio) return common.put("channels", 2).put("bitRate", CAST_AUDIO_RATE)
+        fun resolution(form: CastVideo) = json("width" to form.width, "height" to form.height)
+        val resolutions = JSONArray().put(resolution(video))
+        if (video != CastVideo.HD) resolutions.put(resolution(CastVideo.HD))
         return common.merge(json(
             "profile" to "baseline",
             "level" to video.level,
             "maxFrameRate" to video.fps.toString(),
             "maxBitRate" to video.rate,
-            "resolutions" to JSONArray().put(json("width" to video.width, "height" to video.height)),
+            "resolutions" to resolutions,
         ))
     }
 }
 
-internal class CastDestination(val port: Int, val receiver: Int, val soundReceiver: Int?, val video: CastVideo)
+internal class CastDestination(
+    val port: Int,
+    val receiver: Int,
+    val soundReceiver: Int?,
+    val video: CastVideo,
+    val canScaleDown: Boolean = false,
+)
 
 internal class CastSession(
     private val write: (CastMessage) -> Unit,
@@ -151,7 +161,20 @@ internal class CastSession(
             require(ssrc.toInt() !in tracks.values)
             tracks[index] = ssrc.toInt()
         }
-        return CastDestination(port, requireNotNull(tracks[0]), tracks[1], video)
+        val canScaleDown = video != CastVideo.HD && answer.permitsHd()
+        return CastDestination(port, requireNotNull(tracks[0]), tracks[1], video, canScaleDown)
+    }
+
+    /** An omitted minimum permits 720p. A malformed one leaves the accepted picture size fixed. */
+    private fun JSONObject.permitsHd(): Boolean {
+        var minimum = this
+        for (field in listOf("constraints", "video", "minResolution")) {
+            if (!minimum.has(field)) return true
+            minimum = minimum.optJSONObject(field) ?: return false
+        }
+        val width = minimum.opt("width") as? Int ?: return false
+        val height = minimum.opt("height") as? Int ?: return false
+        return width in 1..CastVideo.HD.width && height in 1..CastVideo.HD.height
     }
 
     fun ping() = send("tp.heartbeat", json("type" to "PING"))

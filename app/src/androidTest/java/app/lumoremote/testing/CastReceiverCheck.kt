@@ -234,10 +234,14 @@ internal class CastReceiverCheck(
         init {
             check(sound.string("codecName") == "opus" && sound.getInt("channels") == 2)
             check(sound.string("timeBase") == "1/48000" && sound.getInt("rtpPayloadType") == 96)
-            val size = video.rows("resolutions").single()
+            val sizes = video.getJSONArray("resolutions")
+            val expected = listOf(form, CastVideo.HD).distinct()
+            check(sizes.length() == expected.size && expected.indices.all { index ->
+                val size = sizes.getJSONObject(index)
+                size.getInt("width") == expected[index].width && size.getInt("height") == expected[index].height
+            }) { "Expected Cast resolutions for $expected in order" }
             check(
                 video.string("codecName") == "h264" && video.string("timeBase") == "1/90000" &&
-                    size.getInt("width") == form.width && size.getInt("height") == form.height &&
                     video.string("maxFrameRate") == form.fps.toString() && video.getInt("maxBitRate") == form.rate
             ) { "Expected a ${form.width}x${form.height} H.264 offer at ${form.fps} fps, ${form.rate} bits/s" }
         }

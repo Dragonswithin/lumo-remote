@@ -145,13 +145,23 @@ internal class CastAudioCheck(
         }
 
         const val SCRIPT = """
-            const ctx = new AudioContext();
+            const ctx = new AudioContext({sampleRate:48000});
             const tone = ctx.createOscillator();
             tone.frequency.value = 600;
             tone.connect(ctx.destination);
+            // Keep the same audible graph playing when a second context needs a shared mixer.
+            // Either half alone is too short to meet the decoded Web Audio frame requirement.
+            let second;
+            setTimeout(() => {
+                second = new AudioContext({sampleRate:44100});
+                const silent = second.createGain();
+                silent.gain.value = 0;
+                silent.connect(second.destination);
+            }, 1050);
             tone.onended = () => {
                 tone.disconnect(ctx.destination);
                 ctx.close();
+                if (second) second.close();
                 const player = document.createElement("audio");
                 document.body.append(player);
                 player.src = "/tone.wav";
@@ -173,7 +183,7 @@ internal class CastAudioCheck(
                 player.play();
             };
             tone.start();
-            tone.stop(ctx.currentTime + 2);
+            tone.stop(ctx.currentTime + 2.25);
         """
     }
 }

@@ -1,5 +1,5 @@
 /**
- * Exercises authenticated Cast control exchanges, launch ownership, Stop confirmation and bounded
+ * Exercises authenticated Cast control exchanges, launch ownership, picture limits, Stop confirmation and bounded
  * framing on the JVM. No network, storage or real receiver. JUnit reports routing or protocol regressions.
  */
 package app.lumoremote
@@ -288,6 +288,7 @@ class CastSessionTest {
             val streams = sent.last().jsonBody().getJSONObject("offer").rows("supportedStreams")
             assertEquals("video_source", streams.single().string("type"))
             assertEquals(profile, destination.video)
+            assertEquals(profile != CastVideo.HD, destination.canScaleDown)
             assertNull(destination.soundReceiver)
             assertEquals(88, destination.receiver)
         }
@@ -304,13 +305,14 @@ class CastSessionTest {
             val session = session("declined")
             val result = session.start(audio, CastVideo.FULL_60) {}
             assertEquals(CastVideo.HD, result.video)
+            assertFalse(result.canScaleDown)
             session.stop()
             val offers = sent.map { it.jsonBody() }.filter { it.string("type") == "OFFER" }
             assertEquals(listOf(3, 5), offers.map { it.getInt("seqNum") })
-            assertEquals(listOf(1080, 720), offers.map {
+            assertEquals(listOf(listOf(1080, 720), listOf(720)), offers.map {
                 val streams = it.getJSONObject("offer").rows("supportedStreams")
                 assertEquals(if (audio) 2 else 1, streams.size)
-                streams.first().rows("resolutions").single().getInt("height")
+                streams.first().rows("resolutions").map { size -> size.getInt("height") }
             })
             assertEquals(1, commands.count { it == "LAUNCH" })
             assertEquals(1, commands.count { it == "STOP" })
@@ -332,22 +334,43 @@ class CastSessionTest {
 
     @Test
     fun offerNamesTheChosenFormAndDefaultsToTheSmallest() {
+        val hd = listOf(1280 to 720)
+        val full = listOf(1920 to 1080, 1280 to 720)
         fun offered(start: CastSession.() -> Unit): List<Any?> {
             active = ""
             sent.clear()
             session().start()
             val streams = sent.last().jsonBody().getJSONObject("offer").rows("supportedStreams")
             val video = streams.single { it.string("type") == "video_source" }
-            val size = video.getJSONArray("resolutions").also { assertEquals(1, it.length()) }.getJSONObject(0)
+            val sizes = video.rows("resolutions").map { it.getInt("width") to it.getInt("height") }
             assertEquals("baseline", video.string("profile"))
-            return listOf(
-                size.getInt("width"), size.getInt("height"), video.get("maxFrameRate"), video.getInt("maxBitRate"),
-                video.string("level"),
-            )
+            return listOf(sizes, video.get("maxFrameRate"), video.getInt("maxBitRate"), video.string("level"))
         }
-        assertEquals(listOf(1280, 720, "30", 3_000_000, "3.1"), offered { start {} })
-        assertEquals(listOf(1920, 1080, "30", 6_000_000, "4"), offered { start(video = CastVideo.FULL_30) {} })
-        assertEquals(listOf(1920, 1080, "60", 10_000_000, "4.2"), offered { start(video = CastVideo.FULL_60) {} })
+        assertEquals(listOf(hd, "30", 3_000_000, "3.1"), offered { start {} })
+        assertEquals(listOf(full, "30", 6_000_000, "4"), offered { start(video = CastVideo.FULL_30) {} })
+        assertEquals(listOf(full, "60", 10_000_000, "4.2"), offered { start(video = CastVideo.FULL_60) {} })
+    }
+
+    @Test
+    fun theReceiverMinimumCanRuleOutALiveSwitchToHd() {
+        fun allows(constraints: Any): Boolean {
+            active = ""
+            sent.clear()
+            val result = session(constraints = constraints).start(video = CastVideo.FULL_30) {}
+            assertEquals(CastVideo.FULL_30, result.video)
+            return result.canScaleDown
+        }
+        fun minimum(size: Any?) = json("video" to json("minResolution" to size))
+        fun size(width: Any, height: Any) = json("width" to width, "height" to height)
+        assertTrue(allows(json("video" to JSONObject())))
+        assertTrue(allows(minimum(size(1280, 720))))
+        assertTrue(allows(minimum(size(320, 180))))
+        for (bad in listOf(
+            size(1281, 720), size(1280, 721), size(0, 720), size(1280, -1), size("320", 180),
+            size(320, 180.5), json("width" to 320), "1280x720", null,
+        )) assertFalse("Minimum $bad", allows(minimum(bad)))
+        assertFalse(allows(json("video" to "malformed")))
+        assertFalse(allows(JSONObject.NULL))
     }
 
     @Test
@@ -419,6 +442,7 @@ class CastSessionTest {
         wrong: String = "",
         launchStatus: ((Int) -> CastMessage)? = null,
         stopStatus: ((Int) -> CastMessage)? = null,
+        constraints: Any? = null,
     ) = CastSession({ sent.add(it) }) {
         when (commands.last()) {
             "GET_STATUS" -> {
@@ -437,6 +461,7 @@ class CastSessionTest {
                     "ssrcs" to JSONArray().put(if (wrong == "receiver") 0 else 88),
                     "sendIndexes" to JSONArray().put(if (wrong == "index") 1 else 0),
                 )
+                if (constraints != null) answer.put("constraints", constraints)
                 if (wrong == "invalidId") answer.put("ssrcs", JSONArray().put(10.5))
                 if (wrong == "fraction") answer.put("sendIndexes", JSONArray().put(0.5))
                 if (wrong == "stringPort") answer.put("udpPort", "42001")

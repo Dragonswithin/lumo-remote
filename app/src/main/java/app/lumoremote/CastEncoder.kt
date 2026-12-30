@@ -2,7 +2,7 @@
  * Encodes a private web display or Android's user-approved app projection as low-delay H.264.
  * A media worker drains bounded samples, checks for cancellation and releases surfaces on exit.
  * It follows [CastFlow]: a new bit rate goes to the running encoder, while another picture rate takes a new
- * encoder behind the same display, so the page stays open. The control worker probes hardware before an
+ * encoder behind the same display, resizing it only for a negotiated HD step. The control worker probes before an
  * offer. If the first encoder fails, try 720p before creating the display. Later failures end the session.
  * No files or network access.
  */
@@ -72,12 +72,13 @@ internal class CastEncoder private constructor(
         send: (ByteArray, Boolean, Long) -> Unit,
     ) {
         var output: VirtualDisplay? = null
+        var height = 0
         try {
             while (active()) {
                 // Release the old codec before requesting another. The display outlives both.
                 val codec = if (output == null) {
                     startCastEncoder(flow, encoderName, active) { CastCodec(flow, it) }
-                } else CastCodec(flow, encoderName)
+                } else CastCodec(flow, encoderName.takeUnless { flow.video == CastVideo.HD })
                 codec.use { encoder ->
                     if (!active()) return
                     val existing = output
@@ -88,7 +89,16 @@ internal class CastEncoder private constructor(
                             check(created.display.flags and Display.FLAG_PRIVATE != 0)
                             if (active()) screen(created.display)
                         }
-                    } else existing.surface = encoder.surface
+                    } else {
+                        val video = encoder.video
+                        if (height != video.height) {
+                            // Reuse the original projection and preserve the page's logical size.
+                            existing.surface = null
+                            existing.resize(video.width, video.height, video.density)
+                        }
+                        existing.surface = encoder.surface
+                    }
+                    height = encoder.video.height
                     encoder.drain(active, refresh, send)
                 }
             }
@@ -98,14 +108,14 @@ internal class CastEncoder private constructor(
     }
 }
 
-private fun CastVideo.format(rate: Int) =
+private fun CastVideo.format(rate: Int, frameRate: Int = fps) =
     MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
         setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
         setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
         setInteger(MediaFormat.KEY_BIT_RATE, rate)
-        setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-        setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
-        setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
+        setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
+        setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, frameRate.toFloat())
+        setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, CAST_REPEAT_US)
         setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
         setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
     }
@@ -113,6 +123,7 @@ private fun CastVideo.format(rate: Int) =
 /** One encoder and its surface for a single picture rate. Release partial allocations on startup failure. */
 private class CastCodec(private val flow: CastFlow, encoderName: String?) : AutoCloseable {
     val video = flow.video
+    private val fps = flow.fps
     private var input: Surface? = null
     val surface get() = checkNotNull(input)
     private var rate = flow.rate
@@ -122,7 +133,7 @@ private class CastCodec(private val flow: CastFlow, encoderName: String?) : Auto
 
     init {
         try {
-            codec.configure(video.format(rate), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.configure(video.format(rate, fps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             input = codec.createInputSurface()
             codec.start()
         } catch (failure: Throwable) {
@@ -152,7 +163,7 @@ private class CastCodec(private val flow: CastFlow, encoderName: String?) : Auto
             // They cannot establish that the replacement encoder produced a frame.
             if (!started && now >= firstFrameDeadline) throw ConnectionProblem(Guidance(R.string.cast_encode_failed))
             val sync = refresh()
-            if (flow.video != video) return
+            if (flow.video != video || flow.fps != fps) return
             if (sync && now >= nextSync) {
                 set(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
                 nextSync = now + 250_000_000L

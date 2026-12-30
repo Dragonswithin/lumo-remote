@@ -23,7 +23,7 @@ internal enum class CastVideo(val width: Int, val height: Int, val fps: Int, val
     /** A page is laid out for 1280 x 720 in every form, so a larger one only makes it sharper. */
     val density get() = 160 * height / HD.height
 
-    /** The same size with fewer pictures. A smaller one would close the page, which can't outlive its display. */
+    /** The same size with fewer pictures. [CastFlow] handles an optional size change at the lowest cap. */
     val slower get() = entries.firstOrNull { it.height == height && it.fps < fps }
 }
 

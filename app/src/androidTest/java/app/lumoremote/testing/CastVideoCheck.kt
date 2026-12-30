@@ -1,8 +1,8 @@
 /**
  * Verifies Android's real page renderer and H.264 encoder with and without a Cast audio track.
  * The instrumentation worker decodes both streams in memory. Only UI operations touch the main
- * thread. Shares the H.264 decoder and handset mute checks with the video rate and stall tests. No device
- * control or storage. A missed key, unmuted page or missing stream fails it.
+ * thread. Shares the H.264 decoder and handset mute checks with the video rate, size and stall tests.
+ * No device control or storage. A missed key, unexpected crop, unmuted page or missing stream fails it.
  */
 package app.lumoremote.testing
 
@@ -41,33 +41,51 @@ internal fun CastVideo.softwareDecoder(): MediaCodec {
     }
 }
 
-/** Pair each center sample with its own decoded timestamp, even when output lags the latest input. */
+/**
+ * Pair each crop and center sample with its own decoded timestamp. Null input drains the last delayed
+ * pictures before a decoder restart. Only the Cast clip's size observer can handle a smaller HD crop.
+ */
 internal fun CastVideo.decode(
     decoder: MediaCodec,
-    bytes: ByteArray,
+    bytes: ByteArray?,
     pts: Long,
     waitUs: Long = 0,
+    inspectSize: ((CastVideo, Long) -> Unit)? = null,
     inspect: (luma: Int, ptsUs: Long) -> Unit,
 ) {
     val input = decoder.dequeueInputBuffer(100_000)
     check(input >= 0) { "Decoder could not accept video" }
-    checkNotNull(decoder.getInputBuffer(input)).put(bytes)
-    decoder.queueInputBuffer(input, 0, bytes.size, pts, 0)
+    if (bytes == null) {
+        decoder.queueInputBuffer(input, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+    } else {
+        checkNotNull(decoder.getInputBuffer(input)).put(bytes)
+        decoder.queueInputBuffer(input, 0, bytes.size, pts, 0)
+    }
     val info = MediaCodec.BufferInfo()
     while (true) {
-        val index = decoder.dequeueOutputBuffer(info, waitUs)
+        val index = decoder.dequeueOutputBuffer(info, if (bytes == null) 150_000L else waitUs)
         if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue
-        if (index < 0) return
+        if (index < 0) {
+            check(bytes != null) { "Video decoder did not finish the sequence" }
+            return
+        }
         try {
+            val ended = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+            if (ended && info.size == 0) return
             checkNotNull(decoder.getOutputImage(index)).use { image ->
                 val crop = image.cropRect
-                check(crop.width() == width && crop.height() == height) {
-                    "Expected ${width}x$height throughout, received $crop"
+                val size = when {
+                    crop.width() == width && crop.height() == height -> this
+                    inspectSize != null && crop.width() == CastVideo.HD.width &&
+                        crop.height() == CastVideo.HD.height -> CastVideo.HD
+                    else -> error("Expected ${width}x$height throughout, received $crop")
                 }
+                inspectSize?.invoke(size, info.presentationTimeUs)
                 val plane = image.planes[0]
                 val offset = crop.centerY() * plane.rowStride + crop.centerX() * plane.pixelStride
                 inspect(plane.buffer.get(offset).toInt() and 255, info.presentationTimeUs)
             }
+            if (ended) return
         } finally {
             decoder.releaseOutputBuffer(index, false)
         }

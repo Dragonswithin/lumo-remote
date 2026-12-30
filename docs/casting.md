@@ -19,7 +19,8 @@ Both websites and shared apps normally use 720p at up to 30 frames per second. A
 request up to 1080p at 30 or 60 frames per second. The phone also checks its encoder and connection.
 If the receiver declines Full HD or the phone cannot start the larger encoder, Lumo tries 720p once.
 
-During a cast, Lumo can reduce picture detail and frame rate without reopening the page. A brief gap in
+If the phone gets busy, Lumo can lower the frame rate and switch to 720p without reopening the page.
+It waits for ten steady seconds before raising the quality one step. A brief gap in
 the TV’s replies can clear by itself. After seven seconds without video confirmation, Lumo stops the cast
 and shows a connection message. Once the connection returns, tap **Retry** to reopen a website
 from its saved address. The site may start over. For an Android app, tap **Cast an app** and

@@ -80,13 +80,26 @@ session with the original audio choice. Invalid answers, authentication failures
 the attempt. If the larger encoder fails to start, the phone tries the default 720p encoder before it
 creates a display. Android’s app-sharing grant is used for only one display.
 
-The size stays the same for the whole session. Android closes a page when its display changes size, and the page
-would load again. Every size shows a page in the same layout, so a larger one only looks sharper.
+Full HD offers include 720p as a second size. On Android 12 and later, if the receiver allows 720p,
+the sender can resize the same virtual display when the phone falls behind. It adjusts density to
+keep the page at 1280 × 720 logical pixels. On older Android versions the display keeps its original
+size because a change could close the page.
 
 The sender starts at 3 Mbit/s and raises the rate as moving pictures arrive on time. When even the quickest
 confirmation takes over 100 ms longer than the recent best, Lumo cuts the rate by 30%. A 60 fps stream can
-switch to 30 fps when bandwidth falls or the encoder falls behind. The new encoder uses the existing
-display. The sender keeps the audio clock running and discards expired sound packets during the switch.
+switch to 30 fps when bandwidth falls or the encoder falls behind. The phone also counts pictures
+leaving the encoder, including pictures discarded before transmission. Two consecutive seconds below
+20 fps during motion lower the cap one step, from 60 to 30 or from 30 to 15. At 15 fps the sender uses
+720p where allowed. A moving stream that produces only unusable pictures for 750 ms also steps
+down. Still-picture repeats do not trigger this change. Recovery restores 30 fps at the smaller
+size before Full HD. Each step up requires ten calm seconds of advancing receiver confirmations
+without discarded pictures.
+
+The sender timestamps video from the display surface and audio from the start of each 20 ms PCM block
+on the same monotonic clock. Replacing an encoder keeps that clock running. The encoder can use half
+of the 250 ms playout delay, leaving the other half for transmission and decoding. The sender discards
+older pictures and their dependents, requests a new key frame and reports an encoder failure if no
+usable picture returns within seven seconds. It also discards expired sound packets during a stall.
 
 After 100 outstanding pictures the sender limits video to occasional recovery frames. It leaves enough
 room to distinguish the receiver’s eight-bit frame numbers as they wrap. Repeating the last confirmation
@@ -97,7 +110,11 @@ deadline. The sender stops its own session on timeout or encoder failure and rep
 
 Lumo uses AndroidX WebKit to register a one-way message listener and a document-start script on the saved HTTPS origin. The main document mixes HTML audio and video elements and the output of Web Audio graphs. The script reads samples through an audio worklet. Where a site restricts worklets, it can read an audio track from the same mix. The listener accepts only 20 ms stereo PCM frames at 48 kHz from the active window’s main frame. It sends no replies and exposes no commands or pairing information.
 
-A worker encodes the samples as Opus. Bounded queues drop stale audio if the sender falls behind. The Cast sender keeps audio and video on the same clock and sends silence during gaps. Closing the page invalidates its pending sound.
+For one 48 kHz Web Audio graph, the worklet runs in the page’s own audio context. This avoids an
+extra stream buffer between two contexts. Adding a second graph or an HTML player moves the mix to
+a shared 48 kHz context. A worker encodes the samples as Opus. Bounded queues drop stale audio if
+the sender falls behind. The sender keeps audio and video on the same clock and sends silence during
+gaps. Closing the page invalidates its pending sound.
 
 ### Spelunkr playback
 
@@ -141,8 +158,11 @@ In a third session it declines Full HD and accepts the 720p retry. All three req
 a separate status query. The 720p session reports the reduced format and tests cues at that size.
 
 `tools/smoke/cast-tv --rehearse-load` confines one offline run and three competing workers to ten
-logical CPUs. It checks that feedback resumes and at least seven cue pairs after second three are
-present, all within 80 ms. The sender can remain at a lower picture rate during this check.
+logical CPUs. The first encoder change must come within four seconds. At least six of the seven
+pairs after second three must be present. Sound can lead by up to 60 ms or trail by up to
+125 ms, with the signed median within 45 ms of zero. Feedback must resume and Stop must be
+confirmed. The sender can stay at a lower picture rate. Without load, the limit after startup
+is 80 ms in either direction.
 
 The separately authorized TV operator can use `tools/smoke/cast-tv TV_IPV4` for one idle receiver.
 That command accepts one private IPv4 address, limits outbound traffic to that destination and

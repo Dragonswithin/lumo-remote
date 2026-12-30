@@ -1,12 +1,12 @@
 /**
  * Measures the pulses of the synthetic Cast test page. The relay worker copies bounded complete
- * access units into memory. Only after shutdown does the instrumentation worker run the decoders,
- * with an 18 s budget. Reports partial results for a gap, timeout or unsupported codec. No storage,
- * device calls, real page content or playback. Receiver timing requires actual playout reports.
+ * access units into memory. Only after shutdown does the instrumentation worker decode the cues and
+ * verify the picture size of each new sequence. The 18 s budget allows partial results for a gap,
+ * timeout or unsupported codec. No storage, device calls, real page content or playback.
+ * Receiver timing requires actual playout reports.
  */
 package app.lumoremote.testing
 
-import android.media.MediaFormat
 import android.os.SystemClock
 import app.lumoremote.CastStream
 import app.lumoremote.CastVideo
@@ -86,22 +86,25 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
     var synchronizedUnderLoad = false
         private set
     private var fallbackHd = false
+    private val starts = mutableListOf<Int>()
+    private val sizes = mutableListOf<String>()
     var verified = false
         private set
 
-    // The app changes rate by replacing the encoder while keeping the same display. Confirm
-    // the new sequence and return to the original sequence independently of momentary fps.
+    // Each change of H.264 sequence starts with an independent picture. The sequence identifies
+    // a change of encoder settings. The actual image crop below determines the picture size.
     private fun sequences(): String {
         val reader = Reader(video.stream)
         val forms = mutableListOf<ByteArray>()
         val changes = mutableListOf<String>()
         var last = -1
-        for (sample in video.samples) {
+        for ((index, sample) in video.samples.withIndex()) {
             if (!sample.key) continue
             val params = castSequenceParameters(reader.read(sample))
             val form = forms.indexOfFirst { it.contentEquals(params) }.takeIf { it >= 0 }
                 ?: forms.size.also { forms += params }
             if (last == form) continue
+            starts += index
             if (form == 0 && last == 1) roundTrip = true
             changes += "$form@${sample.pts / 90}"
             last = form
@@ -150,64 +153,90 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
         check(calibrationUs == 100_000L)
     }
 
-    /** Skip whole groups between pulses. Restart from an independent frame after any lost part. */
-    private fun watch(mode: CastVideo) {
+    /** Drain each sequence before restarting on the next independent frame, keeping the original RTP clock. */
+    private fun watch(mode: CastVideo, allowResize: Boolean) {
         val reader = Reader(video.stream)
-        val decoder = mode.softwareDecoder()
-        var lastId = -2
         var dark = false
-        var fallback = false
-        var through = -1L
-        try {
-            for ((index, sample) in video.samples.withIndex()) {
-                if (SystemClock.elapsedRealtime() >= deadline) return
-                val pts = sample.pts * 1000L / 90
-                if (sample.key) {
-                    // The actual distance between keys depends on the page's drawing rate.
-                    var end = index
-                    while (end < video.samples.lastIndex && !video.samples[end + 1].key) end++
-                    val last = video.samples[end].pts * 1000L / 90
-                    val pulse = tones.lastOrNull { it in (pts - 1_000_000L)..(last + 1_000_000L) }
-                    through = if (pulse == null) -1L else pulse + 1_000_000L
+        var size: CastVideo? = null
+        fun inspect(luma: Int, timestamp: Long) {
+            decoded++
+            if (luma < 90) dark = true
+            if (luma > 180 && dark) {
+                if (flashes.isEmpty() || timestamp - flashes.last() >= 500_000) flashes += timestamp
+                dark = false
+            }
+        }
+
+        for ((part, start) in starts.withIndex()) {
+            if (SystemClock.elapsedRealtime() >= deadline) return
+            val end = starts.getOrNull(part + 1) ?: video.samples.size
+            val initialPts = video.samples[start].pts * 1000L / 90
+            var first = true
+            fun inspectSize(actual: CastVideo, timestamp: Long) {
+                if (first) {
+                    check(timestamp == initialPts) { "Missing initial picture of a Cast sequence" }
+                    first = false
                 }
-                if (pts > through || !sample.key && sample.id != lastId + 1) {
-                    lastId = -2
-                    continue
-                }
-                lastId = sample.id
-                mode.decode(decoder, reader.read(sample), pts, waitUs = 500) { luma, timestamp ->
-                    decoded++
-                    if (luma < 90) dark = true
-                    if (luma > 180 && dark) {
-                        if (flashes.isEmpty() || timestamp - flashes.last() >= 500_000) flashes += timestamp
-                        dark = false
+                if (actual != size) {
+                    sizes += "${actual.width}x${actual.height}@$timestamp"
+                    if (size == null) {
+                        fallbackHd = actual != mode
+                    } else {
+                        check(allowResize && !fallbackHd && timestamp == initialPts) { "Unexpected Cast size change" }
                     }
+                    size = actual
                 }
             }
-        } catch (error: IllegalStateException) {
-            // A 1080p offer may still start a 720p encoder before display creation.
-            if (decoded != 0 || mode == CastVideo.HD ||
-                decoder.outputFormat.getInteger(MediaFormat.KEY_HEIGHT) != CastVideo.HD.height
-            ) throw error
-            fallback = true
-        } finally {
-            decoder.release()
-        }
-        if (fallback) {
-            fallbackHd = true
-            watch(CastVideo.HD)
+
+            val decoder = mode.softwareDecoder()
+            try {
+                var lastId = -2
+                var through = -1L
+                for (index in start until end) {
+                    if (SystemClock.elapsedRealtime() >= deadline) return
+                    val sample = video.samples[index]
+                    val pts = sample.pts * 1000L / 90
+                    if (sample.key) {
+                        var stop = index
+                        while (stop + 1 < end && !video.samples[stop + 1].key) stop++
+                        val last = video.samples[stop].pts * 1000L / 90
+                        val pulse = tones.lastOrNull { it in (pts - 1_000_000L)..(last + 1_000_000L) }
+                        through = if (pulse == null) -1L else pulse + 1_000_000L
+                    }
+                    // Observe startup and every new form even if the next pulse is many seconds away.
+                    if (index != start && (pts > through || !sample.key && sample.id != lastId + 1)) {
+                        lastId = -2
+                        continue
+                    }
+                    lastId = sample.id
+                    mode.decode(decoder, reader.read(sample), pts, 500, ::inspectSize, ::inspect)
+                }
+                val lastPts = video.samples[end - 1].pts * 1000L / 90
+                mode.decode(decoder, null, lastPts + 1, inspectSize = ::inspectSize, inspect = ::inspect)
+                check(!first) { "No decoded picture for Cast sequence" }
+            } finally {
+                decoder.release()
+            }
         }
     }
 
-    fun measure(mode: CastVideo, videoTime: (Int) -> Int?, audioTime: (Int) -> Int?): String {
+    fun measure(
+        mode: CastVideo,
+        videoTime: (Int) -> Int?,
+        audioTime: (Int) -> Int?,
+        allowResize: Boolean = false,
+    ): String {
         // Leave time to release the codec after the last bounded dequeue.
         deadline = SystemClock.elapsedRealtime() + 17_600
-        val sequence = runCatching { sequences() }.getOrDefault("unavailable")
+        var sequence = "unavailable"
+        var step: Long? = null
         val lost = (video.samples.lastOrNull()?.id ?: -1) + 1 - video.samples.size
         val status = try {
+            sequence = sequences()
+            step = starts.getOrNull(1)?.let { video.samples[it].pts * 1000L / 90 }
             listen()
             calibrate()
-            if (tones.isNotEmpty() && SystemClock.elapsedRealtime() < deadline) watch(mode)
+            watch(mode, allowResize)
             when {
                 SystemClock.elapsedRealtime() >= deadline -> "timeout"
                 limited -> "captureLimit"
@@ -228,19 +257,24 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
             val flash = available.minByOrNull { abs(tone - it) } ?: break
             if (abs(tone - flash) > 1_000_000L) continue
             available.remove(flash)
-            if (tone >= 3_000_000) settled += abs(tone - flash)
+            if (tone >= 3_000_000) settled += tone - flash
             val a = audioTime(((tone * 48 + 500) / 1000).toInt())
             val v = videoTime(((flash * 90 + 500) / 1000).toInt())
             val played = if (a != null && v != null) "$a/$v/${a - v}" else "absent"
             val delta = String.format(Locale.ROOT, "%+.1f", (tone - flash) / 1000.0)
             pairs += "${tone / 1000}/${flash / 1000}/$delta:$played"
         }
-        verified = status == "complete" && calibrationUs == 100_000L && !fallbackHd && pairs.isNotEmpty()
-        synchronizedUnderLoad = settled.size >= 7 && settled.all { it <= 80_000L }
+        val timing = CastCueTiming(settled)
+        val median = timing.medianUs?.let { String.format(Locale.ROOT, "%+.1f", it / 1000) } ?: "absent"
+        verified = status == "complete" && calibrationUs == 100_000L && !fallbackHd && pairs.isNotEmpty() &&
+            (allowResize || timing.synchronized)
+        synchronizedUnderLoad = timing.underLoad(step)
         return "encoderSequenceMs=$sequence returnedTo60=$roundTrip fallbackHd=$fallbackHd " +
+            "decodedSizePtsUs=${sizes.take(10).joinToString(",").ifEmpty { "absent" }} " +
             "maxDecoderClockErrorMs=${decoderDifference / 1000} measuredShiftMs=${calibrationUs?.div(1000)} " +
             "cueDecode=$status decodedV=$decoded missingV=$lost tones=${tones.size} flashes=${flashes.size} " +
-            "after3s=${settled.size} outside80ms=${settled.count { it > 80_000L }} " +
+            "after3s=${settled.size} outside80ms=${timing.outside80} medianMs=$median " +
+            "earlyOver60=${timing.early} lateOver125=${timing.late} firstStepMs=${step?.div(1000) ?: -1} " +
             "pairs=${pairs.size} firstAudible20msPacket/flash/audioMinusVideoMs PTS:PLAYED_OUT " +
             pairs.joinToString(" ").ifEmpty { "absent" }
     }
