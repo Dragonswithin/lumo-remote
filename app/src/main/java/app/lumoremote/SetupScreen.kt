@@ -1,7 +1,7 @@
 /**
  * Presents discovery, per-TV setup notes, LAN access, PIN entry and a Samsung TV's Allow step on
- * the main thread. The host opens the Lumo TV project page only when the user taps the link in a
- * model's setup note.
+ * the main thread. It leads to [CodeSetup] where the phone can scan a Lumo TV's code. The host
+ * opens the Lumo TV project page only when the user taps the link in a model's setup note.
  * Search results appear above setup Wi-Fi as they arrive, and a new row ignores taps for a moment
  * so it cannot take one meant for the button it pushed down. Only non-secret UI choices survive
  * recreation. The ViewModel verifies inputs, reports failures and owns pairing.
@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -38,6 +39,7 @@ internal fun SetupScreen(
     wifi: () -> Unit,
     navigate: (String) -> Unit,
     exit: () -> Unit,
+    code: CodeSetupModel,
     openLumoTv: () -> Unit,
 ) {
     val step = model.step
@@ -137,6 +139,7 @@ internal fun SetupScreen(
                 SetupStep.BAR -> ChooseDevice(model, enabled, visible, openLumoTv)
                 SetupStep.PIN -> PinForm(model, enabled)
                 SetupStep.ALLOW -> AllowOnTv(model, enabled)
+                SetupStep.CODE -> if (LocalContext.current.canScanCode()) CodeSetup(code, model::saved)
                 SetupStep.BAR_HOTSPOT,
                 SetupStep.TV_HOTSPOT -> SetupJoinDeviceWifi(model, enabled, openLumoTv)
                 SetupStep.DEVICE_DETAILS -> {
@@ -247,6 +250,13 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean, 
     }
     if (!model.searching)
         SetupButton(stringResource(R.string.label_search_again), enabled, model::find)
+    if (tv && LocalContext.current.canScanCode())
+        SettingsLink(
+            stringResource(R.string.code_scan),
+            { model.move(SetupStep.CODE) },
+            detail = stringResource(R.string.code_scan_detail),
+            enabled = enabled,
+        )
     SetupWifiLink(model, enabled)
     ManualAddress(
         model,

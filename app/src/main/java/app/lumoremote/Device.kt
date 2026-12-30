@@ -26,6 +26,16 @@ data class Endpoint(
     val maker: DeviceMaker = DeviceMaker.VIZIO,
 )
 
+/**
+ * The saved host of a TV that was set up over Bluetooth and has not been met on the home network.
+ * A blank host would make earlier app versions reject every saved remote. They accept this one,
+ * find no route to it and can still learn the real address from the certificate and serial number.
+ */
+internal const val NO_ADDRESS = "0.0.0.0"
+
+/** Bluetooth needs no network address, but a saved one must belong to a home network. */
+internal fun Endpoint.reachesLumo() = maker == DeviceMaker.VIZIO && (host == NO_ADDRESS || isLanIpv4(host))
+
 data class DeviceReply(val data: JSONObject, val pin: String)
 
 internal fun interface DeviceTransport {

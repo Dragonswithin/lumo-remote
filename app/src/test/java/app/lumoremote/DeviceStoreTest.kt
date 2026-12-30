@@ -39,6 +39,63 @@ class DeviceStoreTest {
         assertNull(open().bluetooth(id))
     }
 
+    private fun saved(id: String, host: String, pin: String) =
+        """{"id":"$id","kind":"tv","host":"$host","port":7345,"pin":"$pin","auth":"a","model":"M","serial":"$id"}"""
+
+    @Test
+    fun savedRemotesOfEarlierVersionsStayAsTheyAreAndCanBeJoinedByATvWithoutAnAddress() {
+        val before = """{"devices":[${saved("one", "192.168.3.4", "p1")}],"selected":"one","setup_complete":true}"""
+        file.replace(before.toByteArray())
+        val store = open()
+        assertEquals(before, file.read().decodeToString())
+        val code = setupCode()
+        assertNull(store.codeTv(code))
+        val roster = store.saveCodeTv(code, CodeTv("key", "M2", "S-2"), "Lumo Remote")
+        assertEquals(listOf("192.168.3.4", NO_ADDRESS), roster.devices.map { it.host })
+        assertEquals("M2" to "Bluetooth", roster.current?.let { it.model to it.place })
+
+        // The rules of every earlier version's loader, whose failure would hide all saved remotes.
+        val rows = org.json.JSONObject(file.read().decodeToString()).rows("devices")
+        for (row in rows) {
+            assertTrue(row.getString("host").isNotBlank() && row.getInt("port") in 1..65535)
+            assertTrue(row.getString("pin").isNotEmpty() && row.getString("auth").isNotEmpty())
+        }
+        assertFalse(isLanIpv4(NO_ADDRESS))
+        assertEquals("p1", rows.first().getString("pin"))
+
+        val again = open()
+        val pair = checkNotNull(again.bluetooth(rows.last().getString("id")))
+        assertEquals(code.address, pair.saved)
+        assertEquals("M2", again.codeTv(code)?.model)
+    }
+
+    @Test
+    fun televisionsWithoutAnAddressNeverMixAndKeepBluetoothWhenTheirAddressIsFound() {
+        val store = open()
+        val first = setupCode()
+        val second = (ScannedCode.read(setupCodeBytes(pin = ByteArray(32) { 7 })) as ScannedCode.Lumo).code
+        store.saveCodeTv(first, CodeTv("k1", "M", ""), "Lumo Remote")
+        store.saveCodeTv(second, CodeTv("k2", "M", "S-2"), "Lumo Remote")
+        val rows = store.snapshot().rows("devices")
+        assertEquals(listOf("k1", "k2"), rows.map { it.getString("auth") })
+
+        // Pairing one again replaces its key only.
+        store.saveCodeTv(first, CodeTv("k3", "", ""), "Lumo Remote")
+        assertEquals(listOf("k3", "k2"), store.snapshot().rows("devices").map { it.getString("auth") })
+        assertEquals("M", store.snapshot().rows("devices").first().getString("model"))
+
+        val id = rows.last().getString("id")
+        store.update { state ->
+            moveDeviceAddress(state, state.rows("devices").last(), "192.168.3.9", "S-2")
+        }
+        assertEquals("192.168.3.9", store.bluetooth(id)?.tv?.endpoint?.host)
+        assertEquals(second.address, store.bluetooth(id)?.saved)
+
+        // A new code for a TV already met on the network keeps that address.
+        store.saveCodeTv(second, CodeTv("k4", "M", "S-2"), "Lumo Remote")
+        assertEquals("192.168.3.9" to "k4", store.bluetooth(id)?.tv?.endpoint?.let { it.host to it.auth })
+    }
+
     @Test
     fun malformedOrUnpairedRowsCannotActivateBluetooth() {
         val store = open()

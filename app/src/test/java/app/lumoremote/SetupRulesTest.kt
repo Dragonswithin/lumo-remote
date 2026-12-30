@@ -90,6 +90,8 @@ class SetupRulesTest {
         assertEquals(SetupStep.TV, SetupStep.TV_HOTSPOT.previous(true, false))
         assertEquals(SetupStep.BAR, SetupStep.BAR_HOTSPOT.previous(false, true))
         assertEquals(SetupStep.TV, SetupStep.PIN.previous(false, false))
+        assertEquals(SetupStep.TV, SetupStep.CODE.previous(false, false))
+        assertEquals(SetupStep.TV, SetupStep.CODE.resumeStep(false, false))
         assertEquals(SetupStep.TV_HOTSPOT, SetupStep.PIN.resumeStep(true, false))
         assertEquals(SetupStep.BAR_HOTSPOT, SetupStep.NETWORK.resumeStep(false, true))
         assertEquals(SetupStep.DEVICE_DETAILS, SetupStep.NETWORK.previous(false, false))

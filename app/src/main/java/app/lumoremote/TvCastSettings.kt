@@ -79,7 +79,7 @@ private fun GoogleOptInDialog(tv: RemoteDevice, cancel: () -> Unit, submit: (Boo
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("${tv.model} · ${tv.host}", style = MaterialTheme.typography.titleMedium)
+                Text("${tv.model} · ${tv.place}", style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.cast_choice_warning))
                 Row(
                     Modifier.fillMaxWidth()

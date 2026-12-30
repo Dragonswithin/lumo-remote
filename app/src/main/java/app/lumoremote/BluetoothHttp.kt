@@ -1,5 +1,6 @@
 /**
  * Encodes one SmartCast request and reads exactly one length-delimited HTTP/1.1 response.
+ * Only a first pairing sends requests without a key.
  * Runs on the channel worker after the pinned handshake. No redirects, retries, storage
  * or logging. Invalid framing or premature EOF makes this connection unusable.
  */
@@ -21,15 +22,16 @@ internal object BluetoothHttp {
     fun request(peer: Endpoint, method: String, path: String, body: JSONObject?): ByteArray {
         require(method == "GET" && body == null || method == "PUT" && body != null)
         require(path.startsWith('/') && !path.startsWith("//") && path.length <= HEAD)
-        require(peer.auth != null && peer.auth.length <= HEAD)
+        require((peer.auth?.length ?: 0) <= HEAD)
         require(path.all { it in '!'..'~' && it != '#' && it != '\\' })
         if (path.isLibraryPath()) require(body?.opt("OP") != "ART")
         val payload = if (body == null) byteArrayOf() else body.toString().toByteArray()
         require(payload.size <= BODY)
         val header = buildString {
-            append("$method $path HTTP/1.1\r\nHost: ${peer.host}")
+            append("$method $path HTTP/1.1\r\nHost: ${if (peer.host == NO_ADDRESS) "lumo" else peer.host}")
             if (peer.port != 443) append(":${peer.port}")
-            append("\r\nAccept: application/json\r\nAUTH: ${peer.auth}\r\n")
+            append("\r\nAccept: application/json\r\n")
+            if (peer.auth != null) append("AUTH: ${peer.auth}\r\n")
             if (body != null) append("Content-Type: application/json\r\nContent-Length: ${payload.size}\r\n")
             append("Connection: keep-alive\r\n\r\n")
         }

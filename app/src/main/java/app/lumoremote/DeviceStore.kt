@@ -1,8 +1,9 @@
 /**
  * Owns remote.json, handset preferences, legacy migrations and the phone pairing ID. Access on
  * workers. Each paired TV row also keeps its screen-off request, last input and, only after
- * opt-in, the private Bluetooth address received over the pinned LAN connection. A Samsung
- * TV row keeps its maker, token and hardware address.
+ * opt-in, the private Bluetooth address received over the pinned LAN connection. A TV set up
+ * with its code has that address from the start and [NO_ADDRESS] until it is met on the network.
+ * A Samsung TV row keeps its maker, token and hardware address.
  * Startup rejects unreadable data without exposing it or writing a partial migration. Edits are
  * serialized and published only after a successful atomic write.
  */
@@ -254,9 +255,8 @@ internal class DeviceStore(
     fun bluetooth(id: String): BluetoothPairing? {
         val row = state.tv(id) ?: return null
         val tv = PairedDevice.read(row)
-        if (tv.maker != DeviceMaker.VIZIO || tv.endpoint.pin.isNullOrBlank() ||
-            tv.endpoint.auth.isNullOrBlank() || !isLanIpv4(tv.endpoint.host)
-        ) return null
+        if (!tv.endpoint.reachesLumo() || tv.endpoint.pin.isNullOrBlank() || tv.endpoint.auth.isNullOrBlank())
+            return null
         val saved = BluetoothOffer.read(row.optJSONObject(BLUETOOTH_CONTROL))?.address
         return BluetoothPairing(tv, row.string(BACKUP_PAIR), saved)
     }

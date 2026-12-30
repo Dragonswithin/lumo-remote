@@ -114,7 +114,7 @@ private fun GroupEditor(
             Checkbox(selected, null, enabled = enabled)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text(device.model, style = MaterialTheme.typography.titleMedium)
-                SettingsNote("${stringResource(kind)} · ${device.host}")
+                SettingsNote("${stringResource(kind)} · ${device.place}")
             }
         }
     }

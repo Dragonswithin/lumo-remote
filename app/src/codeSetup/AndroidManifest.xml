@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Joins the manifest only in builds that offer Scan Code. See codeSetup in app/build.gradle.kts. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Read the code a Lumo TV shows for its first pairing over Bluetooth. Asked for only after a tap
+         on Scan Code. Pictures are neither saved nor sent. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+</manifest>

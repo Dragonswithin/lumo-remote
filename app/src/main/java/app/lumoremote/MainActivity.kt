@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
     private val samsung by lazy { ViewModelProvider(this)[SamsungRemoteModel::class.java] }
     private val feedback by lazy { ViewModelProvider(this)[FeedbackModel::class.java] }
     private val setup by lazy { ViewModelProvider(this)[SetupModel::class.java] }
+    private val codeSetup by lazy { ViewModelProvider(this)[CodeSetupModel::class.java] }
     private val volumeSettings by lazy { ViewModelProvider(this)[VolumeSettingsModel::class.java] }
     private val privacy by lazy { ViewModelProvider(this)[PrivacySettingsModel::class.java] }
     private val monitor by lazy { ViewModelProvider(this)[MonitorSettingsModel::class.java] }
@@ -442,7 +443,9 @@ class MainActivity : ComponentActivity() {
         val samsungTv = row?.smartCast == false
         val tv = row?.kind == "tv" && !samsungTv
         val page = route.substringBefore('/').substringBefore('?')
-        val connection = if (tv && Build.VERSION.SDK_INT >= BLUETOOTH_MIN_API) {
+        // The TV has one phone link. Scan Code needs it even if this phone already controls the TV.
+        val scanning = page in setupPages && setup.step == SetupStep.CODE
+        val connection = if (tv && !scanning && Build.VERSION.SDK_INT >= BLUETOOTH_MIN_API) {
             WatchBluetooth(bluetooth, id, page, remote.pointer)
             bluetooth.state?.takeIf { it.id == id && it.lumo }
         } else null
@@ -530,7 +533,9 @@ class MainActivity : ComponentActivity() {
                 (power == DevicePower.ON || page == "monitor" || page == "jellyfin")
             ) shell.checkSoftware(id)
         }
-        if (row != null && inForeground && observePower && lanAllowed && !overBluetooth && remote.target == id) {
+        // Look for the network address of a TV that was set up over Bluetooth, even while it answers.
+        if (row != null && inForeground && fullRemote && lanAllowed && !row.hasAddress) Reconnect(id, row)
+        else if (row != null && inForeground && observePower && lanAllowed && !overBluetooth && remote.target == id) {
             if (power == DevicePower.UNKNOWN && !remote.checkingPower && !remote.changingPower)
                 Reconnect(id, row)
             if (fullRemote && remote.volumeOffline) roster.volumeBar?.let { Reconnect(id, it) }
@@ -597,6 +602,7 @@ class MainActivity : ComponentActivity() {
                     { startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) },
                     ::navigate,
                     ::finish,
+                    codeSetup,
                 ) {
                     openPhone("https://github.com/Dragonswithin/lumo-tv")
                 }
@@ -810,6 +816,7 @@ class MainActivity : ComponentActivity() {
                         if (tv) {
                             if (Build.VERSION.SDK_INT >= BLUETOOTH_MIN_API) BluetoothControlRow(
                                 connection, id, bluetooth::change, bluetoothAllowed, ::updateBluetoothAccess,
+                                optional = row?.hasAddress != false,
                             ) else BluetoothVersionNote(bluetooth, id)
                         }
                     },

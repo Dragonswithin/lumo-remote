@@ -1,3 +1,4 @@
+import com.android.build.api.variant.BuildConfigField
 import java.security.KeyStore
 import java.security.cert.X509Certificate
 import javax.naming.ldap.LdapName
@@ -6,6 +7,11 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
 }
+
+// Scan Code, the first pairing with the code on a Lumo TV (docs/bluetooth-setup.md). Debug builds
+// always have it. While this is false, release builds have no camera permission, no QR reader and
+// no word about it. Before turning it on, move src/codeSetup/PRIVACY.md into PRIVACY.md.
+val codeSetupInReleases = false
 
 abstract class PackageProjectLicense : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
@@ -25,6 +31,10 @@ abstract class PackagePrivacyPolicy : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
     abstract val policy: RegularFileProperty
 
+    /** Paragraphs about Scan Code, for builds that have it. They go before the network destinations. */
+    @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.NONE)
+    abstract val codeSetup: RegularFileProperty
+
     @get:OutputDirectory
     abstract val resources: DirectoryProperty
 
@@ -32,7 +42,11 @@ abstract class PackagePrivacyPolicy : DefaultTask() {
     fun writePolicy() {
         val target = resources.file("values/privacy.xml").get().asFile
         target.parentFile.mkdirs()
-        val paragraphs = policy.get().asFile.readLines()
+        val extra = codeSetup.orNull?.asFile?.readLines().orEmpty()
+        val lines = policy.get().asFile.readLines()
+        val place = lines.indexOf("## Network destinations")
+        require(place > 0) { "PRIVACY.md needs its Network destinations heading." }
+        val paragraphs = (lines.take(place) + extra + lines.drop(place))
             .filter { it.isNotBlank() && !it.startsWith("# ") }
             .joinToString("\n") { line ->
                 val text = line.replace("**", "").removePrefix("- ")
@@ -48,12 +62,19 @@ abstract class PackagePrivacyPolicy : DefaultTask() {
 }
 
 androidComponents.onVariants { variant ->
+    val codeSetup = codeSetupInReleases || variant.buildType == "debug"
+    variant.buildConfigFields?.put("CODE_SETUP", BuildConfigField("boolean", codeSetup, null))
+    if (codeSetup) {
+        variant.sources.manifests.addStaticManifestFile("src/codeSetup/AndroidManifest.xml")
+        variant.sources.assets?.addStaticSourceDirectory("src/codeSetup/assets")
+    }
     val copyLicense = tasks.register<PackageProjectLicense>("package${variant.name.replaceFirstChar(Char::uppercase)}License") {
         license.set(rootProject.layout.projectDirectory.file("LICENSE"))
     }
     variant.sources.assets?.addGeneratedSourceDirectory(copyLicense, PackageProjectLicense::assets)
     val policy = tasks.register<PackagePrivacyPolicy>("package${variant.name.replaceFirstChar(Char::uppercase)}Privacy") {
         policy.set(rootProject.layout.projectDirectory.file("PRIVACY.md"))
+        if (codeSetup) this.codeSetup.set(layout.projectDirectory.file("src/codeSetup/PRIVACY.md"))
     }
     variant.sources.res?.addGeneratedSourceDirectory(policy, PackagePrivacyPolicy::resources)
 }
@@ -155,6 +176,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.webkit)
+    implementation(libs.zxing.core)
     testImplementation(libs.json)
     testImplementation(libs.junit)
 }

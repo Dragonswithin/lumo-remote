@@ -16,6 +16,7 @@
     <string name="connecting_device">Connecting to the %1$s…</string>
     <string name="device_hotspot">Connect using the %1$s’s setup Wi-Fi</string>
     <string name="device_removal_message">Lumo will forget %1$s at %2$s.%3$s%4$s%5$s</string>
+    <string name="device_removal_unplaced">Lumo will forget %1$s.%2$s%3$s%4$s</string>
     <string name="device_swipe_help">Swipe on the remote to switch devices. For group power and volume, turn on Show All devices remote in Settings.</string>
     <string name="duplicate_wifi_warning">Open and secured networks share this name</string>
     <string name="enable_soundbar_now">Turn on the soundbar and put it in Wi-Fi setup mode. Tap Connect to soundbar.</string>

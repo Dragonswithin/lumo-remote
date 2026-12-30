@@ -1,0 +1,6 @@
+Scan Code reads QR codes with ZXing ("Zebra Crossing") core 3.6.0.
+Copyright 2007-2026 ZXing authors. https://github.com/zxing/zxing
+
+Licensed under the Apache License, Version 2.0. The full text is in the file LICENSE next to
+this one. Lumo Remote uses the published library unchanged. The build removes the parts for
+other kinds of codes.

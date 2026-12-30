@@ -16,12 +16,13 @@ package app.lumoremote
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.annotation.RequiresApi
 import java.io.File
 import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /** A request keeps its original device identities even if the user switches pages during I/O. */
-internal class RemoteBackend(context: Context) {
+internal class RemoteBackend(private val appContext: Context) {
     companion object {
         @Volatile private var instance: RemoteBackend? = null
 
@@ -33,9 +34,9 @@ internal class RemoteBackend(context: Context) {
                 }
     }
 
-    private val net = DeviceNetwork(context)
-    private val store = DeviceStore(context, ::devicesChanged)
-    val bluetooth = BluetoothControl(context, store, net).also { net.bluetooth = it }
+    private val net = DeviceNetwork(appContext)
+    private val store = DeviceStore(appContext, ::devicesChanged)
+    val bluetooth = BluetoothControl(appContext, store, net).also { net.bluetooth = it }
 
     private val samsung = SamsungRemote({ net.samsung(it) }, net::deviceName, store::saveSamsungToken)
 
@@ -83,7 +84,7 @@ internal class RemoteBackend(context: Context) {
     val tvApps = TvAppAccess(store, net)
     val tvHome = TvHome(store, tvApps)
     private val volume = VolumeControls()
-    val catalog = Catalog(context.filesDir, options = store.artworkOptions())
+    val catalog = Catalog(appContext.filesDir, options = store.artworkOptions())
 
     fun saveArtwork(options: ArtworkOptions) {
         store.saveArtwork(options)
@@ -96,7 +97,7 @@ internal class RemoteBackend(context: Context) {
     private val standby = SoundbarStandby(SystemClock::elapsedRealtime)
     private val group = GroupRemote(net, Executors.newFixedThreadPool(16), standby)
     private val settingsLock = Any()
-    private val filesDir = context.filesDir
+    private val filesDir = appContext.filesDir
     val library = BackupLibrary(
         PrivateFile(File(filesDir, "tv-settings.json")),
         PrivateFile(File(filesDir, "soundbar-settings.json")),
@@ -504,6 +505,15 @@ internal class RemoteBackend(context: Context) {
 
     fun finishTv(setup: DeviceSetup, token: String, code: String) =
         synchronized(settingsLock) { setup.finishTv(token, code) }
+
+    fun codeTv(code: SetupCode) = store.codeTv(code)
+
+    @RequiresApi(BLUETOOTH_MIN_API)
+    fun codePairing(code: SetupCode) =
+        CodePairing(code, store.deviceId(), net.deviceName()) { SetupChannel.over(appContext, code) }
+
+    fun saveCodeTv(code: SetupCode, tv: CodeTv) =
+        synchronized(settingsLock) { store.saveCodeTv(code, tv, net.deviceName()) }
 
     /** The wait for Allow on the TV holds no lock. Only saving the pairing does. */
     fun finishSamsung(setup: DeviceSetup, token: String): String {

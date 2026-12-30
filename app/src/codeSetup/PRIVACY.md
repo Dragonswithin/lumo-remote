@@ -1,0 +1,3 @@
+## Scan Code
+
+**Scan Code** sets up a TV that runs Lumo TV without Wi-Fi. It needs Android 14 or newer. Only after you tap it does Lumo ask for the camera and Nearby devices. Lumo looks for a code in the camera picture on your phone. It keeps no picture and sends none. Lumo then connects over Bluetooth to the TV that shows the code and sends this phone’s pairing ID and the name “Lumo Remote”. After you choose Allow on the TV, Lumo saves the TV’s key, certificate fingerprint, model, serial number and Bluetooth address in app-private storage. It does not scan for Bluetooth devices. If you turn off **Control without Wi-Fi** or remove the TV, the Bluetooth address is deleted.

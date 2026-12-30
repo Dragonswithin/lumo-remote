@@ -462,7 +462,7 @@ private fun GroupControls(
         val kind =
             if (device.kind == "tv") stringResource(R.string.device_tv)
             else stringResource(R.string.device_soundbar)
-        SettingsNote("$kind · ${device.host}")
+        SettingsNote("$kind · ${device.place}")
         val status = model.members[device.id]
         val observed =
             listOfNotNull(

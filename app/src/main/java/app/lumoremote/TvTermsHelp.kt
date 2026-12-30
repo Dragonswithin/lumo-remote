@@ -94,7 +94,7 @@ private fun TermsDialog(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("${tv.model} · ${tv.host}")
+                Text("${tv.model} · ${tv.place}")
                 Text(stringResource(if (cast) R.string.cast_review_steps else R.string.tv_terms_steps))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SettingsButton(

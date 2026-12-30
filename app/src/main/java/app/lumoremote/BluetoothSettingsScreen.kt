@@ -75,6 +75,8 @@ internal fun BluetoothControlRow(
     change: (String, Boolean) -> Unit,
     granted: Boolean,
     refreshPermission: () -> Unit,
+    /** False while Bluetooth is the only known way to this TV. */
+    optional: Boolean = true,
 ) {
     val current = state?.takeIf { it.id == id && it.lumo }
     val context = LocalContext.current
@@ -114,6 +116,7 @@ internal fun BluetoothControlRow(
         current.message == stringResource(R.string.bluetooth_save_failed) -> R.string.bluetooth_save_failed
         current.status == BluetoothStatus.CHECKING -> R.string.tv_terms_checking
         current.status == BluetoothStatus.CONNECTING -> R.string.bluetooth_connecting
+        !optional -> R.string.code_only_way
         current.status == BluetoothStatus.CONNECTED -> R.string.bluetooth_in_use
         current.status == BluetoothStatus.UNAVAILABLE -> R.string.bluetooth_unavailable
         current.status == BluetoothStatus.WIFI -> R.string.bluetooth_wifi
@@ -130,7 +133,7 @@ internal fun BluetoothControlRow(
             } else SettingsNote(stringResource(notice))
         },
         checked = current.enabled && !tvOff,
-        enabled = !tvOff && !current.busy && !waiting && (current.enabled || ready),
+        enabled = !tvOff && !current.busy && !waiting && (current.enabled && optional || !current.enabled && ready),
     ) { enabled ->
         when {
             !enabled || granted -> {
@@ -150,7 +153,7 @@ internal fun BluetoothControlRow(
     }
 }
 
-private fun openBluetoothSettings(context: Context, permission: Boolean) = try {
+internal fun openBluetoothSettings(context: Context, permission: Boolean) = try {
     val intent = if (permission) {
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
     } else Intent(Settings.ACTION_BLUETOOTH_SETTINGS)

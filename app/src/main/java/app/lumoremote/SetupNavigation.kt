@@ -12,6 +12,8 @@ internal enum class SetupStep {
     PIN,
     /** A Samsung TV shows its Allow prompt and Lumo waits for the owner's answer. */
     ALLOW,
+    /** Scan Code: first pairing over Bluetooth with a Lumo TV. Its own model runs it. */
+    CODE,
     BAR,
     TV_HOTSPOT,
     BAR_HOTSPOT,
@@ -28,6 +30,7 @@ internal fun SetupStep.canRequestSetupPin(busy: Boolean, automaticWifi: Boolean)
 internal fun SetupStep.previous(tvHotspot: Boolean, barHotspot: Boolean): SetupStep =
     when (this) {
         SetupStep.TV_HOTSPOT,
+        SetupStep.CODE,
         SetupStep.ALLOW -> SetupStep.TV
         SetupStep.DEVICE_DETAILS,
         SetupStep.BAR_HOTSPOT -> SetupStep.BAR
@@ -47,6 +50,7 @@ internal fun SetupStep.resumeStep(tvHotspot: Boolean, barHotspot: Boolean): Setu
     when (this) {
         SetupStep.PIN,
         SetupStep.ALLOW,
+        SetupStep.CODE,
         SetupStep.RECONNECT -> previous(tvHotspot, barHotspot)
         SetupStep.DEVICE_DETAILS,
         SetupStep.NETWORK ->

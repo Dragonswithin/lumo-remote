@@ -132,7 +132,8 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         get() = tv?.hotspot == true || step == SetupStep.TV_HOTSPOT
 
     val isTv
-        get() = changingTvWifi || tvWifi || step == SetupStep.TV || step == SetupStep.PIN || step == SetupStep.ALLOW
+        get() = changingTvWifi || tvWifi || step == SetupStep.TV || step == SetupStep.PIN ||
+                step == SetupStep.ALLOW || step == SetupStep.CODE
 
     val deviceName
         get() = uiString(if (isTv) R.string.device_tv else R.string.nearby_soundbar)
@@ -489,7 +490,8 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         homeChecks = null
     }
 
-    private fun saved(updated: DeviceRoster) {
+    /** Also called by Scan Code, whose own model ran the exchange. */
+    fun saved(updated: DeviceRoster) {
         reset(SetupStep.CONNECTED)
         roster = updated
     }

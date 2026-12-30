@@ -53,7 +53,7 @@ internal class BluetoothChannel(
     private var pointerOpen = false
 
     init {
-        require(peer.maker == DeviceMaker.VIZIO && isLanIpv4(peer.host) && peer.port in 1..65535)
+        require(peer.reachesLumo() && peer.port in 1..65535)
         val auth = requireNotNull(peer.auth)
         require(auth.isNotBlank() && auth.all { it in ' '..'~' })
     }
@@ -169,7 +169,7 @@ internal class BluetoothChannel(
         }
     }
 
-    private companion object {
+    internal companion object {
         val deadlines = ScheduledThreadPoolExecutor(1) { job ->
             Thread(job, "Bluetooth deadline").apply { isDaemon = true }
         }.apply { removeOnCancelPolicy = true }

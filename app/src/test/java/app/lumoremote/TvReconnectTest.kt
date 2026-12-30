@@ -94,6 +94,16 @@ class TvReconnectTest {
     }
 
     @Test
+    fun aTvSetUpWithoutWifiGetsItsAddressOnlyFromItsOwnCertificateAndSerial() {
+        store.update { selectedDeviceRecord(it, id).put("host", NO_ADDRESS) }
+        announced = listOf(other, wired)
+        numbers[other] = "another-serial"
+        assertEquals(wired, reconnect(NO_ADDRESS))
+        assertEquals(listOf(wired), authorized)
+        assertEquals(wired, load().snapshot().rows("devices").single().getString("host"))
+    }
+
+    @Test
     fun sameModelWrongSerialCertificateOrDeviceTypeNeverGetsPairingData() {
         val expected = store.snapshot().toString()
         for (number in listOf("another", "", "unknown")) {

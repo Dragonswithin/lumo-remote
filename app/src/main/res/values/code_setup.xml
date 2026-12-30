@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- First pairing with the code on a Lumo TV. docs/bluetooth-setup.md lists when each text appears. -->
+<resources>
+    <string name="code_scan">Scan Code</string>
+    <string name="code_scan_detail">Set up a Lumo TV without Wi-Fi. On the TV, choose Menu, System, Set Up a Phone, Bluetooth.</string>
+    <string name="code_access">Lumo needs the camera to read the code on the TV, and Nearby devices to connect to the TV.</string>
+    <string name="code_allow">Allow access</string>
+    <string name="code_camera">Camera picture</string>
+    <string name="code_point">Point your phone at the code on the TV.</string>
+    <string name="code_connecting">Connecting to your TV…</string>
+    <string name="code_compare">Does your TV show %1$s? Choose Allow on the TV.</string>
+    <string name="code_ready">Your phone is ready. It controls this TV without Wi-Fi.</string>
+    <string name="code_known">This TV is already set up. Pair again?</string>
+    <string name="code_other">That isn’t a Lumo TV code.</string>
+    <string name="code_newer">Update Lumo Remote to use this code.</string>
+    <string name="code_other_tv">This isn’t the TV that showed the code.</string>
+    <string name="code_ended">This code no longer works. Show a new one on the TV.</string>
+    <string name="code_unreachable">Lumo can’t reach the TV. Show a new code and try again.</string>
+    <string name="code_busy">The TV is busy with another phone.</string>
+    <string name="code_lost">Connection lost. Show a new code.</string>
+    <string name="code_denied">The TV didn’t allow this phone.</string>
+    <string name="code_full">Remove a device on the TV first.</string>
+    <string name="code_camera_failed">Lumo can’t use the camera. Close other camera apps and try again.</string>
+    <string name="code_only_way">Lumo needs Bluetooth until it finds this TV on your Wi-Fi.</string>
+</resources>

@@ -95,6 +95,14 @@ internal data class RemoteDevice(
     val smartCast
         get() = maker == DeviceMaker.VIZIO
 
+    /** False until a TV that was set up over Bluetooth has been met on the home network. */
+    val hasAddress
+        get() = host != NO_ADDRESS
+
+    /** Says on labels where Lumo finds the device. */
+    val place
+        get() = if (hasAddress) host else "Bluetooth"
+
     val appsAllowed
         get() = kind == "tv" && smartCast && appsEnabled && !termsPending
 
@@ -171,7 +179,7 @@ internal data class DeviceRoster(
 
     fun label(device: RemoteDevice) =
         if (devices.count { it.kind == device.kind && it.model == device.model } > 1)
-            "${device.model} · ${device.host}"
+            "${device.model} · ${device.place}"
         else device.model
 }
 
@@ -228,7 +236,11 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
 internal fun matching(state: JSONObject, kind: String, details: JSONObject): JSONObject? {
     val rows = state.rows("devices").filter { it.string("kind") == kind }
     val serial = details.savedSerial()
-    val addresses = rows.filter { it.string("host") == details.string("host") }
+    // TVs without a network address share a placeholder. Only the certificate tells them apart.
+    val unplaced = details.string("host") == NO_ADDRESS
+    val addresses = rows.filter {
+        it.string("host") == details.string("host") && (!unplaced || it.string("pin") == details.string("pin"))
+    }
     val matches = if (serial == null) emptyList() else rows.filter { it.savedSerial() == serial }
     val address = addresses.singleOrNull()
     requireInput(

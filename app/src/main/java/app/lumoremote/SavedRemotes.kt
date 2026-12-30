@@ -23,7 +23,8 @@ internal fun SavedRemotes(
     val multiple = devices.size > 1
     val complete = model.step == SetupStep.CONNECTED && active != null
     if (complete) {
-        Text("${active.model} · ${active.host}")
+        Text("${active.model} · ${active.place}")
+        if (!active.hasAddress) StatusMessage(stringResource(R.string.code_ready))
         TvTermsHelp(
             active,
             rememberTermsGuide(active, model::updateTerms, model::checkTerms),
@@ -62,7 +63,7 @@ internal fun SavedRemotes(
                 SettingsLink(
                     row.model,
                     { model.finish(row.id) },
-                    detail = stringResource(R.string.open_saved_remote, kind, row.host, current),
+                    detail = stringResource(R.string.open_saved_remote, kind, row.place, current),
                     enabled = enabled,
                 )
                 if (active?.id == row.id && row.privacy?.deferred == true)
@@ -86,14 +87,9 @@ internal fun SavedRemotes(
             val groups = if (roster.groups.any { row.id in it.members }) stringResource(R.string.removal_groups) else ""
             ConfirmAction(
                 stringResource(R.string.confirm_remove_device),
-                stringResource(
-                    R.string.device_removal_message,
-                    row.model,
-                    row.host,
-                    effect,
-                    groups,
-                    pairing,
-                ),
+                if (row.hasAddress)
+                    stringResource(R.string.device_removal_message, row.model, row.host, effect, groups, pairing)
+                else stringResource(R.string.device_removal_unplaced, row.model, effect, groups, pairing),
                 stringResource(R.string.label_remove),
                 { removing = null },
                 {
@@ -131,6 +127,8 @@ private fun SwitchingHelp() {
 private fun SetupPrivacy(row: RemoteDevice, model: SetupModel, enabled: Boolean) {
     // Only a SmartCast TV has the privacy settings this block reports on.
     if (row.kind != "tv" || !row.smartCast) return
+    // A TV set up by its code made no privacy choices here, so there is nothing to review.
+    if (!row.hasAddress && row.privacy == null) return
     row.privacy?.let { report ->
         val resources = androidx.compose.ui.platform.LocalResources.current
         if (report.deferred) {
