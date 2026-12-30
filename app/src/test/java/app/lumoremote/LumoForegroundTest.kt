@@ -46,6 +46,22 @@ class LumoForegroundTest {
     }
 
     @Test
+    fun theDesktopIsNamedButHasNoShortcutAndCannotBeOpened() {
+        val desktop = state(4, "web.desktop")
+        assertEquals("Desktop", desktop.sourceLabel)
+        assertEquals("4/web.desktop", desktop.foregroundApp)
+        assertNull(desktop.shortcut)
+        assertFalse(isTvAppId("lumo:web.desktop"))
+        assertThrows(IllegalStateException::class.java) { tv.openInstalled("lumo:web.desktop") { true } }
+        assertEquals("Only the one read, no launch", 1, reads)
+        reply.getJSONObject("ITEM").put("NAME", "\u0007Pay here")
+        assertEquals("Desktop", tv.hubState(listOf(hub))?.sourceLabel)
+        assertEquals("Lumo Hub", state(3, "web.desktop").sourceLabel)
+        // An ordinary web app keeps its shortcut.
+        assertEquals("lumo:web.photos", state(4, "web.photos").shortcut)
+    }
+
+    @Test
     fun noReadOnStockConflictingDisabledOrUnselectedInputs() {
         for (id in listOf("hdmi1", "cast", "smartcast", "chromecast", "unknown")) {
             val input = hub.copy(id = id, customName = "Lumo Hub")

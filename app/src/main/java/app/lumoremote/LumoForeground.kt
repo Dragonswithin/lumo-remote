@@ -8,15 +8,16 @@ package app.lumoremote
 import org.json.JSONObject
 
 internal const val HUB_INPUT = "lumohub"
+private const val DESKTOP = "web.desktop"
 
 private val localId = Regex("app\\.[a-z0-9]{1,22}")
 private val webId = Regex("web\\.[a-z][a-z0-9-]{0,31}")
 
-/** Only these Hub programs have a shortcut. Home and the private browser are display-only. */
+/** Only these Hub programs have a shortcut. Home, the private browser and the desktop are display-only. */
 internal fun lumoProgram(id: String): AppPayload? =
     when {
         id == "lumoplayer" || localId.matches(id) -> AppPayload(3, id, null)
-        id != "web.screen" && webId.matches(id) -> AppPayload(4, id, null)
+        id != "web.screen" && id != DESKTOP && webId.matches(id) -> AppPayload(4, id, null)
         else -> null
     }
 
@@ -41,6 +42,8 @@ internal fun Device.hubState(inputs: List<TvInput>): TvState? {
         when {
             app == null || app.opt("MESSAGE") !== JSONObject.NULL -> null
             namespace == 3 && id == HUB_INPUT -> source.label
+            // The TV sends this name too. A fixed one keeps text from the TV off the screen.
+            namespace == 4 && id == DESKTOP -> "Desktop"
             program == null -> null
             id == "lumoplayer" -> "Lumo Player"
             program.namespace == 3 -> "${source.label} · ${id.substringAfter('.')}"
