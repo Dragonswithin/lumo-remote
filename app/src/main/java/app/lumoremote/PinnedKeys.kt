@@ -2,6 +2,7 @@
  * Presents the shortcut buttons on the remote, their name dialog and the box that offers the first
  * shortcut, on the UI thread. Filtering leaves saved pins untouched. PinGrid places and drags the
  * buttons, RemotePinsModel saves edits and the remote model launches apps on its workers.
+ * A blocked shortcut exposes one disabled button with its explanation to TalkBack.
  */
 package app.lumoremote
 
@@ -24,10 +25,13 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -259,15 +263,19 @@ private fun PinKey(
     val onPhone = destination == ShortcutDestination.PHONE
     val opening = model.launching == pin.app
     val notice = if (pins.editing) null else destination.launchNotice(pin.app, pins)
+    val description = pins.buttons.openLabel(pin.app, pin.label).text() + ", " +
+        stringResource(pins.kind(pin.app).title)
+    val tile = modifier.heightIn(min = 48.dp)
     ConsoleButton(
         click,
-        modifier.heightIn(min = 48.dp).semantics {
-            if (!onPhone) selected = active
-            if (notice != null) stateDescription = notice
+        if (notice == null) tile.semantics { if (!onPhone) selected = active }
+        else tile.clearAndSetSemantics {
+            role = Role.Button
+            disabled()
+            contentDescription = "$description. $notice"
         },
         notice == null && (onPhone || model.launching == null),
-        description = pins.buttons.openLabel(pin.app, pin.label).text() + ", " +
-            stringResource(pins.kind(pin.app).title),
+        description = description.takeIf { notice == null },
         fill = if (active) litFill else keyFill,
     ) {
         // The grid uses intrinsic heights. Always measure the original label so the notice
