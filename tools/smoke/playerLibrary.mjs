@@ -149,10 +149,12 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
   }
 
   function page(parent,query,seq,offset,limit) {
-    const visible = items(parent,query)?.filter(id => !hidden(id));
-    if (!visible) return result(seq,'UNAVAILABLE');
     // OFFSET and LIMIT locate a page within a list, never a new list.
     let list = [...lists.values()].find(entry => entry.parent === parent && entry.query === query);
+    const at = now();
+    const fresh = !list || offset === 0 || at-list.readAt > 60000;
+    const visible = fresh ? items(parent,query)?.filter(id => !hidden(id)) : list.snapshot;
+    if (!visible) return result(seq,'UNAVAILABLE');
     if (!list) {
       if (lists.size === 8) {
         lists.delete(lists.keys().next().value);
@@ -162,6 +164,8 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
       lists.set(list.id,list);
       counts.peakLists = Math.max(counts.peakLists,lists.size);
     }
+    list.snapshot = visible;
+    list.readAt = at;
     // Keep the short Films pages for the existing early-page check.
     const size = parent === 'films' ? Math.min(limit,2) : limit;
     const rows = visible.slice(offset,offset+size).map(id => {

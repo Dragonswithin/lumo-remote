@@ -16,7 +16,7 @@ internal data class LibraryLocation(
     val query: String = "",
     val bookmark: LibraryBookmark = LibraryBookmark(),
 ) {
-    fun search(term: String) = copy(query = term, bookmark = LibraryBookmark())
+    fun fromStart(term: String = query) = copy(query = term, bookmark = LibraryBookmark())
 }
 
 internal data class LibraryJob(

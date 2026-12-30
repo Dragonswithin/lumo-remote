@@ -83,6 +83,12 @@ class LibraryWindowTest {
         assertEquals(artists.asReversed(), artists.indices.reversed().map(::visible))
         assertEquals(artists, announced)
         assertEquals(200, peak)
+        // Returning through offset zero has started another snapshot. Its end is unknown.
+        assertTrue(window.more)
+        assertEquals(window.rows.size, window.count)
+        assertEquals(artists.take(window.count), window.page.rows)
+        assertEquals(artists, artists.indices.map(::visible))
+        assertEquals(artists, announced)
         assertEquals(artists.size, window.count)
         assertFalse(window.more)
     }
@@ -153,9 +159,15 @@ class LibraryWindowTest {
             assertTrue(overshoot.limited)
             assertEquals(size - 1, empty.added(page, across))
             assertEquals(4_999, overshoot.rows.keys.max())
-            val earlier = full.receive(LibraryCursor(), LibraryPage(token, artists.take(size), size), view)
+            val earlier = full.receive(
+                LibraryCursor(size, size), LibraryPage(token, artists.subList(size, 2 * size), 2 * size), view,
+            )
             assertTrue(earlier.limited)
             assertFalse(earlier.more)
+            val fresh = full.receive(LibraryCursor(), LibraryPage(token, artists.take(size), size), LibraryViewport())
+            assertFalse(fresh.limited)
+            assertTrue(fresh.more)
+            assertEquals(size, fresh.count)
         }
     }
 
@@ -208,6 +220,77 @@ class LibraryWindowTest {
         }
         assertEquals(reply.rows, window.page.rows)
         assertEquals(reply.rows.size, window.count)
+    }
+
+    @Test
+    fun aChangedSnapshotSkipsRepeatedReferencesAndAdvancesEvenOnAnAllDuplicatePage() {
+        val first = LibraryCursor()
+        val view = LibraryViewport(0, 1)
+        var window = LibraryWindow(LibraryBookmark()).receive(first, LibraryPage(token, artists.take(2), 5), view, 1)
+        val duplicate = LibraryPage(token, artists.take(2), 11)
+        val cursor = checkNotNull(window.missing(view))
+        assertEquals(LibraryCursor(2, 5), cursor)
+        assertEquals(0, window.added(duplicate, cursor))
+        window = window.receive(cursor, duplicate, view, 60_002)
+        assertEquals(artists.take(2), window.page.rows)
+        val next = checkNotNull(window.missing(view))
+        assertEquals(LibraryCursor(2, 11), next)
+        val sameName = artists[2].copy(name = artists[1].name)
+        val changed = LibraryPage(token, listOf(artists[1], sameName, sameName, artists[3]), null)
+        assertEquals(2, window.added(changed, next))
+        window = window.receive(next, changed, view, 60_004)
+        assertEquals(artists.take(2) + sameName + artists[3], window.page.rows)
+        assertEquals(4, window.count)
+        assertFalse(window.more)
+        assertNull(window.missing(view))
+    }
+
+    @Test
+    fun aReferenceMovingFromTheTailLeavesNoSecondCopyOrHole() {
+        val view = LibraryViewport(2, 3)
+        var window = LibraryWindow(LibraryBookmark()).receive(
+            LibraryCursor(), LibraryPage(token, artists.take(6), null), view,
+        )
+        val moved = LibraryPage(token, listOf(artists[5]), 13)
+        window = window.receive(LibraryCursor(2, 7), moved, view, 1)
+        assertEquals(artists.take(2) + artists[5], window.page.rows)
+        assertEquals(LibraryCursor(3, 13), window.missing(view))
+        window = window.receive(LibraryCursor(3, 13), LibraryPage(token, artists.subList(2, 5), null), view, 2)
+        assertEquals(6, window.count)
+        assertEquals(artists.take(6).toSet(), window.page.rows.toSet())
+        assertNull(window.missing(view))
+    }
+
+    @Test
+    fun previouslyFinalPageCanGrowAndThenShrinkWithoutChangingListId() {
+        val view = LibraryViewport(2, 3)
+        val first = LibraryCursor()
+        val second = LibraryCursor(2, 8)
+        var window = LibraryWindow(LibraryBookmark()).receive(first, LibraryPage(token, artists.take(2), 8), view)
+        val page = LibraryPage(token, artists.subList(2, 4), null)
+        window = window.receive(second, page, view, 10)
+        assertFalse(window.more)
+        window = window.receive(second, page.copy(nextOffset = 19), view, 60_011)
+        assertEquals(LibraryCursor(4, 19), window.missing(view))
+        window = window.receive(LibraryCursor(4, 19), LibraryPage(token, artists.subList(4, 6), null), view, 60_012)
+        assertEquals(6, window.count)
+        window = window.receive(second, LibraryPage(token, emptyList(), null), view, 120_013)
+        assertEquals(artists.take(2), window.page.rows)
+        assertEquals(2, window.count)
+        assertNull(window.missing(view))
+        assertEquals(first, window.remember(view).cursor(5))
+    }
+
+    @Test
+    fun rereadingFromZeroReplacesStaleRowsEvenWithinAMinute() {
+        val view = LibraryViewport()
+        val first = LibraryCursor()
+        var window = LibraryWindow(LibraryBookmark()).receive(first, LibraryPage(token, artists.take(2), 2), view)
+        window = window.receive(LibraryCursor(2, 2), LibraryPage(token, artists.subList(2, 4), null), view, 1)
+        window = window.receive(first, LibraryPage(token, listOf(artists[3]), 9), view, 2)
+        assertEquals(listOf(artists[3]), window.page.rows)
+        assertEquals(LibraryCursor(1, 9), window.missing(view))
+        assertEquals(LibraryCursor(1, 9), window.remember(view).cursor(4))
     }
 
     @Test

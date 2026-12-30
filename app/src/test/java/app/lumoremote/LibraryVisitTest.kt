@@ -19,8 +19,23 @@ class LibraryVisitTest {
 
     private fun begin(op: LibraryOp): LibraryJob? = when (op) {
         LibraryOp.ASK, LibraryOp.LIST -> visit.begin(op, 100, home)
-        LibraryOp.SEARCH -> visit.begin(op, 100, home + source.search("Film"))
+        LibraryOp.SEARCH -> visit.begin(op, 100, home + source.fromStart("Film"))
         else -> visit.begin(op, 100, home, film, page)
+    }
+
+    @Test
+    fun pullRefreshReplacesPaginationWithTheSameFolderOrSearchAtZero() {
+        val mark = LibraryBookmark(LibraryViewport(22, 25, 23, 10), mapOf(0 to 0, 20 to 29), 40)
+        for (op in listOf(LibraryOp.LIST, LibraryOp.SEARCH)) {
+            visit.reset(ready)
+            val folder = if (op == LibraryOp.SEARCH) source.fromStart("Artist") else source
+            val scrolled = folder.copy(bookmark = mark)
+            val old = checkNotNull(visit.begin(op, 0, home + scrolled))
+            assertEquals(29, old.request.offset)
+            val refresh = checkNotNull(visit.begin(op, 1, home + scrolled.fromStart()))
+            assertEquals(old.request.copy(seq = old.request.seq + 1, offset = 0), refresh.request)
+            assertEquals(home + folder, refresh.destination)
+        }
     }
 
     @Test
@@ -52,7 +67,7 @@ class LibraryVisitTest {
     fun aDisconnectedChildDoesNotTurnItsParentSearchIntoAnUnfilteredListAtTheWrongOffset() {
         visit.reset(ready)
         val folder = LibraryLocation("ab".repeat(16), "Album")
-        val path = home + source + source.search("Song") + folder
+        val path = home + source + source.fromStart("Song") + folder
         val job = checkNotNull(visit.begin(LibraryOp.LIST, 100, path))
         val lost = visit.disconnect(job)
         assertEquals(home + source.copy(label = "") + folder.copy(label = ""), lost.destination)
@@ -186,7 +201,7 @@ class LibraryVisitTest {
     fun interruptedListAndSearchKeepTheirOffsetButGetASmallNewRequestOnBluetooth() {
         for (op in listOf(LibraryOp.LIST, LibraryOp.SEARCH)) {
             visit.reset(ready)
-            val location = if (op == LibraryOp.LIST) source else source.search("Song")
+            val location = if (op == LibraryOp.LIST) source else source.fromStart("Song")
             val cursor = LibraryCursor(300, 300)
             val first = checkNotNull(visit.begin(op, 50, home + location, continuation = cursor))
             assertTrue(first.wide)
@@ -214,12 +229,12 @@ class LibraryVisitTest {
     @Test
     fun searchesRequireAQueryableSourceAndAValidTermAndRefreshTheSameOffset() {
         visit.reset(ready)
-        assertNull(visit.begin(LibraryOp.SEARCH, 0, home + source.copy(searchable = false).search("Film")))
+        assertNull(visit.begin(LibraryOp.SEARCH, 0, home + source.copy(searchable = false).fromStart("Film")))
         for (term in listOf("", "  \n", "x".repeat(129))) {
-            assertNull(visit.begin(LibraryOp.SEARCH, 0, home + source.search(term)))
+            assertNull(visit.begin(LibraryOp.SEARCH, 0, home + source.fromStart(term)))
         }
         val spot = LibraryBookmark(LibraryViewport(3, 4), mapOf(0 to 0, 3 to 3))
-        val location = source.search("Film").copy(bookmark = spot)
+        val location = source.fromStart("Film").copy(bookmark = spot)
         val destination = home + location
         val search = checkNotNull(visit.begin(LibraryOp.SEARCH, 0, destination, refreshed = true))
         assertEquals(LibraryRequest(ready.visit, 41, LibraryOp.SEARCH, source.ref, 3, 20, "Film"), search.request)

@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,12 +88,17 @@ private fun LibraryRows(window: LibraryWindow, model: LibraryModel, bluetooth: B
         }.collect { if (it != null) model.visible(window, it) }
     }
     val reading = model.working
+    val refreshing = reading == LibraryOp.LIST || reading == LibraryOp.SEARCH
     if (reading != null) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (!refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
         StatusMessage(stringResource(if (reading == LibraryOp.SEARCH) R.string.library_searching
             else R.string.library_loading))
     }
-    Box(Modifier.fillMaxSize()) {
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = model::reload,
+        modifier = Modifier.fillMaxSize(),
+    ) {
         LibraryList(list, window, model, bluetooth)
         if (reading == null && model.loaded > 0 && (window.more || model.loaded > 8)) {
             // Accessibility needs nonempty bounds. Overlay a stable node in the corner

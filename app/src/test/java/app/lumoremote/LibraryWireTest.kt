@@ -193,6 +193,16 @@ class LibraryWireTest {
     }
 
     @Test
+    fun liveItemChecksCanRefuseAnEarlierRowWithoutReturningAnyData() {
+        for (request in listOf(title, art, play)) {
+            for (poll in listOf(false, true)) {
+                assertEquals(LibraryState.UNAVAILABLE, answer(request, result("UNAVAILABLE"), poll))
+            }
+            rejected(request, result("UNAVAILABLE", "ROW" to row()))
+        }
+    }
+
+    @Test
     fun aPageMayBeShortAndRowsAreLiteralWithControlCharactersRemoved() {
         val expected = LibraryRow(
             ref, "film", "<b>Title</b>", "Film", 7_200_000, null, setOf("TITLE", "PLAY", "ART"),

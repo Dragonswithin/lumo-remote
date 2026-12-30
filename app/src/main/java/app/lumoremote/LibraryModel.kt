@@ -171,7 +171,13 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         val term = query.trim()
         if (!location.searchable || !validLibraryQuery(term)) return
         val parent = if (location.query.isEmpty()) savedPath() else path.dropLast(1)
-        load(parent + location.search(term))
+        load(parent + location.fromStart(term))
+    }
+
+    fun reload() {
+        if (window == null || detail != null || working != null) return
+        // Repeat the submitted search, never a draft in the search field.
+        load(path.dropLast(1) + location.fromStart())
     }
 
     private fun savedPath(): List<LibraryLocation> {
@@ -335,8 +341,9 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             loaded = bookmark.high
             generation++
         }
-        val updated = previous.receive(start, answer, viewport)
+        val updated = previous.receive(start, answer, viewport, now())
         if (previous.added(answer, start) > 0) loaded = updated.count
+        else if (loaded > updated.count) loaded = 0
         val kept = updated.rows.values.mapTo(mutableSetOf()) { it.ref }
         covers.keys.retainAll(kept)
         pictures.retain(kept)

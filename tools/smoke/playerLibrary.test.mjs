@@ -77,6 +77,37 @@ test('paging, lost resume, queue, unavailable title and lock rotation', () => {
   assert.notEqual(get().ITEM.VISIT,play.VISIT);
 });
 
+test('only a page renews the snapshot while title, art and play always check live', () => {
+  for (const search of [false,true]) {
+    const {flags,advance,get,session} = fixture('open','allow');
+    const {send,list} = session();
+    const server = list().ROWS[0], films = list(server.REF).ROWS[0];
+    const page = OFFSET => search ?
+      send('SEARCH',{REF:server.REF,QUERY:'Harbor',OFFSET,LIMIT:1}) :
+      send('LIST',{REF:films.REF,OFFSET,LIMIT:1});
+    const {LIST,ROWS:[{REF}]} = page(0);
+    flags.add('unavailable');
+    advance(59000);
+    const second = page(1);
+    assert.equal(second.ROWS[0].NAME,'Harbor Run');
+    advance(2000);
+    assert.deepEqual(page(1).ROWS,second.ROWS);
+    advance(59000);
+    get();
+    for (const op of ['TITLE','ART']) assert.equal(send(op,{REF}).STATE,'UNAVAILABLE');
+    assert.equal(send('PLAY',{LIST,REF,MODE:'START'}).STATE,'UNAVAILABLE');
+    advance(1001);
+    const expired = page(1);
+    assert.equal(expired.LIST,LIST);
+    assert.equal(expired.ROWS[0]?.NAME,search ? undefined : 'City Gates');
+    flags.delete('unavailable');
+    const fresh = page(0);
+    assert.equal(fresh.LIST,LIST);
+    assert.equal(fresh.ROWS[0].NAME,'Harbor Lights');
+    assert.deepEqual(page(1).ROWS,second.ROWS);
+  }
+});
+
 test('evicting a source list leaves later lists usable and requires new source references', () => {
   const {get,session} = fixture('open','allow');
   const visit = get().ITEM.VISIT;

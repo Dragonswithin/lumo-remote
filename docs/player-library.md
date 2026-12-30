@@ -40,6 +40,15 @@ Reuse player_home, player_list, player_search and player_title. OFFSET 0–5000.
 Wi-Fi or 8 on Bluetooth. Cap JSON at 16 KiB or 4 KiB respectively. Page early. ART alone allows 34 KiB. On
 loss of Wi-Fi during LIST or SEARCH, drop it and request 8 with a fresh SEQ.
 
+LIST and SEARCH pages with the same LIST come from one snapshot. The TV keeps it for up to 60 seconds
+after the last page read. OFFSET 0 always loads fresh. Pull to refresh restarts the current folder or
+submitted search at OFFSET 0 with a new SEQ. Return to the top and replace the old rows and artwork.
+
+After more than 60 seconds without a page the TV may reload the list. The same LIST can grow, shrink or
+change order. Drop duplicate REF values, including across pages. Follow NEXT_OFFSET even when every row
+was a duplicate. A null NEXT_OFFSET ends the list. Never infer the total or next offset from a prior page.
+TITLE, ART and PLAY always check the live item. A previously listed REF can now return UNAVAILABLE.
+
 ROW = {REF,KIND,NAME,SUBTITLE,DURATION_MS,RESUME_MS,FLAGS}. KIND is source, shelf, folder, show, season,
 film, episode, artist, album, song, book, chapter, photo or video. Times are unsigned integers or null. FLAGS
 lists supported strings from LIST, SEARCH, TITLE, ART, PLAY, RESUME.
