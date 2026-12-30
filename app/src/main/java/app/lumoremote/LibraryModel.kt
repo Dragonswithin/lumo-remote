@@ -19,6 +19,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
     private var sending = false
     private var queued: (() -> Unit)? = null
     private var path by mutableStateOf(listOf(LibraryLocation()))
+    private var viewport = LibraryViewport()
     private val pictures = LibraryPictures()
     private val covers = mutableStateMapOf<String, Bitmap>()
     private var radio = false
@@ -36,7 +37,11 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         private set
     var working by mutableStateOf<LibraryOp?>(null)
         private set
-    var page by mutableStateOf<LibraryPage?>(null)
+    var window by mutableStateOf<LibraryWindow?>(null)
+        private set
+    var generation by mutableIntStateOf(0)
+        private set
+    var loaded by mutableIntStateOf(0)
         private set
     var detail by mutableStateOf<LibraryTitle?>(null)
         private set
@@ -47,6 +52,9 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
 
     val location get() = path.last()
     val playing get() = working == LibraryOp.PLAY
+    val position get() = viewport
+
+    fun forTv(id: String) = available && target == id
 
     fun enter(tv: String) {
         leave()
@@ -67,8 +75,19 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         checkAccess(ask = access == LibraryState.ALLOW_ON_TV)
     }
 
+    fun openPlayer() {
+        if (!opened || access != LibraryState.CLOSED || launching != null) return
+        launchApp(target, "lumo:lumoplayer", "Lumo Player", ::checkAfterLaunch)
+    }
+
+    private fun checkAfterLaunch() {
+        if (opened && access == LibraryState.CLOSED) checkAccess()
+    }
+
     private fun clearTitles() {
-        page = null
+        window = null
+        viewport = LibraryViewport()
+        loaded = 0
         path = listOf(LibraryLocation())
         query = ""
         detail = null
@@ -90,7 +109,11 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         }
     }
 
-    private fun checkAccess(ask: Boolean = false, stale: LibraryJob? = null) {
+    private fun checkAccess(
+        ask: Boolean = false,
+        restore: List<LibraryLocation>? = null,
+        handover: LibraryJob? = null,
+    ) {
         if (target.isEmpty() || sending || visit.job != null) return
         main.removeCallbacks(refresh)
         sending = true
@@ -100,7 +123,8 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             sending = false
             recheckAt = now() + LIBRARY_RECHECK_MS
             available = true
-            if (visit.access?.visit != answer.visit || answer.state != LibraryState.READY) {
+            val same = visit.access?.visit == answer.visit && answer.state == LibraryState.READY
+            if (!same) {
                 clearTitles()
                 queued = null
                 dismiss()
@@ -110,9 +134,13 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             if (!opened) return@run
             when {
                 answer.state == LibraryState.ALLOW_ON_TV && ask -> submit(LibraryOp.ASK)
-                stale != null && answer.visit == stale.request.visit && answer.state == LibraryState.READY ->
-                    load(stale.destination, refreshed = true)
-                answer.state == LibraryState.READY && page == null && message.isEmpty() -> load(path)
+                same && queued != null -> complete()
+                same && handover != null && handover.destination.isNotEmpty() -> submit(
+                    handover.op, handover.destination, refreshed = handover.refreshed,
+                    continuation = handover.continuation, small = true,
+                )
+                same && restore != null -> load(restore, refreshed = true)
+                answer.state == LibraryState.READY && window == null && message.isEmpty() -> load(path)
                 else -> complete()
             }
         }
@@ -142,14 +170,19 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
     fun search() {
         val term = query.trim()
         if (!location.searchable || !validLibraryQuery(term)) return
-        val parent = if (location.query.isEmpty()) path else path.dropLast(1)
+        val parent = if (location.query.isEmpty()) savedPath() else path.dropLast(1)
         load(parent + location.search(term))
     }
 
+    private fun savedPath(): List<LibraryLocation> {
+        val bookmark = window?.remember(viewport) ?: return path
+        return path.dropLast(1) + location.copy(bookmark = bookmark)
+    }
+
     fun select(row: LibraryRow) {
-        if (page?.rows?.contains(row) != true || detail != null || playing) return
+        if (window?.rows?.containsValue(row) != true || detail != null || playing) return
         when {
-            "LIST" in row.flags -> load(path + LibraryLocation(row.ref, row.name, "SEARCH" in row.flags))
+            "LIST" in row.flags -> load(savedPath() + LibraryLocation(row.ref, row.name, "SEARCH" in row.flags))
             "TITLE" in row.flags -> submit(LibraryOp.TITLE, row = row)
             "PLAY" in row.flags -> detail = LibraryTitle(row, "")
         }
@@ -160,11 +193,6 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         if (!playing) submit(LibraryOp.PLAY, row = row, resume = resume)
     }
 
-    fun nextPage() {
-        val offset = page?.nextOffset ?: return
-        load(path.dropLast(1) + location.advance(offset))
-    }
-
     fun back() {
         queued = null
         when {
@@ -173,7 +201,6 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
                 detail = null
                 dismiss()
             }
-            location.previous -> load(path.dropLast(1) + location.back())
             path.size > 1 -> load(path.dropLast(1))
             else -> close()
         }
@@ -195,20 +222,23 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
      * a new user action takes the next number immediately, without waiting for another poll. */
     private fun submit(
         op: LibraryOp,
-        destination: List<LibraryLocation> = path,
+        destination: List<LibraryLocation> = savedPath(),
         row: LibraryRow? = null,
         resume: Boolean = false,
         refreshed: Boolean = false,
+        continuation: LibraryCursor? = null,
+        small: Boolean = radio,
     ) {
         if (!opened || playing || working == LibraryOp.ASK) return
         if (sending) {
             if (op != LibraryOp.ART) queued = { submit(op, destination, row, resume, refreshed) }
             return
         }
-        val job = visit.begin(op, now(), destination, row, page, resume, refreshed) ?: return
+        val job = visit.begin(op, now(), destination, row, window?.page, resume, refreshed, continuation, small)
+            ?: return
         main.removeCallbacks(poll)
         main.removeCallbacks(refresh)
-        if (!job.art) {
+        if (!job.art && continuation == null) {
             dismiss()
             working = op
         }
@@ -222,7 +252,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         run(
             RemoteWorker.LIBRARY,
             {
-                val tv = libraryDevice(id, job.art, active)
+                val tv = libraryDevice(id, job.art, active, job.wide)
                 val reply = tv.libraryExchange(job.request, job.poll)
                 reply to (reply as? LibraryArt)?.decode()
             },
@@ -235,17 +265,13 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             }
             visit.finish()
             working = null
-            if (job.lost && answer !is LibraryStarted) {
+            if (job.lost && answer !is LibraryStarted && !(answer is LibraryPage && job.destination.isNotEmpty())) {
                 if (job.op == LibraryOp.PLAY) uncertainPlay() else checkAccess()
                 return@run
             }
             when (answer) {
                 is LibraryPage -> {
-                    clearCovers()
-                    path = job.destination
-                    query = location.query
-                    page = answer
-                    detail = null
+                    showPage(job, answer)
                 }
                 is LibraryTitle -> {
                     detail = answer
@@ -269,13 +295,13 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
                     // Reconcile the visit first. A repeated stale reference must not loop forever.
                     queued = null
                     detail = null
-                    page = null
+                    window = null
                     clearCovers()
                     if (job.refreshed) {
                         clearTitles()
                         message = uiString(R.string.library_unavailable)
                     }
-                    checkAccess(stale = job.takeIf { !it.refreshed && it.op != LibraryOp.ASK })
+                    checkAccess(restore = job.restore())
                     return@run
                 }
                 LibraryState.UNAVAILABLE -> if (!job.art) {
@@ -289,10 +315,46 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         }
     }
 
+    private fun showPage(job: LibraryJob, answer: LibraryPage) {
+        val current = window
+        val bookmark = job.destination.last().bookmark
+        val continuation = job.continuation
+        val append = continuation != null && current != null && current.list == answer.list
+        val start = continuation ?: bookmark.cursor()
+        if (answer.rows.isEmpty() && answer.nextOffset != null) {
+            failedAccess(IllegalArgumentException())
+            return
+        }
+        val previous = if (append) requireNotNull(current) else LibraryWindow(bookmark)
+        if (!append) {
+            clearCovers()
+            path = job.destination
+            query = location.query
+            detail = null
+            viewport = bookmark.view
+            loaded = bookmark.high
+            generation++
+        }
+        val updated = previous.receive(start, answer, viewport)
+        if (previous.added(answer, start) > 0) loaded = start.index + answer.rows.size
+        val kept = updated.rows.values.mapTo(mutableSetOf()) { it.ref }
+        covers.keys.retainAll(kept)
+        pictures.retain(kept)
+        window = updated
+    }
+
+    private fun fill() {
+        if (!opened || detail != null || sending || queued != null || message.isNotEmpty()) return
+        val job = visit.job
+        if (job != null && !job.art) return
+        val cursor = window?.missing(viewport) ?: return
+        submit(if (location.query.isEmpty()) LibraryOp.LIST else LibraryOp.SEARCH, continuation = cursor)
+    }
+
     private fun complete() {
         val next = queued
         queued = null
-        if (next != null) next()
+        if (next != null) next() else fill()
         if (!sending) schedule()
     }
 
@@ -316,6 +378,12 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
 
     private fun failed(job: LibraryJob, error: Throwable) {
         sending = false
+        if (error is LibraryHandover && job.wide) {
+            visit.finish()
+            working = null
+            checkAccess(handover = job)
+            return
+        }
         if (job.art && error is CancellationException) {
             visit.finish()
             // A handover can cancel before submission. Reconcile NEXT before taking a new action.
@@ -323,7 +391,13 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             return
         }
         if (error is IOException) {
-            // No content survives a disconnect. Only the operation number can recover a lost reply.
+            // A dropped page reply alone need not reset the list or its live region. Ask
+            // once for that result by number. A failed poll clears the view immediately.
+            if (job.listing && !job.poll) {
+                waitFor(job)
+                return
+            }
+            // Drop display data. Only opaque handles and numeric positions can recover a list.
             clearTitles()
             queued = null
             waitFor(visit.disconnect(job))
@@ -353,8 +427,14 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         if (value) clearCovers()
     }
 
-    fun visibleArt(refs: Set<String>) {
+    fun visible(current: LibraryWindow, view: LibraryViewport) {
+        if (window !== current || !opened || detail != null) return
+        viewport = view
+        fill()
         if (radio) return
+        val refs = (view.first..view.last).mapNotNull { index ->
+            current.rows[index]?.takeIf { "ART" in it.flags }?.ref
+        }.toSet()
         pictures.visible(refs, now())
         main.removeCallbacks(paint)
         if (refs.isNotEmpty()) {
@@ -366,7 +446,9 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
     fun cover(row: LibraryRow) = covers[row.ref]
 
     private fun nextCover() {
-        if (!opened || radio || sending || barrier || visit.job != null || pictures.firstReady(now()) == null) return
+        if (!opened || radio || detail != null || sending || barrier || visit.job != null ||
+            pictures.firstReady(now()) == null
+        ) return
         // Only a marker joins the key queue. The fetch and image decoding run on the library worker.
         val active = operationActive()
         barrier = true
@@ -374,9 +456,9 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             main.post {
                 if (!active()) return@post
                 barrier = false
-                if (sending || visit.job != null || radio) return@post
+                if (sending || visit.job != null || radio || detail != null) return@post
                 val ref = pictures.firstReady(now()) ?: return@post
-                val row = page?.rows?.firstOrNull { it.ref == ref } ?: return@post
+                val row = window?.rows?.values?.firstOrNull { it.ref == ref } ?: return@post
                 pictures.attempted(ref)
                 submit(LibraryOp.ART, row = row)
             }

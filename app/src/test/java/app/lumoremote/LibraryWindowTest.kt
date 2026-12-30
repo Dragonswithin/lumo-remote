@@ -1,0 +1,199 @@
+/**
+ * Exercises the Player row window, numeric bookmarks and announcement counts on the JVM.
+ * A deterministic in-memory TV cuts some pages short. No waiting, network or storage.
+ * JUnit reports any change in order, scroll position, bounds or list ownership.
+ */
+package app.lumoremote
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class LibraryWindowTest {
+    private val token = "ab".repeat(16)
+    private val artists = List(1_000) { index ->
+        LibraryRow(index.toString(16).padStart(32, '0'), "artist", "Artist $index", "", null, null, setOf("LIST"))
+    }
+
+    // The next wire offset deliberately differs from the number of displayed rows.
+    private fun page(cursor: LibraryCursor, limit: Int): LibraryPage {
+        val start = cursor.index
+        assertEquals(2 * start, cursor.offset)
+        val size = if (start % 3 == 0) limit - 3 else limit
+        val end = minOf(start + size, artists.size)
+        return LibraryPage(token, artists.subList(start, end), if (end < artists.size) 2 * end else null)
+    }
+
+    private fun scroll(limit: Int, header: Boolean) {
+        var window = LibraryWindow(LibraryBookmark())
+        val announced = mutableListOf<LibraryRow>()
+        var peak = 0
+        var recovered = false
+        var lostAnchor: Pair<LibraryViewport, LibraryRow>? = null
+
+        fun receive(cursor: LibraryCursor, view: LibraryViewport) {
+            val reply = page(cursor, limit)
+            if (!recovered && cursor.index >= 500) {
+                // The TV already produced the page. Save only the position through the loss.
+                // Apply the poll result for that same cursor, then refill any visible holes.
+                val bookmark = window.remember(view)
+                lostAnchor = view to window.rows.getValue(view.first)
+                window = LibraryWindow(bookmark)
+                assertTrue(window.rows.isEmpty())
+                assertEquals("", window.list)
+                assertEquals(cursor, bookmark.cursor(cursor.index))
+                assertEquals(view, bookmark.view)
+                recovered = true
+            }
+            val added = window.added(reply, cursor)
+            announced += reply.rows.takeLast(added)
+            window = window.receive(cursor, reply, view)
+            assertEquals(0, window.added(reply, cursor))
+            peak = maxOf(peak, window.rows.size)
+            assertTrue(window.rows.size <= 200)
+            assertEquals(window.rows.keys.map(artists::get), window.page.rows)
+            assertEquals(token, window.page.list)
+        }
+
+        fun visible(index: Int): LibraryRow {
+            val first = minOf(index, artists.size - 4)
+            val top = if (header && first > 0) first + 1 else first
+            val view = LibraryViewport(first, first + 3, top, index % 47)
+            var reads = 0
+            while (true) {
+                val cursor = window.missing(view) ?: break
+                assertTrue("Visible rows must fill in a bounded number of reads", ++reads <= 6)
+                receive(cursor, view)
+            }
+            lostAnchor?.let { (anchor, row) ->
+                assertEquals(anchor, window.remember(view).view)
+                assertEquals(row, window.rows[anchor.first])
+                lostAnchor = null
+            }
+            for (i in view.first..view.last) assertEquals(artists[i], window.rows[i])
+            return window.rows.getValue(index)
+        }
+
+        receive(LibraryCursor(), LibraryViewport())
+        assertEquals(artists.take(limit - 3), announced)
+        assertEquals(artists, artists.indices.map(::visible))
+        assertTrue(recovered)
+        assertEquals(artists.size, window.count)
+        assertFalse(window.more)
+        assertEquals(artists, announced)
+        assertEquals(artists.asReversed(), artists.indices.reversed().map(::visible))
+        assertEquals(artists, announced)
+        assertEquals(200, peak)
+        assertEquals(artists.size, window.count)
+        assertFalse(window.more)
+    }
+
+    @Test
+    fun wifiScrollsBothWaysThroughAThousandArtistsWithASearchHeader() = scroll(20, header = true)
+
+    @Test
+    fun bluetoothScrollsBothWaysThroughAThousandArtistsWithoutAHeader() = scroll(8, header = false)
+
+    @Test
+    fun prefetchBeginsExactlyThreeRowsBeforeTheEdgeAndStopsAtTheEnd() {
+        val start = LibraryCursor()
+        val empty = LibraryWindow(LibraryBookmark())
+        assertNull(empty.missing(LibraryViewport()))
+        val first = LibraryPage(token, artists.take(8), 21)
+        val window = empty.receive(start, first, LibraryViewport())
+        assertNull(window.missing(LibraryViewport(1, 4)))
+        val next = LibraryCursor(8, 21)
+        assertEquals(next, window.missing(LibraryViewport(2, 5)))
+        val last = window.receive(next, LibraryPage(token, artists.subList(8, 10), null), LibraryViewport(2, 5))
+        assertFalse(last.more)
+        assertNull(last.missing(LibraryViewport(6, 9)))
+    }
+
+    @Test
+    fun returningToASourceRestoresItsHeaderAndPixelOffsetAcrossASmallerLimit() {
+        val view = LibraryViewport(first = 14, last = 16, top = 15, pixels = 39)
+        val initial = LibraryWindow(LibraryBookmark()).receive(LibraryCursor(), page(LibraryCursor(), 20), view)
+        val bookmark = initial.remember(view)
+        assertEquals(LibraryCursor(), bookmark.cursor())
+        assertEquals(LibraryCursor(17, 34), bookmark.cursor(17))
+        var restored = LibraryWindow(bookmark)
+        assertTrue(restored.page.rows.isEmpty())
+        var cursor = bookmark.cursor()
+        for (start in listOf(0, 5, 13)) {
+            assertEquals(start, cursor.index)
+            val reply = page(cursor, 8)
+            // The final Bluetooth read overlaps the end of the old Wi-Fi page.
+            assertEquals(if (start == 13) 4 else 0, restored.added(reply, cursor))
+            restored = restored.receive(cursor, reply, bookmark.view)
+            assertTrue(restored.count > view.last)
+            if (start != 13) cursor = checkNotNull(restored.missing(bookmark.view))
+        }
+        assertEquals(15, bookmark.view.top)
+        assertEquals(39, bookmark.view.pixels)
+        assertEquals(artists[14], restored.rows[bookmark.view.first])
+        assertNull(restored.missing(bookmark.view))
+    }
+
+    @Test
+    fun reversingAtTheCacheBoundaryRefreshesExpiredNearbyReferences() {
+        var window = LibraryWindow(LibraryBookmark())
+        fun read(start: Int, view: LibraryViewport) {
+            val reply = LibraryPage(token, artists.subList(start, start + 20), start + 20)
+            window = window.receive(LibraryCursor(start, start), reply, view)
+        }
+        for (start in 0..200 step 20) read(start, LibraryViewport(start, start + 4))
+        val view = LibraryViewport(21, 24)
+        read(0, view)
+        assertNull(window.rows[21])
+        assertNull(window.rows[219])
+        assertEquals(LibraryCursor(20, 20), window.missing(view))
+        read(20, view)
+        assertNull(window.missing(view))
+        assertEquals(artists[21], window.rows[21])
+    }
+
+    @Test
+    fun discardingBothRowsAndBookmarkOnRevocationResetsHistoryAndAnnouncements() {
+        val first = LibraryCursor()
+        val view = LibraryViewport(2, 4, 3, 21)
+        val reply = page(first, 8)
+        var window = LibraryWindow(LibraryBookmark()).receive(first, reply, view)
+        assertEquals(0, window.added(reply, first))
+        assertEquals(LibraryCursor(5, 10), window.remember(view).cursor(5))
+        window = LibraryWindow(LibraryBookmark())
+        assertEquals(0, window.count)
+        assertEquals("", window.list)
+        assertTrue(window.page.rows.isEmpty())
+        assertEquals(LibraryBookmark(), window.remember(LibraryViewport()))
+        assertEquals(reply.rows.size, window.added(reply, first))
+    }
+
+    @Test
+    fun aDifferentListAndAnEmptyContinuingPageCannotReplaceGoodRows() {
+        val first = LibraryCursor()
+        val view = LibraryViewport()
+        val reply = page(first, 8)
+        val window = LibraryWindow(LibraryBookmark()).receive(first, reply, view)
+        val cursor = checkNotNull(window.missing(LibraryViewport(1, 4)))
+        assertThrows(IllegalArgumentException::class.java) {
+            window.receive(cursor, page(cursor, 8).copy(list = "cd".repeat(16)), view)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            window.receive(cursor, LibraryPage(token, emptyList(), 19), view)
+        }
+        assertEquals(reply.rows, window.page.rows)
+        assertEquals(reply.rows.size, window.count)
+    }
+
+    @Test
+    fun anEarlyEndDropsOldRowsAndOffsetsPastTheNewBoundary() {
+        val view = LibraryViewport(2, 4)
+        val first = LibraryCursor()
+        val initial = LibraryWindow(LibraryBookmark()).receive(first, page(first, 20), view)
+        val shorter = initial.receive(first, LibraryPage(token, artists.take(6), null), view)
+        assertEquals(6, shorter.count)
+        assertFalse(shorter.more)
+        assertEquals(artists.take(6), shorter.page.rows)
+        assertEquals(first, shorter.remember(view).cursor(17))
+        assertEquals(0, shorter.added(page(first, 20), first))
+    }
+}

@@ -6,7 +6,11 @@
     <string name="library_ask">Ask on TV</string>
     <string name="library_loading">Loading…</string>
     <string name="library_searching">Searching…</string>
-    <string name="library_more">Next page</string>
+    <string name="library_open">Open Player</string>
+    <plurals name="library_loaded">
+        <item quantity="one">%1$d item loaded</item>
+        <item quantity="other">%1$d items loaded</item>
+    </plurals>
     <string name="library_empty">No items found.</string>
     <string name="library_play">Play on %1$s</string>
     <string name="library_resume">Resume on %1$s</string>

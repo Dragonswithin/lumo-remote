@@ -10,7 +10,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,10 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -40,15 +41,20 @@ internal fun LibraryScreen(model: LibraryModel, tv: String, returnToRemote: () -
         scroll = false,
     ) {
         val detail = model.detail
-        val page = model.page
+        val window = model.window
         val problem = model.message
         when {
             problem.isNotEmpty() -> {
                 StatusMessage(problem)
                 SettingsButton(stringResource(R.string.label_retry), model::retry)
             }
-            model.access == LibraryState.CLOSED ->
+            model.access == LibraryState.CLOSED -> {
                 StatusMessage(stringResource(R.string.library_closed, tv))
+                SettingsButton(
+                    stringResource(R.string.library_open), model::openPlayer,
+                    Modifier.fillMaxWidth(), enabled = model.launching == null, active = true,
+                )
+            }
             model.access == LibraryState.ALLOW_ON_TV -> {
                 StatusMessage(stringResource(R.string.library_grant))
                 SettingsNote(stringResource(R.string.library_permission, tv))
@@ -59,31 +65,36 @@ internal fun LibraryScreen(model: LibraryModel, tv: String, returnToRemote: () -
                 )
             }
             detail != null -> LibraryDetail(model, detail, tv)
-            page != null -> LibraryRows(page, model, bluetooth)
+            window != null -> LibraryRows(window, model, bluetooth)
             else -> StatusMessage(stringResource(R.string.library_loading))
         }
     }
 }
 
 @Composable
-private fun LibraryRows(page: LibraryPage, model: LibraryModel, bluetooth: Boolean) {
-    val list = remember(page) { LazyListState() }
-    val visible by remember(page, list) {
-        derivedStateOf {
-            list.layoutInfo.visibleItemsInfo.mapNotNullTo(mutableSetOf()) { item ->
-                val index = item.key as? Int ?: return@mapNotNullTo null
-                page.rows.getOrNull(index)?.takeIf { "ART" in it.flags }?.ref
-            }
-        }
+private fun LibraryRows(window: LibraryWindow, model: LibraryModel, bluetooth: Boolean) {
+    val list = remember(model.generation) { LazyListState(model.position.top, model.position.pixels) }
+    LaunchedEffect(window, list, bluetooth) {
+        snapshotFlow {
+            val items = list.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Int }
+            if (items.isEmpty()) null else LibraryViewport(
+                items.first(), items.last(), list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset,
+            )
+        }.collect { if (it != null) model.visible(window, it) }
     }
-    LaunchedEffect(visible, bluetooth) { if (!bluetooth) model.visibleArt(visible) }
-    DisposableEffect(page) { onDispose { model.visibleArt(emptySet()) } }
     val location = model.location
     val reading = model.working
     if (reading != null) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         StatusMessage(stringResource(if (reading == LibraryOp.SEARCH) R.string.library_searching
             else R.string.library_loading))
+    } else if (model.loaded > 0 && (window.more || model.loaded > 8)) {
+        // One stable polite live region. Loading art or revisiting earlier rows leaves it alone.
+        // Keep the accessibility bounds stable when the count grows another digit.
+        StatusMessage(
+            pluralStringResource(R.plurals.library_loaded, model.loaded, model.loaded),
+            Modifier.fillMaxWidth(),
+        )
     }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -91,12 +102,20 @@ private fun LibraryRows(page: LibraryPage, model: LibraryModel, bluetooth: Boole
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(bottom = 12.dp),
     ) {
-        if (location.label.isNotBlank()) item("label") {
-            Text(location.label, style = MaterialTheme.typography.titleMedium)
+        if (location.ref != "ROOT") item("header") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (location.label.isNotBlank()) Text(location.label, style = MaterialTheme.typography.titleMedium)
+                if (location.searchable) LibrarySearch(model)
+            }
         }
-        if (location.searchable) item("search") { LibrarySearch(model) }
-        if (page.rows.isEmpty()) item("empty") { SettingsNote(stringResource(R.string.library_empty)) }
-        itemsIndexed(page.rows, key = { index, _ -> index }) { _, row ->
+        if (window.count == 0) item("empty") { SettingsNote(stringResource(R.string.library_empty)) }
+        items(window.count, key = { it }) { index ->
+            // Logical indices stay stable while the far end of the window is discarded.
+            val row = window.rows[index]
+            if (row == null) {
+                Spacer(Modifier.fillMaxWidth().height(80.dp))
+                return@items
+            }
             Surface(
                 onClick = { model.select(row) },
                 modifier = Modifier.fillMaxWidth(),
@@ -118,12 +137,14 @@ private fun LibraryRows(page: LibraryPage, model: LibraryModel, bluetooth: Boole
                         Text(row.name, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         if (row.subtitle.isNotBlank()) SettingsNote(row.subtitle)
                     }
-                    Icon(painterResource(R.drawable.remote_chevron), null, Modifier.size(18.dp))
+                    RemoteIcon(
+                        R.drawable.remote_chevron,
+                        MaterialTheme.colorScheme.primary,
+                        18.dp,
+                        if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f,
+                    )
                 }
             }
-        }
-        if (page.nextOffset != null) item("more") {
-            SettingsButton(stringResource(R.string.library_more), model::nextPage, Modifier.fillMaxWidth())
         }
     }
 }

@@ -8,22 +8,15 @@ package app.lumoremote
 internal const val LIBRARY_RECHECK_MS = 5_000L
 internal const val LIBRARY_ART_MS = 300L
 
-/** The server can end a page early even before LIMIT. Never infer an offset from the page size. */
+/** Each parent retains only its place. No page of titles is kept behind another folder. */
 internal data class LibraryLocation(
     val ref: String = "ROOT",
     val label: String = "",
     val searchable: Boolean = false,
     val query: String = "",
-    val offset: Int = 0,
-    private val earlier: List<Int> = emptyList(),
+    val bookmark: LibraryBookmark = LibraryBookmark(),
 ) {
-    val previous get() = earlier.isNotEmpty()
-
-    fun advance(next: Int) = copy(offset = next, earlier = earlier + offset)
-
-    fun back() = copy(offset = earlier.last(), earlier = earlier.dropLast(1))
-
-    fun search(term: String) = copy(query = term, offset = 0, earlier = emptyList())
+    fun search(term: String) = copy(query = term, bookmark = LibraryBookmark())
 }
 
 internal data class LibraryJob(
@@ -31,12 +24,23 @@ internal data class LibraryJob(
     val started: Long,
     val destination: List<LibraryLocation>,
     val refreshed: Boolean,
+    val continuation: LibraryCursor? = null,
     val poll: Boolean = false,
     val lost: Boolean = false,
 ) {
     val op get() = request.op
     val art get() = op == LibraryOp.ART
+    val listing get() = op == LibraryOp.LIST || op == LibraryOp.SEARCH
+    val wide get() = listing && request.limit == 20
     val replaceable get() = op != LibraryOp.PLAY && op != LibraryOp.ASK
+
+    /** A row belongs to the current list. A folder reference came from its parent. Search
+     * and the source it searches use the same reference. Try only one ancestor, never PLAY. */
+    fun restore(): List<LibraryLocation>? {
+        if (refreshed || lost || op == LibraryOp.ASK) return null
+        if (!listing || request.ref == "ROOT") return destination
+        return destination.dropLastWhile { it.ref == request.ref }.ifEmpty { null }
+    }
 
     fun waitMs(now: Long): Long? {
         val delay = if (poll) 1_000L else 500L
@@ -64,13 +68,15 @@ internal class LibraryVisit {
         page: LibraryPage? = null,
         resume: Boolean = false,
         refreshed: Boolean = false,
+        continuation: LibraryCursor? = null,
+        bluetooth: Boolean = false,
     ): LibraryJob? {
         val current = access ?: return null
         if (job?.replaceable == false || job != null && (op == LibraryOp.ART || op == LibraryOp.ASK)) return null
         if (op == LibraryOp.ASK) {
             if (current.state != LibraryState.ALLOW_ON_TV) return null
         } else if (current.state != LibraryState.READY) return null
-        val location = destination.last()
+        val location = destination.lastOrNull() ?: return null
         if (op == LibraryOp.SEARCH && (!location.searchable || !validLibraryQuery(location.query))) return null
         if (op == LibraryOp.ART || op == LibraryOp.PLAY || op == LibraryOp.TITLE) {
             if (row == null || op.name !in row.flags || page?.rows?.none { it.ref == row.ref } != false) return null
@@ -79,12 +85,13 @@ internal class LibraryVisit {
         if (current.next !in 1..0xffff_ffffL) return null
         val request = LibraryRequest(
             current.visit, current.next, op, row?.ref ?: location.ref,
-            offset = location.offset, query = location.query,
+            offset = (continuation ?: location.bookmark.cursor()).offset,
+            query = if (op == LibraryOp.SEARCH) location.query else "",
+            limit = if (!bluetooth && (op == LibraryOp.LIST || op == LibraryOp.SEARCH)) 20 else 8,
             list = if (op == LibraryOp.PLAY) requireNotNull(page).list else "", resume = resume,
         )
-        // Eight is legal on either link even if Wi-Fi disappears while the request waits.
         access = current.copy(next = current.next + 1)
-        return LibraryJob(request, now, destination, refreshed).also { job = it }
+        return LibraryJob(request, now, destination, refreshed, continuation).also { job = it }
     }
 
     fun poll(current: LibraryJob): LibraryJob {
@@ -97,7 +104,8 @@ internal class LibraryVisit {
         return current.copy(
             lost = true,
             request = current.request.copy(query = ""),
-            destination = emptyList(),
+            destination = if (current.op == LibraryOp.LIST)
+                current.destination.filter { it.query.isEmpty() }.map { it.copy(label = "") } else emptyList(),
         ).also { job = it }
     }
 
@@ -120,6 +128,11 @@ internal class LibraryPictures {
 
     fun attempted(ref: String) {
         tried += ref
+    }
+
+    fun retain(refs: Set<String>) {
+        since.keys.retainAll(refs)
+        tried.retainAll(refs)
     }
 
     fun clear() {

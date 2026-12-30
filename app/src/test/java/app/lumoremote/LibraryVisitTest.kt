@@ -42,9 +42,20 @@ class LibraryVisitTest {
         assertTrue(lost.lost)
         assertTrue(lost.destination.isEmpty())
         assertTrue(lost.request.query.isEmpty())
+        assertNull(visit.begin(LibraryOp.SEARCH, 150, lost.destination, bluetooth = true))
         assertEquals(search.request.seq, visit.poll(lost).request.seq)
         visit.reset()
         org.junit.Assert.assertThrows(IllegalStateException::class.java) { visit.poll(lost) }
+    }
+
+    @Test
+    fun aDisconnectedChildDoesNotTurnItsParentSearchIntoAnUnfilteredListAtTheWrongOffset() {
+        visit.reset(ready)
+        val folder = LibraryLocation("ab".repeat(16), "Album")
+        val path = home + source + source.search("Song") + folder
+        val job = checkNotNull(visit.begin(LibraryOp.LIST, 100, path))
+        val lost = visit.disconnect(job)
+        assertEquals(home + source.copy(label = "") + folder.copy(label = ""), lost.destination)
     }
 
     @Test
@@ -65,7 +76,7 @@ class LibraryVisitTest {
         visit.reset(ready.copy(next = 43))
         assertNull(begin(LibraryOp.ASK))
         val root = checkNotNull(begin(LibraryOp.LIST))
-        assertEquals(LibraryRequest(ready.visit, 43, LibraryOp.LIST, "ROOT", limit = 8), root.request)
+        assertEquals(LibraryRequest(ready.visit, 43, LibraryOp.LIST, "ROOT", limit = 20), root.request)
     }
 
     @Test
@@ -157,7 +168,7 @@ class LibraryVisitTest {
             visit.reset(other)
             assertNull(visit.job)
             val root = checkNotNull(begin(LibraryOp.LIST))
-            assertEquals(LibraryRequest(other.visit, 1, LibraryOp.LIST, "ROOT"), root.request)
+            assertEquals(LibraryRequest(other.visit, 1, LibraryOp.LIST, "ROOT", limit = 20), root.request)
         }
     }
 
@@ -172,18 +183,32 @@ class LibraryVisitTest {
     }
 
     @Test
-    fun previousUsesReportedPageStartsAndSearchBeginsANewHistory() {
-        val middle = source.advance(3)
-        val last = middle.advance(5)
-        assertFalse(source.previous)
-        assertTrue(last.previous)
-        assertEquals(5, last.offset)
-        assertEquals(middle, last.back())
-        assertEquals(source, last.back().back())
-        val search = last.search("Film")
-        assertEquals(source.copy(query = "Film"), search)
-        assertFalse(search.previous)
-        assertEquals(search, search.advance(2).back())
+    fun interruptedListAndSearchKeepTheirOffsetButGetASmallNewRequestOnBluetooth() {
+        for (op in listOf(LibraryOp.LIST, LibraryOp.SEARCH)) {
+            visit.reset(ready)
+            val location = if (op == LibraryOp.LIST) source else source.search("Song")
+            val cursor = LibraryCursor(300, 300)
+            val first = checkNotNull(visit.begin(op, 50, home + location, continuation = cursor))
+            assertTrue(first.wide)
+            visit.reset(ready.copy(next = 42))
+            val next = checkNotNull(visit.begin(op, 100, first.destination, continuation = cursor, bluetooth = true))
+            assertEquals(first.request.copy(seq = 42, limit = 8), next.request)
+            assertFalse(next.wide)
+        }
+    }
+
+    @Test
+    fun anExpiredFolderReturnsToItsParentOnceAndALostPageRetainsNoTitles() {
+        visit.reset(ready)
+        val folder = checkNotNull(visit.begin(LibraryOp.LIST, 10, home + source))
+        assertEquals(home, folder.restore())
+        val lost = visit.disconnect(folder)
+        assertTrue(lost.destination.all { it.label.isEmpty() && it.query.isEmpty() })
+        assertNull(lost.restore())
+        val refreshed = checkNotNull(visit.begin(LibraryOp.LIST, 30, home, refreshed = true))
+        assertNull(refreshed.restore())
+        val title = checkNotNull(begin(LibraryOp.TITLE))
+        assertEquals(title.destination, title.restore())
     }
 
     @Test
@@ -193,10 +218,11 @@ class LibraryVisitTest {
         for (term in listOf("", "  \n", "x".repeat(129))) {
             assertNull(visit.begin(LibraryOp.SEARCH, 0, home + source.search(term)))
         }
-        val location = source.search("Film").advance(3)
+        val spot = LibraryBookmark(LibraryViewport(3, 4), mapOf(0 to 0, 3 to 3))
+        val location = source.search("Film").copy(bookmark = spot)
         val destination = home + location
         val search = checkNotNull(visit.begin(LibraryOp.SEARCH, 0, destination, refreshed = true))
-        assertEquals(LibraryRequest(ready.visit, 41, LibraryOp.SEARCH, source.ref, 3, 8, "Film"), search.request)
+        assertEquals(LibraryRequest(ready.visit, 41, LibraryOp.SEARCH, source.ref, 3, 20, "Film"), search.request)
         assertEquals(destination, search.destination)
         assertTrue(search.refreshed)
     }

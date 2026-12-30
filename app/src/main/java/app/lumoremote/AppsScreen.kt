@@ -44,12 +44,12 @@ internal fun AppsScreen(
     // An unread opt-in keeps an open page. Only a TV that says no closes it.
     val page = model.page.available(tv.appsAllowed, reading?.allowed != false, draft?.opens, lumo)
     val tvReady = tvNotice == null && shell.appsAvailable(tv)
-    val browse = tvReady && model.loaded && page == AppsPage.SHORTCUTS && (lumo || library.available)
+    val browse = tvReady && model.loaded && page == AppsPage.SHORTCUTS && (lumo || library.forTv(tv.id))
     LifecycleStartEffect(library, tv.id, browse) {
         if (browse) library.enter(tv.id)
         onStopOrDispose { if (browse) library.leave() }
     }
-    if (browse && library.opened) {
+    if (browse && library.forTv(tv.id) && library.opened) {
         LibraryScreen(library, target) { navigate("remote") }
         return
     }
@@ -181,7 +181,7 @@ private fun LazyListScope.savedShortcuts(
                 enabled = !model.saving,
                 active = true,
             )
-            if (library.available && tvReady)
+            if (library.forTv(tv.id) && tvReady)
                 SettingsButton(stringResource(R.string.library_title), library::open, Modifier.fillMaxWidth())
             tvNotice?.let { SettingsNote(it) }
             if (LocalLumoTv.current && model.pendingJellyfin)
