@@ -10,6 +10,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.SettingsMap"
         android:targetPackage="app.lumoremote" />
+    <!-- Disposable Cast timing diagnostic. This entry is confined to the instrumentation APK. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.CastTvCheck"
+        android:targetPackage="app.lumoremote" />
     <!-- Offline emulator check for a website rendered to a private second display. -->
     <instrumentation
         android:name="app.lumoremote.testing.TvPageCheck"

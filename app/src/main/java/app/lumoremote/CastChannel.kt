@@ -76,6 +76,22 @@ internal class CastChannel(
         active: () -> Boolean,
         failure: Guidance,
         use: (CastSession, SSLSocket, DataInputStream) -> T,
+    ): T = authenticated(active, failure) { tls, input, output ->
+        val session = CastSession(
+            { it.write(output) },
+            {
+                check(active())
+                CastMessage.read(input)
+            },
+        )
+        use(session, tls, input)
+    }
+
+    /** Supply the control streams only after the signed challenge binds the receiver to this TLS connection. */
+    fun <T> authenticated(
+        active: () -> Boolean,
+        failure: Guidance,
+        use: (SSLSocket, DataInputStream, DataOutputStream) -> T,
     ): T {
         val guard = Executors.newSingleThreadScheduledExecutor()
         try {
@@ -95,14 +111,7 @@ internal class CastChannel(
                     val output = DataOutputStream(tls.outputStream)
                     authenticate(tls, input, output)
                     check(active())
-                    val session = CastSession(
-                        { it.write(output) },
-                        {
-                            check(active())
-                            CastMessage.read(input)
-                        },
-                    )
-                    use(session, tls, input)
+                    use(tls, input, output)
                 }
             }
         } catch (error: Exception) {
@@ -113,7 +122,7 @@ internal class CastChannel(
         }
     }
 
-    private fun limit(milliseconds: Long) {
+    fun limit(milliseconds: Long) {
         deadline.set(System.nanoTime() + milliseconds * 1_000_000)
     }
 

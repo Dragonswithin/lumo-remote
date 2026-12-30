@@ -1,7 +1,7 @@
 /**
  * Supplies offline Web Audio and HTML media tones. On the emulator's instrumentation thread an
  * independent Opus decoder reports the permitted tones with their presentation times and checks
- * silence for embedded, restricted and muted players.
+ * silence for embedded, restricted and muted players. A quieter cue can use a lower crossing threshold.
  * Codec waits are bounded. No device access, recording or storage.
  */
 package app.lumoremote.testing
@@ -16,6 +16,8 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 internal class CastAudioCheck(
+    private val threshold: Int = 1000,
+    private val burst: ((Long) -> Unit)? = null,
     private val heard: (frequency: Int, ptsUs: Long) -> Unit = { _, _ -> },
 ) : AutoCloseable {
     private val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
@@ -27,6 +29,8 @@ internal class CastAudioCheck(
     private var restricted = 0
     private var other = 0
     private var packets = 0
+    private var onset = -1L
+    private var steady = 0
 
     fun start() {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 48_000, 2)
@@ -40,14 +44,14 @@ internal class CastAudioCheck(
         decoder.start()
     }
 
-    fun accept(opus: ByteArray, timestamp: Long) {
+    fun accept(opus: ByteArray, timestamp: Long, waitUs: Long = 0) {
         val input = decoder.dequeueInputBuffer(100_000)
         check(input >= 0) { "Decoder could not accept audio" }
         checkNotNull(decoder.getInputBuffer(input)).put(opus)
         decoder.queueInputBuffer(input, 0, opus.size, timestamp, 0)
         packets++
         while (true) {
-            val index = decoder.dequeueOutputBuffer(info, 0)
+            val index = decoder.dequeueOutputBuffer(info, waitUs)
             if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue
             if (index < 0) return
             try {
@@ -67,10 +71,20 @@ internal class CastAudioCheck(
             val left = pcm.short.toInt()
             pcm.short
             peak = maxOf(peak, abs(left))
-            if (left < -1000) negative = true
-            if (left > 1000 && negative) {
+            if (left < -threshold) negative = true
+            if (left > threshold && negative) {
                 negative = false
                 cycles++
+            }
+        }
+        // Remember a partial first packet, but require two full 600 Hz packets to identify the cue.
+        if (burst != null) {
+            if (peak <= threshold) {
+                onset = -1L
+                steady = 0
+            } else {
+                if (onset < 0) onset = info.presentationTimeUs
+                if (cycles in 11..13 && ++steady == 2) burst.invoke(onset)
             }
         }
         when {

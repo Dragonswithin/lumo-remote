@@ -107,7 +107,7 @@ internal class CastStepCheck(private val activity: Activity, private val ui: (()
             ) { bytes, key, pts ->
                 lastPts = pts
                 // Another picture rate comes from another encoder, which describes its stream anew.
-                if (key) parameters(bytes).let {
+                if (key) castSequenceParameters(bytes).let {
                     if (first.isEmpty()) first = it
                     if (slowerPts < 0 && !it.contentEquals(first)) {
                         check(step == Step.HELD_BACK) { "Encoder changed before delayed feedback" }
@@ -227,14 +227,14 @@ internal class CastStepCheck(private val activity: Activity, private val ui: (()
         }
         tv.show()
     }
+}
 
-    /** The sequence parameter set, up to the next start code. */
-    private fun parameters(sample: ByteArray): ByteArray {
-        fun start(from: Int) = (from until sample.size - 3).first {
-            sample[it].toInt() == 0 && sample[it + 1].toInt() == 0 && sample[it + 2].toInt() == 1
-        } + 3
-        var at = start(0)
-        while (sample[at].toInt() and 31 != 7) at = start(at)
-        return sample.copyOfRange(at, start(at) - 3)
-    }
+/** The sequence parameter set, up to the next start code. */
+internal fun castSequenceParameters(sample: ByteArray): ByteArray {
+    fun start(from: Int) = (from until sample.size - 3).first {
+        sample[it].toInt() == 0 && sample[it + 1].toInt() == 0 && sample[it + 2].toInt() == 1
+    } + 3
+    var at = start(0)
+    while (sample[at].toInt() and 31 != 7) at = start(at)
+    return sample.copyOfRange(at, start(at) - 3)
 }

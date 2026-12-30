@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""TV-session only. Run one 40-second Cast check, or --rehearse entirely on loopback.
+
+The CLI owns a pipe's only writer. A separate project_step supervisor survives its
+death, cancels instrumentation, checks the stop result, then destroys the AVD.
+"""
+import ipaddress
+import os
+from pathlib import Path
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+HOME = Path.home()
+SDK = HOME / "Android/Sdk"
+STEP = HOME / "AIControl/scripts/project_step.py"
+PACKAGE = "app.lumoremote"
+CHECK = PACKAGE + ".test/" + PACKAGE + ".testing.CastTvCheck"
+SERIAL = "emulator-5584"
+IMAGE = "system-images;android-37.0;google_apis_ps16k;x86_64"
+BUILD = ["./gradlew", "--offline", "--no-daemon", "--max-workers=5",
+         "-Pkotlin.compiler.execution.strategy=in-process", "assembleDebug", "assembleDebugAndroidTest"]
+
+
+def report(message):
+    # Losing the caller's output pipe must never interrupt cleanup.
+    try:
+        os.write(1, (message + "\n").encode())
+    except OSError:
+        pass
+
+
+def cancelled():
+    return bool(select.select([0], [], [], 0)[0])
+
+
+def command(args, *, data=None, timeout=30, cwd=None):
+    return subprocess.run(args, cwd=cwd, input=data or "", text=True, timeout=timeout,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True).stdout.strip()
+
+
+def failure(stage, error):
+    # Device tools include hostnames, paths, and device identifiers in errors.
+    kind = type(error).__name__
+    if isinstance(error, subprocess.CalledProcessError):
+        kind = f"{Path(error.cmd[0]).name} exit {error.returncode}"
+    report(f"{stage} failed ({kind}).")
+
+
+def private_command(stage, target):
+    # The internal entry points aren't options on the TV operator's CLI.
+    return [sys.executable, "-c",
+            "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])[sys.argv[2]](sys.argv[3]))",
+            str(Path(__file__).resolve()), stage, target]
+
+
+def prepare(scratch):
+    project = scratch / "source"
+    project.mkdir()
+    for folder in ("sdk", "tmp", "android/avd", "runtime", "home"):
+        (scratch / folder).mkdir(mode=0o700, parents=True)
+    archive = scratch / "source.tar"
+    command(["git", "archive", "-o", archive, "HEAD"], cwd=ROOT)
+    command(["tar", "-xf", archive, "-C", project])
+    for name in ("main", "androidTest"):
+        folder = Path("app/src") / name
+        shutil.rmtree(project / folder)
+        shutil.copytree(ROOT / folder, project / folder)
+    os.environ.setdefault("GRADLE_USER_HOME", str(HOME / ".gradle"))
+    os.environ.update(JAVA_HOME="/usr/lib/jvm/java-21-openjdk", ANDROID_HOME=str(SDK), ANDROID_SDK_ROOT=str(SDK),
+                      ANDROID_USER_HOME=str(scratch / "android"))
+    report("Building the debug app and instrumentation offline.")
+    try:
+        command(["unshare", "-Urn", "bash", "-ec", 'ip link set lo up; exec "$@"', "build", *BUILD],
+                cwd=project, timeout=480)
+    except subprocess.CalledProcessError as error:
+        for line in error.stdout.splitlines():
+            match = re.search(r"\b[\w-]+\.kt:\d+:\d+", line)
+            if match:
+                report("Kotlin compilation failed at " + match.group())
+        raise
+    if not cancelled():
+        parts = ["platform-tools", "emulator", "system-images", "cmdline-tools", "licenses"]
+        command(["cp", "-a", "--reflink=auto", *(SDK / name for name in parts), scratch / "sdk"], timeout=150)
+
+
+def supervise(target):
+    scratch = Path(os.environ["TMPDIR"])
+    # The outer CLI consumes this private line to verify project_step cleanup.
+    report("scratch=" + str(scratch))
+    try:
+        prepare(scratch)
+        if cancelled():
+            return 1
+        # This first unshare keeps its PID through exec. Its network namespace
+        # survives for exactly as long as the nested PID namespace's controller.
+        with subprocess.Popen(["unshare", "-Urnm", *private_command("isolate", target)]) as child:
+            bridge = None
+            try:
+                if target != "--rehearse":
+                    limit = time.monotonic() + 15
+                    while not (scratch / "filtered").exists():
+                        if child.poll() is not None or time.monotonic() > limit or cancelled():
+                            return 1
+                        time.sleep(.05)
+                    bridge = subprocess.Popen(["pasta", "-f", "-4", "--config-net", "--no-map-gw", "-D", "none",
+                                               "-t", "none", "-u", "none", "-T", "none", "-U", "none", str(child.pid)],
+                                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+                return child.wait(timeout=410)
+            finally:
+                for process in (child, bridge):
+                    if process is not None and process.poll() is None:
+                        process.kill()
+                        process.wait()
+    except Exception as error:
+        failure("Build or isolated check setup", error)
+        return 1
+
+
+def isolate(target):
+    try:
+        return isolated_run(target)
+    except Exception as error:
+        failure("Namespace setup", error)
+        return 1
+
+
+def isolated_run(target):
+    scratch = Path(os.environ["TMPDIR"])
+    command(["mount", "--make-rprivate", "/"])
+    command(["mount", "--bind", scratch / "tmp", "/tmp"])
+    for path in ("/dev/bus/usb", "/sys/bus/usb"):
+        command(["mount", "-t", "tmpfs", "tmpfs", path])
+    command(["ip", "link", "set", "lo", "up"])
+    allow = "" if target == "--rehearse" else f"""
+        ip daddr {target} tcp dport 8009 accept
+        ip daddr {target} udp dport 1024-65535 accept"""
+    command(["nft", "-f", "-"], data=f"""
+table inet cast {{
+    chain outbound {{
+        type filter hook output priority filter; policy drop;
+        oifname "lo" accept
+        {allow}
+    }}
+    chain inbound {{
+        type filter hook input priority filter; policy drop;
+        iifname "lo" accept
+        ct state established accept
+    }}
+}}
+""")
+    (scratch / "filtered").touch()
+    if target != "--rehearse":
+        for _ in range(100):
+            if cancelled():
+                return 1
+            try:
+                route = command(["ip", "-4", "route", "get", target]).split()
+            except subprocess.CalledProcessError:
+                time.sleep(.1)
+                continue
+            if "dev" in route and route[route.index("dev") + 1] != "lo":
+                break
+            raise RuntimeError()
+        else:
+            raise TimeoutError()
+    # PID 1 owns the emulator, adb server and their descendants.
+    args = ["unshare", "-pf", "--kill-child=KILL", "--mount-proc", *private_command("emulate", target)]
+    os.execvp(args[0], args)
+
+
+def adb(*args, timeout=15):
+    return command([SDK / "platform-tools/adb", "-s", SERIAL, *args], timeout=timeout)
+
+
+def boot(scratch):
+    for key in ("ADB_SERVER_SOCKET", "ANDROID_ADB_SERVER_PORT", "ANDROID_SERIAL", "ADB_VENDOR_KEYS",
+                "ANDROID_ADB_SERVER_ADDRESS", "DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "WAYLAND_DISPLAY"):
+        os.environ.pop(key, None)
+    android = scratch / "android"
+    os.environ.update(HOME=str(scratch / "home"), ANDROID_USER_HOME=str(android), ANDROID_AVD_HOME=str(android / "avd"),
+                      ANDROID_EMULATOR_HOME=str(android), ANDROID_HOME=str(SDK), ANDROID_SDK_ROOT=str(SDK),
+                      ANDROID_TMP=str(scratch / "tmp"), XDG_RUNTIME_DIR=str(scratch / "runtime"), ADB_LIBUSB="0")
+    command([SDK / "cmdline-tools/latest/bin/avdmanager", "create", "avd", "-n", "R3", "-k", IMAGE,
+             "-d", "pixel_6"], data="no\n", timeout=45)
+    emulator = subprocess.Popen([SDK / "emulator/emulator", "-avd", "R3", "-port", "5584", "-read-only",
+                                 "-no-snapshot", "-no-audio", "-no-window", "-gpu", "swiftshader_indirect",
+                                 "-memory", "4096", "-netsim-args", "--hci-port 0"],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    limit = time.monotonic() + 125
+    while time.monotonic() < limit and emulator.poll() is None and not cancelled():
+        try:
+            if adb("shell", "getprop", "sys.boot_completed", timeout=6) == "1":
+                break
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            pass
+        time.sleep(1)
+    else:
+        raise RuntimeError()
+    if adb("shell", "getprop", "ro.kernel.qemu") != "1" or adb("shell", "getprop", "ro.build.version.sdk") != "37":
+        raise RuntimeError()
+    adb("shell", "settings", "put", "global", "captive_portal_mode", "0")
+    adb("shell", "svc", "wifi", "enable")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    apks = scratch / "source/app/build/outputs/apk"
+    for apk in ("debug/app-debug.apk", "androidTest/debug/app-debug-androidTest.apk"):
+        adb("install", "-t", "--no-streaming", apks / apk, timeout=40)
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.ACCESS_LOCAL_NETWORK")
+    for _ in range(30):
+        if "inet " in adb("shell", "ip", "-4", "addr", "show", "wlan0"):
+            time.sleep(6)
+            return
+        time.sleep(1)
+    raise RuntimeError()
+
+
+def safe_field(key, value):
+    if key == "result":
+        return value in ("PASS", "FAIL")
+    if key == "stopped":
+        return value in ("yes", "no")
+    if key == "stage":
+        return bool(re.fullmatch(r"[A-Za-z ]{1,48}", value))
+    if key == "failure":
+        return bool(re.fullmatch(r"[A-Za-z0-9.#,_$ ]{1,768}", value)) and not re.search(r"\d+(?:\.\d+){3}", value)
+    # Numeric cue pairs include signed offsets, separators and receiver event times.
+    # Remove only known labels before checking for paths, email, MAC, IPv4 and IPv6.
+    if key != "metrics" or not re.fullmatch(r"[a-zA-Z0-9.,=+@_:/()\[\] -]+", value):
+        return False
+    value = value.replace("firstAudible20msPacket/flash/audioMinusVideoMs PTS:PLAYED_OUT", "").replace("n/a", "")
+    return not re.search(r"\d+(?:\.\d+){3}|(?:[\da-fA-F]{0,4}:){2}|(?:[\da-fA-F]{2}-){5}"
+                         r"|(?<!\d)[@/]|[@/](?![+-]?\d)|(?<!\d):|:(?!-?\d|absent)", value)
+
+
+def instrument(target, cleanup=False):
+    args = ["-e", "rehearsal", "yes"] if target == "--rehearse" else ["-e", "host", target]
+    if cleanup:
+        args.extend(["-e", "cleanup", "yes"])
+    cmd = [SDK / "platform-tools/adb", "-s", SERIAL, "shell", "am", "instrument", "-w", *args, CHECK]
+    limit = time.monotonic() + (45 if cleanup else 95)
+    sent = False
+    log = Path(os.environ["TMPDIR"]) / "output"
+    with log.open("w") as output, subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=output) as process:
+        while process.poll() is None:
+            if time.monotonic() > limit:
+                process.kill()
+                process.wait()
+                return False, False
+            if not cleanup and not sent and (cancelled() or time.monotonic() > limit - 6):
+                sent = True
+                try:
+                    adb("shell", "run-as", PACKAGE, "touch", "cache/cast-tv.cancel", timeout=5)
+                except subprocess.SubprocessError:
+                    report("Cancellation marker failed. Waiting for the bounded check to stop.")
+            time.sleep(.1)
+    fields = {}
+    for line in log.read_text(errors="replace").splitlines():
+        match = re.fullmatch(r"INSTRUMENTATION_RESULT: (result|metrics|stage|stopped|failure)=(.{1,8192})", line)
+        if match:
+            key, value = match.groups()
+            if not safe_field(key, value):
+                report("Omitted an unexpected " + key + " value.")
+                continue
+            fields[key] = value
+            report(key + "=" + value)
+    if process.returncode or fields.get("result") not in ("PASS", "FAIL"):
+        return False, False
+    passed = not sent and fields["result"] == "PASS" and (cleanup or "metrics" in fields)
+    return passed, fields.get("stopped") == "yes"
+
+
+def emulate(target):
+    global SDK
+    scratch = Path(os.environ["TMPDIR"])
+    SDK = scratch / "sdk"
+    report("Preparing a private Android 17 emulator.")
+    try:
+        boot(scratch)
+    except Exception as error:
+        failure("Emulator setup", error)
+        return 1
+    if cancelled():
+        return 1
+    report("Running the offline rehearsal." if target == "--rehearse" else "Running the authorized TV check.")
+    try:
+        passed, stopped = instrument(target)
+        if stopped:
+            return 0 if passed and not cancelled() else 1
+    except Exception as error:
+        failure("Instrumentation", error)
+    if target == "--rehearse":
+        report("The offline receiver did not confirm Stop.")
+        return 1
+    report("No confirmed stop. Checking only the saved session once.")
+    try:
+        if not instrument(target, cleanup=True)[1]:
+            report("Stop remains unconfirmed.")
+    except Exception:
+        report("Stop remains unconfirmed.")
+    return 1
+
+
+def main():
+    target = sys.argv[1] if len(sys.argv) == 2 else ""
+    if target != "--rehearse":
+        try:
+            address = ipaddress.IPv4Address(target)
+            if not any(address in ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
+                raise ValueError()
+        except ValueError:
+            report("Usage: tools/smoke/cast-tv <private IPv4> | --rehearse")
+            return 2
+    reader, writer = os.pipe()
+
+    def close_pipe(*_):
+        nonlocal writer
+        handle, writer = writer, None
+        if handle is not None:
+            os.close(handle)
+
+    for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, close_pipe)
+    try:
+        with subprocess.Popen([STEP, *private_command("supervise", target)], stdin=reader, start_new_session=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as supervisor:
+            scratch = None
+            for line in supervisor.stdout:
+                if line.startswith("scratch="):
+                    path = line[8:].strip()
+                    if re.fullmatch(r"/var/tmp/project-step\.[a-z0-9_]+", path):
+                        scratch = Path(path)
+                else:
+                    report(line.rstrip())
+            code = supervisor.wait()
+            if scratch is None or scratch.exists():
+                report("Private workspace cleanup could not be verified.")
+                return 1
+            report("Private workspace removed.")
+            return code
+    finally:
+        close_pipe()
+        os.close(reader)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

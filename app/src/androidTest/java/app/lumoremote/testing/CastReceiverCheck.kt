@@ -1,8 +1,9 @@
 /**
  * Runs a synthetic Cast receiver on an isolated Android emulator. The instrumentation worker
  * verifies the offered video form and both RTP clocks, and decrypts the tracks while workers run the sender.
- * A test can delay confirmations, drop video feedback or deliver a late reply after Stop. Keys and
- * sockets last only for the test.
+ * A test can delay confirmations, drop video feedback or deliver a late reply after Stop. For a directed
+ * rehearsal two workers handle control and media while the caller runs its sender. Keys and sockets
+ * last only for the test.
  * Timeouts, mismatched sessions and bad frames fail it.
  */
 package app.lumoremote.testing
@@ -21,6 +22,7 @@ import java.io.DataOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -57,6 +59,65 @@ internal class CastReceiverCheck(
     private val running = AtomicBoolean(true)
     private val executor = Executors.newFixedThreadPool(2)
     private var withheld: DatagramPacket? = null
+
+    /** Use the same challenge and offer checks as the decoder tests, with a caller-owned sender. */
+    fun rehearse(send: (InetAddress, CastTrust) -> Unit): String {
+        check(Build.HARDWARE in setOf("ranchu", "goldfish"))
+        check(audio != null && form == CastVideo.FULL_60)
+        val rehearsal = Rehearsal()
+        try {
+            return server().use { listener ->
+                listener.soTimeout = 8000
+                listener.bind(InetSocketAddress(address, CAST_PORT))
+                val receiver = executor.submit {
+                    listener.accept().use { peer ->
+                        check(peer.inetAddress == address)
+                        peer.soTimeout = 7000
+                        exchange(peer, rehearsal::picture, rehearsal)
+                    }
+                }
+                try {
+                    send(address, identity.trust())
+                } finally {
+                    running.set(false)
+                }
+                receiver.get(rehearsal.remaining(), TimeUnit.MILLISECONDS)
+                rehearsal.report()
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    private class Rehearsal {
+        val deadline = SystemClock.elapsedRealtime() + 47_000L
+        var audio = 0
+        private var pictures = 0
+        private var keyFrames = 0
+        private var firstPts = 0L
+        private var lastPts = 0L
+
+        fun remaining() = (deadline - SystemClock.elapsedRealtime()).also {
+            check(it > 0) { "Cast rehearsal exceeded 47 seconds" }
+        }
+
+        fun picture(bytes: ByteArray, key: Boolean, pts: Long): Boolean {
+            check(bytes.isNotEmpty())
+            if (pictures++ == 0) {
+                check(key) { "Rehearsal did not start with a key frame" }
+                firstPts = pts
+            }
+            if (key) keyFrames++
+            lastPts = pts
+            return false
+        }
+
+        fun report(): String {
+            check(pictures > 0 && audio > 0) { "Missing Cast media, $pictures pictures and $audio audio frames" }
+            return "1080p60 offer, $pictures H.264 pictures ($keyFrames key frames) in " +
+                "${(lastPts - firstPts) / 1000} ms, $audio stereo Opus frames, Stop confirmed"
+        }
+    }
 
     fun run(
         screen: (Display) -> Unit,
@@ -156,7 +217,11 @@ internal class CastReceiverCheck(
         return context.serverSocketFactory.createServerSocket()
     }
 
-    private fun exchange(peer: Socket, consume: (ByteArray, Boolean, Long) -> Boolean) {
+    private fun exchange(
+        peer: Socket,
+        consume: (ByteArray, Boolean, Long) -> Boolean,
+        rehearsal: Rehearsal? = null,
+    ) {
         val input = DataInputStream(peer.inputStream)
         val output = DataOutputStream(peer.outputStream)
         identity.reply(CastMessage.read(input)).write(output)
@@ -167,6 +232,10 @@ internal class CastReceiverCheck(
             val event = CastMessage.read(input)
             val data = body(event)
             check(event.source == sender && data.string("type") == type) { "Expected $type" }
+            if (rehearsal != null) {
+                val destination = if (type == "CONNECT" || type == "OFFER") "fixture" else PLATFORM_RECEIVER
+                check(event.destination == destination) { "Wrong rehearsal destination for $type" }
+            }
             return data
         }
         fun reply(namespace: String, data: JSONObject, source: String = PLATFORM_RECEIVER) {
@@ -182,6 +251,7 @@ internal class CastReceiverCheck(
             ),
         )
         check(body(first).string("type") == "CONNECT")
+        if (rehearsal != null) check(first.destination == PLATFORM_RECEIVER)
         status(expect("GET_STATUS"))
         val launch = expect("LAUNCH")
         check(launch.string("appId") == CAST_MIRROR)
@@ -218,6 +288,33 @@ internal class CastReceiverCheck(
                 json("type" to "ANSWER", "seqNum" to offer.getInt("seqNum"), "result" to "ok", "answer" to answer),
                 "fixture",
             )
+            if (rehearsal != null) {
+                // Stop must be answered even when media has stopped arriving and the sender is still waiting.
+                val media = executor.submit { receive(socket, video, sound, consume, rehearsal) {} }
+                try {
+                    while (true) {
+                        peer.soTimeout = minOf(7000L, rehearsal.remaining()).toInt()
+                        val event = CastMessage.read(input)
+                        check(event.source == sender && event.destination == PLATFORM_RECEIVER)
+                        val command = body(event)
+                        if (event.namespace == "tp.heartbeat" && command.string("type") == "PING") {
+                            reply("tp.heartbeat", json("type" to "PONG"))
+                            continue
+                        }
+                        check(event.namespace == "receiver" && command.string("type") == "STOP" &&
+                            command.getInt("requestId") == 4 && command.string("sessionId") == "fixture") {
+                            "Expected Stop for the rehearsal session"
+                        }
+                        apps.remove(0)
+                        status(command)
+                        break
+                    }
+                } finally {
+                    running.set(false)
+                    media.get(rehearsal.remaining(), TimeUnit.MILLISECONDS)
+                }
+                return
+            }
             expect("PING")
             reply("tp.heartbeat", json("type" to "PONG"))
             var heartbeat = SystemClock.elapsedRealtime() + 5200L
@@ -254,14 +351,15 @@ internal class CastReceiverCheck(
         stream: JSONObject,
         sound: JSONObject,
         consume: (ByteArray, Boolean, Long) -> Boolean,
+        rehearsal: Rehearsal? = null,
         heartbeat: () -> Unit,
     ) {
         val picture = Track(stream, 517, dropVideoFeedback)
         val music = audio?.let { Track(sound, 518) }
         val bytes = ByteArray(1500)
-        val end = SystemClock.elapsedRealtime() + 24000
+        val end = rehearsal?.deadline ?: (SystemClock.elapsedRealtime() + 24000)
         var lastData = SystemClock.elapsedRealtime()
-        repeat(10000) {
+        repeat(if (rehearsal != null) 100_000 else 10_000) {
             if (!running.get()) return
             check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for the page to change" }
             val packet = DatagramPacket(bytes, bytes.size)
@@ -283,7 +381,11 @@ internal class CastReceiverCheck(
             }
             if (data[1].toInt() and 127 == 96) {
                 val opus = checkNotNull(music).read(socket, packet, data) ?: return@repeat
-                checkNotNull(audio).accept(opus, data.getInt(4) * 1000L / 48)
+                if (rehearsal == null) checkNotNull(audio).accept(opus, data.getInt(4) * 1000L / 48)
+                else {
+                    check(opus.isNotEmpty())
+                    rehearsal.audio++
+                }
             } else {
                 check(data[1].toInt() and 127 == 101)
                 val video = picture.read(socket, packet, data) ?: return@repeat

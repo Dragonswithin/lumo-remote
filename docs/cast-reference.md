@@ -132,6 +132,37 @@ Protected players, embedded frames and cross-origin media without permission to 
 - An earlier loopback test verified H.264 and Opus interoperability with the Open Screen standalone receiver. The automatic page audio path was tested with the Android fixture.
 - On a physical Android 17 phone, a temporary test app ran the real Spelunkr player and Lumo’s private display. An in-memory receiver decoded H.264 and Opus from encrypted Cast packets. Checks covered mute, unmute, pause, resume, volume and program changes. A separate local clip alternated 440 Hz and 1,320 Hz tones. Ten seeks across gaps in the buffered data reproduced the expected pitch with the MP4 index at either end of the file.
 
+### Numbered Cast clip
+
+Run `tools/smoke/cast-tv --rehearse` for the isolated Android 17 test. The test APK hosts a
+synthetic receiver with its own short-lived test certificate. The app’s trust roots stay unchanged.
+The separately authorized TV operator can use `tools/smoke/cast-tv TV_IPV4` for one idle receiver.
+That command accepts one private IPv4 address, limits outbound traffic to that destination and
+requires the production TLS and signed Cast challenge checks. It tests mirroring directly.
+Pairing, discovery and automatic hardware selection are outside this diagnostic.
+
+The build and emulator startup precede a 40-second stream. A numbered 1080p picture flashes
+alongside an 80 ms, 600 Hz tone at −30 dBFS every five seconds. The check leaves TV volume and mute
+alone. It withholds feedback between seconds three and six to exercise the switch from the 60 fps
+limit to 30 and back. The actual picture rate depends on the emulator and receiver.
+
+- `sentV` and `sentA` count frames in three-second intervals. `ackChanges` counts changes in
+  acknowledgments. Neither value measures display rate.
+- `encoderSequenceMs` marks changes of H.264 sequence parameters. The first sequence is 0.
+  A return to 0 after sequence 1 confirms a round trip.
+- Optional [receiver events](https://chromium.googlesource.com/openscreen/+/refs/heads/main/cast/protocol/streaming_session_protocol.md)
+  provide decoding and playout rates, gaps and timing relative to the receiver’s schedule.
+  Missing receiver measurements are labeled `absent`.
+- Each cue reports the first audible 20 ms packet, the matching flash and audio minus video in ms.
+  Positive means sound came later. `PTS` uses sender timestamps. `PLAYED_OUT` requires the
+  receiver to report both events. Neither measures the physical panel or speakers.
+
+The command supervises cancellation separately from its caller. It asks the receiver to stop only
+the session it launched, checks the reply, then measures the synthetic stream in memory.
+If the sender dies, cleanup checks the saved session ID before attempting Stop. Loss of power,
+loss of connectivity or a missing launch reply can prevent confirmation. Check `stopped=yes`.
+The emulator and its temporary files are removed when the command exits.
+
 ### Physical receiver test
 
 On December 20, 2026, an Android 17 phone running the debug build sent a test page to the
