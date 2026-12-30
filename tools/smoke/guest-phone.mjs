@@ -27,6 +27,8 @@ const labels = {
   pad:'Touchpad', area:'Touchpad area', waiting:'The touchpad works in Lumo Hub and the TV’s menus.',
   keyboard:'Keyboard', typing:'Type on the TV', erase:'Backspace on the TV',
   pause:'Pause', play:'Play', seek:'Playback position', stop:'Stop', player:'Lumo Player',
+  shortcuts:'Shortcuts', library:'Player library', grant:'Allow it on the TV', next:'Next track',
+  mute:'Mute', home:'TV Home', off:'TV power · Turn off', on:'TV power · Turn on', cancel:'Cancel',
 };
 let stage = 'isolation';
 const byLabel = (nodes,key) => nodes.find(n => n.package === pkg &&
@@ -112,6 +114,22 @@ async function command(key) {
       return;
     }
     case 'request': await tap(key); return wait('pin');
+    case 'phone-back': return shell('input','keyevent','BACK');
+    case 'early-ok': {
+      // Locate OK after navigation has settled. The fixture holds presentation of ASK
+      // until this point. A fresh local marker signals the first displayed frame.
+      const node = await wait('ok');
+      const marker = join(process.env.TMPDIR,'guest-question-visible');
+      const visible = () => readFile(marker,'utf8').catch(() => '');
+      assert.equal(await visible(),'');
+      console.log('Remote OK ready');
+      const end = Date.now()+10000;
+      while (Date.now()<end) {
+        if ((await visible()).trim() === 'visible') return touch(node);
+        await delay(10);
+      }
+      throw Error();
+    }
     case 'scroll': return shell('input','swipe','450','1300','450','550','450');
     case 'dismiss': return dismissKeyboard(shell);
     case 'offline-press': {

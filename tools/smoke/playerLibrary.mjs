@@ -7,8 +7,12 @@
 // on recheck. library-stale expires the next non-art read once. library-lost-play drops the
 // HTTP reply after starting playback. library-many adds 1,000 artists under Harbor Media.
 // library-lost-list drops just the first LIST or SEARCH reply at offset 500 or later.
+// With LUMO_LIBRARY_JOINT=1, use real remote keys for the simulated TV question.
+// library-revoke removes the grant, library-eight caps returned pages at eight rows
+// and library-hold-list keeps a page at offset >=500 pending until removed.
 // Only fixed operation names and counters go to stdout.
 import {isDeepStrictEqual} from 'node:util';
+import {playerQuestion} from './playerQuestion.mjs';
 
 // Numeric keys are performers on the same sample album. Only opaque references go on the wire.
 const firstNames = ('Ada Alba Ali Alma Ana Aron Ava Ben Cal Cara Carlo Clare Dara Dean Elin Erin Finn Hugo '+
@@ -62,14 +66,15 @@ function valid(body) {
   return !['LIST','SEARCH'].includes(OP) || (range(OFFSET,0,5000) && range(LIMIT,1,20));
 }
 
-function row(key,REF) {
+function row(key,REF,saved) {
   if (typeof key === 'number') {
     const first = firstNames[Math.floor((key-1)/lastNames.length)];
     const last = lastNames[(key-1)%lastNames.length];
     return {REF,KIND:'artist',NAME:first+' '+last,SUBTITLE:'Artist '+String(key).padStart(4,'0'),
       DURATION_MS:null,RESUME_MS:null,FLAGS:['LIST']};
   }
-  const [KIND,NAME,detail,duration,resume] = sources[key] ?? titles[key];
+  const [KIND,NAME,detail,duration,initial] = sources[key] ?? titles[key];
+  const resume = saved ?? initial;
   const FLAGS = sources[key] ? ['LIST'] : ['TITLE','ART','PLAY'];
   if (key === 'server') FLAGS.push('SEARCH');
   if (resume) FLAGS.push('RESUME');
@@ -77,19 +82,24 @@ function row(key,REF) {
 }
 
 export function playerLibrary(flag,opened,now = () => performance.now(),log = console.log) {
+  const question = flag('joint') ? playerQuestion(now) : null;
   const counts = {gets:0,asks:0,polls:0,pending:0,cancelled:0,stale:0,unavailable:0,art:0,playPuts:0,
     starts:0,resumes:0,drops:0,duplicates:0,invalid:0,pages:0,rows:0,maxOffset:0,peakLists:0,peakRefs:0,
-    evictedLists:0,evictedRefs:0,pageDrops:0,recoveredPages:0};
+    evictedLists:0,evictedRefs:0,pageDrops:0,recoveredPages:0,playDrops:0,recoveredPlays:0,
+    actualStarts:0,replacements:0,savedPositions:0,lastSavedMs:null,nexts:0,titles:0,searches:0,
+    heldPages:0,releasedPages:0,lastOffset:0,lastLimit:0,lastRows:0};
   const report = (...op) => log('Library',...op,Object.entries(counts).map(([k,v]) => k+'='+v).join(' '));
   let serial = 0, visit, next, last, allowed, locked, many, stale = false, lostList = false;
   const token = () => (++serial).toString(16).padStart(32,'0');
   const lists = new Map();
+  const saved = new Map();
   const hidden = key => (key === 'lights' && (locked || flag('unavailable'))) ||
     (!many && (key === 'artists' || typeof key === 'number'));
   const result = (SEQ,STATE,extra) => ({ITEM:{VERSION:1,SEQ,STATE,...extra}});
   function sync() {
     const open = opened() && !flag('closed');
-    const grant = flag('allow'), lock = flag('locked');
+    const grant = question ? question.sync(open,flag('revoke')) : flag('allow');
+    const lock = flag('locked');
     if (!open || !visit || (allowed && !grant) || lock !== locked || next >= 0xffffffff) {
       if (last && !last.reply) counts.cancelled++;
       lists.clear();
@@ -100,40 +110,62 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     if (!open) playing = undefined;
     allowed = grant;
     locked = lock;
-    many = flag('many');
+    many = Boolean(question) || flag('many');
     if (!flag('stale')) stale = false;
     if (!flag('lost-list')) lostList = false;
     if (last && now()-last.at >= 30000) last = undefined;
     return !open ? 'CLOSED' : grant ? 'READY' : 'ALLOW_ON_TV';
   }
 
+  function keypress(keys,bluetooth = false) {
+    sync();
+    question?.keypress(keys,bluetooth);
+    sync();
+  }
+
   let playing, track = 0;
+  function position() {
+    const {item,at} = playing;
+    const elapsed = item.state === 'plays' ? Math.floor(now()-at) : 0;
+    return Math.min(item.length_ms,item.position_ms+elapsed);
+  }
+  function observe() {
+    const access = sync();
+    const playback = playing ? {
+      kind:playing.item.kind,state:playing.item.state,positionMs:position(),lengthMs:playing.item.length_ms,
+      startMs:playing.startMs,queueIndex:playing.index,queueLength:playing.queue.length,
+    } : {state:'idle'};
+    return {...counts,...question?.status(),access,playback,heldPage:Boolean(last?.held && !last.reply)};
+  }
   function start(queue,index,position) {
     const [kind,name,about,length_ms] = titles[queue[index]];
     // The playback endpoint has a shorter label limit than the library.
     const title = name.length <= 64 ? name : name.slice(0,63)+'…';
     const item = {kind,title,about,length_ms,state:'plays',position_ms:position,seekable:true,
       previous:index > 0,next:index+1 < queue.length,id:'1.1.'+(++track)};
-    playing = {queue,index,item,at:now()};
+    playing = {queue,index,item,at:now(),startMs:position};
     return item.id;
   }
   function player(method,body) {
     sync();
     if (!playing) return {ITEM:{state:'idle'}};
-    const {queue,index,item,at} = playing;
-    if (item.state === 'plays') item.position_ms = Math.min(item.length_ms,item.position_ms+Math.floor(now()-at));
-    playing.at = now();
+    const {queue,index,item} = playing;
     if (method === 'PUT') {
       if (body.id !== item.id) return error('INVALID_PARAMETER');
+      item.position_ms = position();
+      playing.at = now();
       if (body.action === 'pause') item.state = 'paused';
       else if (body.action === 'play') item.state = 'plays';
       else if (body.action === 'stop') playing = undefined;
       else if (body.action === 'seek' && range(body.position_ms,0,item.length_ms)) item.position_ms = body.position_ms;
-      else if (body.action === 'next' && item.next && !hidden(queue[index+1])) start(queue,index+1,0);
+      else if (body.action === 'next' && item.next && !hidden(queue[index+1])) {
+        counts.nexts++;
+        start(queue,index+1,0);
+      }
       else if (body.action === 'previous' && item.previous && !hidden(queue[index-1])) start(queue,index-1,0);
       else return error('INVALID_PARAMETER');
     }
-    return {ITEM:playing ? {...playing.item} : {state:'idle'}};
+    return {ITEM:playing ? {...playing.item,position_ms:position()} : {state:'idle'}};
   }
 
   function items(parent,query) {
@@ -167,7 +199,7 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     list.snapshot = visible;
     list.readAt = at;
     // Keep the short Films pages for the existing early-page check.
-    const size = parent === 'films' ? Math.min(limit,2) : limit;
+    const size = Math.min(limit,parent === 'films' ? 2 : question && flag('eight') ? 8 : 20);
     const rows = visible.slice(offset,offset+size).map(id => {
       const prior = [...list.refs].find(([,key]) => key === id)?.[0];
       if (prior) list.refs.delete(prior);
@@ -177,9 +209,12 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
       }
       const ref = prior ?? token();
       list.refs.set(ref,id);
-      return row(id,ref);
+      return row(id,ref,saved.get(id));
     });
     counts.pages++;
+    counts.lastLimit = limit;
+    counts.lastRows = rows.length;
+    counts.lastOffset = offset;
     counts.rows += rows.length;
     counts.maxOffset = Math.max(counts.maxOffset,offset);
     counts.peakRefs = Math.max(counts.peakRefs,list.refs.size);
@@ -199,24 +234,41 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     if (hidden(key)) return result(SEQ,'UNAVAILABLE');
     if (OP === 'LIST' || OP === 'SEARCH') return page(key,QUERY,SEQ,OFFSET,LIMIT);
     if (!titles[key]) return result(SEQ,'UNAVAILABLE');
-    if (OP === 'TITLE') return result(SEQ,'TITLE',{ROW:row(key,REF),ABOUT:titles[key][5]});
+    if (OP === 'TITLE') {
+      counts.titles++;
+      return result(SEQ,'TITLE',{ROW:row(key,REF,saved.get(key)),ABOUT:titles[key][5]});
+    }
     if (OP === 'ART') {
       counts.art++;
       return result(SEQ,'ART',{JPEG:art});
     }
     const resume = MODE === 'RESUME';
-    if (owner.id !== LIST || (resume && !titles[key][4])) return result(SEQ,'UNAVAILABLE');
-    const queue = items(owner.parent,owner.query).filter(id => titles[id] && !hidden(id));
+    const from = resume ? saved.get(key) ?? titles[key][4] : 0;
+    if (owner.id !== LIST || !owner.snapshot.includes(key) || (resume && !from)) return result(SEQ,'UNAVAILABLE');
+    const queue = items(owner.parent,owner.query)?.filter(id => titles[id] && !hidden(id));
+    const index = queue?.indexOf(key) ?? -1;
+    if (index < 0) return result(SEQ,'UNAVAILABLE');
+    // All membership, lock and resume checks precede any change to the current item.
+    if (playing) {
+      counts.replacements++;
+      if (['film','video'].includes(playing.item.kind)) {
+        counts.lastSavedMs = position();
+        saved.set(playing.queue[playing.index],counts.lastSavedMs);
+        counts.savedPositions++;
+      }
+    }
     counts[resume ? 'resumes' : 'starts']++;
-    return result(SEQ,'STARTED',{ID:start(queue,queue.indexOf(key),resume ? titles[key][4] : 0)});
+    counts.actualStarts++;
+    return result(SEQ,'STARTED',{ID:start(queue,index,from)});
   }
 
   function answer() {
     if (last.reply) return last.reply;
-    if (now() < last.due) {
+    if (now() < last.due || (last.held && flag('hold-list'))) {
       counts.pending++;
       return result(last.body.SEQ,'PENDING');
     }
+    if (last.held) counts.releasedPages++;
     return last.reply = execute(last.body);
   }
   function request(body,poll) {
@@ -230,6 +282,10 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
       if (last.droppedPage && reply.ITEM.STATE === 'PAGE') {
         counts.recoveredPages++;
         last.droppedPage = false;
+      }
+      if (last.droppedPlay && reply.ITEM.STATE === 'STARTED') {
+        counts.recoveredPlays++;
+        last.droppedPlay = false;
       }
       return reply;
     }
@@ -245,11 +301,21 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
       counts.cancelled++;
     }
     next++;
-    if (OP === 'ASK') counts.asks++;
+    if (OP === 'ASK') {
+      counts.asks++;
+      if (!allowed) question?.ask(Boolean(playing));
+    }
+    if (OP === 'SEARCH') counts.searches++;
     const wait = OP === 'SEARCH' && flag('slow-search') ? 2000 : OP === 'ART' && flag('slow-art') ? 12000 : 0;
     last = {body,at:now(),due:now()+(allowed ? wait : 0)};
+    if (question && allowed && body.OFFSET >= 500 && flag('hold-list')) {
+      last.held = true;
+      counts.heldPages++;
+    }
     const reply = answer();
     if (reply.ITEM.STATE === 'STARTED' && flag('lost-play')) {
+      last.droppedPlay = true;
+      counts.playDrops++;
       counts.drops++;
       return {dropReply:true};
     }
@@ -285,5 +351,5 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     else report();
     return reply;
   }
-  return {library,player,report};
+  return {library,player,report,keypress,observe};
 }

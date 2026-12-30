@@ -6,7 +6,7 @@ import {playerLibrary} from './playerLibrary.mjs';
 function fixture(...initial) {
   let clock = 0;
   const flags = new Set(initial), logs = [];
-  const {library,player} = playerLibrary(key => flags.has(key),() => flags.has('open'),() => clock,
+  const {library,player,keypress,observe} = playerLibrary(key => flags.has(key),() => flags.has('open'),() => clock,
     (...parts) => logs.push(parts.join(' ')));
   const path = '/lumo/player/library';
   const get = () => library(path,'GET');
@@ -20,8 +20,195 @@ function fixture(...initial) {
     const list = (REF = 'ROOT',OFFSET = 0) => send('LIST',{REF,OFFSET,LIMIT:20});
     return {request,send,list};
   };
-  return {flags,logs,get,put,poll,session,player,advance:ms => clock += ms};
+  const press = (CODESET,CODE,bluetooth = false) => keypress([{ACTION:'KEYPRESS',CODESET,CODE}],bluetooth);
+  return {flags,logs,get,put,poll,session,player,press,keypress,observe,advance:ms => clock += ms};
 }
+
+function joint(...flags) {
+  const tv = fixture('open','joint',...flags);
+  const visit = tv.session();
+  assert.equal(visit.send('ASK').STATE,'ALLOW_ON_TV');
+  tv.advance(700);
+  tv.press(3,0);
+  tv.press(3,2);
+  assert.equal(tv.get().ITEM.STATE,'READY');
+  return {...tv,...visit};
+}
+
+test('the displayed question requires a fresh arrow and later OK, while audio keys leave it open', () => {
+  const {session,put,get,advance,press,keypress,observe} = fixture('open','joint','allow');
+  const {request} = session();
+  const ask = request('ASK');
+  assert.equal(put(ask).ITEM.STATE,'ALLOW_ON_TV');
+  assert.equal(observe().selection,'Not Now');
+  advance(699);
+  press(3,0);
+  press(3,2);
+  assert.equal(observe().earlyOkMs,699);
+  assert.equal(observe().selection,'Not Now');
+  assert.equal(put(ask).ITEM.STATE,'ALLOW_ON_TV');
+  assert.equal(observe().questions,1);
+  advance(1);
+  keypress([{ACTION:'KEYDOWN',CODESET:3,CODE:0},{ACTION:'KEYUP',CODESET:3,CODE:2}]);
+  assert.equal(observe().selection,'Not Now');
+  keypress([0,2].map(CODE => ({ACTION:'KEYPRESS',CODESET:3,CODE})));
+  assert.equal(observe().ignoredOk,1);
+  assert.equal(get().ITEM.STATE,'ALLOW_ON_TV');
+  for (const code of [1,0,4,4]) press(5,code);
+  assert.equal(observe().selection,'Allow');
+  assert.equal(observe().volumeKeys,2);
+  assert.equal(observe().muteKeys,2);
+  press(3,8,true);
+  assert.equal(observe().selection,'Not Now');
+  press(3,7,true);
+  press(3,2,true);
+  assert.equal(observe().bluetoothKeys,3);
+  assert.equal(observe().acceptedMs,700);
+  assert.equal(observe().grants,1);
+  assert.equal(observe().question,false);
+  assert.equal(get().ITEM.STATE,'READY');
+});
+
+test('Off, Home and timeout do not grant or count as a refusal. Two refusals suppress further prompts', () => {
+  const {session,advance,press,observe} = fixture('open','joint');
+  const {send} = session();
+  for (const [set,code] of [[11,0],[4,15]]) {
+    send('ASK');
+    assert.equal(observe().question,true);
+    press(set,code);
+    assert.equal(observe().question,false);
+  }
+  assert.equal(observe().offDismissals,1);
+  assert.equal(observe().homeDismissals,1);
+  send('ASK');
+  advance(30000);
+  press(3,2);
+  assert.equal(observe().timeouts,1);
+  assert.equal(observe().refusals,0);
+  for (let i = 1; i <= 2; i++) {
+    send('ASK');
+    advance(700);
+    press(3,2);
+    assert.equal(observe().refusals,i);
+  }
+  assert.equal(send('ASK').STATE,'ALLOW_ON_TV');
+  assert.equal(observe().question,false);
+  assert.equal(observe().grants,0);
+});
+
+test('the eight-row Wi-Fi option shortens pages and preserves the next offset', () => {
+  const {list,flags,observe} = joint('eight');
+  const shelf = list(list().ROWS[0].REF).ROWS.find(row => row.NAME === 'Artists');
+  const first = list(shelf.REF);
+  assert.equal(observe().lastLimit,20);
+  assert.equal(first.ROWS.length,8);
+  assert.equal(first.NEXT_OFFSET,8);
+  flags.delete('eight');
+  const next = list(shelf.REF,first.NEXT_OFFSET);
+  assert.equal(next.LIST,first.LIST);
+  assert.equal(next.ROWS.length,20);
+  assert.equal(next.NEXT_OFFSET,28);
+});
+
+test('release and revoke held pages independently of the radio limit and discard revoked cursor data', () => {
+  for (const LIMIT of [8,20]) {
+    const {flags,request,list,put,poll,advance,observe,get} = joint('hold-list','lost-list');
+    const source = list().ROWS[0];
+    const shelf = list(source.REF).ROWS.find(row => row.NAME === 'Artists');
+    const offset = LIMIT === 8 ? 504 : 500;
+    const page = OFFSET => request('LIST',{REF:shelf.REF,OFFSET,LIMIT});
+    assert.equal(put(page(0)).ITEM.ROWS.length,LIMIT);
+    const middle = page(offset);
+    assert.equal(put(middle).dropReply,true);
+    assert.equal(observe().heldPage,true);
+    advance(500);
+    assert.equal(poll(middle).STATE,'PENDING');
+    flags.delete('hold-list');
+    advance(1000);
+    assert.equal(poll(middle).ROWS.length,LIMIT);
+    assert.equal(observe().recoveredPages,1);
+    assert.equal(observe().releasedPages,1);
+    flags.add('hold-list');
+    const next = page(offset+LIMIT);
+    assert.equal(put(next).ITEM.STATE,'PENDING');
+    flags.add('revoke');
+    assert.equal(observe().heldPage,false);
+    assert.equal(observe().revocations,1);
+    assert.equal(observe().cancelled,1);
+    assert.deepEqual(poll(next),{VERSION:1,SEQ:next.SEQ,STATE:'ALLOW_ON_TV'});
+    flags.delete('revoke');
+    assert.equal(get().ITEM.STATE,'ALLOW_ON_TV');
+    assert.notEqual(get().ITEM.VISIT,next.VISIT);
+  }
+});
+
+test('one lost PLAY starts once. Browsing and invalid replacements leave the old film running', () => {
+  const {flags,list,request,send,put,poll,observe,advance,player} = joint('lost-play');
+  const source = list().ROWS[0];
+  const films = list(list(source.REF).ROWS[0].REF);
+  const [first,second] = films.ROWS;
+  const play = request('PLAY',{LIST:films.LIST,REF:first.REF,MODE:'RESUME'});
+  assert.equal(put(play).dropReply,true);
+  assert.equal(observe().actualStarts,1);
+  advance(500);
+  const {ID} = poll(play);
+  assert.equal(poll(play).ID,ID);
+  assert.equal(observe().recoveredPlays,1);
+  assert.equal(observe().playback.startMs,724000);
+  flags.delete('lost-play');
+  // Opening a second title and returning to the list has no playback side effect.
+  assert.equal(send('TITLE',{REF:second.REF}).STATE,'TITLE');
+  assert.equal(list().STATE,'PAGE');
+  assert.equal(observe().playPuts,1);
+  assert.equal(send('PLAY',{LIST:list().LIST,REF:second.REF,MODE:'START'}).STATE,'UNAVAILABLE');
+  flags.add('unavailable');
+  assert.equal(send('PLAY',{LIST:films.LIST,REF:first.REF,MODE:'START'}).STATE,'UNAVAILABLE');
+  flags.delete('unavailable');
+  assert.equal(observe().actualStarts,1);
+  assert.equal(observe().savedPositions,0);
+  assert.equal(player('GET').ITEM.id,ID);
+  advance(734);
+  const replacement = send('PLAY',{LIST:films.LIST,REF:second.REF,MODE:'START'});
+  assert.equal(replacement.STATE,'STARTED');
+  assert.equal(observe().actualStarts,2);
+  assert.equal(observe().replacements,1);
+  assert.equal(observe().lastSavedMs,725234);
+  assert.equal(observe().playback.startMs,0);
+  assert.equal(send('TITLE',{REF:first.REF}).ROW.RESUME_MS,725234);
+  assert.equal(player('PUT',{id:replacement.ID,action:'next'}).ITEM.title,'City Gates');
+  assert.equal(observe().nexts,1);
+  assert.equal(observe().actualStarts,2);
+  assert.equal(observe().playback.queueIndex,2);
+  flags.add('locked');
+  assert.equal(send('PLAY',{LIST:films.LIST,REF:first.REF,MODE:'START'}).STATE,'STALE');
+  assert.equal(player('GET').ITEM.title,'City Gates');
+});
+
+test('a replaced USB video preserves its paused position. Revoke while playing shows a notice only', () => {
+  const {flags,list,session,send,player,observe,advance} = joint('eight');
+  const [server,usb] = list().ROWS;
+  const artists = list(server.REF).ROWS.find(row => row.NAME === 'Artists');
+  assert.equal(list(artists.REF).ROWS.length,8);
+  const {LIST,ROWS:[first,second]} = list(list(usb.REF).ROWS[0].REF);
+  const {ID:id} = send('PLAY',{LIST,REF:first.REF,MODE:'START'});
+  advance(3199);
+  player('PUT',{id,action:'pause'});
+  advance(1000);
+  send('PLAY',{LIST,REF:second.REF,MODE:'START'});
+  assert.equal(observe().lastSavedMs,3199);
+  const row = send('TITLE',{REF:first.REF}).ROW;
+  assert(row.FLAGS.includes('RESUME'));
+  assert.equal(row.RESUME_MS,3199);
+  send('PLAY',{LIST,REF:first.REF,MODE:'RESUME'});
+  assert.equal(observe().playback.positionMs,3199);
+  flags.add('revoke');
+  assert.equal(observe().access,'ALLOW_ON_TV');
+  flags.delete('revoke');
+  session().send('ASK');
+  assert.equal(observe().notices,1);
+  assert.equal(observe().question,false);
+  assert.equal(player('GET').ITEM.state,'plays');
+});
 
 test('access, slow search and interruption never disclose data without permission', () => {
   const {flags,get,session,put,poll,advance,logs} = fixture('slow-search','slow-art');
@@ -132,39 +319,39 @@ test('evicting a source list leaves later lists usable and requires new source r
   assert.equal(list(fresh.REF).STATE,'PAGE');
 });
 
-test('one artist list survives scrolling 1,000 rows down and up, losing one reply and revoking access', () => {
+for (const limit of [20,8]) test('1,000 artists down and up, one loss and revoke, limit '+limit, () => {
   const {flags,logs,session,put,poll} = fixture('open','allow','many','lost-list');
   const {list,request} = session();
   const server = list().ROWS[0], shelf = list(server.REF).ROWS.find(row => row.NAME === 'Artists');
   const names = new Set();
   let id, first, last, latest, drops = 0;
   function read(OFFSET) {
-    latest = request('LIST',{REF:shelf.REF,OFFSET,LIMIT:20});
+    latest = request('LIST',{REF:shelf.REF,OFFSET,LIMIT:limit});
     const reply = put(latest);
     if (reply.dropReply) {
       drops++;
-      assert.equal(OFFSET,500);
+      assert.equal(OFFSET,Math.ceil(500/limit)*limit);
     }
     const page = reply.dropReply ? poll(latest) : reply.ITEM;
     id ??= page.LIST;
     assert.equal(page.LIST,id);
-    assert.equal(page.NEXT_OFFSET,OFFSET === 980 ? null : OFFSET+20);
-    assert.equal(page.ROWS.length,20);
+    assert.equal(page.NEXT_OFFSET,OFFSET === 1000-limit ? null : OFFSET+limit);
+    assert.equal(page.ROWS.length,limit);
     for (const [i,row] of page.ROWS.entries()) {
       assert.equal(row.SUBTITLE,'Artist '+String(OFFSET+i+1).padStart(4,'0'));
       names.add(row.NAME);
     }
     return page.ROWS[0].REF;
   }
-  for (let offset = 0; offset <= 980; offset += 20) {
+  for (let offset = 0; offset < 1000; offset += limit) {
     last = read(offset);
     first ??= last;
   }
   assert.equal(names.size,1000);
   assert.equal(list(first).STATE,'STALE');
   assert.equal(list(last).STATE,'PAGE');
-  assert.equal(read(980),last);
-  for (let offset = 960; offset > 0; offset -= 20) read(offset);
+  assert.equal(read(1000-limit),last);
+  for (let offset = 1000-2*limit; offset > 0; offset -= limit) read(offset);
   const refreshed = read(0);
   assert.notEqual(refreshed,first);
   assert.equal(drops,1);

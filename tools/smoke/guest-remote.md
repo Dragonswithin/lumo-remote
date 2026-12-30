@@ -86,3 +86,125 @@ Lumo programs. No app or TV protocol change was needed.
 
 The guest state is sampled. It cannot establish frame-accurate latency,
 radio behavior or how physical hardware handles the same commands.
+
+## Second joint check · Player library v1
+
+Use a new private pairing, the headless Android emulator and the isolated relay above.
+Run the build with the replacement question. Record the phone and guest revisions,
+transport, fixture size and monotonic observations from the guest. This is a plan.
+The earlier playback check did not exercise library access.
+
+Ask the TV session for a silent test source with 1,000 numbered artists, a folder, a
+search term with known results, one cover, a resumable film and a following film in
+that queue. Its observer must distinguish a received command, a presented screen and
+a real start. It should report only synthetic ordinals, focus, times, page offsets,
+counts, active queue index and saved positions. Do not capture codes, titles, artwork,
+addresses, tokens or identifiers. Keep the guest owner’s remove and stop commands
+available even after failure.
+
+### Permission on the TV
+
+1. With Player open and access off, tap Shortcuts → Player library. Expect one TV
+   question with Not Now focused and no titles on the phone. A read or a poll must
+   never open another question. Use Android Back to return to the app’s remote,
+   leaving the question on the TV. Do not send the TV Back key.
+2. For the timing case ask the guest owner to hold the question before presentation
+   while navigating with `shortcuts library wait-grant phone-back wait-shortcuts
+   phone-back wait-ok`. Wait for each Android screen so the next Back cannot
+   be swallowed by the preceding transition.
+   Run `node tools/smoke/guest-phone.mjs early-ok` from the settled remote.
+   At `Remote OK ready`, release the hold. On the guest's first displayed frame
+   write `visible` to a fresh `$TMPDIR/guest-question-visible` in the phone scratch.
+   Remove the marker afterwards. The driver waits at most ten seconds and taps
+   OK once. Check on the guest that the key arrived less than 700 ms after the
+   first presented frame. Focus and permission must stay unchanged. If presentation
+   cannot be gated or the key arrived late, leave this check open. Two attempts
+   using timed taps during Android navigation recorded no early OK in the simulator.
+3. With the question open and the guest using its speakers, press Volume Up and
+   Down, then Mute twice. Observe each change and restoration on the guest.
+   The question remains open with the same focus. Home and Power Off each dismiss
+   it with no grant. Restore Player and ask again after each case.
+4. Once the guard has elapsed, press the app’s Right or Down arrow. Wait for the
+   TV to present Allow, then send a separate OK. Reopen Library. The TV should
+   report one grant for this phone, no new question and a page of sources.
+
+### Lists, access and playback
+
+- Walk through the source and a folder. Scroll all 1,000 rows down and back,
+  checking the synthetic ordinals, fresh offset zero, scroll restoration and the
+  guest’s page requests. Back goes to the parent. Search for the fixture term,
+  open a title and compare its details and visible cover with the guest. Clear
+  search and pull to refresh. The TV should see a new request at offset zero.
+- Play the resumable film from the start and then resume from a known saved mark.
+  After each tap check the guest’s active ordinal, actual start count, position,
+  pause state and queue against the phone’s playback bar. Next advances exactly
+  one item in the same queue. A current film or video requires confirmation.
+  Cancel leaves playback unchanged. Confirming sends one PLAY without a prior Stop.
+  Verify the old position was saved and the new film started. Repeat with the
+  original film ending while the question is open. The choice still starts once.
+- Revoke this phone’s permission in Player settings with a list and cover visible.
+  Check after the next answer or five-second access check that the app has no rows,
+  cover, detail or search text. Back and a late response must not restore them.
+
+### Loss, recovery and transport
+
+Have the guest signal acceptance of a later page and hold the reply. Cut only
+the relay, then restore it. Verify recovery by polling the same sequence or by a
+fresh read after a disconnect, without duplicate rows. Do the same immediately
+after PLAY commits but before the response leaves the guest. Record the guest’s
+start count before the tap, during loss and after reconnect. It must rise by
+exactly one. A missing answer must never trigger another PLAY. If the guest
+cannot gate replies, report the timing gap instead of claiming a lost reply.
+
+The relay carries opaque TLS. It cannot set the app’s Bluetooth route or change
+LIMIT. Expect 20 over Wi-Fi. Keep the guest run with LIMIT 8 open until a virtual
+Bluetooth path is available. A TV returning eight rows to a request for 20
+tests short pages only. On Bluetooth expect no cover requests.
+
+### Rehearse with the simulated TV first
+
+Use `node --test tools/smoke/playerLibrary.test.mjs` in project scratch for the
+clock-controlled cases. On the isolated debug AVD with its test APK, run
+`LUMO_LIBRARY_JOINT=1 node tools/smoke/bluetooth_screens.mjs` inside the
+phone namespace, without the guest relay. Wait for `bluetooth-screens-ready`.
+The peer opens Player with an unapproved phone. Check only the anonymous
+observations in `$TMPDIR/library-state.json`. Compare deltas between steps.
+For the long scroll use the [TalkBack walk](bluetooth_hci.md#long-lists-and-handover)
+on the numbered fixture. The initial page determines whether to expect 49 or
+124 updates. Returning through offset zero must clear the stale total without
+making another announcement.
+
+| Marker in private scratch | Expected observation |
+| --- | --- |
+| `library-open` | After Home or Off, turn the TV on if necessary and pulse this marker to reopen Player. |
+| `library-hold-list` | The first page at offset 500 or later stays pending until the marker is removed. |
+| `library-cut-list`, `library-cut-play` | On Wi-Fi set one marker before the request. Wait for offline and a drop. Remove it within 30 s. Check page or play recovery, playPuts and actualStarts. |
+| `library-revoke` | Access goes off and any held page is cancelled. Removal permits another question. |
+| `library-eight` | Cap responses at eight without changing the phone’s requested limit on Wi-Fi. |
+
+For the separate virtual radio check add `LUMO_LIBRARY_BT=1` with the existing
+isolated LE simulator and disable virtual Wi-Fi after setup. Require
+`radio.maxLimit` of eight, no wide polls and no artwork. Use held pages and
+revocation there. Dropping a reply would terminate the simulator’s LE bridge.
+Stop the peer before starting the guest relay. The simulator cannot establish
+how the TV programs handle any of these cases.
+
+For any disagreement, preserve both observations and report which side differs
+from v1 before changing either. Restore the relay, remove the throwaway pairing,
+confirm its removal, then stop the guest and dispose of the Android scratch.
+
+### Rehearsal with the simulated TV, 30 December 2026
+
+Android 17, isolated Wi-Fi, app at `ba45909`, no audio or window. The guest
+comparison is still pending. The simulated question opened on Not Now.
+Volume moved 18 → 19 → 18, mute toggled twice, Home and Off each dismissed
+a question. A separate Right and OK granted access. Revoking it cleared the
+films and showed the permission notice. A search returned two matching films.
+
+The simulator reported one start at zero. Cancel left it paused at 12,574 ms.
+Confirming the replacement saved that position. The reply was dropped and
+the connection cut. One poll recovered the result, with one replacement
+and one new start. Resume returned to 12,574 ms and Next advanced the queue
+from index 0 to 1 of three. The 1,000-artist walk took 163 scrolls, recovered
+one lost page at offset 500, reached the end and returned to the first row.
+TalkBack observed 49 changes for the 49 additional pages and none on return.

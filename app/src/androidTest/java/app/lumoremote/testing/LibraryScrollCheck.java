@@ -104,7 +104,7 @@ public final class LibraryScrollCheck extends Instrumentation {
         }
         if (event.getContentChangeTypes() == AccessibilityEvent.CONTENT_CHANGE_TYPE_UNDEFINED) generic++;
         events++;
-        if (returning || loaded != announced + 20) invalid = true;
+        if (returning || loaded != announced + initial) invalid = true;
         if (loaded != announced) {
             changes++;
             announced = loaded;
@@ -124,7 +124,10 @@ public final class LibraryScrollCheck extends Instrumentation {
         int best = 0;
         while (SystemClock.elapsedRealtime() < deadline && SystemClock.elapsedRealtime() - progress < 12000) {
             Screen s = screen();
-            if (s.last == 0 || s.loaded != announced || s.list == null) {
+            // Reading offset zero again starts a fresh snapshot. Its total is unknown.
+            // The old 1,000 announcement disappears, with no new announcement going back.
+            boolean fresh = !down && s.first <= initial + 3 && s.loaded == 0;
+            if (s.last == 0 || (!fresh && s.loaded != announced) || s.list == null) {
                 SystemClock.sleep(100);
                 continue;
             }
@@ -159,14 +162,14 @@ public final class LibraryScrollCheck extends Instrumentation {
         ui.setServiceInfo(info);
         ui.waitForIdle(400, 5000);
         Screen start = screen();
-        check(start.first == 1 && start.loaded == 20 && start.list != null);
+        check(start.first == 1 && (start.loaded == 8 || start.loaded == 20) && start.list != null);
         announced = initial = start.loaded;
         ui.setOnAccessibilityEventListener(this::event);
         walk(true);
         ui.waitForIdle(500, 5000);
         check(screen().loaded == announced && changes >= 2);
         if ("sample".equals(mode)) return;
-        check(changes == 49 && events == changes);
+        check(changes == 1000 / initial - 1 && events == changes);
         Bundle status = new Bundle();
         status.putString("stage", "bottom");
         sendStatus(1, status);
@@ -183,7 +186,7 @@ public final class LibraryScrollCheck extends Instrumentation {
         walk(false);
         ui.waitForIdle(500, 5000);
         Screen top = screen();
-        check(top.first == 1 && top.loaded == 1000 && !invalid);
+        check(top.first == 1 && top.loaded == 0 && !invalid);
     }
 
     @Override public void onStart() {
