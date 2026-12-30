@@ -300,6 +300,44 @@ loading a site. Leave the phone link alone.
 
 ## Virtual touchpad
 
+### Screen availability
+
+Use two fresh, isolated Android 17 AVDs in succession with the debug and test APKs.
+Keep the emulator headless with `-no-audio` and the virtual Wi-Fi link initially up.
+Both runs require an image with TalkBack installed and no accessibility service
+enabled. Each enables TalkBack inside the disposable emulator for this check only.
+The second run uses the virtual radio and restores the virtual Wi-Fi link on exit.
+
+```bash
+# First AVD
+LUMO_POINTER_SWITCH=1 node tools/smoke/bluetooth_screens.mjs
+# Second AVD with the virtual HCI peer
+LUMO_POINTER_SWITCH=1 LUMO_POINTER=1 LUMO_LIBRARY_BT=1 node tools/smoke/bluetooth_screens.mjs
+```
+
+Check HDMI → Hub → HDMI with a held button. Look for one discovery while closed,
+a stable disabled notice during the next unavailable poll, no periodic checks on Hub,
+and no further checks after closing. The fixture also refuses a heartbeat during a
+second drag. The next write must be a release before the status read. A late lift
+from the old visit must have no effect after Hub returns. The peer must count
+five button presses, three normal lifts, two cancelled drags and no timeout releases.
+
+The Android 17 simulation recorded one polite description change on each transport
+with TalkBack enabled, including the next poll. No speech was played or recorded.
+Times include checking the model and asking the peer for counters. The key measurement
+starts after selecting Hub. The release measurement starts after selecting HDMI.
+
+| Simulated connection | Unavailable poll | Key to ready | Return to HDMI and release | Longest held interval |
+| --- | ---: | ---: | ---: | ---: |
+| Wi-Fi | 2,005 ms | 70 ms | 95 ms | 352 ms |
+| Bluetooth | 3,040 ms | 250 ms | 401 ms | 371 ms |
+
+Both runs ended with zero duplicate, invalid, held or expired presses. The injected
+refusal leaves one visit without a final X in that visit. The peer checks the X in
+the new visit before allowing the recovery read.
+
+### Movement and release
+
 Use the same isolated emulator with virtual Wi-Fi restored. Start the simulated TV in scratch.
 
 ```bash

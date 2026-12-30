@@ -1,5 +1,5 @@
 /**
- * Measures touchpad movement or checks a handover from virtual Wi-Fi to LE on Android 17.
+ * Measures touchpad movement or checks availability changes and handover on Android 17.
  * Main owns real pad state. A test-only transport times paired writes on the pointer worker.
  * Only aggregate timings and counts leave the process. No saved data, physical radio or TV.
  */
@@ -32,7 +32,7 @@ class PointerCheck : Instrumentation() {
     override fun onStart() {
         val trial = runCatching {
             check(Build.VERSION.SDK_INT == 37 && Build.HARDWARE in setOf("ranchu", "goldfish"))
-            check(link == "wifi" || link == "bluetooth" || link == "handover")
+            check(link in setOf("wifi", "bluetooth", "handover", "switch"))
             check(targetContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
             val backend = RemoteBackend.get(targetContext)
             val tv = backend.device(checkNotNull(backend.roster().selected), "tv")
@@ -40,11 +40,13 @@ class PointerCheck : Instrumentation() {
             val launch = Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val activity = startActivitySync(launch) as MainActivity
             try {
-                if (link == "handover") {
-                    handover(activity, backend, tv, metrics) {
+                if (link == "handover" || link == "switch") {
+                    val progress: (String) -> Unit = {
                         stage = it
                         sendStatus(1, Bundle().apply { putString("stage", stage) })
                     }
+                    if (link == "switch") pointerSwitch(activity, tv, metrics, progress)
+                    else handover(activity, backend, tv, metrics, progress)
                     stage = "complete"
                 } else measure(activity, backend, tv)
             } finally {
@@ -55,7 +57,9 @@ class PointerCheck : Instrumentation() {
         metrics.putString("result", if (trial.isSuccess) "PASS" else "FAIL")
         trial.exceptionOrNull()?.let { error ->
             metrics.putString("failure", error.javaClass.simpleName)
-            val frame = error.stackTrace.firstOrNull { it.fileName == "Handover.kt" || it.className == javaClass.name }
+            val frame = error.stackTrace.firstOrNull {
+                it.fileName == "Handover.kt" || it.fileName == "PointerSwitch.kt" || it.className == javaClass.name
+            }
             metrics.putInt("line", frame?.lineNumber ?: 0)
         }
         finish(if (trial.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, metrics)
@@ -70,7 +74,7 @@ class PointerCheck : Instrumentation() {
         val deadline = SystemClock.elapsedRealtime() + 20_000L
         while (true) {
             var offered = false
-            runOnMainSync { offered = pad.available && !pad.open }
+            runOnMainSync { offered = pad.supported && !pad.open }
             if (offered && onLink()) break
             check(SystemClock.elapsedRealtime() < deadline)
             SystemClock.sleep(100)
@@ -86,6 +90,8 @@ class PointerCheck : Instrumentation() {
         val timed = DeviceTransport { peer, method, path, payload ->
             try {
                 check(peer == tv.peer && onLink())
+                if (method == "GET" && path == POINTER_PATH && payload == null)
+                    return@DeviceTransport DeviceReply(tv.get(path), checkNotNull(peer.pin))
                 check(method == "PUT" && path == POINTER_PATH && payload != null)
                 val events = payload.rows("EVENTS")
                 val start = SystemClock.elapsedRealtimeNanos()
@@ -106,22 +112,31 @@ class PointerCheck : Instrumentation() {
                 throw error
             }
         }
-        stage = "movement"
+        stage = "open pad"
         runOnMainSync {
             pad.offer(PointerTarget(Device(timed, tv.peer), backend.bluetooth))
             pad.toggle()
         }
+        val opened = SystemClock.elapsedRealtime() + 10_000
+        while (true) {
+            var ready = false
+            runOnMainSync { ready = pad.open && pad.available }
+            if (ready) break
+            check(!failed.get() && SystemClock.elapsedRealtime() < opened)
+            SystemClock.sleep(50)
+        }
+        stage = "movement"
         // Feed faster than a frame. The sender alone decides when a packet can leave.
         var sent = 0
         val until = SystemClock.elapsedRealtime() + 5_000L
         while (SystemClock.elapsedRealtime() < until && !failed.get()) {
-            runOnMainSync { pad.send(PointerEvent.Move(1, 0)) }
+            runOnMainSync { pad.input?.invoke(PointerEvent.Move(1, 0)) }
             sent++
             SystemClock.sleep(4)
         }
         check(!failed.get())
         stage = "stationary drag"
-        runOnMainSync { pad.send(PointerEvent.Down(1)) }
+        runOnMainSync { pad.input?.invoke(PointerEvent.Down(1)) }
         SystemClock.sleep(1450)
         stage = "background release"
         runOnMainSync { activity.moveTaskToBack(true) }

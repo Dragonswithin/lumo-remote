@@ -129,12 +129,14 @@ internal fun Instrumentation.handover(
     metrics.putInt("unsentCharacters", 2)
 
     stage("touchpad")
-    await { ui { pad.available && !pad.open && !pad.closing } }
+    await { ui { pad.supported && !pad.open && !pad.closing } }
+    ui { pad.toggle() }
+    await { ui { pad.open && pad.available } }
     interrupt("drag", {
         ui {
-            pad.toggle()
-            pad.send(PointerEvent.Down(1))
-            pad.send(PointerEvent.Move(5, 0))
+            val input = checkNotNull(pad.input)
+            input(PointerEvent.Down(1))
+            input(PointerEvent.Move(5, 0))
         }
     }) {
         drain(RemoteWorker.POINTER)

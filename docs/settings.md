@@ -80,8 +80,9 @@ used another remote.
   empty, each Backspace still deletes one character on the TV. New text waits for **Send**.
   Closing the field discards the remaining text.
 - **Touchpad** — If your paired TV offers pointer control, tap the touchpad icon beside **Keyboard**.
-  The direction pad becomes a touchpad. Slide one finger slowly for precise movement or swipe
-  quickly to cover more ground. Tap to click or hold for a right-click. To drag, tap once, then
+  The touchpad can stay open over HDMI. It waits for a screen that accepts it, such as Lumo Hub,
+  the input cards or the TV’s menus. Slide one finger slowly for precise movement or swipe
+  quickly to cover more ground. Tap to select or hold to go Back. To drag, tap once, then
   hold and move on the second tap. Lift to let go.
   Slide two fingers to scroll. **Back**, **Home**, **Exit** and **Keyboard** still work.
   Tap the icon again or use the phone’s Back gesture to return to the direction pad.

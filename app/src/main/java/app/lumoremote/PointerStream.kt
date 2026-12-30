@@ -55,15 +55,21 @@ internal class PointerBatch(val visit: Long, val sequence: Long, val events: Lis
     }
 }
 
-internal fun Device.offersPointer(): Boolean {
-    if (peer.pin.isNullOrBlank() || peer.auth.isNullOrBlank()) return false
+internal enum class PointerStatus { UNSUPPORTED, UNAVAILABLE, AVAILABLE }
+
+internal fun Device.pointerStatus(): PointerStatus {
+    if (peer.pin.isNullOrBlank() || peer.auth.isNullOrBlank()) return PointerStatus.UNSUPPORTED
     val item = try {
         get(POINTER_PATH).optJSONObject("ITEM")
     } catch (error: RemoteException) {
-        if (error.result == "URI_NOT_FOUND") return false
+        if (error.result == "URI_NOT_FOUND") return PointerStatus.UNSUPPORTED
         throw error
     }
-    return item?.opt("VERSION") == 1 && item.opt("AVAILABLE") == true
+    return when {
+        item?.opt("VERSION") != 1 -> PointerStatus.UNSUPPORTED
+        item.opt("AVAILABLE") == true -> PointerStatus.AVAILABLE
+        else -> PointerStatus.UNAVAILABLE
+    }
 }
 
 internal class PointerStream(private val random: () -> Int = { ThreadLocalRandom.current().nextInt() }) {
@@ -71,11 +77,13 @@ internal class PointerStream(private val random: () -> Int = { ThreadLocalRandom
     private var sequence = 0L
     private val waiting = ArrayDeque<PointerEvent>()
     private var held = 0
+    val holding get() = held != 0
     private var pending: PointerBatch? = null
     private var releaseFirst = false
     private var lastSent = 0L
     private var wheeling = false
-    private var closing = false
+    var closing = false
+        private set
     var finished = false
         private set
 

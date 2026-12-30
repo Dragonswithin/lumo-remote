@@ -156,7 +156,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val revision = ++pointerRevision
         run(RemoteWorker.READ, {
             val tv = device(id, "tv")
-            if (tv.offersPointer()) PointerTarget(tv, bluetooth) else null
+            if (tv.pointerStatus() == PointerStatus.UNSUPPORTED) null else PointerTarget(tv, bluetooth)
         }, failed = {
             // A transient failure can recover at the next power poll. Missing is definitive for this visit.
             if (revision == pointerRevision) pointerChecked = false
@@ -616,12 +616,14 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 diagnostics.failed(RemoteCheck.KEYS, it)
                 feedback?.invoke(false)
                 failed(it)
+                pointer.refresh()
             },
         ) {
             if (hold == null) diagnostics.record(RemoteCheck.KEYS)
             hold?.complete()
             it?.let(screenButton::update)
             feedback?.invoke(true)
+            pointer.refresh()
         }
     }
 
@@ -714,6 +716,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     }
 
     private fun showTv(state: TvState?, refreshSignal: Boolean = false, unavailable: Boolean = false) {
+        if (state != null && tv != null && state.selected?.id != tv?.selected?.id) pointer.refresh()
         updateTv(state, unavailable)
         val read = signal.observe(state?.selected, refreshSignal) ?: return
         val id = target
@@ -772,6 +775,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             },
             {
                 diagnostics.failed(RemoteCheck.INPUT, it)
+                pointer.refresh()
                 changingInput = false
                 inputResult = ""
                 message = display(it.userMessage())
@@ -779,6 +783,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             },
         ) {
             diagnostics.record(RemoteCheck.INPUT, it)
+            pointer.refresh()
             changingInput = false
             inputResult = ""
             if (!it) message = uiString(if (wallpaper) R.string.chromecast_unconfirmed else R.string.input_unconfirmed)
@@ -844,7 +849,10 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             val tvId = target
             val saved = isLumoAppId(pin.app)
             if (saved && pins.programProblem(pin.app) != null) return
-            launchApp(tvId, pin.app, pin.label, ::refresh, diagnostics, refused = {
+            launchApp(tvId, pin.app, pin.label, {
+                pointer.refresh()
+                refresh()
+            }, diagnostics, refused = {
                 val original = message
                 if (!tvControlsLocked && tvId == target) pins.launchRefused(pin.app) {
                     if (message == original && tvId == target) message = display(it)

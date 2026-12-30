@@ -76,7 +76,7 @@ internal fun TvRemoteControls(
     val state = model.tv.takeIf { answering }
     val keyboard = website?.display?.keyboard ?: model.keyboard
     val typing = !pins.editing && (website?.display?.ready ?: enabled)
-    val pointer = model.pointer.takeIf { it.available && enabled && website == null }
+    val pointer = model.pointer.takeIf { it.supported && enabled && website == null }
     val pad = pointer?.takeIf { it.open }
     if (pointer == null && model.pointer.open) SideEffect { model.pointer.close() }
     BackHandler(enabled = pad != null) { model.pointer.close() }

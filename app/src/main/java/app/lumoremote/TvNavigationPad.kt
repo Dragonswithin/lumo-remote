@@ -79,8 +79,20 @@ internal fun TvNavigationPad(
         val flipped = LocalControlsFlipped.current
         val press: (String) -> Unit = if (website != null) website::key else model::key
         val center = @Composable {
-            if (touchpad == null) DirectionDisc(pad.diameter, navigating, press)
-            else Touchpad(pad.diameter, touchpad)
+            val note = if (touchpad?.unavailable == true) stringResource(R.string.touchpad_unavailable) else ""
+            Box {
+                if (touchpad == null) DirectionDisc(pad.diameter, navigating, press)
+                else Touchpad(pad.diameter, touchpad, note)
+                // Keep a nonempty node across both modes. Changing its live region or
+                // enabled state along with the label can give TalkBack a second event.
+                Spacer(
+                    Modifier.size(if (note.isEmpty()) 1.dp else pad.diameter).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        disabled()
+                        if (note.isNotEmpty()) contentDescription = note
+                    }
+                )
+            }
         }
         // D-pad left and right must stay physical even under a right-to-left system locale.
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

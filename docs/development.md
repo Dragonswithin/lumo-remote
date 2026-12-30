@@ -176,9 +176,16 @@ reported the physical link gone about 4.03 seconds after each channel close.
 
 ### Touchpad for a paired TV
 
-The paired remote offers the touchpad only when `GET /lumo/pointer` returns an item with version 1
-and `AVAILABLE` set to true. The TV controls the pointer. The phone sends relative motion,
-wheel deltas in 120ths of a step, left and right button changes and a release-all event.
+The paired remote shows the touchpad button when `GET /lumo/pointer` reports version 1, even
+on HDMI. A missing path or another version hides it. After discovery the closed pad makes no
+requests. Opening it checks `AVAILABLE` for the current screen. An unavailable pad keeps its
+place with a single accessibility notice and checks again after two seconds on Wi-Fi or
+three on Bluetooth. A remote key or input change prompts an immediate check while open.
+A screen change during a drag ends the hold before reading. A refused write discards queued
+gestures, releases the pointer and checks once. The next usable screen starts a fresh visit.
+
+The TV controls the pointer. The phone sends relative motion, wheel deltas in 120ths of
+a step, button changes (Select and Back) and a release-all event.
 Text uses the existing typing queue. The app saves no touch history and asks for no new permission.
 
 [PointerStream](../app/src/main/java/app/lumoremote/PointerStream.kt) allows one outstanding PUT.

@@ -1,7 +1,8 @@
 <resources>
     <string name="touchpad">Touchpad</string>
     <string name="touchpad_area">Touchpad area</string>
-    <string name="touchpad_hint">Slide to move\nTap to click\nHold to right-click\nTap, then hold to drag\nTwo fingers to scroll</string>
-    <string name="touchpad_click">Click</string>
-    <string name="touchpad_right_click">Right-click</string>
+    <string name="touchpad_hint">Slide to move\nTap to select\nHold to go back\nTap, then hold to drag\nTwo fingers to scroll</string>
+    <string name="touchpad_unavailable">The touchpad works in Lumo Hub and the TV’s menus.</string>
+    <string name="touchpad_click">Select</string>
+    <string name="touchpad_right_click">Back</string>
 </resources>

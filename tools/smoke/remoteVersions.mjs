@@ -49,7 +49,9 @@ export async function checkVersion({api,shell,ui,until,pkg,scratch,back,pointer,
       assert(grant?.includes('granted=false') && !grant.includes('USER_SET'));
     }
     await remote();
+    const priorReads = pointer.gets;
     await tap('Touchpad');
+    await until('open touchpad read',() => pointer.gets > priorReads);
     await tap('Touchpad area');
     await until('click',() => pointer.U1 === 1);
     await tap('Touchpad');

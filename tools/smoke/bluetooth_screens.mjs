@@ -7,6 +7,8 @@
 // LUMO_BLUETOOTH_BAR=1 keeps the paired Wi-Fi soundbar as the saved volume route.
 // Set $TMPDIR/bluetooth-volume-target to TV, SOUNDBAR, UNREPORTED or NONE. Remove for missing.
 // LUMO_POINTER=1 enables the simulated touchpad. Use pointer-old to omit the endpoint.
+// LUMO_POINTER_SWITCH=1 runs the API 37 HDMI/Hub touchpad check over virtual Wi-Fi
+// with TalkBack, or over virtual Bluetooth when combined with LUMO_LIBRARY_BT=1.
 // LUMO_WEBSITE=1 seeds a TV page and a phone link. Create stock-software in scratch,
 // then reopen the remote to check original firmware with the same saved shortcuts.
 // LUMO_CATALOG=1 adds stock pins next to installed programs on a Wi-Fi-only pairing.
@@ -31,7 +33,8 @@ import {dismissFullScreenTip} from './resilience.mjs';
 const exec = promisify(execFile);
 const pkg = 'app.lumoremote';
 const pairedBar = process.env.LUMO_BLUETOOTH_BAR === '1';
-const pointer = process.env.LUMO_POINTER === '1' ? pointerFixture() : null;
+const pointerSwitch = process.env.LUMO_POINTER_SWITCH === '1';
+const pointer = pointerSwitch || process.env.LUMO_POINTER === '1' ? pointerFixture() : null;
 const websites = process.env.LUMO_WEBSITE === '1';
 const catalog = process.env.LUMO_CATALOG === '1';
 const libraryBluetooth = process.env.LUMO_LIBRARY_BT === '1';
@@ -121,10 +124,10 @@ function pointerFixture() {
     process.exitCode = 1;
     return {STATUS:{RESULT:'INVALID_PARAMETER'}};
   }
-  function request(method,body) {
+  function request(method,body,available) {
     if (method === 'GET') {
       counts.gets++;
-      return {ITEM:{VERSION:1,AVAILABLE:true}};
+      return {ITEM:{VERSION:1,AVAILABLE:available}};
     }
     if (method !== 'PUT' || !exact(body,'VERSION','VISIT','SEQ','EVENTS') || body.VERSION !== 1 ||
         !Number.isInteger(body.VISIT) || body.VISIT < 0 || body.VISIT > 0xffffffff ||
@@ -292,7 +295,7 @@ async function prepare(temp, devices, identity, volumeFile, hub, api, wifiOnly) 
     if (!bar && path === '/lumo/volume' && method === 'GET') return volumeReply(volumeFile);
     if (!bar && path === '/lumo/pointer') {
       if (!pointer || flag('pointer-old')) return {STATUS:{RESULT:'URI_NOT_FOUND'}};
-      return pointer.request(method,body);
+      return pointer.request(method,body,!pointerSwitch || devices.panel().source === 'Lumo Hub');
     }
     return request.call(this,bar,path,method,body);
   };
@@ -367,7 +370,7 @@ async function prepare(temp, devices, identity, volumeFile, hub, api, wifiOnly) 
       const nodes = await ui();
       return nodes.some(node => labelMatches(node,'HDMI-1')) && nodes.some(node => node.text?.startsWith('1080p'));
     });
-    if (libraryBluetooth && !permissionTest) hub.sync();
+    if (libraryBluetooth && !permissionTest && !pointerSwitch) hub.sync();
     assert(devices.panel().paired);
     report();
   } finally {
@@ -385,7 +388,8 @@ async function main() {
   const api = Number(await shell('getprop','ro.build.version.sdk'));
   assert([29,33,34,36,37].includes(api));
   const wifiOnly = api < 34 || process.env.LUMO_WIFI_ONLY === '1' || websites || catalog ||
-    (!libraryBluetooth && (api !== 37 || library || permissionTest));
+    (!libraryBluetooth && (api !== 37 || library || permissionTest || pointerSwitch));
+  if (pointerSwitch) assert(api === 37 && !permissionTest && !pairedBar && wifiOnly !== libraryBluetooth);
   assert.match(await shell('pm','path',pkg+'.test'),/^package:/);
   const identity = await shell('run-as',pkg,'id','-u');
   assert.match(identity,/^[1-9]\d{4,}$/);
@@ -419,6 +423,12 @@ async function main() {
     await writeFile(ready,'ready\n',{flag:'wx'});
     published = true;
     console.log('Ready for virtual remote screenshots.');
+    if (pointerSwitch) {
+      const {checkPointerSwitch} = await import('./pointerSwitch.mjs');
+      await checkPointerSwitch({devices,pointer,shell,pkg,until,back:hub.back,radio:!wifiOnly},() =>
+        runAdb(90000,'shell','am','instrument','-w','-r','-e','link','switch',pkg+'.test/'+pkg+'.testing.PointerCheck'));
+      return;
+    }
     if (process.env.LUMO_HANDOVER === '1') {
       assert(api === 37 && pointer && !wifiOnly && !permissionTest && libraryBluetooth);
       const {handover} = await import('./handover.mjs');

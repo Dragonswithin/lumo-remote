@@ -21,18 +21,22 @@ class PointerStreamTest {
             assertNull(body)
             DeviceReply(json("ITEM" to item), "pin")
         }
-        assertFalse(Device(network, peer.copy(auth = null)).offersPointer())
-        assertFalse(Device(network, peer.copy(pin = null)).offersPointer())
+        assertEquals(PointerStatus.UNSUPPORTED, Device(network, peer.copy(auth = null)).pointerStatus())
+        assertEquals(PointerStatus.UNSUPPORTED, Device(network, peer.copy(pin = null)).pointerStatus())
         assertEquals(0, calls)
         val device = Device(network, peer)
-        assertTrue(device.offersPointer())
-        for (invalid in listOf(json(), json("AVAILABLE" to true), json("VERSION" to 1, "AVAILABLE" to false),
-            json("VERSION" to 2, "AVAILABLE" to true), json("VERSION" to 1, "AVAILABLE" to "true"))) {
+        assertEquals(PointerStatus.AVAILABLE, device.pointerStatus())
+        for (screen in listOf(json("VERSION" to 1), json("VERSION" to 1, "AVAILABLE" to false),
+            json("VERSION" to 1, "AVAILABLE" to "true"))) {
+            item = screen
+            assertEquals(PointerStatus.UNAVAILABLE, device.pointerStatus())
+        }
+        for (invalid in listOf(json(), json("AVAILABLE" to true), json("VERSION" to 2, "AVAILABLE" to true))) {
             item = invalid
-            assertFalse(device.offersPointer())
+            assertEquals(PointerStatus.UNSUPPORTED, device.pointerStatus())
         }
         val old = Device(DeviceTransport { _, _, _, _ -> throw RemoteException("", "URI_NOT_FOUND") }, peer)
-        assertFalse(old.offersPointer())
+        assertEquals(PointerStatus.UNSUPPORTED, old.pointerStatus())
     }
 
     @Test
@@ -92,6 +96,26 @@ class PointerStreamTest {
         queue.answered(true)
         assertTrue(queue.finished)
         assertNull(queue.wakeAt())
+    }
+
+    @Test
+    fun refusedDragReleasesBeforeAReadAndCannotBringQueuedInputIntoAnotherScreen() {
+        val stream = PointerStream { 1 }
+        stream.add(PointerEvent.Down(1))
+        val held = stream.next(0)!!
+        assertTrue(stream.holding)
+        stream.add(PointerEvent.Move(5, 0))
+        stream.add(PointerEvent.Up(1))
+        stream.add(PointerEvent.Down(2))
+        stream.answered(false)
+        stream.close()
+        val release = stream.next(10)!!
+        assertTrue(release.body().isPointerRelease())
+        assertNotEquals(held.visit, release.visit)
+        assertFalse(stream.holding)
+        stream.answered(false)
+        assertTrue(stream.finished)
+        assertNull(stream.next(500))
     }
 
     @Test

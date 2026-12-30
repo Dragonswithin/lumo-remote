@@ -47,15 +47,36 @@ internal fun TouchpadToggle(open: Boolean, enabled: Boolean, toggle: () -> Unit)
 }
 
 @Composable
-internal fun Touchpad(diameter: Dp, model: PointerModel) {
+internal fun Touchpad(diameter: Dp, model: PointerModel, note: String) {
+    val input = model.input
+    if (input == null) {
+        Box(
+            Modifier.size(diameter)
+                .keyFace(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(28.dp))
+                .clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) {
+            if (note.isEmpty()) RemoteIcon(R.drawable.remote_touchpad, keyInk, 24.dp)
+            else Text(
+                note,
+                modifier = Modifier.padding(10.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                autoSize = TextAutoSize.StepBased(5.sp, 14.sp, .5.sp),
+                maxLines = 6,
+                lineHeight = 1.35.em,
+            )
+        }
+        return
+    }
     val config = LocalViewConfiguration.current
     val density = LocalDensity.current.density
-    val gestures = remember(model, config, density) {
+    val gestures = remember(input, config, density) {
         TouchpadGestures(
             config.touchSlop / density,
             config.longPressTimeoutMillis,
             config.doubleTapTimeoutMillis,
-            model::send,
+            input,
         )
     }
     val contact = remember(gestures) { mutableStateOf<Offset?>(null) }
