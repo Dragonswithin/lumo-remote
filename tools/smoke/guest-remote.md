@@ -181,6 +181,14 @@ making another announcement.
 | `library-cut-list`, `library-cut-play` | On Wi-Fi set one marker before the request. Wait for offline and a drop. Remove it within 30 s. Check page or play recovery, playPuts and actualStarts. |
 | `library-revoke` | Access goes off and any held page is cancelled. Removal permits another question. |
 | `library-eight` | Cap responses at eight without changing the phone’s requested limit on Wi-Fi. |
+| `library-play-busy` | Final BUSY. Keep the title open, show the busy message immediately and make no play poll. |
+| `library-play-rejected` | BUSY error. Read the same sequence once. STALE confirms refusal and the title stays open. |
+| `library-play-legacy` | BUSY error after reservation. PENDING leads to STARTED with no busy message. |
+| `library-play-pending` | The TV finishes in two seconds even if the phone never polls. |
+| `library-play-unavailable` | Show “Playback didn't start” on the title. |
+
+Set one play marker per tap. Check that `playPuts` rises by one, `playPolls` counts only result
+reads, and `actualStarts` rises by one only for legacy and pending. Clear each marker before the next tap.
 
 For the separate virtual radio check add `LUMO_LIBRARY_BT=1` with the existing
 isolated LE simulator and disable virtual Wi-Fi after setup. Require
@@ -208,3 +216,9 @@ and one new start. Resume returned to 12,574 ms and Next advanced the queue
 from index 0 to 1 of three. The 1,000-artist walk took 163 scrolls, recovered
 one lost page at offset 500, reached the end and returned to the first row.
 TalkBack observed 49 changes for the 49 additional pages and none on return.
+
+In the Android 17 follow-up for PLAY, final BUSY and UNAVAILABLE took zero result
+polls. A BUSY error followed by STALE took one. All three kept the same title
+and list, with no extra title or page reads. The legacy BUSY error followed by
+PENDING and STARTED produced one PLAY, one start and no busy message. The peer
+received the four polls 269, 525, 1,534 and 2,544 ms after receiving PLAY.

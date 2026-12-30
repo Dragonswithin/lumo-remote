@@ -45,6 +45,8 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
         private set
     var detail by mutableStateOf<LibraryTitle?>(null)
         private set
+    var playProblem by mutableStateOf("")
+        private set
     var query by mutableStateOf("")
         private set
     var started by mutableStateOf(false)
@@ -87,6 +89,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
 
     private fun clearTitles() {
         replacement.cancel()
+        playProblem = ""
         window = null
         viewport = LibraryViewport()
         loaded = 0
@@ -199,6 +202,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
     fun play(resume: Boolean) {
         if (!opened || playing) return
         val tap = replacement.begin(detail?.row ?: return, resume) ?: return
+        playProblem = ""
         val id = target
         val active = operationActive()
         run(
@@ -214,6 +218,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             playing -> close()
             detail != null -> {
                 replacement.cancel()
+                playProblem = ""
                 detail = null
                 dismiss()
             }
@@ -269,7 +274,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             RemoteWorker.LIBRARY,
             {
                 val tv = libraryDevice(id, job.art, active, job.wide)
-                val reply = tv.libraryExchange(job.request, job.poll)
+                val reply = job.outcome(tv.libraryExchange(job.request, job.poll))
                 reply to (reply as? LibraryArt)?.decode()
             },
             { failed(job, it) },
@@ -281,7 +286,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             }
             visit.finish()
             working = null
-            if (job.lost && answer !is LibraryStarted && !(answer is LibraryPage && job.destination.isNotEmpty())) {
+            if (job.unresolvedAfterLoss(answer)) {
                 if (job.op == LibraryOp.PLAY) uncertainPlay() else checkAccess()
                 return@run
             }
@@ -295,6 +300,17 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
                 is LibraryArt -> if (bitmap != null && !radio) covers[job.request.ref] = bitmap
                 is LibraryStarted -> {
                     started = true
+                    return@run
+                }
+                is LibraryPlayFailure -> {
+                    queued = null
+                    val reason = when (answer) {
+                        LibraryPlayFailure.BUSY -> R.string.library_play_busy
+                        LibraryPlayFailure.UNAVAILABLE -> R.string.library_play_unavailable
+                    }
+                    // A refused submission may not have consumed SEQ. Refresh NEXT, never resubmit PLAY.
+                    if (detail == null) message = uiString(reason) else playProblem = uiString(reason)
+                    checkAccess()
                     return@run
                 }
                 LibraryState.CLOSED, LibraryState.ALLOW_ON_TV, LibraryState.READY -> {
@@ -395,6 +411,17 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
 
     private fun failed(job: LibraryJob, error: Throwable) {
         sending = false
+        if (job.op == LibraryOp.PLAY && error is RemoteException && error.result == "BUSY") {
+            if (!job.poll) {
+                waitFor(visit.checkBusy(job))
+            } else {
+                // A second status error is not proof either way. Do not loop or repeat PLAY.
+                visit.finish()
+                working = null
+                uncertainPlay()
+            }
+            return
+        }
         if (error is LibraryHandover && job.wide) {
             visit.finish()
             working = null

@@ -230,6 +230,7 @@ private fun LibraryDetail(model: LibraryModel, detail: LibraryTitle, tv: String)
         row.durationMs?.let { SettingsNote(playbackTime(it / 1000.0)) }
         if (detail.about.isNotBlank()) Text(detail.about)
         if ("PLAY" in row.flags) {
+            if (model.playProblem.isNotEmpty()) StatusMessage(model.playProblem)
             val resume = "RESUME" in row.flags
             if (resume) {
                 val label = row.resumeMs?.let { stringResource(R.string.library_from, playbackTime(it / 1000.0), tv) }

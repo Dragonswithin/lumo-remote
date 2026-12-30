@@ -152,21 +152,52 @@ class LibraryVisitTest {
     }
 
     @Test
-    fun pollingKeepsTheOriginalClockAndRequestWithoutSpendingAnotherSequence() {
+    fun playPollsTwiceAt250msThenEverySecondWithoutSpendingAnotherSequence() {
         visit.reset(ready)
         val sent = checkNotNull(begin(LibraryOp.PLAY))
         val start = sent.started
-        assertEquals(500L, sent.waitMs(start))
-        assertEquals(500L, sent.waitMs(start + 29_500))
-        assertNull(sent.waitMs(start + 29_501))
+        assertEquals(250L, sent.waitMs(start))
+        assertEquals(250L, sent.waitMs(start + 29_750))
+        assertNull(sent.waitMs(start + 29_751))
         val poll = visit.poll(sent)
-        assertEquals(sent.copy(poll = true), poll)
-        assertEquals(1_000L, poll.waitMs(start + 500))
+        assertEquals(sent.copy(polls = 1), poll)
+        assertEquals(250L, poll.waitMs(start + 250))
         val next = visit.poll(poll)
-        assertEquals(poll, next)
+        assertEquals(sent.copy(polls = 2), next)
+        assertEquals(1_000L, next.waitMs(start + 500))
         assertEquals(1_000L, next.waitMs(start + 29_000))
         assertNull(next.waitMs(start + 29_001))
         assertNull(next.waitMs(start + 30_000))
+        assertEquals(42L, visit.access?.next)
+    }
+
+    @Test
+    fun onlyPlayGetsAcceleratedPolls() {
+        for (op in LibraryOp.entries - LibraryOp.PLAY) {
+            visit.reset(if (op == LibraryOp.ASK) ready.copy(state = LibraryState.ALLOW_ON_TV) else ready)
+            val sent = checkNotNull(begin(op))
+            assertEquals(500L, sent.waitMs(sent.started))
+            assertEquals(500L, sent.waitMs(sent.started + 29_500))
+            assertNull(sent.waitMs(sent.started + 29_501))
+            val poll = visit.poll(sent)
+            assertEquals(1_000L, poll.waitMs(sent.started + 500))
+            assertEquals(1_000L, visit.poll(poll).waitMs(sent.started + 1500))
+        }
+    }
+
+    @Test
+    fun aFinalPlayRefusalOnAPollAfterLossIsNeverUncertain() {
+        visit.reset(ready)
+        val first = checkNotNull(begin(LibraryOp.PLAY))
+        val lost = visit.disconnect(first)
+        assertEquals(250L, lost.waitMs(first.started))
+        val poll = visit.poll(lost)
+        assertEquals(250L, poll.waitMs(first.started + 250))
+        assertFalse(poll.unresolvedAfterLoss(LibraryPlayFailure.BUSY))
+        assertFalse(poll.unresolvedAfterLoss(LibraryPlayFailure.UNAVAILABLE))
+        assertFalse(poll.unresolvedAfterLoss(LibraryStarted("1.2.3")))
+        assertTrue(poll.unresolvedAfterLoss(LibraryState.STALE))
+        assertEquals(first.request.seq, poll.request.seq)
         assertEquals(42L, visit.access?.next)
     }
 

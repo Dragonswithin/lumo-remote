@@ -25,14 +25,28 @@ internal data class LibraryJob(
     val destination: List<LibraryLocation>,
     val refreshed: Boolean,
     val continuation: LibraryCursor? = null,
-    val poll: Boolean = false,
+    val polls: Int = 0,
     val lost: Boolean = false,
+    val busyAtSubmit: Boolean = false,
 ) {
     val op get() = request.op
+    val poll get() = polls > 0
     val art get() = op == LibraryOp.ART
     val listing get() = op == LibraryOp.LIST || op == LibraryOp.SEARCH
     val wide get() = listing && request.limit == 20
     val replaceable get() = op != LibraryOp.PLAY && op != LibraryOp.ASK
+
+    /** Only the first read after a BUSY error can prove that PLAY never got a slot.
+     * Once the TV has said PENDING, a later STALE is an ordinary expired result. */
+    fun outcome(reply: LibraryReply): LibraryReply =
+        if (busyAtSubmit && polls == 1 && reply == LibraryState.STALE) LibraryPlayFailure.BUSY else reply
+
+    /** A definitive result of a lost PLAY is as good as the original reply. */
+    fun unresolvedAfterLoss(reply: LibraryReply) = lost && when (reply) {
+        is LibraryStarted, is LibraryPlayFailure -> false
+        is LibraryPage -> destination.isEmpty()
+        else -> true
+    }
 
     /** A row belongs to the current list. A folder reference came from its parent. Search
      * and the source it searches use the same reference. Try only one ancestor, never PLAY. */
@@ -43,7 +57,12 @@ internal data class LibraryJob(
     }
 
     fun waitMs(now: Long): Long? {
-        val delay = if (poll) 1_000L else 500L
+        // Player starts independently. Read a quick result without speeding up slow operations.
+        val delay = when {
+            op == LibraryOp.PLAY && polls < 2 -> 250L
+            !poll -> 500L
+            else -> 1_000L
+        }
         return delay.takeIf { now - started + delay <= 30_000L }
     }
 }
@@ -96,7 +115,13 @@ internal class LibraryVisit {
 
     fun poll(current: LibraryJob): LibraryJob {
         check(job === current)
-        return current.copy(poll = true).also { job = it }
+        return current.copy(polls = current.polls + 1).also { job = it }
+    }
+
+    /** An older TV could accept PLAY even when its status said BUSY. Keep the title while checking. */
+    fun checkBusy(current: LibraryJob): LibraryJob {
+        check(job === current && current.op == LibraryOp.PLAY && !current.poll)
+        return current.copy(busyAtSubmit = true).also { job = it }
     }
 
     fun disconnect(current: LibraryJob): LibraryJob {

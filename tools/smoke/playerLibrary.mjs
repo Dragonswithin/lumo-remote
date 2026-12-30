@@ -10,6 +10,9 @@
 // With LUMO_LIBRARY_JOINT=1, use real remote keys for the simulated TV question.
 // library-revoke removes the grant, library-eight caps returned pages at eight rows
 // and library-hold-list keeps a page at offset >=500 pending until removed.
+// Use one library-play-* marker at a time. busy and unavailable are final ITEM states.
+// pending accepts the request and finishes it after 2 s. rejected returns a BUSY error
+// without accepting. legacy also returns that error but runs the same delayed PLAY.
 // Only fixed operation names and counters go to stdout.
 import {isDeepStrictEqual} from 'node:util';
 import {playerQuestion} from './playerQuestion.mjs';
@@ -81,15 +84,16 @@ function row(key,REF,saved) {
   return {REF,KIND,NAME,SUBTITLE:sources[key] ? '' : detail,DURATION_MS:duration ?? null,RESUME_MS:resume ?? null,FLAGS};
 }
 
-export function playerLibrary(flag,opened,now = () => performance.now(),log = console.log) {
+export function playerLibrary(flag,opened,now = () => performance.now(),log = console.log,schedule = setTimeout) {
   const question = flag('joint') ? playerQuestion(now) : null;
   const counts = {gets:0,asks:0,polls:0,pending:0,cancelled:0,stale:0,unavailable:0,art:0,playPuts:0,
     starts:0,resumes:0,drops:0,duplicates:0,invalid:0,pages:0,rows:0,maxOffset:0,peakLists:0,peakRefs:0,
     evictedLists:0,evictedRefs:0,pageDrops:0,recoveredPages:0,playDrops:0,recoveredPlays:0,
+    playPolls:0,playBusy:0,playUnavailable:0,playRejected:0,playLegacy:0,playPending:0,
     actualStarts:0,replacements:0,savedPositions:0,lastSavedMs:null,nexts:0,titles:0,searches:0,
     heldPages:0,releasedPages:0,lastOffset:0,lastLimit:0,lastRows:0};
   const report = (...op) => log('Library',...op,Object.entries(counts).map(([k,v]) => k+'='+v).join(' '));
-  let serial = 0, visit, next, last, allowed, locked, many, stale = false, lostList = false;
+  let serial = 0, visit, next, last, rejectedPlay, allowed, locked, many, stale = false, lostList = false;
   const token = () => (++serial).toString(16).padStart(32,'0');
   const lists = new Map();
   const saved = new Map();
@@ -104,6 +108,7 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
       if (last && !last.reply) counts.cancelled++;
       lists.clear();
       last = undefined;
+      rejectedPlay = undefined;
       visit = open ? token() : undefined;
       next = 1;
     }
@@ -222,7 +227,7 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     return result(seq,'PAGE',{LIST:list.id,ROWS:rows,NEXT_OFFSET:end < visible.length ? end : null});
   }
 
-  function execute({OP,SEQ,REF,OFFSET,LIMIT,QUERY,LIST,MODE}) {
+  function execute({OP,SEQ,REF,OFFSET,LIMIT,QUERY,LIST,MODE},refusal) {
     if (!allowed || OP === 'ASK') return result(SEQ,allowed ? 'READY' : 'ALLOW_ON_TV');
     if (OP !== 'ART' && OP !== 'PLAY' && !stale && flag('stale')) {
       stale = true;
@@ -248,6 +253,7 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     const queue = items(owner.parent,owner.query)?.filter(id => titles[id] && !hidden(id));
     const index = queue?.indexOf(key) ?? -1;
     if (index < 0) return result(SEQ,'UNAVAILABLE');
+    if (refusal) return result(SEQ,refusal);
     // All membership, lock and resume checks precede any change to the current item.
     if (playing) {
       counts.replacements++;
@@ -264,12 +270,12 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
 
   function answer() {
     if (last.reply) return last.reply;
-    if (now() < last.due || (last.held && flag('hold-list'))) {
+    if (last.delayedPlay || now() < last.due || (last.held && flag('hold-list'))) {
       counts.pending++;
       return result(last.body.SEQ,'PENDING');
     }
     if (last.held) counts.releasedPages++;
-    return last.reply = execute(last.body);
+    return last.reply = execute(last.body,last.refusal);
   }
   function request(body,poll) {
     const {SEQ,OP} = body;
@@ -277,6 +283,7 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     if (!allowed && (body.VISIT !== visit || poll)) return result(SEQ,'ALLOW_ON_TV');
     if (body.VISIT !== visit) return result(SEQ,'STALE');
     if (poll) {
+      if (rejectedPlay === SEQ || (last?.body.SEQ === SEQ && last.body.OP === 'PLAY')) counts.playPolls++;
       if (last?.body.SEQ !== SEQ) return result(SEQ,'STALE');
       const reply = answer();
       if (last.droppedPage && reply.ITEM.STATE === 'PAGE') {
@@ -296,10 +303,17 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
       return answer();
     }
     if (SEQ !== next) return error('INVALID_PARAMETER');
+    const play = allowed && OP === 'PLAY';
+    if (play && flag('play-rejected')) {
+      rejectedPlay = SEQ;
+      counts.playRejected++;
+      return error('BUSY');
+    }
     if (last && !last.reply) {
-      if (!['LIST','SEARCH','TITLE','PLAY'].includes(OP)) return error('BUSY');
+      if (last.body.OP === 'PLAY' || !['LIST','SEARCH','TITLE','PLAY'].includes(OP)) return error('BUSY');
       counts.cancelled++;
     }
+    rejectedPlay = undefined;
     next++;
     if (OP === 'ASK') {
       counts.asks++;
@@ -308,6 +322,29 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     if (OP === 'SEARCH') counts.searches++;
     const wait = OP === 'SEARCH' && flag('slow-search') ? 2000 : OP === 'ART' && flag('slow-art') ? 12000 : 0;
     last = {body,at:now(),due:now()+(allowed ? wait : 0)};
+    if (play) {
+      const legacy = flag('play-legacy');
+      if (legacy || flag('play-pending')) {
+        counts.playPending++;
+        const job = last;
+        job.delayedPlay = true;
+        // This is TV work. Polling only observes it, and a revoked visit cannot finish it.
+        schedule(() => {
+          sync();
+          if (last === job) job.reply = execute(body);
+        },2000);
+        if (legacy) {
+          counts.playLegacy++;
+          return error('BUSY');
+        }
+      } else if (flag('play-busy')) {
+        counts.playBusy++;
+        last.refusal = 'BUSY';
+      } else if (flag('play-unavailable')) {
+        counts.playUnavailable++;
+        last.refusal = 'UNAVAILABLE';
+      }
+    }
     if (question && allowed && body.OFFSET >= 500 && flag('hold-list')) {
       last.held = true;
       counts.heldPages++;

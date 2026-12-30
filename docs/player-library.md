@@ -76,9 +76,27 @@ wrap. Keep one operation and its result for 30 s or until replaced. Exact duplic
 without execution. Conflicting reuse gives INVALID_PARAMETER.
 
 A new LIST, SEARCH, TITLE or PLAY cancels a running LIST, SEARCH, TITLE or ART. A running PLAY cannot be
-replaced and gives BUSY. Slow work returns STATE=PENDING within 250 ms. Poll GET
-/lumo/player/library?VISIT=v&SEQ=n after 500 ms, then every second for up to 30 s. Free the link between
-polls. After a lost PUT poll only. Never retry PLAY. Check playback if uncertain.
+replaced. Slow work returns STATE=PENDING within 250 ms. If the TV reserves a PLAY sequence but its
+programs lose contact, return STATE=PENDING. An accepted PLAY finishes on the TV within 10 seconds
+even if the phone disconnects. Polls only read the result.
+
+Poll GET /lumo/player/library?VISIT=v&SEQ=n for up to 30 s. For PLAY wait 250 ms before each of the first
+two polls. For other operations wait 500 ms before the first poll. After that poll every second.
+Free the link between polls. After a lost PUT poll only. Never retry PLAY. Check playback if uncertain.
+
+For PLAY, STATUS.RESULT=SUCCESS with ITEM.STATE=BUSY is final for that SEQ. Loading, seeking or
+changing tracks prevented the switch. Nothing changed. Keep the title and list and show
+“The TV is busy. Try again in a moment.”
+
+STATUS.RESULT=BUSY means the request was not accepted. Earlier TVs could also return this error
+after accepting PLAY. Keep the title open and poll the same VISIT and SEQ once. A matching STALE
+on that first read confirms nothing started. Show the same busy message. PENDING resumes normal
+polling. Handle STARTED or any other final state as usual. A second BUSY error leaves the outcome
+uncertain. Never repeat PLAY. For other operations keep the usual error handling.
+
+For PLAY, UNAVAILABLE can also mean a TV key interrupted the switch or opening failed after the
+previous item stopped. Show “Playback didn't start. Try again or refresh the library.” Only another
+tap may start a new PLAY. Other operations retain their existing unavailable message.
 
 Recheck GET every 5 s while visible, except while polling an operation. Replies also report CLOSED or
 ALLOW_ON_TV without data on close or revocation. Either event, sign-out, lock changes or source removal

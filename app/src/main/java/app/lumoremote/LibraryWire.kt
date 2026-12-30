@@ -37,6 +37,7 @@ internal data class LibraryRow(
 )
 
 internal sealed interface LibraryReply
+internal enum class LibraryPlayFailure : LibraryReply { BUSY, UNAVAILABLE }
 internal enum class LibraryState : LibraryReply { CLOSED, ALLOW_ON_TV, READY, PENDING, UNAVAILABLE, STALE }
 internal data class LibraryPage(val list: String, val rows: List<LibraryRow>, val nextOffset: Int?) : LibraryReply
 internal data class LibraryTitle(val row: LibraryRow, val about: String) : LibraryReply
@@ -158,9 +159,14 @@ private fun JSONObject.art(): LibraryArt {
 
 internal fun Device.libraryExchange(request: LibraryRequest, poll: Boolean): LibraryReply {
     request.validate(poll)
-    val reply =
+    val reply = try {
         if (poll) get("$LIBRARY_PATH?VISIT=${request.visit}&SEQ=${request.seq}")
         else put(LIBRARY_PATH, request.body())
+    } catch (error: RemoteException) {
+        // A BUSY error carries no sequence. Only a matching ITEM can confirm a busy refusal.
+        if (request.op == LibraryOp.PLAY && error.result == "UNAVAILABLE") return LibraryPlayFailure.UNAVAILABLE
+        throw error
+    }
     val item = reply.libraryItem()
     require(item.unsigned("SEQ") == request.seq)
     return when (val state = item.text("STATE")) {
@@ -183,6 +189,9 @@ internal fun Device.libraryExchange(request: LibraryRequest, poll: Boolean): Lib
         }
         else -> {
             require(item.length() == 3)
+            if (request.op == LibraryOp.PLAY) {
+                LibraryPlayFailure.entries.find { it.name == state }?.let { return it }
+            }
             val answer = requireNotNull(LibraryState.entries.find { it.name == state })
             require(answer != LibraryState.READY || request.op == LibraryOp.ASK)
             answer

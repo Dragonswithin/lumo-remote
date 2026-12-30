@@ -5,9 +5,19 @@ import {playerLibrary} from './playerLibrary.mjs';
 
 function fixture(...initial) {
   let clock = 0;
-  const flags = new Set(initial), logs = [];
+  const flags = new Set(initial), logs = [], timers = [];
+  const schedule = (run,ms) => timers.push({run,at:clock+ms});
+  function advance(ms) {
+    const end = clock+ms;
+    while (timers[0]?.at <= end) {
+      const {run,at} = timers.shift();
+      clock = at;
+      run();
+    }
+    clock = end;
+  }
   const {library,player,keypress,observe} = playerLibrary(key => flags.has(key),() => flags.has('open'),() => clock,
-    (...parts) => logs.push(parts.join(' ')));
+    (...parts) => logs.push(parts.join(' ')),schedule);
   const path = '/lumo/player/library';
   const get = () => library(path,'GET');
   const put = body => library(path,'PUT',body);
@@ -21,7 +31,7 @@ function fixture(...initial) {
     return {request,send,list};
   };
   const press = (CODESET,CODE,bluetooth = false) => keypress([{ACTION:'KEYPRESS',CODESET,CODE}],bluetooth);
-  return {flags,logs,get,put,poll,session,player,press,keypress,observe,advance:ms => clock += ms};
+  return {flags,logs,get,put,poll,session,player,press,keypress,observe,advance};
 }
 
 function joint(...flags) {
@@ -140,6 +150,75 @@ test('release and revoke held pages independently of the radio limit and discard
     assert.equal(get().ITEM.STATE,'ALLOW_ON_TV');
     assert.notEqual(get().ITEM.VISIT,next.VISIT);
   }
+});
+
+function filmPlay(tv) {
+  const server = tv.list().ROWS[0];
+  const {LIST,ROWS} = tv.list(tv.list(server.REF).ROWS[0].REF);
+  return index => tv.request('PLAY',{LIST,REF:ROWS[index].REF,MODE:'START'});
+}
+
+test('final PLAY refusal consumes SEQ and preserves the current film and its queue', () => {
+  const tv = joint(), play = filmPlay(tv);
+  tv.put(play(0));
+  tv.advance(3000);
+  const before = tv.player('GET');
+  for (const state of ['BUSY','UNAVAILABLE']) {
+    const flag = 'play-'+state.toLowerCase();
+    tv.flags.add(flag);
+    const request = play(1);
+    const ITEM = {VERSION:1,SEQ:request.SEQ,STATE:state};
+    assert.deepEqual(tv.put(request),{ITEM}); // devices.mjs supplies STATUS.SUCCESS.
+    tv.flags.delete(flag);
+    assert.deepEqual(tv.poll(request),ITEM);
+    assert.equal(tv.get().ITEM.NEXT,request.SEQ+1);
+    assert.deepEqual(tv.player('GET'),before);
+  }
+  assert.equal(tv.observe().playBusy,1);
+  assert.equal(tv.observe().playUnavailable,1);
+  assert.equal(tv.observe().actualStarts,1);
+  assert.equal(tv.observe().savedPositions,0);
+});
+
+test('PLAY rejected before reservation leaves NEXT alone and one poll returns STALE', () => {
+  const tv = joint('play-rejected'), request = filmPlay(tv)(0);
+  assert.deepEqual(tv.put(request),{STATUS:{RESULT:'BUSY'}});
+  assert.deepEqual(tv.poll(request),{VERSION:1,SEQ:request.SEQ,STATE:'STALE'});
+  assert.equal(tv.get().ITEM.NEXT,request.SEQ);
+  assert.equal(tv.observe().playPuts,1);
+  assert.equal(tv.observe().playPolls,1);
+  assert.equal(tv.observe().actualStarts,0);
+});
+
+for (const mode of ['pending','legacy']) test('delayed PLAY starts once without polling to finish it, '+mode, () => {
+  const tv = joint('play-'+mode), request = filmPlay(tv)(0);
+  const pending = {VERSION:1,SEQ:request.SEQ,STATE:'PENDING'};
+  assert.deepEqual(tv.put(request),mode === 'legacy' ? {STATUS:{RESULT:'BUSY'}} : {ITEM:pending});
+  tv.flags.delete('play-'+mode);
+  tv.advance(250);
+  if (mode === 'legacy') assert.deepEqual(tv.poll(request),pending);
+  const list = tv.request('LIST',{REF:'ROOT',OFFSET:0,LIMIT:20});
+  assert.equal(tv.put(list).STATUS.RESULT,'BUSY');
+  assert.equal(tv.get().ITEM.NEXT,request.SEQ+1);
+  tv.advance(1749);
+  assert.equal(tv.observe().actualStarts,0);
+  tv.advance(501);
+  const {id,position_ms} = tv.player('GET').ITEM;
+  assert.equal(position_ms,500);
+  assert.deepEqual(tv.poll(request),{VERSION:1,SEQ:request.SEQ,STATE:'STARTED',ID:id});
+  assert.equal(tv.observe().actualStarts,1);
+  assert.equal(tv.observe().playPuts,1);
+  assert.equal(tv.observe().duplicates,0);
+  assert.equal(tv.put(list).ITEM.STATE,'PAGE');
+});
+
+test('a revoked visit cannot finish a reserved PLAY', () => {
+  const tv = joint('play-pending'), request = filmPlay(tv)(0);
+  assert.equal(tv.put(request).ITEM.STATE,'PENDING');
+  tv.flags.add('revoke');
+  tv.advance(2000);
+  assert.equal(tv.poll(request).STATE,'ALLOW_ON_TV');
+  assert.equal(tv.observe().actualStarts,0);
 });
 
 test('one lost PLAY starts once. Browsing and invalid replacements leave the old film running', () => {

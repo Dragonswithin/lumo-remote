@@ -194,12 +194,76 @@ class LibraryWireTest {
 
     @Test
     fun liveItemChecksCanRefuseAnEarlierRowWithoutReturningAnyData() {
-        for (request in listOf(title, art, play)) {
+        for (request in listOf(root, search, title, art)) {
             for (poll in listOf(false, true)) {
                 assertEquals(LibraryState.UNAVAILABLE, answer(request, result("UNAVAILABLE"), poll))
             }
             rejected(request, result("UNAVAILABLE", "ROW" to row()))
         }
+    }
+
+    @Test
+    fun aMatchingPlayStateIsFinalButOnlyUnavailableIsFinalAsAnError() {
+        for (refusal in LibraryPlayFailure.entries) {
+            for (poll in listOf(false, true)) {
+                calls.clear()
+                assertEquals(refusal, answer(play, result(refusal.name), poll))
+                assertEquals(if (poll) "GET" else "PUT", calls.single().method)
+                calls.clear()
+                failure = RemoteException("", refusal.name)
+                if (refusal == LibraryPlayFailure.UNAVAILABLE) {
+                    assertEquals(refusal, tv.libraryExchange(play, poll))
+                } else {
+                    assertSame(failure, assertThrows(RemoteException::class.java) { tv.libraryExchange(play, poll) })
+                }
+                assertEquals(if (poll) "GET" else "PUT", calls.single().method)
+                assertSame(failure, assertThrows(RemoteException::class.java) { tv.libraryExchange(title, poll) })
+                failure = null
+            }
+            rejected(play, result(refusal.name, "ROW" to row()))
+            rejected(play, result(refusal.name).put("SEQ", seq - 1))
+        }
+        rejected(title, result("BUSY"))
+    }
+
+    private fun firstReadAfterBusy(session: LibraryVisit): LibraryJob {
+        session.reset(LibraryAccess(LibraryState.READY, visit, seq))
+        val film = LibraryRow(ref, "film", "Film", "", null, null, setOf("PLAY"))
+        val page = LibraryPage(list, listOf(film), null)
+        val sent = checkNotNull(session.begin(LibraryOp.PLAY, 10, listOf(LibraryLocation()), film, page))
+        failure = RemoteException("", "BUSY")
+        val error = assertThrows(RemoteException::class.java) { tv.libraryExchange(sent.request, sent.poll) }
+        assertEquals("BUSY", error.result)
+        failure = null
+        val checking = session.checkBusy(sent)
+        assertFalse(checking.lost)
+        assertEquals(sent.destination, checking.destination)
+        assertEquals(250L, checking.waitMs(10))
+        return session.poll(checking)
+    }
+
+    @Test
+    fun busyErrorThenStaleConfirmsNothingStartedWithOneReadAndNoSecondPlay() {
+        val poll = firstReadAfterBusy(LibraryVisit())
+        val outcome = poll.outcome(answer(poll.request, result("STALE"), poll.poll))
+        assertEquals(LibraryPlayFailure.BUSY, outcome)
+        assertFalse(poll.unresolvedAfterLoss(outcome))
+        assertEquals(listOf("PUT", "GET"), calls.map { it.method })
+        assertEquals(Call("GET", "$path?VISIT=$visit&SEQ=$seq", null), calls.last())
+    }
+
+    @Test
+    fun busyErrorThenPendingAndStartedUsesOnePlayWithoutShowingARefusal() {
+        val session = LibraryVisit()
+        val first = firstReadAfterBusy(session)
+        assertEquals(LibraryState.PENDING, first.outcome(answer(first.request, result("PENDING"), first.poll)))
+        assertEquals(250L, first.waitMs(260))
+        val second = session.poll(first)
+        assertEquals(LibraryState.STALE, second.outcome(LibraryState.STALE))
+        val started = result("STARTED", "ID" to "1.2.3")
+        assertEquals(LibraryStarted("1.2.3"), second.outcome(answer(second.request, started, second.poll)))
+        assertEquals(listOf("PUT", "GET", "GET"), calls.map { it.method })
+        assertEquals(List(2) { Call("GET", "$path?VISIT=$visit&SEQ=$seq", null) }, calls.drop(1))
     }
 
     @Test
