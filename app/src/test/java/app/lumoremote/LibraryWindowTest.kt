@@ -134,6 +134,32 @@ class LibraryWindowTest {
     }
 
     @Test
+    fun onlyTruncationShowsTheLimitAndNoContinuationCanLoadRow5001() {
+        for (size in listOf(8, 20)) {
+            val cursor = LibraryCursor(5_000 - size, 5_000 - size)
+            val view = LibraryViewport(4_996, 4_999)
+            val page = LibraryPage(token, artists.take(size), 5_000)
+            val empty = LibraryWindow(LibraryBookmark())
+            val full = empty.receive(cursor, page, view)
+            assertEquals(5_000, full.count)
+            assertTrue(full.limited)
+            assertFalse(full.more)
+            assertNull(full.missing(view))
+            val exact = empty.receive(cursor, page.copy(nextOffset = null), view)
+            assertFalse(exact.more)
+            assertFalse(exact.limited)
+            val across = LibraryCursor(cursor.index + 1, cursor.offset + 1)
+            val overshoot = empty.receive(across, page.copy(nextOffset = null), view)
+            assertTrue(overshoot.limited)
+            assertEquals(size - 1, empty.added(page, across))
+            assertEquals(4_999, overshoot.rows.keys.max())
+            val earlier = full.receive(LibraryCursor(), LibraryPage(token, artists.take(size), size), view)
+            assertTrue(earlier.limited)
+            assertFalse(earlier.more)
+        }
+    }
+
+    @Test
     fun reversingAtTheCacheBoundaryRefreshesExpiredNearbyReferences() {
         var window = LibraryWindow(LibraryBookmark())
         fun read(start: Int, view: LibraryViewport) {

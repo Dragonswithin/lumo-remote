@@ -39,6 +39,8 @@ reloads earlier rows as you scroll back and clears the view when you leave.
 Over Wi-Fi it asks for up to 20 rows at a time and loads small cover images.
 With **Control without Wi-Fi** it asks for up to eight rows at a time over
 Bluetooth and skips cover images.
+For a list longer than 5,000 items, the last row explains the limit.
+If the source offers search, use it to find items beyond the first 5,000.
 
 This feature has been tested with a simulated TV only.
 

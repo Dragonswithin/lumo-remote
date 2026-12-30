@@ -37,12 +37,13 @@ internal class LibraryWindow private constructor(
     val rows: Map<Int, LibraryRow>,
     val count: Int,
     val more: Boolean,
+    val limited: Boolean,
     private val offsets: Map<Int, Int>,
     private val high: Int,
     private val recent: Set<Int>,
 ) {
     constructor(bookmark: LibraryBookmark) :
-        this("", emptyMap(), 0, true, bookmark.offsets, bookmark.high, emptySet())
+        this("", emptyMap(), 0, true, false, bookmark.offsets, bookmark.high, emptySet())
 
     val page get() = LibraryPage(list, rows.values.toList(), null)
 
@@ -60,30 +61,36 @@ internal class LibraryWindow private constructor(
         return remember(view).cursor(index)
     }
 
+    private fun endOf(page: LibraryPage, cursor: LibraryCursor) =
+        minOf(LIBRARY_MAX_OFFSET, cursor.index + page.rows.size)
+
     /** Only genuinely new rows extend the announced range. Rereads never repeat it. */
     fun added(page: LibraryPage, cursor: LibraryCursor) =
-        (cursor.index + page.rows.size - maxOf(high, cursor.index)).coerceAtLeast(0)
+        (endOf(page, cursor) - maxOf(high, cursor.index)).coerceAtLeast(0)
 
     fun receive(cursor: LibraryCursor, incoming: LibraryPage, view: LibraryViewport): LibraryWindow {
         require(list.isEmpty() || list == incoming.list)
         require(incoming.nextOffset == null || incoming.rows.isNotEmpty())
         val start = cursor.index
-        val end = start + incoming.rows.size
+        val end = endOf(incoming, cursor)
+        // A natural end at exactly 5,000 has no continuation. Only promise more if the
+        // server offered another page or this response itself crossed the boundary.
+        val atLimit = end == LIBRARY_MAX_OFFSET && (incoming.nextOffset != null || start + incoming.rows.size > end)
+        val terminal = incoming.nextOffset == null || atLimit
         val data = TreeMap(rows)
         val reads = LinkedHashSet(recent)
         val marks = offsets.toMutableMap()
         marks[start] = cursor.offset
-        incoming.rows.forEachIndexed { index, row ->
-            val position = start + index
-            data[position] = row
+        for (position in start until end) {
+            data[position] = incoming.rows[position - start]
             reads.remove(position)
             reads.add(position)
         }
-        if (incoming.nextOffset == null) {
+        if (terminal) {
             data.tailMap(end).clear()
             marks.keys.removeAll { it >= end && it != 0 }
         } else {
-            marks[end] = incoming.nextOffset
+            marks[end] = requireNotNull(incoming.nextOffset)
         }
         val middle = (view.first + view.last) / 2
         while (data.size > LIBRARY_ROWS) {
@@ -98,8 +105,10 @@ internal class LibraryWindow private constructor(
             data.remove(expired)
         }
         // Reserve space for the anchor even if the first reply on a slower link falls short.
-        val length = if (incoming.nextOffset == null) end else maxOf(end, count, if (list.isEmpty()) high else 0)
-        val continues = incoming.nextOffset != null && (end > count || more)
-        return LibraryWindow(incoming.list, data, length, continues, marks, maxOf(high, end), reads)
+        val length = if (terminal) end else maxOf(end, count, if (list.isEmpty()) high else 0)
+        val continues = !terminal && (end > count || more)
+        return LibraryWindow(
+            incoming.list, data, length, continues, if (terminal) atLimit else limited, marks, maxOf(high, end), reads,
+        )
     }
 }

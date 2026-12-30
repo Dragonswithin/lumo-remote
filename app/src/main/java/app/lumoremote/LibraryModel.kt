@@ -336,7 +336,7 @@ internal class LibraryModel(app: Application) : RemoteScreenModel(app) {
             generation++
         }
         val updated = previous.receive(start, answer, viewport)
-        if (previous.added(answer, start) > 0) loaded = start.index + answer.rows.size
+        if (previous.added(answer, start) > 0) loaded = updated.count
         val kept = updated.rows.values.mapTo(mutableSetOf()) { it.ref }
         covers.keys.retainAll(kept)
         pictures.retain(kept)

@@ -12,6 +12,8 @@
         <item quantity="other">%1$d items loaded</item>
     </plurals>
     <string name="library_empty">No items found.</string>
+    <string name="library_limit">Showing the first 5,000.</string>
+    <string name="library_limit_search">Showing the first 5,000. Use Search to find more.</string>
     <string name="library_play">Play on %1$s</string>
     <string name="library_resume">Resume on %1$s</string>
     <string name="library_from">Resume at %1$s on %2$s</string>

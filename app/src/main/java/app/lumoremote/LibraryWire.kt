@@ -44,7 +44,7 @@ internal data class LibraryArt(val jpeg: ByteArray) : LibraryReply
 internal data class LibraryStarted(val id: String?) : LibraryReply
 
 private const val MAX_SEQ = 0xffff_ffffL
-private const val MAX_OFFSET = 5000
+internal const val LIBRARY_MAX_OFFSET = 5_000
 private const val MAX_ART_BYTES = 24 * 1024
 private val token = Regex("[0-9a-f]{32}")
 private val kinds = setOf(
@@ -61,7 +61,7 @@ internal fun validLibraryQuery(query: String) = query.withinScalars(128) && quer
 private fun LibraryRequest.validate(poll: Boolean) {
     require(token.matches(visit) && seq in 1..MAX_SEQ)
     if (op != LibraryOp.ASK) require(op == LibraryOp.LIST && ref == "ROOT" || token.matches(ref))
-    if (op == LibraryOp.LIST || op == LibraryOp.SEARCH) require(offset in 0..MAX_OFFSET && limit in 1..20)
+    if (op == LibraryOp.LIST || op == LibraryOp.SEARCH) require(offset in 0..LIBRARY_MAX_OFFSET && limit in 1..20)
     if (op == LibraryOp.SEARCH && !poll) require(validLibraryQuery(query))
     if (op == LibraryOp.PLAY) require(token.matches(list))
 }
@@ -139,7 +139,7 @@ private fun JSONObject.page(request: LibraryRequest): LibraryPage {
     val rows = requireNotNull(optJSONArray("ROWS"))
     require(rows.length() <= request.limit)
     val next = nullableUnsigned("NEXT_OFFSET")
-    if (next != null) require(next > request.offset && next <= MAX_OFFSET)
+    if (next != null) require(next > request.offset && next <= LIBRARY_MAX_OFFSET)
     return LibraryPage(
         handle("LIST"),
         List(rows.length()) { requireNotNull(rows.optJSONObject(it)).row() },

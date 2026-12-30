@@ -23,6 +23,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -82,20 +86,31 @@ private fun LibraryRows(window: LibraryWindow, model: LibraryModel, bluetooth: B
             )
         }.collect { if (it != null) model.visible(window, it) }
     }
-    val location = model.location
     val reading = model.working
     if (reading != null) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         StatusMessage(stringResource(if (reading == LibraryOp.SEARCH) R.string.library_searching
             else R.string.library_loading))
-    } else if (model.loaded > 0 && (window.more || model.loaded > 8)) {
-        // One stable polite live region. Loading art or revisiting earlier rows leaves it alone.
-        // Keep the accessibility bounds stable when the count grows another digit.
-        StatusMessage(
-            pluralStringResource(R.plurals.library_loaded, model.loaded, model.loaded),
-            Modifier.fillMaxWidth(),
-        )
     }
+    Box(Modifier.fillMaxSize()) {
+        LibraryList(list, window, model, bluetooth)
+        if (reading == null && model.loaded > 0 && (window.more || model.loaded > 8)) {
+            // Accessibility needs nonempty bounds. Overlay a stable node in the corner
+            // without drawing anything, reserving a row or moving the list.
+            val label = pluralStringResource(R.plurals.library_loaded, model.loaded, model.loaded)
+            Spacer(
+                Modifier.align(Alignment.TopEnd).size(1.dp).semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = label
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryList(list: LazyListState, window: LibraryWindow, model: LibraryModel, bluetooth: Boolean) {
+    val location = model.location
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
@@ -145,6 +160,10 @@ private fun LibraryRows(window: LibraryWindow, model: LibraryModel, bluetooth: B
                     )
                 }
             }
+        }
+        if (window.limited) item("limit") {
+            val note = if (location.searchable) R.string.library_limit_search else R.string.library_limit
+            SettingsNote(stringResource(note))
         }
     }
 }
