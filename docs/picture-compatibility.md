@@ -35,6 +35,11 @@ custom mode has one value for all inputs. If you choose one that was saved with 
 example on HDMI 5, Lumo turns it back on. It can’t prevent changes made with another remote. HDMI 5,
 SmartCast and the other factory presets have no such limit.
 
+**A TV that runs Lumo TV has no such limit either.** Its own software keeps the picture whole without the
+setting. Turn Game Low Latency off there to use Reduce Judder, Reduce Motion Blur, Signal Noise and
+Block Noise in every mode. In Computer mode, neighboring pixels then share their color, so small colored
+text is a little less sharp. Lumo recognizes such a TV by the name in its TV information.
+
 The [preset comparison](#picture-controls-by-preset) recorded settings, not the picture.
 
 ## HDMI signal checks

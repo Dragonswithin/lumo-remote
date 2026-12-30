@@ -20,6 +20,9 @@ internal class TvBackupFixture : DeviceTransport {
     val reads = mutableListOf<String>()
     var serial = "fixture-a"
     var model = "Panel 100"
+
+    /** Only a TV with Lumo TV names its system. */
+    var software: String? = null
     var input = "hdmi1"
     var powered = true
     var missingFolder = ""
@@ -231,6 +234,7 @@ internal class TvBackupFixture : DeviceTransport {
                 extra("system_pin", "T_PIN_V1")
             }
             "timers" -> extra("sleep_timer")
+            TV_INFORMATION -> software?.let { children += json("CNAME" to TV_SOFTWARE, "VALUE" to it) }
             "picture" -> children.add(menu("picture_mode_edit"))
         }
         if (dynamic) afterMenu(folder)

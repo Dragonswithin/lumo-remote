@@ -1,6 +1,8 @@
 /**
  * Keeps Game Low Latency on where a TV model is known to show green bars without it: in Computer and
  * custom picture modes on HDMI 1 to 4. Other models, and TVs without the setting, have no such limit.
+ * Neither has the same model with Lumo TV: there no picture takes the path with the bars, and keeping the
+ * setting on would lock judder, blur and noise reduction for nothing.
  * An affected TV accepts and confirms Off there, so its reply can't reveal the problem.
  * [Menus.change] refuses that value, and [PictureModes] locks the row and calls [ensureLowLatency]
  * after a mode change. The tested TV software corrects the setting by itself after an input or signal
@@ -28,9 +30,11 @@ internal fun needsLowLatency(model: String, port: String?, mode: String, presets
     return name.equals("Computer", true) || presets.isNotEmpty() && presets.none { it.equals(name, true) }
 }
 
+/** Asks for the TV's system last, so only a TV that the rule would cover gets that request. */
 internal fun Device.needsLowLatency(mode: String): Boolean {
     val info = value(INFO) as JSONObject
-    return needsLowLatency(reportedModel(info), inputs().singleOrNull { it.selected }?.id, mode, info.picturePresets())
+    val port = inputs().singleOrNull { it.selected }?.id
+    return needsLowLatency(reportedModel(info), port, mode, info.picturePresets()) && !isLumoTv()
 }
 
 /** A custom mode keeps one value for all inputs, so choosing it can bring back an Off from HDMI 5. */

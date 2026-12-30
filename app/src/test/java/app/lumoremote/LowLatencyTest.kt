@@ -1,10 +1,11 @@
 /**
  * Checks that Game Low Latency stays on where a TV model is known to show green bars without it, and stays free
- * everywhere else. The in-memory TV keeps one value per picture mode and confirms Off, like the
- * firmware. No device or network is contacted.
+ * everywhere else, also on the same model with Lumo TV. The in-memory TV keeps one value per picture mode
+ * and confirms Off, like the firmware. No device or network is contacted.
  */
 package app.lumoremote
 
+import java.io.IOException
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -68,6 +69,66 @@ class LowLatencyTest {
         picture.select("Desk")
         assertEquals("Off", tv.values[latency])
         assertEquals(listOf(latency, BACKUP_MODE), tv.writes)
+    }
+
+    @Test
+    fun lumoTvKeepsFullControlOfTheSettingOnTheSameModel() {
+        tv.software = LUMO_TV
+        for (port in listOf("hdmi1", "hdmi2", "hdmi3", "hdmi4")) {
+            for (mode in listOf("Computer", "Desk")) {
+                savedOff(mode, port)
+                picture.select(mode)
+                assertEquals("$port $mode", "Off", tv.values[latency])
+                assertEquals(listOf(BACKUP_MODE), tv.writes)
+                assertEquals("On", set("On"))
+                assertEquals(row(), picture.lockLowLatency(row(), null))
+                assertEquals("Off", set("Off"))
+            }
+        }
+        tv.values[BACKUP_MODE] = "Standard"
+        assertTrue(picture.lockLowLatency(row(), "Night").enabled)
+        assertEquals("Night", picture.create(draft(latency to "Off")))
+        assertEquals("Off", tv.values[latency])
+    }
+
+    @Test
+    fun aBackupOfLumoTvRestoresOff() {
+        tv.software = LUMO_TV
+        tv.values[BACKUP_MODE] = "Computer"
+        tv.values[latency] = "Off"
+        val copy = tv.save()
+        picture.select("Standard")
+        val report = tv.restore(tv.preview(copy))
+        assertEquals(listOf("Computer", "Off"), listOf(tv.values[BACKUP_MODE], tv.values[latency]))
+        assertTrue(report.problems.isEmpty())
+        assertFalse(report.latencyKept)
+    }
+
+    @Test
+    fun onlyATvThatNamesLumoTvIsExempt() {
+        tv.values[BACKUP_MODE] = "Computer"
+        for (name in listOf(null, "", "SmartCast", "lumo tv", "Lumo TV 2")) {
+            tv.software = name
+            assertThrows("$name", IllegalArgumentException::class.java) { set("Off") }
+        }
+        tv.software = LUMO_TV
+        tv.afterMenu = { if (it == TV_INFORMATION) throw IOException("no answer") }
+        assertThrows(IllegalArgumentException::class.java) { set("Off") }
+        assertTrue(tv.writes.isEmpty())
+    }
+
+    @Test
+    fun aTvIsAskedForItsSystemOnlyWhereTheRuleApplies() {
+        val asked = "/menu_native/dynamic/tv_settings/$TV_INFORMATION"
+        tv.values[BACKUP_MODE] = "Standard"
+        picture.lockLowLatency(row(), null)
+        tv.input = "hdmi5"
+        tv.values[BACKUP_MODE] = "Computer"
+        picture.lockLowLatency(row(), null)
+        assertFalse(asked in tv.reads)
+        tv.input = "hdmi1"
+        picture.lockLowLatency(row(), null)
+        assertEquals(1, tv.reads.count { it == asked })
     }
 
     @Test
