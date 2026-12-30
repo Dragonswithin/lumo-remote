@@ -388,6 +388,7 @@ Each item waits until Lumo TV is installed on a TV to test with.
 - First-time Bluetooth pairing with Lumo TV. Existing Bluetooth control requires a TV already
   paired over the home network. Follow the
   [requirements for any future Bluetooth setup](proximity-pairing.md#requirements-for-any-future-bluetooth-setup).
+  The [draft contract](bluetooth-setup.md) uses a code on the TV that the phone reads with its camera.
 
 ## Website
 
