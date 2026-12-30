@@ -11,9 +11,6 @@ package app.lumoremote
 /** Keep repeats off the 100 ms cadence of a genuine ten-picture-per-second source. */
 internal const val CAST_REPEAT_US = 107_000L
 
-/** Reserve the other half of the playout delay for transmission and decoding. */
-internal const val CAST_ENCODER_BUDGET_US = CAST_DELAY * 1000L / 2
-
 internal class CastFlow(private var best: CastVideo, start: Long, private val canScaleDown: Boolean = false) {
     var video = best
         private set
@@ -136,7 +133,7 @@ internal class CastFlow(private var best: CastVideo, start: Long, private val ca
             previous = timeUs
             // After a late key frame, even timely dependents are unusable. Quiet intervals,
             // duplicate stills and network-only drops cannot establish a run of blocked pictures.
-            if (!repeat && timeUs != NO_TIME && (waitingForKeyFrame || late / 1000 > CAST_ENCODER_BUDGET_US)) {
+            if (!repeat && timeUs != NO_TIME && waitingForKeyFrame) {
                 val now = timeUs * 1000 + late
                 if (blockedSince == NO_TIME || now - lastBlocked > PERIOD) blockedSince = now
                 lastBlocked = now

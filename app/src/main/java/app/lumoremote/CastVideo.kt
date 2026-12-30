@@ -72,6 +72,15 @@ internal fun castVideo(
     return fallback
 }
 
+/** Some codecs reject optional latency settings. Retry the same format before trying a smaller one. */
+internal fun <T> withCastLatencyHint(active: () -> Boolean, open: (Boolean) -> T): T = try {
+    open(true)
+} catch (failure: Exception) {
+    if (failure is CancellationException || failure !is IOException && failure !is RuntimeException) throw failure
+    if (!active()) throw failure
+    open(false)
+}
+
 /** Only the initial codec can fall back, before creating a projection display or drawing the first frame. */
 internal fun <T> startCastEncoder(
     flow: CastFlow,

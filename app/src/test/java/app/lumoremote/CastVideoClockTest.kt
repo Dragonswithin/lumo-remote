@@ -48,8 +48,94 @@ class CastVideoClockTest {
         assertNull(picture(99, 145))
         assertNull(picture(100, 150, true))
         assertNull(picture(12000, 5900, true))
-        assertNull(picture(6900, 7100, true))
         assertFalse(clock.stalled(origin + 7_144_000_000L))
         assertTrue(clock.stalled(origin + 7_145_000_000L))
+    }
+
+    private fun ns(ms: Long) = origin + ms * 1_000_000L
+
+    @Test
+    fun aLateFinalPictureAndTenLateRepeatsGetOneRedrawThenCanStayStill() {
+        assertNotNull(picture(0, 10, true))
+        for (index in 0L..10L) {
+            val capture = 100 + index * 107
+            // A short burst of stale references cannot recover without an independent frame.
+            assertNull(picture(capture, capture + 130))
+        }
+        assertFalse(clock.redraw(ns(1799)))
+        assertTrue(clock.redraw(ns(1800)))
+        clock.starting(ns(1810))
+        assertFalse(clock.redraw(ns(1850)))
+        assertNotNull(picture(1900, 2030, true))
+        assertFalse(clock.redraw(ns(20_000)))
+        assertFalse(clock.stalled(ns(20_000)))
+    }
+
+    @Test
+    fun firstKeyAfterASwitchCanBeLateWithoutLeavingAStillPageFrozen() {
+        assertEquals(0L, picture(0, 20, true))
+        clock.starting(ns(9000))
+        assertNull(picture(9010, 9140, true))
+        assertFalse(clock.redraw(ns(9639)))
+        assertTrue(clock.redraw(ns(9640)))
+        clock.starting(ns(9660))
+        assertEquals(9700L * 90, picture(9700, 9720, true))
+        assertFalse(clock.needsKeyFrame)
+        assertFalse(clock.stalled(ns(20_000)))
+    }
+
+    @Test
+    fun anUnansweredRedrawCannotRestartOrPostponeTheSevenSecondDeadline() {
+        clock.starting(origin)
+        assertTrue(clock.redraw(ns(500)))
+        clock.starting(ns(510))
+        assertFalse(clock.redraw(ns(1500)))
+        assertFalse(clock.stalled(ns(6999)))
+        assertTrue(clock.stalled(ns(7000)))
+    }
+
+    @Test
+    fun advancingPicturesPreventAFalseTimeoutEvenWhileWaitingForAKey() {
+        clock.starting(origin)
+        for (capture in 0L..9000L step 100L) {
+            assertNull(picture(capture, capture + 140))
+            assertFalse(clock.stalled(ns(capture + 150)))
+        }
+        assertTrue(clock.stalled(ns(16_140)))
+    }
+
+    @Test
+    fun aSteadyOneHundredFortyMillisecondDelayPreservesCaptureTime() {
+        sustainedDelay(140, 0)
+    }
+
+    @Test
+    fun aSteadyThreeHundredMillisecondDelayCompensatesOnlyTheCommonPart() {
+        sustainedDelay(300, 125)
+        assertNull(picture(10_100, 10_850, true))
+        assertEquals(10_900L * 90, picture(10_900, 10_920, true))
+        assertNull(picture(11_000, 11_140))
+    }
+
+    private fun sustainedDelay(delayMs: Long, correctionMs: Long) {
+        clock.starting(origin)
+        var sent = 0
+        for (i in 0L..150L) {
+            val capture = i * 1000 / 15
+            val time = picture(capture, capture + delayMs, i % 15 == 0L)
+            if (time != null) {
+                assertEquals((capture + correctionMs) * 90, time)
+                sent++
+            }
+            if (capture >= 4000) assertNotNull(time)
+            assertFalse(clock.stalled(ns(capture + delayMs)))
+        }
+        assertTrue(sent >= 90)
+    }
+
+    @Test
+    fun drainingOldPicturesAllAtOnceCannotTrainTheClock() {
+        for (capture in 0L..1800L step 20L) assertNull(picture(capture, 2200, true))
+        assertEquals(2210L * 90, picture(2210, 2220, true))
     }
 }

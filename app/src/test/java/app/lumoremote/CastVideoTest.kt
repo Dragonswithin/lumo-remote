@@ -13,6 +13,25 @@ import org.junit.Test
 
 class CastVideoTest {
     @Test
+    fun latencyHintIsOptionalAndCannotStartAnotherEncoderAfterCancellation() {
+        val hints = mutableListOf<Boolean>()
+        val result = withCastLatencyHint({ true }) { hint ->
+            hints += hint
+            if (hint) throw IllegalArgumentException()
+            "ready"
+        }
+        assertEquals("ready", result)
+        assertEquals(listOf(true, false), hints)
+        assertTrue(withCastLatencyHint({ true }) { it })
+        assertThrows(IOException::class.java) {
+            withCastLatencyHint({ false }) { hint ->
+                assertTrue(hint)
+                throw IOException()
+            }
+        }
+    }
+
+    @Test
     fun aTvThatStatesNothingUsableGetsTheSmallestForm() {
         for (value in listOf(
             null, "", "On", 1080, "1080p60", "1920x1080", "1920x1080@", "1920 x 1080 @ 60", "1920x1080@60 ", "x1080@60",

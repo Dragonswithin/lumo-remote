@@ -319,7 +319,7 @@ class CastFlowTest {
 
     private fun discarded(flow: CastFlow, nowMs: Long, ageUs: Long) {
         val now = nowMs * MS
-        flow.encoded(ageUs * 1000, now / 1000 - ageUs)
+        flow.encoded(ageUs * 1000, now / 1000 - ageUs, waitingForKeyFrame = ageUs > CAST_ENCODER_BUDGET_US)
         flow.dropped(now)
         flow.update(now, null)
     }

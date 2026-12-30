@@ -3,7 +3,8 @@
  * A media worker drains bounded samples, checks for cancellation and releases surfaces on exit.
  * It follows [CastFlow]: a new bit rate goes to the running encoder, while another picture rate takes a new
  * encoder behind the same display, resizing it only for a negotiated HD step. The control worker probes before an
- * offer. If the first encoder fails, try 720p before creating the display. Later failures end the session.
+ * offer. Try one frame of latency, retry without the hint if rejected, then try 720p on startup.
+ * A stalled key-frame request gets a fresh surface on the same display. Other failures propagate.
  * No files or network access.
  */
 package app.lumoremote
@@ -68,17 +69,19 @@ internal class CastEncoder private constructor(
 
     fun run(
         active: () -> Boolean,
+        clock: CastVideoClock,
         refresh: () -> Boolean,
         send: (ByteArray, Boolean, Long) -> Unit,
     ) {
         var output: VirtualDisplay? = null
         var height = 0
+        fun open(name: String?) = withCastLatencyHint(active) { hint -> CastCodec(flow, name, hint) }
         try {
             while (active()) {
                 // Release the old codec before requesting another. The display outlives both.
                 val codec = if (output == null) {
-                    startCastEncoder(flow, encoderName, active) { CastCodec(flow, it) }
-                } else CastCodec(flow, encoderName.takeUnless { flow.video == CastVideo.HD })
+                    startCastEncoder(flow, encoderName, active, ::open)
+                } else open(encoderName.takeUnless { flow.video == CastVideo.HD })
                 codec.use { encoder ->
                     if (!active()) return
                     val existing = output
@@ -99,7 +102,7 @@ internal class CastEncoder private constructor(
                         existing.surface = encoder.surface
                     }
                     height = encoder.video.height
-                    encoder.drain(active, refresh, send)
+                    encoder.drain(active, clock, refresh, send)
                 }
             }
         } finally {
@@ -121,7 +124,7 @@ private fun CastVideo.format(rate: Int, frameRate: Int = fps) =
     }
 
 /** One encoder and its surface for a single picture rate. Release partial allocations on startup failure. */
-private class CastCodec(private val flow: CastFlow, encoderName: String?) : AutoCloseable {
+private class CastCodec(private val flow: CastFlow, encoderName: String?, hint: Boolean) : AutoCloseable {
     val video = flow.video
     private val fps = flow.fps
     private var input: Surface? = null
@@ -133,7 +136,9 @@ private class CastCodec(private val flow: CastFlow, encoderName: String?) : Auto
 
     init {
         try {
-            codec.configure(video.format(rate, fps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            val format = video.format(rate, fps)
+            if (hint) format.setInteger(MediaFormat.KEY_LATENCY, 1)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             input = codec.createInputSurface()
             codec.start()
         } catch (failure: Throwable) {
@@ -150,20 +155,23 @@ private class CastCodec(private val flow: CastFlow, encoderName: String?) : Auto
         }
     }
 
-    /** Returns when the cast ends or [flow] wants another picture rate. */
-    fun drain(active: () -> Boolean, refresh: () -> Boolean, send: (ByteArray, Boolean, Long) -> Unit) {
+    /** Reopening replaces the input surface, forcing a redraw even after still repeats run out. */
+    fun drain(
+        active: () -> Boolean,
+        clock: CastVideoClock,
+        refresh: () -> Boolean,
+        send: (ByteArray, Boolean, Long) -> Unit,
+    ) {
         val info = MediaCodec.BufferInfo()
         var parameters = byteArrayOf()
-        var started = false
-        val firstFrameDeadline = System.nanoTime() + 7_000_000_000L
-        var nextSync = 0L
+        val start = System.nanoTime()
+        clock.starting(start)
+        var nextSync = start + 250_000_000L
         while (active()) {
             val now = System.nanoTime()
-            // After a surface swap, acknowledgements for the old picture can keep arriving.
-            // They cannot establish that the replacement encoder produced a frame.
-            if (!started && now >= firstFrameDeadline) throw ConnectionProblem(Guidance(R.string.cast_encode_failed))
             val sync = refresh()
             if (flow.video != video || flow.fps != fps) return
+            if (clock.redraw(now)) return
             if (sync && now >= nextSync) {
                 set(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
                 nextSync = now + 250_000_000L
@@ -188,7 +196,6 @@ private class CastCodec(private val flow: CastFlow, encoderName: String?) : Auto
                     if (parameters.isEmpty()) parameters = buffer.bytes()
                     continue
                 }
-                if (!started && !key) continue
                 buffer.bytes()
             } finally {
                 codec.releaseOutputBuffer(index, false)
@@ -196,7 +203,6 @@ private class CastCodec(private val flow: CastFlow, encoderName: String?) : Auto
             // Cast decodes Annex B access units directly. A late or recovering decoder must be
             // able to start at any IDR, even on phones which publish SPS/PPS only in the format.
             if (active()) send(if (key) parameters + sample else sample, key, info.presentationTimeUs)
-            started = true
         }
     }
 

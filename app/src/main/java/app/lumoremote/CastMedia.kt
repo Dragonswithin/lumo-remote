@@ -57,7 +57,7 @@ internal class CastMedia(
             channel.connect(InetSocketAddress(address, destination.port))
             val output = Output(channel, active, receiving)
             try {
-                encoder.run(active, output::refresh, output::frame)
+                encoder.run(active, output.video, output::refresh, output::frame)
             } finally {
                 audio?.stop()
             }
@@ -73,9 +73,9 @@ internal class CastMedia(
         private val wall = System.currentTimeMillis()
         private val packets = CastPackets(stream, destination.receiver, confirmed = flow::confirmed, send = ::write)
         private val soundPackets = destination.soundReceiver?.let { CastPackets(sound, it, send = ::write) }
-        private val video = CastVideoClock(start)
+        val video = CastVideoClock(start)
         private val buffer = ByteBuffer.allocate(2048)
-        private var lastFeedback = start
+        private var lastFeedback: Long? = null
         private var nextReport = start
         private var nextBurst = start
         private var burst = 0
@@ -108,7 +108,8 @@ internal class CastMedia(
             if (video.stalled(now)) throw ConnectionProblem(Guidance(R.string.cast_encode_failed))
             // The encoder can go quiet indefinitely on a still page. After the first video
             // acknowledgement, the receiver's feedback tells us whether it is still connected.
-            if (now - lastFeedback > 7_000_000_000L || !connected && now - start > 7_000_000_000L) {
+            val feedback = lastFeedback
+            if (feedback != null && now - feedback > 7_000_000_000L) {
                 val message = castMediaTimeout(
                     packets.oldest != null, packets.receiving, soundPackets?.receiving == true,
                 )
@@ -126,6 +127,8 @@ internal class CastMedia(
                 return
             }
             packets.frame(data, key, pts)
+            // A late first key is an encoder issue. Start the TV deadline only after sending it.
+            if (lastFeedback == null) lastFeedback = now
         }
 
         private fun write(packet: ByteBuffer) {
