@@ -8,6 +8,8 @@
 // LUMO_CATALOG=1 adds stock pins next to installed programs on a Wi-Fi-only pairing.
 // LUMO_LIBRARY=1 simulates a paired Wi-Fi TV. After ready, tap Player or touch
 // $TMPDIR/library-open. The other library-* switches are documented in playerLibrary.mjs.
+// LUMO_LIBRARY_BT=1 starts Player on the same TV with virtual Bluetooth enabled. Touch
+// $TMPDIR/library-allow for consent. After ready, disable virtual Wi-Fi and open Library.
 import assert from 'node:assert/strict';
 import {execFile, spawn} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
@@ -27,8 +29,9 @@ const pairedBar = process.env.LUMO_BLUETOOTH_BAR === '1';
 const pointer = process.env.LUMO_POINTER === '1' ? pointerFixture() : null;
 const websites = process.env.LUMO_WEBSITE === '1';
 const catalog = process.env.LUMO_CATALOG === '1';
-const library = process.env.LUMO_LIBRARY === '1';
-const wifiOnly = websites || catalog || library;
+const libraryBluetooth = process.env.LUMO_LIBRARY_BT === '1';
+const library = process.env.LUMO_LIBRARY === '1' || libraryBluetooth;
+const wifiOnly = websites || catalog || (library && !libraryBluetooth);
 const bluetooth = {ENABLED:true,ADDRESS:'C1:02:03:04:05:06',ADDRESS_TYPE:'random',PSM:128,VERSION:1};
 const serial = 'emulator-5584';
 const owner = process.ppid;
@@ -153,6 +156,53 @@ function pointerFixture() {
   return {request,report};
 }
 
+// The virtual peer adds a final marker only on the private loopback hop. Strip it before
+// dispatch so both radios share one paired TV, one set of lists and one outstanding request.
+function checkLibraryRadio(libraryRequest) {
+  const marker = /[?&]virtual-le$/;
+  const counts = {gets:0, polls:0, lists:0, searches:0, pages:0, maxLimit:0, art:0, wide:0};
+  const report = () => console.log('Virtual LE library',
+    Object.entries(counts).map(([key,value]) => key+'='+value).join(' '));
+  function reject(reason) {
+    counts[reason]++;
+    report();
+    process.exitCode = 1;
+    return {STATUS:{RESULT:'INVALID_PARAMETER'}};
+  }
+  let wifiOnlyJob;
+  return (path,method,body) => {
+    const radio = marker.test(path);
+    if (radio) path = path.replace(marker,'');
+    const page = body.OP === 'LIST' || body.OP === 'SEARCH';
+    const restricted = body.OP === 'ART' ? 'art' : page && body.LIMIT > 8 ? 'wide' : null;
+    if (radio) {
+      if (restricted) return reject(restricted);
+      if (method === 'GET' && path.includes('?')) {
+        const params = new URLSearchParams(path.slice(path.indexOf('?')+1));
+        if (wifiOnlyJob && params.get('VISIT') === wifiOnlyJob.visit && Number(params.get('SEQ')) === wifiOnlyJob.seq)
+          return reject(wifiOnlyJob.reason);
+        counts.polls++;
+      } else if (method === 'GET') counts.gets++;
+      else if (page && Number.isInteger(body.LIMIT)) {
+        counts[body.OP === 'LIST' ? 'lists' : 'searches']++;
+        counts.maxLimit = Math.max(counts.maxLimit,body.LIMIT);
+      }
+    }
+    const answer = libraryRequest(path,method,body);
+    if (!radio && method === 'PUT' && restricted && (answer.ITEM || answer.dropReply))
+      wifiOnlyJob = {visit:body.VISIT, seq:body.SEQ, reason:restricted};
+    if (radio) {
+      if (answer.ITEM?.STATE === 'ART') return reject('art');
+      if (answer.ITEM?.STATE === 'PAGE') {
+        if (answer.ITEM.ROWS.length > 8) return reject('wide');
+        counts.pages++;
+      }
+      report();
+    }
+    return answer;
+  };
+}
+
 async function prepare(temp, devices, identity, volumeFile, hub) {
   // The same simulated TV answers both the virtual LAN and the pinned LE stream.
   const {request,extend} = devices.controls;
@@ -168,14 +218,16 @@ async function prepare(temp, devices, identity, volumeFile, hub) {
   if (library) {
     let forced = false;
     hub.sync = () => {
-      if (flag('library-open') === forced) return;
-      forced = !forced;
+      const requested = libraryBluetooth || flag('library-open');
+      if (requested === forced) return;
+      forced = requested;
       current = forced ? programs()[0].VALUE : undefined;
       devices.selectSource(forced ? 'Lumo Hub' : 'HDMI-1');
     };
     const opened = () => !stock() && devices.panel().tvPower && devices.panel().source === 'Lumo Hub' &&
       current?.APP_ID === 'lumoplayer';
     Object.assign(hub,playerLibrary(name => flag('library-'+name),opened));
+    if (libraryBluetooth) hub.library = checkLibraryRadio(hub.library);
   }
   devices.controls.request = function(bar,path,method,body) {
     if (!bar && path === '/app/list' && method === 'GET') {
@@ -271,6 +323,7 @@ async function prepare(temp, devices, identity, volumeFile, hub) {
     await adb(command,file,target);
   };
   await shell('am','force-stop',pkg);
+  if (libraryBluetooth) await shell('pm','grant',pkg,'android.permission.BLUETOOTH_CONNECT');
   await shell('su',identity,'mkdir','-p','/data/data/'+pkg+'/files');
   await shell('input','keyevent','KEYCODE_WAKEUP');
   await shell('wm','dismiss-keyguard');
@@ -281,6 +334,7 @@ async function prepare(temp, devices, identity, volumeFile, hub) {
       const nodes = await ui();
       return nodes.some(node => labelMatches(node,'HDMI-1')) && nodes.some(node => node.text?.startsWith('1080p'));
     });
+    if (libraryBluetooth) hub.sync();
   } finally {
     await shell('rm','-f',xml,'/data/local/tmp/lumo-test-remote.json').catch(() => {});
   }

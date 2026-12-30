@@ -7,8 +7,8 @@ Unpaired and assistant tokens get HTTP 403 REQUIRES_PAIRING. URI_NOT_FOUND or un
 Existing /lumo/player controls stay separate.
 
 GET returns ITEM {VERSION:1, STATE:CLOSED|ALLOW_ON_TV|READY}. When Player is open add VISIT and NEXT. Another
-input or closed Player gives CLOSED. Show “Open Player on [TV name]”. Never launch automatically. Before
-READY return no library data. Show “Allow it on the TV” for ALLOW_ON_TV.
+input or closed Player gives CLOSED. Show “Open Player on [TV name]”. Only the Open Player button launches
+it. Continue the 5 s checks. Before READY return no library data. Show “Allow it on the TV” for ALLOW_ON_TV.
 
 First Library tap sends ASK once. Player asks “Let [phone name] browse your library?” Use literal text, at
 most 32 characters without controls. Allow lasts for this pairing until revoked in Player settings or
@@ -23,8 +23,8 @@ carries ITEM {VERSION:1,SEQ,STATE} plus result fields. OP and STATE are strings.
 opaque strings of 32 lowercase hex digits except ROOT.
 
 - **ASK**  No extra fields. Return READY or ALLOW_ON_TV. Other calls before consent get ALLOW_ON_TV.
-- **LIST**  REF, OFFSET, LIMIT. REF="ROOT" lists sources. Sources give shelves. Shelves and folders give
-  children. STATE=PAGE adds LIST, ROWS (array) and NEXT_OFFSET (integer or null).
+- **LIST**  REF, OFFSET, LIMIT. REF="ROOT" lists sources, then shelves and children. STATE=PAGE adds LIST,
+  ROWS and NEXT_OFFSET (integer or null). Pages of a parent or search share one LIST in this visit.
 - **SEARCH**  Source REF, QUERY (1–128 Unicode scalars, nonblank), OFFSET, LIMIT. Same PAGE. USB supports
   independent folder browsing only.
 - **TITLE**  Item REF. STATE=TITLE adds ROW and ABOUT (plain text, ≤512 Unicode scalars).
@@ -36,9 +36,9 @@ opaque strings of 32 lowercase hex digits except ROOT.
 
 ## Pages and privacy
 
-Reuse player_home, player_list, player_search and player_title library reads. OFFSET 0–5000. LIMIT 1–20 on
-Wi-Fi or 1–8 on Bluetooth. Cap complete JSON replies at 16 KiB or 4 KiB respectively. Page early. ART alone
-allows 34 KiB.
+Reuse player_home, player_list, player_search and player_title. OFFSET 0–5000. Phone requests LIMIT 20 on
+Wi-Fi or 8 on Bluetooth. Cap JSON at 16 KiB or 4 KiB respectively. Page early. ART alone allows 34 KiB. On
+loss of Wi-Fi during LIST or SEARCH, drop it and request 8 with a fresh SEQ.
 
 ROW = {REF,KIND,NAME,SUBTITLE,DURATION_MS,RESUME_MS,FLAGS}. KIND is source, shelf, folder, show, season,
 film, episode, artist, album, song, book, chapter, photo or video. Times are unsigned integers or null. FLAGS
@@ -49,8 +49,10 @@ both give STATE=UNAVAILABLE. NAME and SUBTITLE are strings ≤96 Unicode scalars
 display literally. No markup or logging. Keep sign-ins, server URLs and paths on the TV. Phone cache in RAM
 only.
 
-Keep at most two phones with visits. A third gets BUSY. Keep eight lists per visit, oldest evicted first.
-References from that list alone give STATE=STALE. Reread that list at the same offset.
+Two phones with visits at most. A third gets BUSY. Eight LISTs per visit, oldest evicted first. Each retains
+its 200 most recently read references until eviction. Expired references give STATE=STALE only for that list.
+Reread at the same offset. For an expired parent, try the nearest surviving ancestor once, then show a
+message.
 
 ## Waiting and interruption
 

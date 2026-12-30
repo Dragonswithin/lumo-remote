@@ -76,3 +76,101 @@ test('paging, lost resume, queue, unavailable title and lock rotation', () => {
   assert.equal(send('TITLE',{REF}).STATE,'STALE');
   assert.notEqual(get().ITEM.VISIT,play.VISIT);
 });
+
+test('evicting a source list leaves later lists usable and requires new source references', () => {
+  const {get,session} = fixture('open','allow');
+  const visit = get().ITEM.VISIT;
+  const {list,send} = session();
+  const server = list().ROWS[0];
+  const films = list(server.REF).ROWS[0];
+  const movies = list(films.REF);
+  assert.equal(list(films.REF,movies.NEXT_OFFSET).LIST,movies.LIST);
+  const search = (QUERY,OFFSET = 0) => send('SEARCH',{REF:server.REF,QUERY,OFFSET,LIMIT:1});
+  const matches = search('Harbor');
+  assert.notEqual(matches.LIST,movies.LIST);
+  assert.equal(search('Harbor',1).LIST,matches.LIST);
+  for (const query of ['Lights','Run','City','Blue']) assert.equal(search(query).STATE,'PAGE');
+  // Eight lists are still live. A ninth distinct list evicts the oldest.
+  assert.equal(list(server.REF).ROWS[0].REF,films.REF);
+  assert.equal(search('Dawn').STATE,'PAGE');
+  assert.equal(list(server.REF).STATE,'STALE');
+  assert.equal(list(films.REF).STATE,'PAGE');
+  assert.equal(get().ITEM.VISIT,visit);
+  const fresh = list().ROWS[0];
+  assert.notEqual(fresh.REF,server.REF);
+  assert.equal(list(fresh.REF).STATE,'PAGE');
+});
+
+test('one artist list survives scrolling 1,000 rows down and up, losing one reply and revoking access', () => {
+  const {flags,logs,session,put,poll} = fixture('open','allow','many','lost-list');
+  const {list,request} = session();
+  const server = list().ROWS[0], shelf = list(server.REF).ROWS.find(row => row.NAME === 'Artists');
+  const names = new Set();
+  let id, first, last, latest, drops = 0;
+  function read(OFFSET) {
+    latest = request('LIST',{REF:shelf.REF,OFFSET,LIMIT:20});
+    const reply = put(latest);
+    if (reply.dropReply) {
+      drops++;
+      assert.equal(OFFSET,500);
+    }
+    const page = reply.dropReply ? poll(latest) : reply.ITEM;
+    id ??= page.LIST;
+    assert.equal(page.LIST,id);
+    assert.equal(page.NEXT_OFFSET,OFFSET === 980 ? null : OFFSET+20);
+    assert.equal(page.ROWS.length,20);
+    for (const [i,row] of page.ROWS.entries()) {
+      assert.equal(row.SUBTITLE,'Artist '+String(OFFSET+i+1).padStart(4,'0'));
+      names.add(row.NAME);
+    }
+    return page.ROWS[0].REF;
+  }
+  for (let offset = 0; offset <= 980; offset += 20) {
+    last = read(offset);
+    first ??= last;
+  }
+  assert.equal(names.size,1000);
+  assert.equal(list(first).STATE,'STALE');
+  assert.equal(list(last).STATE,'PAGE');
+  assert.equal(read(980),last);
+  for (let offset = 960; offset > 0; offset -= 20) read(offset);
+  const refreshed = read(0);
+  assert.notEqual(refreshed,first);
+  assert.equal(drops,1);
+  assert(logs.some(line => line.includes('peakRefs=200') && line.includes('evictedRefs=1600') &&
+    line.includes('pageDrops=1') && line.includes('recoveredPages=1')));
+  assert.equal(list(last).STATE,'STALE');
+  assert.equal(list(refreshed).STATE,'PAGE');
+  read(0);
+  flags.delete('allow');
+  assert.deepEqual(poll(latest),{VERSION:1,SEQ:latest.SEQ,STATE:'ALLOW_ON_TV'});
+  flags.add('allow');
+  assert.equal(session().list(refreshed).STATE,'STALE');
+});
+
+test('search pages recover on their own list, separate from the browsed shelf', () => {
+  const {session,put,poll} = fixture('open','allow','many','lost-list');
+  const {request,list} = session();
+  const server = list().ROWS[0];
+  const shelf = list(server.REF).ROWS.find(row => row.NAME === 'Artists');
+  const browse = list(shelf.REF);
+  const query = OFFSET => request('SEARCH',{REF:server.REF,QUERY:'Artist',OFFSET,LIMIT:20});
+  const search = put(query(0)).ITEM, middle = query(500);
+  assert.notEqual(search.LIST,browse.LIST);
+  assert.equal(put(middle).dropReply,true);
+  assert.equal(poll(middle).LIST,search.LIST);
+  assert.equal(put(query(520)).ITEM.ROWS[0].SUBTITLE,'Artist 0521');
+  assert.equal(list(shelf.REF,500).LIST,browse.LIST);
+});
+
+test('long USB titles fit both library and narrower playback labels', () => {
+  const {session,player} = fixture('open','allow');
+  const {list,send} = session();
+  const usb = list().ROWS[1], trips = list(usb.REF).ROWS[0];
+  const {LIST,ROWS} = list(trips.REF);
+  const {REF,NAME} = ROWS[1];
+  assert([...NAME].length >= 90 && [...NAME].length <= 96);
+  assert.equal(send('TITLE',{REF}).ROW.NAME,NAME);
+  assert.equal(send('PLAY',{LIST,REF,MODE:'START'}).STATE,'STARTED');
+  assert.equal(player('GET').ITEM.title.length,64);
+});

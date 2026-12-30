@@ -5,17 +5,27 @@
 // reports a future version. library-slow-search and library-slow-art defer results 2 and 12 s.
 // library-locked changes parental locks, library-unavailable makes the first film disappear
 // on recheck. library-stale expires the next non-art read once. library-lost-play drops the
-// HTTP reply after starting playback. Only fixed operation names and counters go to stdout.
+// HTTP reply after starting playback. library-many adds 1,000 artists under Harbor Media.
+// library-lost-list drops just the first LIST or SEARCH reply at offset 500 or later.
+// Only fixed operation names and counters go to stdout.
 import {isDeepStrictEqual} from 'node:util';
 
+// Numeric keys are performers on the same sample album. Only opaque references go on the wire.
+const firstNames = ('Ada Alba Ali Alma Ana Aron Ava Ben Cal Cara Carlo Clare Dara Dean Elin Erin Finn Hugo '+
+  'Iris June Kai Leon Mira Nora Zoe').split(' ');
+const lastNames = ('Avery Bell Blake Brooks Chen Cruz Diaz Ellis Flores Ford Gray Green Hall Hill James Jones '+
+  'King Lane Lee Lewis Liu Long Martin Miles Moon Moore Moss Park Quinn Reed Rose Singh Stone Sun Taylor '+
+  'Tran Vega West Wood Young').split(' ');
+const artists = Array.from({length:1000},(_,i) => i+1);
 const sources = {
   ROOT:['','',['server','usb']],
-  server:['source','Harbor Media',['films','music']],
+  server:['source','Harbor Media',['films','music','artists']],
   films:['shelf','Films',['lights','run','city']],
   music:['shelf','Music',['tide']],
+  artists:['shelf','Artists',artists],
   tide:['album','Morning Tide',['blue','dawn']],
   usb:['source','USB Drive',['trips']],
-  trips:['folder','Trips',['shore']],
+  trips:['folder','Trips',['shore','letters']],
 };
 const titles = {
   lights:['film','Harbor Lights','Drama · 2024',5400000,724000,'Two friends restore an old lighthouse.'],
@@ -24,6 +34,8 @@ const titles = {
   blue:['song','Blue Hour','Morning Tide',185000,null,'First track on Morning Tide.'],
   dawn:['song','At Dawn','Morning Tide',236000,null,'Second track on Morning Tide.'],
   shore:['video','Shore Walk','Trips',96000,null,'A short walk along the shore.'],
+  letters:['video','Letters from the Northern Shore — A Field Guide to the Last Fishing Villages of the Outer Isles',
+    'Trips',1425000,null,'A summer diary filmed on small islands.'],
 };
 // Baseline 64 × 64 grayscale JPEG. Each block codes a DC change of +32 or -32 and EOB.
 const art = Buffer.from('ffd8ffdb004300'+'10'.repeat(64)+'ffc0000b080040004001011100'+
@@ -51,6 +63,12 @@ function valid(body) {
 }
 
 function row(key,REF) {
+  if (typeof key === 'number') {
+    const first = firstNames[Math.floor((key-1)/lastNames.length)];
+    const last = lastNames[(key-1)%lastNames.length];
+    return {REF,KIND:'artist',NAME:first+' '+last,SUBTITLE:'Artist '+String(key).padStart(4,'0'),
+      DURATION_MS:null,RESUME_MS:null,FLAGS:['LIST']};
+  }
   const [KIND,NAME,detail,duration,resume] = sources[key] ?? titles[key];
   const FLAGS = sources[key] ? ['LIST'] : ['TITLE','ART','PLAY'];
   if (key === 'server') FLAGS.push('SEARCH');
@@ -60,12 +78,14 @@ function row(key,REF) {
 
 export function playerLibrary(flag,opened,now = () => performance.now(),log = console.log) {
   const counts = {gets:0,asks:0,polls:0,pending:0,cancelled:0,stale:0,unavailable:0,art:0,playPuts:0,
-    starts:0,resumes:0,drops:0,duplicates:0,invalid:0};
+    starts:0,resumes:0,drops:0,duplicates:0,invalid:0,pages:0,rows:0,maxOffset:0,peakLists:0,peakRefs:0,
+    evictedLists:0,evictedRefs:0,pageDrops:0,recoveredPages:0};
   const report = (...op) => log('Library',...op,Object.entries(counts).map(([k,v]) => k+'='+v).join(' '));
-  let serial = 0, visit, next, last, allowed, locked, stale = false;
+  let serial = 0, visit, next, last, allowed, locked, many, stale = false, lostList = false;
   const token = () => (++serial).toString(16).padStart(32,'0');
   const lists = new Map();
-  const hidden = key => key === 'lights' && (locked || flag('unavailable'));
+  const hidden = key => (key === 'lights' && (locked || flag('unavailable'))) ||
+    (!many && (key === 'artists' || typeof key === 'number'));
   const result = (SEQ,STATE,extra) => ({ITEM:{VERSION:1,SEQ,STATE,...extra}});
   function sync() {
     const open = opened() && !flag('closed');
@@ -80,14 +100,18 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     if (!open) playing = undefined;
     allowed = grant;
     locked = lock;
+    many = flag('many');
     if (!flag('stale')) stale = false;
+    if (!flag('lost-list')) lostList = false;
     if (last && now()-last.at >= 30000) last = undefined;
     return !open ? 'CLOSED' : grant ? 'READY' : 'ALLOW_ON_TV';
   }
 
   let playing, track = 0;
   function start(queue,index,position) {
-    const [kind,title,about,length_ms] = titles[queue[index]];
+    const [kind,name,about,length_ms] = titles[queue[index]];
+    // The playback endpoint has a shorter label limit than the library.
+    const title = name.length <= 64 ? name : name.slice(0,63)+'…';
     const item = {kind,title,about,length_ms,state:'plays',position_ms:position,seekable:true,
       previous:index > 0,next:index+1 < queue.length,id:'1.1.'+(++track)};
     playing = {queue,index,item,at:now()};
@@ -112,28 +136,64 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     return {ITEM:playing ? {...playing.item} : {state:'idle'}};
   }
 
+  function items(parent,query) {
+    if (query === undefined) return typeof parent === 'number' ? ['tide'] : sources[parent]?.[2];
+    if (parent !== 'server') return;
+    const candidates = Object.keys(titles).filter(id => !sources.trips[2].includes(id));
+    if (many) candidates.push(...artists);
+    const term = query.trim().toLowerCase();
+    return candidates.filter(id => {
+      const {NAME,SUBTITLE} = row(id);
+      return (NAME+' '+SUBTITLE).toLowerCase().includes(term);
+    });
+  }
+
+  function page(parent,query,seq,offset,limit) {
+    const visible = items(parent,query)?.filter(id => !hidden(id));
+    if (!visible) return result(seq,'UNAVAILABLE');
+    // OFFSET and LIMIT locate a page within a list, never a new list.
+    let list = [...lists.values()].find(entry => entry.parent === parent && entry.query === query);
+    if (!list) {
+      if (lists.size === 8) {
+        lists.delete(lists.keys().next().value);
+        counts.evictedLists++;
+      }
+      list = {id:token(),parent,query,refs:new Map()};
+      lists.set(list.id,list);
+      counts.peakLists = Math.max(counts.peakLists,lists.size);
+    }
+    // Keep the short Films pages for the existing early-page check.
+    const size = parent === 'films' ? Math.min(limit,2) : limit;
+    const rows = visible.slice(offset,offset+size).map(id => {
+      const prior = [...list.refs].find(([,key]) => key === id)?.[0];
+      if (prior) list.refs.delete(prior);
+      if (list.refs.size === 200) {
+        list.refs.delete(list.refs.keys().next().value);
+        counts.evictedRefs++;
+      }
+      const ref = prior ?? token();
+      list.refs.set(ref,id);
+      return row(id,ref);
+    });
+    counts.pages++;
+    counts.rows += rows.length;
+    counts.maxOffset = Math.max(counts.maxOffset,offset);
+    counts.peakRefs = Math.max(counts.peakRefs,list.refs.size);
+    const end = offset+rows.length;
+    return result(seq,'PAGE',{LIST:list.id,ROWS:rows,NEXT_OFFSET:end < visible.length ? end : null});
+  }
+
   function execute({OP,SEQ,REF,OFFSET,LIMIT,QUERY,LIST,MODE}) {
     if (!allowed || OP === 'ASK') return result(SEQ,allowed ? 'READY' : 'ALLOW_ON_TV');
     if (OP !== 'ART' && OP !== 'PLAY' && !stale && flag('stale')) {
       stale = true;
       return result(SEQ,'STALE');
     }
-    const page = OP === 'PLAY' ? lists.get(LIST) : [...lists.values()].find(rows => rows.has(REF));
-    const key = REF === 'ROOT' ? 'ROOT' : page?.get(REF);
-    if (!key) return result(SEQ,OP === 'PLAY' && page ? 'UNAVAILABLE' : 'STALE');
+    const owner = [...lists.values()].find(list => list.refs.has(REF));
+    const key = REF === 'ROOT' ? 'ROOT' : owner?.refs.get(REF);
+    if (!key || (OP === 'PLAY' && !lists.has(LIST))) return result(SEQ,'STALE');
     if (hidden(key)) return result(SEQ,'UNAVAILABLE');
-    if (OP === 'LIST' || OP === 'SEARCH') {
-      if (!sources[key] || (OP === 'SEARCH' && key !== 'server')) return result(SEQ,'UNAVAILABLE');
-      const items = OP === 'LIST' ? sources[key][2] : Object.keys(titles).filter(id =>
-        id !== 'shore' && titles[id][1].toLowerCase().includes(QUERY.trim().toLowerCase()));
-      const visible = items.filter(id => !hidden(id));
-      const rows = new Map(visible.slice(OFFSET,OFFSET+Math.min(LIMIT,2)).map(id => [token(),id]));
-      const list = token(), end = OFFSET+rows.size;
-      lists.set(list,rows);
-      if (lists.size > 8) lists.delete(lists.keys().next().value);
-      return result(SEQ,'PAGE',{LIST:list,ROWS:[...rows].map(([ref,id]) => row(id,ref)),
-        NEXT_OFFSET:end < visible.length ? end : null});
-    }
+    if (OP === 'LIST' || OP === 'SEARCH') return page(key,QUERY,SEQ,OFFSET,LIMIT);
     if (!titles[key]) return result(SEQ,'UNAVAILABLE');
     if (OP === 'TITLE') return result(SEQ,'TITLE',{ROW:row(key,REF),ABOUT:titles[key][5]});
     if (OP === 'ART') {
@@ -141,8 +201,8 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
       return result(SEQ,'ART',{JPEG:art});
     }
     const resume = MODE === 'RESUME';
-    if (resume && !titles[key][4]) return result(SEQ,'UNAVAILABLE');
-    const queue = [...page.values()].filter(id => titles[id] && !hidden(id));
+    if (owner.id !== LIST || (resume && !titles[key][4])) return result(SEQ,'UNAVAILABLE');
+    const queue = items(owner.parent,owner.query).filter(id => titles[id] && !hidden(id));
     counts[resume ? 'resumes' : 'starts']++;
     return result(SEQ,'STARTED',{ID:start(queue,queue.indexOf(key),resume ? titles[key][4] : 0)});
   }
@@ -160,7 +220,15 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     if (!visit) return result(SEQ,'CLOSED');
     if (!allowed && (body.VISIT !== visit || poll)) return result(SEQ,'ALLOW_ON_TV');
     if (body.VISIT !== visit) return result(SEQ,'STALE');
-    if (poll) return last?.body.SEQ === SEQ ? answer() : result(SEQ,'STALE');
+    if (poll) {
+      if (last?.body.SEQ !== SEQ) return result(SEQ,'STALE');
+      const reply = answer();
+      if (last.droppedPage && reply.ITEM.STATE === 'PAGE') {
+        counts.recoveredPages++;
+        last.droppedPage = false;
+      }
+      return reply;
+    }
     if (OP === 'PLAY') counts.playPuts++;
     if (last?.body.SEQ === SEQ) {
       if (!isDeepStrictEqual(last.body,body)) return error('INVALID_PARAMETER');
@@ -178,6 +246,12 @@ export function playerLibrary(flag,opened,now = () => performance.now(),log = co
     last = {body,at:now(),due:now()+(allowed ? wait : 0)};
     const reply = answer();
     if (reply.ITEM.STATE === 'STARTED' && flag('lost-play')) {
+      counts.drops++;
+      return {dropReply:true};
+    }
+    if (!lostList && body.OFFSET >= 500 && flag('lost-list') && ['PAGE','PENDING'].includes(reply.ITEM.STATE)) {
+      lostList = last.droppedPage = true;
+      counts.pageDrops++;
       counts.drops++;
       return {dropReply:true};
     }

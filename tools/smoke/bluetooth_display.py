@@ -88,6 +88,7 @@ class Display(Television):
         self.client.load_verify_locations(cafile=str(folder / "cert"))
         self.last_volume_target = None
         self.pointer = PointerTiming() if os.environ.get("LUMO_POINTER") == "1" else None
+        self.library = os.environ.get("LUMO_LIBRARY_BT") == "1"
         self.local = HTTPSConnection("127.0.0.1", WIFI_PORT, timeout=1, context=self.client)
         self.local_last = 0
 
@@ -106,6 +107,10 @@ class Display(Television):
         if len(body) < size:
             return
         require(len(body) == size)
+        library = self.library and path.partition(b"?")[0] == b"/lumo/player/library"
+        if library:
+            # The shared simulator removes this local marker before evaluating a request.
+            path += b"&virtual-le" if b"?" in path else b"?virtual-le"
         # Reuse the isolated TV handler for a swipe without an extra TLS handshake per move.
         started = time.monotonic()
         if started - self.local_last > 2:
@@ -113,9 +118,10 @@ class Display(Television):
         self.local.request(method.decode("ascii"), path.decode("ascii"), bytes(body) if size else None,
                            {"AUTH": self.auth.decode("ascii"), "Content-Type": "application/json"})
         response = self.local.getresponse()
-        payload = response.read(262145)
-        require(response.status == 200 and len(payload) <= 262144)
-        if self.pointer:
+        limit = 4096 if library else 262144
+        payload = response.read(limit + 1)
+        require(response.status == 200 and len(payload) <= limit)
+        if self.pointer or self.library:
             self.local_last = time.monotonic()
         else:
             self.local.close()
@@ -197,7 +203,7 @@ def main():
     with socket.create_connection(("127.0.0.1", PORT), timeout=4) as link:
         link.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         peer = DisplayPeer(link, tv, False)
-        peer.deadline = time.monotonic() + (480 if tv.pointer else 240)
+        peer.deadline = time.monotonic() + (480 if tv.pointer or tv.library else 240)
         peer.advertise()
         (folder / "display-ready").write_text("ready\n")
         try:
