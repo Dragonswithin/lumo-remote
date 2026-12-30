@@ -81,6 +81,85 @@ class VolumeRouteTest {
     }
 
     @Test
+    fun bluetoothRoutesAreTemporaryAndCannotOverwriteTheSavedBarOrSync() {
+        val tv = add("tv", "tv")
+        val bar = add("soundbar", "bar")
+        val saved = VolumeRoute(VolumeOutput.BOTH, bar, sync = true, share = 30)
+        saveVolumeRoute(state, tv, saved)
+        val before = state.toString()
+        for (target in BluetoothVolume.entries) {
+            val current = saved.forControl(true, target)
+            assertEquals(target, current.bluetooth)
+            assertEquals(VolumeOutput.TV, current.output)
+            assertNull(current.activeBarId)
+            assertFalse(current.sync)
+            assertEquals(30, current.share)
+            assertEquals(if (target == BluetoothVolume.NONE) bar else null, current.barId)
+            assertThrows(IllegalArgumentException::class.java) { saveVolumeRoute(state, tv, current) }
+            assertEquals(before, state.toString())
+            assertEquals(saved, route(tv))
+            assertSame(saved, saved.forControl(false, target))
+        }
+    }
+
+    @Test
+    fun bluetoothSendsExactlyOneRelativeKeyToTheTvForEachAdjustableTarget() {
+        val sent = mutableListOf<Int>()
+        val transport = DeviceTransport { endpoint, method, path, body ->
+            assertEquals("tv", endpoint.host)
+            assertEquals("PUT", method)
+            assertEquals("/key_command/", path)
+            val keys = requireNotNull(body).getJSONArray("KEYLIST")
+            assertEquals(1, body.length())
+            assertEquals(1, keys.length())
+            val key = keys.getJSONObject(0)
+            assertEquals(3, key.length())
+            assertEquals("KEYPRESS", key.getString("ACTION"))
+            assertEquals(5, key.getInt("CODESET"))
+            sent.add(key.getInt("CODE"))
+            DeviceReply(json(), "pin")
+        }
+        val tv = Device(transport, Endpoint("tv", 7345, "pin", "auth"))
+        val saved = VolumeRoute(VolumeOutput.BOTH, "bar", sync = true)
+        val controls = VolumeControls()
+        for (target in BluetoothVolume.entries) {
+            val current = saved.forControl(true, target)
+            for ((action, code) in listOf("up" to 1, "down" to 0, "mute" to 4)) {
+                sent.clear()
+                if (target == BluetoothVolume.TV || target == BluetoothVolume.SOUNDBAR) {
+                    val result = controls.adjust(action, tv, null, false, current)
+                    assertTrue(result.meterDelivered(current))
+                    assertEquals(listOf(code), sent)
+                } else {
+                    assertThrows(IllegalArgumentException::class.java) {
+                        controls.adjust(action, tv, null, false, current)
+                    }
+                    assertTrue(sent.isEmpty())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aBarLostAfterTheReadingNeverCausesASecondPressOrAnAbsoluteWrite() {
+        val saved = VolumeRoute(VolumeOutput.SOUNDBAR, "bar")
+        val shown = saved.forControl(true, BluetoothVolume.SOUNDBAR)
+        val requests = mutableListOf<String>()
+        val transport = DeviceTransport { endpoint, method, path, body ->
+            requests.add("${endpoint.host} $method $path")
+            assertEquals(1, requireNotNull(body).rows("KEYLIST").single().getInt("CODE"))
+            throw RemoteException("Output changed", "BLOCKED")
+        }
+        val tv = Device(transport, Endpoint("tv", 7345, "pin", "auth"))
+        val bar = Device(transport, Endpoint("bar", 9000, "pin"))
+        val controls = VolumeControls()
+        assertThrows(RemoteException::class.java) { controls.adjust("up", tv, bar, false, shown) }
+        val fixed = saved.forControl(true, BluetoothVolume.NONE)
+        assertThrows(IllegalArgumentException::class.java) { controls.adjust("up", tv, bar, false, fixed) }
+        assertEquals(listOf("tv PUT /key_command/"), requests)
+    }
+
+    @Test
     fun adjustmentHonorsEachOutputWithSpeakersOnOffStandbyAndOfflineBar() {
         val sent = mutableListOf<String>()
         var speakers = "On"
@@ -113,11 +192,11 @@ class VolumeRouteTest {
         speakers = "Off"
         assertEquals(listOf("bar1"), press(both))
         for (saved in listOf(VolumeRoute(), soundbar, both, both.copy(sync = true))) {
-            assertEquals(listOf("tv1"), press(saved.forControl(viaBluetooth = true)))
-            assertSame(saved, saved.forControl(viaBluetooth = false))
+            assertEquals(listOf("tv1"), press(saved.forControl(true, BluetoothVolume.SOUNDBAR)))
+            assertSame(saved, saved.forControl(false, BluetoothVolume.NONE))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            press(soundbar.forControl(viaBluetooth = true), standby = true)
+            press(soundbar.forControl(true, BluetoothVolume.SOUNDBAR), standby = true)
         }
         assertTrue(sent.isEmpty())
         offline = true

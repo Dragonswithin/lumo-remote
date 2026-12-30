@@ -16,23 +16,33 @@ internal val volumeActions = setOf("up", "down", "mute")
 
 internal data class VolumeReading(val level: Int?, val maximum: Int, val muted: Boolean)
 
-internal fun PairedDevice.readVolume(transport: DeviceTransport) =
-    connect(transport).readVolume(kind)
+internal fun PairedDevice.readVolume(transport: DeviceTransport, target: BluetoothVolume? = null) =
+    connect(transport).readVolume(kind, target)
 
 /** Only the visible meter can reuse the same bar's range. Sync and edits always use full metadata. */
-internal fun PairedDevice.meter(transport: DeviceTransport, previous: DeviceVolume?): DeviceVolume {
+internal fun PairedDevice.meter(
+    transport: DeviceTransport, previous: DeviceVolume?, target: BluetoothVolume? = null,
+): DeviceVolume {
     val reading = if (kind == "soundbar" && previous?.id == id) {
         val live = Menus(connect(transport), kind).liveItems("audio")
         volumeReading(kind, live["volume"], live["mute"], previousMaximum = previous.reading.maximum)
-    } else readVolume(transport)
+    } else readVolume(transport, target)
     return DeviceVolume(id, reading)
 }
 
-internal fun Device.readVolume(kind: String): VolumeReading = Menus(this, kind).items("audio").volumeReading(kind)
+internal fun Device.readVolume(kind: String, target: BluetoothVolume? = null): VolumeReading =
+    Menus(this, kind).items("audio").volumeReading(kind, target)
 
-internal fun Map<String, AdvertisedSetting>.volumeReading(kind: String): VolumeReading {
+internal fun Map<String, AdvertisedSetting>.volumeReading(
+    kind: String, target: BluetoothVolume? = null,
+): VolumeReading {
     val volume = this["volume"]
-    return volumeReading(kind, volume?.live, this["mute"]?.live, volume?.wire)
+    // An HDMI bar can take relative keys without publishing a level. In that case the TV's
+    // disabled volume field contains the remembered speaker value. Never label it as the bar.
+    fun reported(field: AdvertisedSetting?) = field?.live?.takeIf {
+        target != BluetoothVolume.SOUNDBAR || settingEnabled(it)
+    }
+    return volumeReading(kind, reported(volume), reported(this["mute"]), volume?.wire)
 }
 
 private fun volumeReading(
@@ -106,6 +116,7 @@ internal class VolumeControls {
             }
             val key = if (action == "mute") action else "volume-$action"
             if (route.output == VolumeOutput.TV) {
+                requireInput(route.adjustable) { Guidance(R.string.issue_tv_volume_off) }
                 requireInput(!tvLocked) { Guidance(R.string.issue_tv_volume_off) }
                 tv.key(key, "tv")
                 return@exclusive VolumeResult(null, null)

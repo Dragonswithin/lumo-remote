@@ -3,8 +3,8 @@
  * Home input, volume sync, the return to the last input or the phone's volume buttons. Main-thread owner changes never wait for
  * storage or a device. Workers read private preferences and report service start failures without
  * logging identifiers. MonitorSession schedules only the next required check. The visible TV remote
- * can attach its meter without activating a media session. Stopping the worker releases those
- * buttons and prevents queued work from continuing on a later visit.
+ * can attach its meter without activating a media session. A worker can invalidate an output
+ * independently of the saved settings. Main releases its provider before attaching the next one.
  */
 package app.lumoremote
 
@@ -34,9 +34,10 @@ internal object RemoteMonitor {
     private var request = 0
     private var starting = false
     @Volatile private var session: MonitorSession? = null
+    @Volatile private var volumeEpoch = Any()
     // TvVolumeKeys keeps only the application context, which outlives this process-wide monitor.
     @SuppressLint("StaticFieldLeak")
-    private var volumeKeys: TvVolumeKeys? = null
+    @Volatile private var volumeKeys: TvVolumeKeys? = null
     var plan by mutableStateOf(MonitorPlan())
         private set
 
@@ -66,6 +67,18 @@ internal object RemoteMonitor {
         main.post { resolve() }
     }
 
+    /** A rapid round trip can restore an identical route before the next poll or even the next frame. */
+    fun volumeChanged() {
+        volumeKeys?.panel?.retire()
+        val epoch = Any()
+        volumeEpoch = epoch
+        main.post {
+            if (volumeEpoch !== epoch) return@post
+            stopPolling()
+            resolve()
+        }
+    }
+
     fun attach(owner: Context) {
         if (owner is MonitorService) {
             running = true
@@ -93,6 +106,7 @@ internal object RemoteMonitor {
 
     private fun resolve() {
         val ticket = ++request
+        val epoch = volumeEpoch
         val app = owners.firstOrNull()?.applicationContext
         val visible = owners.any { it !is MonitorService }
         val background = running && preferred && plan.active
@@ -111,7 +125,7 @@ internal object RemoteMonitor {
             }.getOrNull()
             val work = candidate?.plan ?: MonitorPlan()
             main.post {
-                if (ticket != request) return@post
+                if (ticket != request || epoch !== volumeEpoch) return@post
                 preferred = desired
                 startFailed = false
                 val changed = work != plan
@@ -136,7 +150,7 @@ internal object RemoteMonitor {
                 } else if (changed || session?.revision != candidate.revision) {
                     stopPolling()
                     session = candidate
-                    schedule(app, candidate, 0)
+                    schedule(app, candidate, 0, epoch)
                 }
             }
         }
@@ -147,19 +161,20 @@ internal object RemoteMonitor {
     fun volumePanel(app: Context) = keys(app).panel
 
     /** Only main can rearm a task. Detach wins even if the last exchange is still in flight. */
-    private fun schedule(app: Context, current: MonitorSession, delay: Long) {
+    private fun schedule(app: Context, current: MonitorSession, delay: Long, epoch: Any) {
+        fun owned() = session === current && volumeEpoch === epoch
         poll = executor.schedule({
             val next = runCatching {
-                current.poll({ session === current && app.localAccess() }) { target ->
-                    main.post { if (session === current) keys(app).show(target) }
+                current.poll({ owned() && app.localAccess() }) { target ->
+                    main.post { if (owned()) keys(app).show(target) }
                 }
             }.getOrDefault(30_000L)
             main.post {
-                if (session !== current) return@post
+                if (!owned()) return@post
                 if (next == null) {
                     stopPolling()
                     resolve()
-                } else schedule(app, current, next)
+                } else schedule(app, current, next, epoch)
             }
         }, delay, TimeUnit.MILLISECONDS)
     }

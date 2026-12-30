@@ -102,6 +102,7 @@ internal class BluetoothControl(
             },
             SystemClock::elapsedRealtime,
             { !visit.ended },
+            RemoteMonitor::volumeChanged,
         )
     }
 
@@ -116,6 +117,7 @@ internal class BluetoothControl(
         try {
             if (enable && permitted()) route.enable()
             route.refresh(settings)
+            route.refreshVolume { publicDevices(store.snapshot()).current?.volume ?: VolumeRoute() }
         } catch (_: IOException) {
             // A timeout or an unavailable stream is represented by the route's current state.
         } catch (_: SecurityException) {
@@ -123,7 +125,7 @@ internal class BluetoothControl(
         } catch (_: RemoteException) {
             // A denied Bluetooth keep-alive provides no authority to change saved settings.
         }
-        return BluetoothState(visit.id, true, route.enabled, route.status)
+        return BluetoothState(visit.id, true, route.enabled, route.status, volume = route.volume)
     }
 
     fun disable(visit: BluetoothVisit) {

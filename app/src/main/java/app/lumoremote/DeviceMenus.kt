@@ -47,8 +47,10 @@ private fun JSONObject.allows(key: String, expected: Boolean) =
         else -> false
     }
 
+internal fun settingEnabled(item: JSONObject) = item.allows("ENABLED", true)
+
 internal fun writable(item: JSONObject) =
-    item.allows("ENABLED", true) && item.allows("READONLY", false) && item.allows("HIDDEN", false)
+    settingEnabled(item) && item.allows("READONLY", false) && item.allows("HIDDEN", false)
 
 private fun excludedField(path: String, name: String) =
     name == PICTURE_LOCK || path == "network/hidden_network_info" ||

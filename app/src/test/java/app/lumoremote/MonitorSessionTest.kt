@@ -21,6 +21,7 @@ class MonitorSessionTest {
     private var active = true
     private var smartCast = false
     private var bluetooth = false
+    private var output = BluetoothVolume.TV
     private var offline = ""
     private var onRead: () -> Unit = {}
     private val requests = mutableListOf<String>()
@@ -61,7 +62,7 @@ class MonitorSessionTest {
         }
         DeviceReply(json("ITEMS" to JSONArray().put(item)), "test")
     }
-    private val phone = PhoneVolume(store, network, controls) { bluetooth }
+    private val phone = PhoneVolume(store, network, controls, { bluetooth }, { output })
     private val recovery = InputRecovery(store) { now }
 
     private fun session(plan: MonitorPlan, homeDelay: Long = 0) = MonitorSession(
@@ -103,6 +104,30 @@ class MonitorSessionTest {
         requests.clear()
         session(combined).tick()
         assertTrue("Wi-Fi restored soundbar sync", "soundbar" in requests)
+    }
+
+    @Test
+    fun changingTheBluetoothOutputDuringPowerReadRetiresThePollBeforeInputOrPublication() {
+        smartCast = true
+        bluetooth = true
+        val previous = session(combined)
+        onRead = { output = BluetoothVolume.SOUNDBAR }
+        assertNull(previous.tick())
+        assertEquals(listOf("tv"), requests)
+        assertTrue(panels.isEmpty())
+        onRead = {}
+        val next = session(combined)
+        assertEquals(previous.revision, next.revision)
+        assertEquals(6_000L, next.poll({ true }) { assertEquals(output, it?.route?.bluetooth) })
+        output = BluetoothVolume.NONE
+        assertNull(next.tick())
+        requests.clear()
+        for (unconfirmed in listOf(BluetoothVolume.NONE, BluetoothVolume.CHECKING)) {
+            output = unconfirmed
+            assertNotNull(session(combined).tick())
+        }
+        assertEquals(listOf(false, false), panels)
+        assertTrue(requests.isEmpty())
     }
 
     private fun minute(plan: MonitorPlan): Pair<Int, Int> {

@@ -6,6 +6,7 @@
  */
 package app.lumoremote
 
+import java.util.concurrent.CancellationException
 import org.json.JSONObject
 
 internal enum class VolumeOutput {
@@ -19,13 +20,37 @@ internal data class VolumeRoute(
     val barId: String? = null,
     val sync: Boolean = false,
     val share: Int = 50,
+    val bluetooth: BluetoothVolume? = null,
 ) {
     val activeBarId
         get() = barId.takeUnless { output == VolumeOutput.TV }
 
-    /** The selected TV is the only endpoint on this link. Leave the saved Wi-Fi route untouched. */
-    fun forControl(viaBluetooth: Boolean) =
-        if (viaBluetooth && output != VolumeOutput.TV) VolumeRoute(share = share) else this
+    val keyOutput get() = if (bluetooth == BluetoothVolume.SOUNDBAR) VolumeOutput.SOUNDBAR else output
+    val meterOutput get() = if (keyOutput == VolumeOutput.BOTH) VolumeOutput.SOUNDBAR else keyOutput
+    val adjustable get() = bluetooth?.adjustable != false
+
+    /** Only the paired TV receives Bluetooth keys. A CEC bar is reached through that TV. */
+    fun forControl(viaBluetooth: Boolean, target: BluetoothVolume, pairedBar: String? = barId): VolumeRoute =
+        if (viaBluetooth) VolumeRoute(
+            barId = pairedBar.takeIf { target == BluetoothVolume.NONE },
+            share = share,
+            bluetooth = target,
+        ) else this
+
+    /** Keep every leg of a press, meter read or sync correction on its original transport.
+     * A relative key already on its way to the TV follows the output playing at delivery. */
+    fun transport(tv: Endpoint, current: () -> BluetoothRoute?, lan: DeviceTransport) =
+        DeviceTransport { peer, method, path, body ->
+            val control = current()
+            if (bluetooth == null) {
+                if (control?.viaBluetooth == true || control?.volumePending == true) throw CancellationException()
+                lan.exchange(peer, method, path, body)
+            } else {
+                if (peer != tv || control == null || !adjustable || control.volume != bluetooth)
+                    throw CancellationException()
+                control.volumeExchange(method, path, body)
+            }
+        }
 }
 
 internal fun volumeRoute(state: JSONObject, tv: JSONObject): VolumeRoute {
@@ -53,7 +78,9 @@ internal fun saveVolumeRoute(state: JSONObject, id: String, route: VolumeRoute) 
     val devices = state.rows("devices")
     val tv = devices.find { it.string("kind") == "tv" && it.string("id") == id }
     requireInput(tv != null) { Guidance(R.string.issue_select_tv) }
-    requireInput(route.share in 0..100 && (!route.sync || route.output == VolumeOutput.BOTH)) {
+    requireInput(
+        route.bluetooth == null && route.share in 0..100 && (!route.sync || route.output == VolumeOutput.BOTH)
+    ) {
         Guidance(R.string.issue_sync_route)
     }
     requireInput(

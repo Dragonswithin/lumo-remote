@@ -6,6 +6,7 @@ package app.lumoremote
 
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLHandshakeException
@@ -16,6 +17,8 @@ import org.junit.Test
 class BluetoothRouteTest {
     private val first = BluetoothAddress("CD:45:67:89:AB:01", 173)
     private var item = first.item()
+    private var destination = "TV"
+    private var changes = 0
     private var time = 0L
     private var wifi = true
     private var reachable = true
@@ -42,6 +45,9 @@ class BluetoothRouteTest {
         override fun exchange(method: String, path: String, body: JSONObject?, timeoutMs: Int): DeviceReply {
             open(timeoutMs)
             calls += "bt $method $path"
+            if (path == BLUETOOTH_VOLUME_PATH) {
+                return DeviceReply(json("ITEM" to json("VERSION" to 1, "TARGET" to destination)), "pin")
+            }
             if (method == "PUT") duringKey("bt")
             return reply()
         }
@@ -71,9 +77,83 @@ class BluetoothRouteTest {
         { saved.add(it) },
         { time },
         { visible },
+        { changes++ },
     )
 
     private fun BluetoothRoute.key() = exchange("PUT", KEY_COMMAND, json("CODE" to TvKey.POWER_ON.code))
+
+    @Test
+    fun aVolumeDestinationBelongsToOneStreamAndIsNeverProbedForEachKey() {
+        val route = route()
+        fun update() = route.refreshVolume { error("A current TV reports its own output") }
+        route.refresh(false)
+        update()
+        assertEquals(0, changes)
+        assertEquals(BluetoothVolume.CHECKING, route.volume)
+        wifi = false
+        route.networkChanged()
+        route.refresh(false)
+        val tv = Endpoint("tv", 7345)
+        fun transport() = VolumeRoute().forControl(true, route.volume).transport(tv, { route }) { _, _, _, _ ->
+            error("A Bluetooth press cannot acquire a Wi-Fi leg")
+        }
+        assertThrows(CancellationException::class.java) { Device(transport(), tv).key("mute", "tv") }
+        update()
+        assertEquals(2, changes)
+        assertEquals(BluetoothVolume.TV, route.volume)
+        val stale = Device(transport(), tv)
+        repeat(3) {
+            stale.key("volume-up", "tv")
+            update()
+        }
+        destination = "SOUNDBAR"
+        time += ControlTime.VOLUME - 1
+        update()
+        assertEquals(1, calls.count { it.endsWith(BLUETOOTH_VOLUME_PATH) })
+        time++
+        update()
+        assertEquals(3, changes)
+        assertEquals(BluetoothVolume.SOUNDBAR, route.volume)
+        val bar = Device(transport(), tv)
+        bar.key("volume-down", "tv")
+        assertThrows(CancellationException::class.java) {
+            Device(transport(), Endpoint("bar", 9000)).key("volume-down", "soundbar")
+        }
+        time += ControlTime.VOLUME
+        destination = "NONE"
+        update()
+        assertThrows(CancellationException::class.java) { bar.key("volume-down", "tv") }
+        assertEquals(4, changes)
+        assertEquals(4, calls.count { it.startsWith("bt PUT") })
+        wifi = true
+        route.refresh(false)
+        assertEquals(5, changes)
+        assertEquals(BluetoothVolume.CHECKING, route.volume)
+        assertThrows(CancellationException::class.java) { stale.key("mute", "tv") }
+        assertTrue(links.single().closed)
+    }
+
+    @Test
+    fun handoverBetweenTheLegsOfASyncedAdjustmentCannotMoveTheOtherOutput() {
+        val route = route()
+        route.refresh(false)
+        val tv = Endpoint("tv", 7345)
+        val bar = Endpoint("bar", 9000)
+        val writes = mutableListOf<Endpoint>()
+        val bound = VolumeRoute(VolumeOutput.BOTH, "bar", sync = true).transport(tv, { route }) { peer, _, _, _ ->
+            writes.add(peer)
+            reply()
+        }
+        Device(bound, bar).key("volume-up", "soundbar")
+        wifi = false
+        route.networkChanged()
+        assertThrows(CancellationException::class.java) { Device(bound, tv).key("volume-up", "tv") }
+        route.refresh(false)
+        route.refreshVolume { VolumeRoute() }
+        assertThrows(CancellationException::class.java) { Device(bound, tv).key("volume-up", "tv") }
+        assertEquals(listOf(bar), writes)
+        assertFalse(calls.any { it.contains("PUT") })
+    }
 
     @Test
     fun switchOffAndUnknownAnswersDifferAndOnlyVersionedPrivateAddressesAreUsable() {

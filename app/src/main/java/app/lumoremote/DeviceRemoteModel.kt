@@ -129,9 +129,12 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         private set
 
     private var meter: DeviceVolume? = null
-    private var route: VolumeRoute? = null
+    private var route by mutableStateOf<VolumeRoute?>(null)
     private var panel: AutoCloseable? = null
     val volumeDisplay get() = levels.display
+
+    fun volumeDisplayFor(expected: VolumeRoute) =
+        if (route == expected && expected.adjustable) volumeDisplay else VolumeDisplay()
 
     var volumeOffline by mutableStateOf(false)
         private set
@@ -163,7 +166,17 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
 
     fun enter(id: String, device: String, volumeRoute: VolumeRoute?, powerOnly: Boolean) {
         val sameDevice = id == target && device == kind
-        if (sameDevice && this.powerOnly == powerOnly && route == volumeRoute) return
+        if (sameDevice && this.powerOnly == powerOnly) {
+            if (route == volumeRoute) return
+            // A new output changes the meter, never the rest of the remote or its in-flight keys.
+            clearVolume()
+            route = volumeRoute
+            if (!powerOnly && device == "tv") {
+                panel = RemoteMonitor.volumePanel(getApplication()).attach(id, checkNotNull(volumeRoute), levels)
+                if (tvControlsLocked) refresh() else levels.refresh()
+            }
+            return
+        }
         val lastPower = if (sameDevice) power else DevicePower.UNKNOWN
         leave()
         target = id
@@ -209,16 +222,20 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         groupResult = GroupResult()
         groupEco = null
         members = emptyMap()
+        clearVolume()
+        powerInterval.reset()
+        statusInterval.reset()
+        keyboard.clear()
+    }
+
+    private fun clearVolume() {
         panel?.close()
         panel = null
         route = null
-        powerInterval.reset()
-        statusInterval.reset()
         meterInterval.reset()
         levels.clear()
         meter = null
         volumeOffline = false
-        keyboard.clear()
     }
 
     private val powerPoll = Runnable { readPower() }
@@ -351,12 +368,20 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     private fun readLevels(read: VolumeReadback.Read) {
         val id = target
         if (kind == "soundbar") return readBar(id, read)
+        val expected = route
+        if (expected?.adjustable != true) {
+            levels.receive(read, null)
+            return
+        }
         val locked = tvControlsLocked
         val previous = meter
         val active = operationActive()
         run(
             RemoteWorker.READ,
-            { if (read.obsolete) null else tvRemoteVolume(id, locked, previous) { active() && !read.obsolete } },
+            {
+                if (read.obsolete) null
+                else tvRemoteVolume(id, locked, previous, expected) { active() && !read.obsolete }
+            },
             {
                 if (levels.receive(read, null, it)) {
                     diagnostics.failed(RemoteCheck.AUDIO_READ, it)
@@ -604,7 +629,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     fun volume(action: String) {
         val id = target
         val output = route ?: return
-        if (kind != "tv" || powerOnly || action !in volumeActions) return
+        if (kind != "tv" || powerOnly || !output.adjustable || action !in volumeActions) return
         val locked = tvControlsLocked
         if (locked && output.output == VolumeOutput.TV) return
         usedRemote()
@@ -613,15 +638,16 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         val feedback = levels.press(action)
         run(
             RemoteWorker.VOLUME,
-            { if (active()) volume(id, action, locked) else null },
+            { if (active()) volume(id, action, locked, output) else null },
             {
+                if (route != output) return@run
                 diagnostics.failed(RemoteCheck.VOLUME, it)
                 feedback(false)
                 message = display(it.userMessage())
             },
         ) { result ->
             feedback(result?.meterDelivered(output) == true)
-            if (result == null) return@run
+            if (result == null || route != output) return@run
             diagnostics.record(RemoteCheck.VOLUME, result.televisionError == null && result.soundbarError == null)
             message =
                 listOfNotNull(

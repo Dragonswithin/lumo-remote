@@ -16,8 +16,10 @@ class PhoneVolumeTest {
     private var level = 21
     private var afterWrite: () -> Unit = {}
     private var duringInputs: () -> Unit = {}
+    private var duringAudio: (String) -> Unit = {}
     private var audioOffline = false
     private var bluetooth = false
+    private var output = BluetoothVolume.TV
 
     private fun add(kind: String, name: String): String = store.update {
         remember(it, kind, json("host" to name, "model" to "Panel", "pin" to "test", "auth" to "fixture"))
@@ -48,6 +50,7 @@ class PhoneVolumeTest {
             else -> when (path.substringAfterLast('/')) {
                 "audio" -> {
                     if (audioOffline) throw java.net.SocketTimeoutException()
+                    duringAudio(peer.host)
                     json("CNAME" to "volume", "VALUE" to level, "MAXIMUM" to 100)
                 }
                 "tv_speakers" -> json("CNAME" to "tv_speakers", "VALUE" to "On")
@@ -55,7 +58,7 @@ class PhoneVolumeTest {
             }
         }
         DeviceReply(json("ITEMS" to JSONArray().put(item)), "test")
-    }, VolumeControls(), { bluetooth && it.host == "first" })
+    }, VolumeControls(), { bluetooth && it.host == "first" }, { output })
 
     private fun group() = store.update {
         setGroupVisible(it, true)
@@ -87,7 +90,7 @@ class PhoneVolumeTest {
             val current = checkNotNull(active())
             assertNull(current.bar)
             assertNull(current.barPairing)
-            assertEquals(VolumeRoute(share = route.share), current.route)
+            assertEquals(VolumeRoute(share = route.share, bluetooth = BluetoothVolume.TV), current.route)
             for (action in listOf("up", "down", "mute")) volume.press(current, action) { true }
             assertEquals(listOf("first", "first", "first"), writes)
             assertEquals(route, publicDevices(store.snapshot()).activeTv?.volume)
@@ -97,6 +100,69 @@ class PhoneVolumeTest {
             volume.press(wifi, "down") { true }
             assertEquals("speaker", writes.last())
         }
+    }
+
+    @Test
+    fun onlyConfirmedBluetoothOutputsUseTheTvForBothKeysAndReadings() {
+        val tv = add("tv", "first")
+        add("soundbar", "speaker")
+        store.update { selectDevice(it, tv) }
+        bluetooth = true
+        val original = checkNotNull(active())
+        for (missing in listOf(BluetoothVolume.CHECKING, BluetoothVolume.NONE)) {
+            output = missing
+            assertNull(volume.target())
+            assertFalse(volume.showingApp(original))
+            assertTrue(runCatching { volume.press(original, "up") { true } }.isFailure)
+        }
+        assertTrue(writes.isEmpty())
+        output = BluetoothVolume.SOUNDBAR
+        val cec = checkNotNull(active())
+        assertNull(cec.bar)
+        assertEquals(VolumeOutput.SOUNDBAR, cec.route.meterOutput)
+        duringAudio = { assertEquals("first", it) }
+        assertEquals(level, volume.level(cec) { true }?.level)
+        volume.press(cec, "mute") { true }
+        assertEquals(listOf("first"), writes)
+        duringInputs = { output = BluetoothVolume.TV }
+        assertFalse(volume.showingApp(cec))
+        assertTrue(runCatching { volume.press(cec, "down") { true } }.isFailure)
+        assertEquals(listOf("first"), writes)
+    }
+
+    @Test
+    fun aChangeOnTheFinalLevelResponseDiscardsThePreviousOutputsValue() {
+        add("tv", "first")
+        bluetooth = true
+        val original = checkNotNull(active())
+        var reads = 0
+        duringAudio = { if (++reads == 2) output = BluetoothVolume.SOUNDBAR }
+        assertNull(volume.level(original) { true })
+        assertEquals(2, reads)
+    }
+
+    @Test
+    fun oneBoundTransportOwnsEveryOperationInTheAdjustment() {
+        val tv = add("tv", "first")
+        val bar = add("soundbar", "speaker")
+        store.update {
+            selectDevice(it, tv)
+            saveVolumeRoute(it, tv, VolumeRoute(VolumeOutput.BOTH, bar))
+        }
+        val target = checkNotNull(active())
+        var bound = 0
+        val fallback = DeviceTransport { _, _, _, _ -> error("Unexpected fallback") }
+        val commands = PhoneVolume(store, fallback, VolumeControls(), writes = { route ->
+            assertEquals(target, route)
+            bound++
+            DeviceTransport { peer, method, path, _ ->
+                if (method == "PUT") writes.add(peer.host) else assertTrue(path.endsWith("/tv_speakers"))
+                DeviceReply(json("ITEMS" to JSONArray().put(json("VALUE" to "On"))), "test")
+            }
+        })
+        assertEquals(VolumeResult(null, null), commands.press(target, "up") { true })
+        assertEquals(1, bound)
+        assertEquals(listOf("speaker", "first"), writes)
     }
 
     @Test
@@ -180,6 +246,63 @@ class PhoneVolumeTest {
         val pending = ArrayDeque<Runnable>()
         override fun execute(command: Runnable) = pending.addLast(command)
         fun next() = pending.removeFirst().run()
+    }
+
+    @Test
+    fun retirementRejectsQueuedKeysAndLevelsEvenWhenTheSameOutputReturnsBeforeMainRuns() {
+        add("tv", "first")
+        bluetooth = true
+        val first = checkNotNull(active())
+        val keys = Queue()
+        val reads = Queue()
+        val main = Queue()
+        val published = mutableListOf<Int>()
+        val panel = VolumePanel(keys, reads, main, { _, _ -> }, { volume }, published::add)
+        panel.show(first)
+        reads.next()
+        panel.send("up")
+        output = BluetoothVolume.SOUNDBAR
+        panel.retire()
+        panel.send("down")
+        output = BluetoothVolume.TV
+        assertEquals(first, active())
+        keys.next()
+        assertTrue(keys.pending.isEmpty())
+        assertTrue(writes.isEmpty())
+        main.next()
+        main.next()
+        assertTrue(published.isEmpty())
+        panel.show(null)
+        panel.show(active())
+        level = 33
+        reads.next()
+        main.next()
+        assertEquals(listOf(33), published)
+    }
+
+    @Test
+    fun aBluetoothSoundbarCannotBorrowTheTvHandsetLevelOrPublishAfterRetirement() {
+        val tv = add("tv", "first")
+        bluetooth = true
+        val current = checkNotNull(active())
+        val reads = Queue()
+        val main = Queue()
+        val published = mutableListOf<Int>()
+        val panel = VolumePanel(Queue(), reads, main, { _, _ -> }, { volume }, published::add)
+        val samples = ArrayDeque<VolumeReadback.Read>()
+        val handset = VolumeFeedback({ _, _ -> }, samples::addLast)
+        handset.refresh()
+        assertTrue(handset.receive(samples.removeFirst(), VolumeReading(76, 100, true)))
+        panel.attach(tv, current.route, handset)
+        panel.show(current)
+        panel.retire()
+        handset.press("up")(true)
+        assertEquals(listOf(76), published)
+        output = BluetoothVolume.SOUNDBAR
+        panel.show(active())
+        reads.next()
+        main.next()
+        assertEquals(listOf(76, 21), published)
     }
 
     @Test

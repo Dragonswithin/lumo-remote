@@ -90,6 +90,13 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
 
     fun viaBluetooth(endpoint: Endpoint) = bluetooth?.route(endpoint)?.viaBluetooth == true
 
+    fun bluetoothVolume(peer: Endpoint) = bluetooth?.route(peer)?.volume ?: BluetoothVolume.CHECKING
+
+    fun volumeTransport(tv: Endpoint, expected: VolumeRoute) =
+        expected.transport(tv, { bluetooth?.route(tv) }) { peer, method, path, body ->
+            lan(peer, method, path, body, null)
+        }
+
     private val clients = PinnedClients<Network, SmartCastClient>()
     private val samsungClients = PinnedClients<Network, SamsungClient>()
     private val pools = listOf(clients, samsungClients)

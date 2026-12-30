@@ -23,6 +23,8 @@ internal object ControlTime {
     const val ANSWER = SmartCastClient.TIMEOUT_MS
     const val RETRY_WIFI = 1_000L
     const val CHECK_SWITCH = 2_000L
+    // Match the handset's normal status and volume polling interval.
+    const val VOLUME = 4_000L
     // Stay within the TV's 30 s idle limit. A missing peer must also release the serial queue.
     const val KEEP_ALIVE = 15_000L
     const val CHANNEL = 3_000

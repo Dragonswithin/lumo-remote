@@ -442,7 +442,11 @@ class MainActivity : ComponentActivity() {
             else -> connection.status
         }
         val overBluetooth = LocalTvBluetooth.current
-        val controlVolume = row?.volume?.forControl(overBluetooth)
+        val controlVolume = row?.volume?.forControl(
+            overBluetooth,
+            connection?.volume ?: BluetoothVolume.CHECKING,
+            roster.devices.firstOrNull { it.kind == "soundbar" }?.id,
+        )
         val canCast = lanAllowed && !overBluetooth
         val sharing = AppCastService.state.session
         LaunchedEffect(sharing, id, row?.appsAllowed, canCast) {
@@ -786,7 +790,7 @@ class MainActivity : ComponentActivity() {
                     ::navigate,
                 ) { picker.SoundPreference() }
             else ->
-                DeviceRemoteScreen(roster, remote, pins, samsung, shell, ::navigate, web, website) {
+                DeviceRemoteScreen(roster, remote, pins, samsung, shell, ::navigate, web, website, controlVolume) {
                     remoteTop = it
                 }
         }

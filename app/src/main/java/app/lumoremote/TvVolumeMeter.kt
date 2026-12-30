@@ -1,16 +1,18 @@
 /**
- * Shows the handset's instant number and bar together. On Wi-Fi a hold opens Volume controls
- * on the UI thread without sending a device command. Missing readings keep the shortcut usable.
- * No blocking work or persistence. The settings screen handles device errors.
+ * Shows the volume target, current reading or reason why a key cannot be used. On Wi-Fi a
+ * hold opens Volume controls, including when the reading is missing. Main thread only, no
+ * device commands, blocking work or persistence. The settings screen handles device errors.
  */
 package app.lumoremote
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,11 +22,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 @get:DrawableRes
@@ -35,6 +42,18 @@ internal val VolumeOutput.meterIcon: Int
             VolumeOutput.SOUNDBAR -> R.drawable.remote_soundbar
             VolumeOutput.BOTH -> R.drawable.remote_link
         }
+
+@get:StringRes
+internal val VolumeRoute.meterNotice: Int?
+    get() = when (bluetooth) {
+        BluetoothVolume.CHECKING -> R.string.label_checking
+        BluetoothVolume.NONE -> if (barId != null) R.string.bluetooth_needs_wifi else R.string.bluetooth_volume_fixed
+        BluetoothVolume.TV, BluetoothVolume.SOUNDBAR, null -> null
+    }
+
+/** Only a separately connected soundbar can still receive keys while TV controls are locked. */
+internal fun VolumeRoute.volumeKeysEnabled(tvEnabled: Boolean) =
+    adjustable && (tvEnabled || bluetooth == null && output != VolumeOutput.TV)
 
 @Composable
 internal fun volumeText(display: VolumeDisplay) =
@@ -55,23 +74,22 @@ internal fun VolumeMeter(
     horizontal: Boolean = false,
     showNumber: Boolean = true,
 ) {
-    val output = stringResource(route.output.label)
+    val notice = route.meterNotice
+    val output = stringResource(notice ?: route.meterOutput.label)
     val destination =
         stringResource(R.string.volume_route, output) +
-            if (route.sync) stringResource(R.string.sync_active) else ""
+            if (route.bluetooth == null && route.sync) stringResource(R.string.sync_active) else ""
     val reading = display.reading
-    val level = if (reading != null || display.change != 0) volumeText(display) else null
+    val level = if (notice == null && (reading != null || display.change != 0)) volumeText(display) else null
     val action = RemoteAction.VOLUME
     val label = stringResource(R.string.open_setting, stringResource(action.title))
     val navigate = LocalRemoteNavigation.current
     val haptics = LocalHapticFeedback.current
-    val target = if (LocalTvBluetooth.current) {
-        val reason = stringResource(R.string.bluetooth_needs_wifi)
+    val target = if (route.bluetooth != null || LocalTvBluetooth.current) {
         modifier.clearAndSetSemantics {
-            role = Role.Button
             contentDescription = destination
-            stateDescription = listOfNotNull(level, reason).joinToString(", ")
-            disabled()
+            if (level != null) stateDescription = level
+            if (notice != null) disabled()
         }
     } else {
         modifier
@@ -106,12 +124,25 @@ internal fun VolumeMeter(
     }
     if (horizontal) {
         Row(
-            target.heightIn(min = 48.dp),
+            target.height(48.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RemoteIcon(route.output.meterIcon, litInk, 22.dp)
-            Text(level ?: output)
+            if (notice == null) RemoteIcon(route.keyOutput.meterIcon, litInk, 22.dp)
+            Text(
+                if (level == null) output else stringResource(R.string.label_with_detail, output, level),
+                color = if (notice == null) litInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                autoSize = TextAutoSize.StepBased(8.sp, 16.sp, 1.sp),
+                lineHeight = 1.1.em,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+            )
+        }
+        return
+    }
+    if (notice != null) {
+        Box(target.fillMaxHeight(), contentAlignment = Alignment.Center) {
+            VerticalCaption(output, Modifier.padding(vertical = 2.dp), unavailable = true)
         }
         return
     }
@@ -119,7 +150,8 @@ internal fun VolumeMeter(
         target.fillMaxHeight().padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        RemoteIcon(route.output.meterIcon, litInk, 22.dp)
+        RemoteIcon(route.keyOutput.meterIcon, litInk, 22.dp)
+        VerticalCaption(output, Modifier.heightIn(max = 68.dp))
         Box(
             Modifier.weight(1f).width(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant),
             contentAlignment = Alignment.BottomCenter,
@@ -145,4 +177,25 @@ internal fun VolumeMeter(
                 fontFamily = FontFamily.Monospace,
             )
     }
+}
+
+/** The gap beside the disc can be just 12 dp wide. Measure with the axes swapped before rotating. */
+@Composable
+private fun VerticalCaption(text: String, modifier: Modifier, unavailable: Boolean = false) {
+    Text(
+        text,
+        modifier.layout { child, bounds ->
+            val label = child.measure(Constraints(maxWidth = bounds.maxHeight, maxHeight = bounds.maxWidth))
+            layout(label.height, label.width) {
+                val offset = (label.height - label.width) / 2
+                label.placeWithLayer(offset, -offset) { rotationZ = -90f }
+            }
+        },
+        color = if (unavailable) MaterialTheme.colorScheme.onSurfaceVariant else litInk,
+        autoSize = TextAutoSize.StepBased(4.sp, 14.sp, .5.sp),
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 1.1.em,
+        textAlign = TextAlign.Center,
+        maxLines = if (unavailable) 2 else 1,
+    )
 }

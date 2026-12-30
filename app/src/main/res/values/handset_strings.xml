@@ -39,7 +39,7 @@
     <string name="input_settings">Input settings</string>
     <string name="guide_intro">Hold Menu for TV settings, Current input for input settings, or a volume button for TV audio.</string>
     <string name="guide_picture">Tap PIC to choose a picture mode. Hold it for picture settings.</string>
-    <string name="guide_volume">Hold the volume meter to open Volume controls. The screen means TV, the bar with two speakers means soundbar, and the link means both. A red Mute button means the sound is muted.</string>
+    <string name="guide_volume">On Wi-Fi, hold the meter to open Volume controls. The screen means TV, the bar with two speakers means soundbar, and the link means both. The label names the source of the level. On Bluetooth, volume follows the TV’s active output. A dash means the level is unknown. Red means muted.</string>
     <string name="choose_home_by_holding">Hold Home to choose a Home input for this button.</string>
     <string name="guide_home">Hold Home to choose what it opens: a TV app, web shortcut or input.</string>
     <string name="guide_power">Hold Power to link a TV and soundbar, or to turn the device on when Lumo opens.</string>

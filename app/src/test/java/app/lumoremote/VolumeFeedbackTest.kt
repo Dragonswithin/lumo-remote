@@ -26,6 +26,29 @@ class VolumeFeedbackTest {
     }
 
     @Test
+    fun aNewOutputStartsWithoutThePreviousMuteRangeOrLevelEvenWithALateReadAndKey() {
+        val bar = VolumeReading(13, 35, true)
+        val tv = VolumeReading(22, 100, false)
+        for ((before, after) in listOf(bar to tv, tv to bar)) {
+            start(before.level, before.maximum, before.muted)
+            levels.refresh()
+            val oldRead = reads.removeFirst()
+            val oldKey = levels.press("down")
+            levels.clear()
+            assertEquals(VolumeDisplay(), display)
+            val first = levels.press("up")
+            assertEquals("+1", display.number)
+            assertFalse(levels.receive(oldRead, before))
+            oldKey(true)
+            first(true)
+            advance()
+            assertTrue(levels.receive(reads.removeFirst(), after))
+            assertEquals(VolumeDisplay(after), display)
+            levels.clear()
+        }
+    }
+
+    @Test
     fun tenFastTapsMoveBothTheNumberAndTheBarBeforeAnyCommandCompletes() {
         start(12)
         val steps = (1..10).map { tap ->

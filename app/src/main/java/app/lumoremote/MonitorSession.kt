@@ -3,7 +3,7 @@
  * for actual work. A failed connection backs off only the affected device and blocks further reads
  * in that pass. Manual commands bypass this transport. Deadlines and failures stay in memory.
  * InputRecovery runs first so it sees the TV's power before Home acts, and hears about every failed
- * TV exchange, because it outlives the session. A link change retires the pass. On Bluetooth
+ * TV exchange, because it outlives the session. A link or volume output change retires the pass. On Bluetooth
  * only opted-in phone volume buttons remain active.
  */
 package app.lumoremote
@@ -61,7 +61,10 @@ internal class MonitorSession(
 
     /** A stopped session never rearms itself. Only the caller can start another session. */
     fun poll(owned: () -> Boolean, show: (PhoneVolumeTarget?) -> Unit): Long? {
-        val active = { owned() && store.revision == revision && viaBluetooth() == bluetooth }
+        val active = {
+            owned() && store.revision == revision &&
+                if (target != null) phone.sameOutput(target) else viaBluetooth() == bluetooth
+        }
         if (!plan.active || !active()) return null
         if (bluetooth && !plan.volumeKeys) return HOME
         val start = clock()

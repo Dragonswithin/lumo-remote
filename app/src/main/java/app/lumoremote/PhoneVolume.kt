@@ -1,8 +1,8 @@
 /**
  * Resolves the phone's hardware volume buttons to a unique paired TV and its exact output.
  * Worker-only calls never persist inputs. Every poll fetches the TV's own full list. Missing
- * routes yield no target. Bluetooth uses the TV's keys and meter. Stale commands and readings
- * are rejected before further I/O, including when the link changes.
+ * routes yield no target. Bluetooth sends keys only to the TV for its confirmed output.
+ * A change of output invalidates pending keys and readings, even on the same link.
  */
 package app.lumoremote
 
@@ -15,8 +15,9 @@ internal data class PhoneVolumeTarget(
     val group: DeviceGroup?,
     val tvPairing: String,
     val barPairing: String?,
-    val bluetooth: Boolean = false,
 ) {
+    val bluetooth get() = route.bluetooth != null
+
     override fun toString() = "PhoneVolumeTarget"
 }
 
@@ -35,6 +36,8 @@ internal class PhoneVolume(
     private val network: DeviceTransport,
     private val controls: VolumeControls,
     private val viaBluetooth: (Endpoint) -> Boolean = { false },
+    private val bluetoothVolume: (Endpoint) -> BluetoothVolume = { BluetoothVolume.CHECKING },
+    private val writes: (PhoneVolumeTarget) -> DeviceTransport = { network },
 ) {
     fun target(state: JSONObject = store.snapshot()): PhoneVolumeTarget? {
         val roster = publicDevices(state)
@@ -43,37 +46,45 @@ internal class PhoneVolume(
         val tv = record(id)
         val paired = PairedDevice.read(tv)
         val bluetooth = viaBluetooth(paired.endpoint)
-        val route = roster.phoneRoute()?.forControl(bluetooth) ?: return null
+        val saved = roster.phoneRoute() ?: return null
+        val route = if (bluetooth) saved.forControl(true, bluetoothVolume(paired.endpoint)) else saved
+        if (!route.adjustable) return null
         val bar = route.activeBarId?.let(::record)
         return PhoneVolumeTarget(
             paired, bar?.let(PairedDevice::read), route, roster.groupTarget,
-            tv.string(BACKUP_PAIR), bar?.string(BACKUP_PAIR), bluetooth,
+            tv.string(BACKUP_PAIR), bar?.string(BACKUP_PAIR),
         )
     }
+
+    fun sameOutput(expected: PhoneVolumeTarget) =
+        expected.bluetooth == viaBluetooth(expected.tv.endpoint) &&
+            (!expected.bluetooth || expected.route.bluetooth == bluetoothVolume(expected.tv.endpoint))
 
     fun showingApp(expected: PhoneVolumeTarget, transport: DeviceTransport = network): Boolean {
         val revision = store.revision
         if (target() != expected) return false
         val tv = expected.tv.connect(transport)
         val power = tv.power()
-        return power == DevicePower.ON && revision == store.revision &&
+        return power == DevicePower.ON && revision == store.revision && sameOutput(expected) &&
             volumeKeysApply(power, tv.inputs()) && revision == store.revision &&
-            expected.bluetooth == viaBluetooth(expected.tv.endpoint)
+            sameOutput(expected)
     }
 
-    private fun checked(expected: PhoneVolumeTarget, active: () -> Boolean) =
+    private fun checked(expected: PhoneVolumeTarget, active: () -> Boolean, transport: DeviceTransport) =
         DeviceTransport { peer, method, path, body ->
             requireInput(active() && target() == expected) { Guidance(R.string.issue_remote_changed) }
-            network.exchange(peer, method, path, body)
+            transport.exchange(peer, method, path, body)
         }
 
     fun press(expected: PhoneVolumeTarget, action: String, active: () -> Boolean): VolumeResult {
-        val net = checked(expected, active)
+        val net = checked(expected, active, writes(expected))
         return controls.adjust(action, expected.tv.connect(net), expected.bar?.connect(net), false, expected.route)
     }
 
     fun level(expected: PhoneVolumeTarget, active: () -> Boolean): VolumeReading? {
-        val reading = (expected.bar ?: expected.tv).readVolume(checked(expected, active))
+        val reading = (expected.bar ?: expected.tv).readVolume(
+            checked(expected, active, network), expected.route.bluetooth,
+        )
         return if (active() && target() == expected) reading else null
     }
 }

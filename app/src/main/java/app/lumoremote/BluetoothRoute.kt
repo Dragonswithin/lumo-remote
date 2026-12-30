@@ -7,6 +7,7 @@
 package app.lumoremote
 
 import java.io.IOException
+import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLException
 import org.json.JSONObject
@@ -29,6 +30,7 @@ internal class BluetoothRoute(
     private val remember: (BluetoothAddress?) -> Unit,
     private val now: () -> Long,
     private val active: () -> Boolean = { true },
+    private val volumeChanged: () -> Unit = {},
 ) : AutoCloseable {
     private enum class Way { NEW, WIFI, BLUETOOTH }
 
@@ -46,12 +48,16 @@ internal class BluetoothRoute(
     @Volatile private var trustFailure: SSLException? = null
     private class Stream(val connection: BluetoothConnection) {
         var users = 0
+        @Volatile var volume = BluetoothVolume.CHECKING
+        @Volatile var nextVolume = 0L
     }
 
-    private var channel: Stream? = null
+    @Volatile private var channel: Stream? = null
 
     val enabled get() = address != null && !stopped && active()
     val viaBluetooth get() = enabled && way == Way.BLUETOOTH
+    val volumePending get() = enabled && way == Way.NEW && blocked() == null
+    val volume get() = channel?.volume ?: BluetoothVolume.CHECKING
     val status: BluetoothStatus
         get() = when {
             !enabled || way == Way.WIFI && information != BluetoothStatus.READY -> information
@@ -65,6 +71,27 @@ internal class BluetoothRoute(
         generation.incrementAndGet()
         if (way == Way.WIFI) way = Way.NEW
         nextProbe = 0L
+    }
+
+    /** The route's single status worker reads the target at the normal meter cadence. A
+     * retiring stream cannot supply a reading to its successor, even for the same TV. */
+    fun refreshVolume(saved: () -> VolumeRoute) {
+        val stream = channel ?: return
+        if (!viaBluetooth || radio != BluetoothStatus.CONNECTED || now() < stream.nextVolume) return
+        val next = BluetoothVolume.read({ path ->
+            bluetooth("GET", path, null)?.data ?: throw IOException("Volume route changed.")
+        }, saved)
+        stream.nextVolume = now() + ControlTime.VOLUME
+        if (stream !== channel || !viaBluetooth || stream.volume == next) return
+        stream.volume = next
+        volumeChanged()
+    }
+
+    /** A volume or sync operation owns one transport. An old bar step must never acquire
+     * a second leg on Bluetooth, and a stale target must never send an absolute level. */
+    fun volumeExchange(method: String, path: String, body: JSONObject?): DeviceReply {
+        checkRunning()
+        return bluetooth(method, path, body, volumeOnly = true) ?: throw CancellationException()
     }
 
     /** Only this explicit request can save the first address. It always requires a fresh LAN read. */
@@ -137,6 +164,7 @@ internal class BluetoothRoute(
     }
 
     private fun wifi(result: BluetoothStatus) {
+        val changed = viaBluetooth
         trustFailure = null
         information = result
         way = Way.WIFI
@@ -145,12 +173,15 @@ internal class BluetoothRoute(
             val idle = channel?.users == 0
             detach()?.takeIf { idle }
         }?.close()
+        if (changed) volumeChanged()
     }
 
     private fun lostWifi(error: IOException) {
+        val changed = !viaBluetooth
         if (error is SSLException) trustFailure = error
         information = BluetoothStatus.UNAVAILABLE
         way = Way.BLUETOOTH
+        if (changed) volumeChanged()
     }
 
     fun exchange(method: String, path: String, body: JSONObject?): DeviceReply {
@@ -210,7 +241,9 @@ internal class BluetoothRoute(
         return lan(method, path, body, null)
     }
 
-    private fun bluetooth(method: String, path: String, body: JSONObject?): DeviceReply? {
+    private fun bluetooth(
+        method: String, path: String, body: JSONObject?, volumeOnly: Boolean = false,
+    ): DeviceReply? {
         blocked()?.let {
             disconnect(it)
             throw IOException("Bluetooth is unavailable.")
@@ -218,6 +251,8 @@ internal class BluetoothRoute(
         val stream = synchronized(guard) {
             if (way == Way.WIFI) return null
             if (!viaBluetooth) throw IOException("Bluetooth route ended.")
+            if (volumeOnly && (channel?.connection?.closed != false || !volume.adjustable))
+                throw CancellationException()
             val target = address ?: throw IOException("Bluetooth is disabled.")
             val link = channel?.takeUnless { it.connection.closed } ?: Stream(create(target)).also {
                 channel = it
@@ -263,7 +298,10 @@ internal class BluetoothRoute(
 
     private fun detach(): BluetoothConnection? {
         lastReply = null
-        return channel?.connection.also { channel = null }
+        val old = channel
+        channel = null
+        if (way == Way.BLUETOOTH && old != null) volumeChanged()
+        return old?.connection
     }
 
     private fun disconnect(reason: BluetoothStatus) {

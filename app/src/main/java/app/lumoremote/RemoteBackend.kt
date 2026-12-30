@@ -166,7 +166,12 @@ internal class RemoteBackend(context: Context) {
             state
                 .rows("devices")
                 .find { it.string("kind") == "tv" && it.string("id") == selected }
-                ?.let { volumeRoute(state, it).forControl(bluetooth()) }
+                ?.let {
+                    volumeRoute(state, it).forControl(
+                        bluetooth(),
+                        controlTv?.let { tv -> net.bluetoothVolume(tv.endpoint) } ?: BluetoothVolume.CHECKING,
+                    )
+                }
         val volumeBar = route?.activeBarId?.let { id -> paired.find { it.id == id && it.kind == "soundbar" } }
 
         fun partners(id: String): List<PairedDevice> {
@@ -611,27 +616,34 @@ internal class RemoteBackend(context: Context) {
     fun readPower(target: String, kind: String, active: () -> Boolean) =
         power.read(selection(target).row(kind), active)
 
-    val phoneVolume = PhoneVolume(store, net, volume, net::viaBluetooth)
-
-    fun tvRemoteVolume(
-        target: String, tvLocked: Boolean, previous: DeviceVolume?, active: () -> Boolean,
-    ): DeviceVolume? {
-        val s = selection(target)
-        val source = s.volumeBar ?: if (tvLocked) return null else s.row("tv")
-        return source.meter(net.whileActive { active() && (source.kind == "tv" || !s.bluetooth()) }, previous)
+    val phoneVolume = PhoneVolume(store, net, volume, net::viaBluetooth, net::bluetoothVolume) {
+        net.volumeTransport(it.tv.endpoint, it.route)
     }
 
-    fun volume(target: String, action: String, tvLocked: Boolean): VolumeResult {
+    fun tvRemoteVolume(
+        target: String, tvLocked: Boolean, previous: DeviceVolume?, expected: VolumeRoute, active: () -> Boolean,
+    ): DeviceVolume? {
         val s = selection(target)
+        if (!expected.adjustable || s.route != expected) return null
         val tv = s.row("tv")
-        // A step for both outputs must never acquire a Bluetooth leg after the bar has acted.
-        val transport = net.whileActive { s.volumeBar == null || !s.bluetooth() }
+        val source = s.volumeBar ?: if (tvLocked) return null else tv
+        val transport = net.volumeTransport(tv.endpoint, expected).whileActive(active)
+        return source.meter(transport, previous, expected.bluetooth).takeIf {
+            active() && selection(target).route == expected
+        }
+    }
+
+    fun volume(target: String, action: String, tvLocked: Boolean, expected: VolumeRoute): VolumeResult? {
+        val s = selection(target)
+        if (!expected.adjustable || s.route != expected) return null
+        val tv = s.row("tv")
+        val transport = net.volumeTransport(tv.endpoint, expected)
         return volume.adjust(
             action,
             tv.connect(transport),
             s.volumeBar?.connect(transport),
             tvLocked,
-            checkNotNull(s.route),
+            expected,
         )
     }
 
@@ -738,10 +750,12 @@ internal class RemoteBackend(context: Context) {
         val available = id.isNotEmpty() && id in launchable(catalog.apps(), current)
         val plan = publicDevices(current).monitorPlan(available, allowed, volumeKeys)
         val tv = if (plan.active) Selection(current).controlTv else null
+        val transport = if (plan.sync && tv != null && !net.viaBluetooth(tv.endpoint))
+            net.volumeTransport(tv.endpoint, VolumeRoute()) else net
         return MonitorSession(
             plan, revision, store,
             if (plan.sync || plan.volumeKeys) phoneVolume.target(current) else null,
-            net, phoneVolume, volume, ::monitorHome, recovery, SystemClock::elapsedRealtime,
+            transport, phoneVolume, volume, ::monitorHome, recovery, SystemClock::elapsedRealtime,
             { tv != null && net.viaBluetooth(tv.endpoint) },
         )
     }

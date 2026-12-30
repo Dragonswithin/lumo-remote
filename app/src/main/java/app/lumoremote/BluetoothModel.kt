@@ -17,6 +17,7 @@ internal data class BluetoothState(
     val status: BluetoothStatus,
     val busy: Boolean = false,
     val message: String = "",
+    val volume: BluetoothVolume = BluetoothVolume.CHECKING,
 )
 
 internal class BluetoothModel(app: Application) : RemoteScreenModel(app) {

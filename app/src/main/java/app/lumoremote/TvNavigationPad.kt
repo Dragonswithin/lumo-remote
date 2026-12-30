@@ -61,7 +61,7 @@ internal fun TvNavigationPad(
     website: TvPageDisplay?,
     home: () -> Unit,
 ) {
-    val volumeEnabled = enabled || route.output != VolumeOutput.TV
+    val volumeEnabled = route.volumeKeysEnabled(enabled)
     // The handset column supplies the same gap above and below the pad.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val features = model.tvFeatures
@@ -70,7 +70,9 @@ internal fun TvNavigationPad(
         fun open(name: String) { picker = name }
         val density = LocalDensity.current
         val pad = NavigationPadLayout(maxWidth, heightLimit, density, hasAux)
-        val volume = model.volumeDisplay
+        val volume = model.volumeDisplayFor(route)
+        val output = stringResource(route.meterNotice ?: route.keyOutput.label)
+        val muted = route.adjustable && volume.reading?.muted == true
         val largeText = density.fontScale > 1.35f
         val navigating = website?.ready ?: enabled
         val flipped = LocalControlsFlipped.current
@@ -93,7 +95,7 @@ internal fun TvNavigationPad(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            VolumeKeys(model, volumeEnabled)
+                            VolumeKeys(model, volumeEnabled, output, muted)
                         }
                         SidesRow(
                             Modifier.fillMaxWidth(),
@@ -110,7 +112,7 @@ internal fun TvNavigationPad(
                                 Modifier.fillMaxHeight(),
                                 verticalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                VolumeKeys(model, volumeEnabled)
+                                VolumeKeys(model, volumeEnabled, output, muted)
                             }
                             Box(
                                 Modifier.weight(1f).fillMaxHeight(),
@@ -148,7 +150,8 @@ internal fun TvNavigationPad(
                 }
             }
             if (pad.narrow) VolumeMeter(route, volume, Modifier, horizontal = true)
-            else if (largeText && volume.number != null) Text(volumeText(volume))
+            // Keep the large-text readout in place while changing links or waiting for a level.
+            else if (largeText) Text(volumeText(volume))
             val timer = model.sleep.entry?.value
             if (enabled && features.sleep && timer != null && !timer.equals("Off", true))
                 Text(stringResource(R.string.sleep_timer_status, sleepLabel(timer)))
@@ -231,20 +234,21 @@ private fun SideKeys(
 }
 
 @Composable
-private fun VolumeKeys(model: DeviceRemoteModel, enabled: Boolean) {
+private fun VolumeKeys(model: DeviceRemoteModel, enabled: Boolean, output: String, muted: Boolean) {
+    val keys = if (model.tvControlsLocked) Modifier.shortTapOnly() else Modifier
     for ((action, name, icon) in
         listOf(
             Triple("up", stringResource(R.string.label_volume_up), R.drawable.remote_louder),
             Triple("mute", stringResource(R.string.label_mute), R.drawable.remote_mute),
             Triple("down", stringResource(R.string.label_volume_down), R.drawable.remote_quieter),
         )) {
-        val active = action == "mute" && model.volumeDisplay.reading?.muted == true
+        val active = action == "mute" && muted
         RoundKey(
             name,
             enabled,
             { model.volume(action) },
             sideKeySize,
-            modifier = if (model.tvControlsLocked) Modifier.shortTapOnly() else Modifier,
+            modifier = keys.semantics { stateDescription = output },
             fill = if (active) offFill else MaterialTheme.colorScheme.secondaryContainer,
             hold = if (model.tvControlsLocked) null else RemoteAction.AUDIO,
         ) {

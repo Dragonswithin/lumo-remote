@@ -53,6 +53,7 @@ internal fun DeviceRemoteScreen(
     navigate: (String) -> Unit,
     web: WebsiteActions,
     website: TvPageControls?,
+    controlVolume: VolumeRoute?,
     lifted: (Float?) -> Unit,
 ) {
     val selected = roster.current
@@ -134,7 +135,7 @@ internal fun DeviceRemoteScreen(
                                 pins,
                                 selected,
                                 shell,
-                                checkNotNull(selected.volume).forControl(LocalTvBluetooth.current),
+                                checkNotNull(controlVolume),
                                 channels,
                                 layout,
                                 web,
