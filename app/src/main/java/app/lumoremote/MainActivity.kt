@@ -254,6 +254,7 @@ class MainActivity : ComponentActivity() {
         opening.leave(getSystemService(PowerManager::class.java).isInteractive)
         shell.leave()
         remote.leave()
+        pins.stopReadingApps()
         samsung.leave()
         super.onStop()
     }

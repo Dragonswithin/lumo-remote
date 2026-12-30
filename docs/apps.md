@@ -67,20 +67,23 @@ The **Installed apps** row previews up to three names from the selected TV. Smar
 catalog suggestions appear only in the full list.
 
 The three pages share one read and refresh ten seconds after each successful response
-while visible. On the remote, visible Lumo program buttons check the TV’s list at the same
-interval. If the TV is busy or the connection drops, Lumo tries again after
+while visible. If the TV is busy or the connection drops, Lumo tries again after
 20 seconds, then every 30 seconds until the TV answers. Tap **Retry** on Shortcuts
 or Installed apps to check sooner. Leaving these pages or putting Lumo in the
 background stops the checks. Changing TVs starts a fresh list. App discovery
 works without a catalog download.
 
+The remote checks saved Lumo TV buttons when you open it, when the TV wakes and after
+the TV refuses to open a program. Otherwise it checks at most once a minute while the TV
+is awake and the buttons are visible. A check over Bluetooth waits behind queued keys.
+You can tap a saved program even while the first check is pending. If a later check fails,
+the last report stays in effect until you leave the remote.
+
 - **On this TV** shows programs reported by the TV. With a current Lumo TV build, this
   includes Lumo Player, installed Hub packages and installed Web apps, even before first
-  launch. If a pinned app is turned off or locked, its button explains how to make it
-  available. Lumo checks the TV
-  again when you tap its button. An old pin cannot open an app that has been removed.
-  If the TV returns only part of its list, the remote keeps your pins. It can open the
-  available apps in that reply. A missing list never brings in SmartCast suggestions.
+  launch. A saved button turns grey if the TV reports the app as disabled, locked
+  or missing from a complete list. The TV checks each launch. A partial list updates
+  only the buttons it mentions. A missing list never brings in SmartCast suggestions.
   Tap **Retry** to look for a missing entry right away.
   If an installed Web app is still opening when the TV reports busy, the remote checks
   for its first picture for up to four more seconds. It sends the launch only once.

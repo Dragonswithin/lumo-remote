@@ -18,6 +18,7 @@ import java.net.SocketTimeoutException
 import java.security.KeyStore
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.KeyManagerFactory
@@ -28,6 +29,55 @@ import org.junit.Test
 
 class BluetoothChannelTest {
     private val peer = Endpoint("192.168.3.4", 7345, SmartCastProtocol.sha256Hex(identity.peer.encoded), "test-token")
+
+    @Test
+    fun aKeyOvertakesAWaitingAppListWithoutInterruptingTheCurrentExchange() {
+        val link = MemoryLink(512)
+        val firstRequest = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val received = mutableListOf<String>()
+        val server = link.serve { tls ->
+            repeat(3) { index ->
+                received.add(request(tls).substringBefore(" HTTP/1.1"))
+                if (index == 0) {
+                    firstRequest.countDown()
+                    assertTrue(release.await(5, TimeUnit.SECONDS))
+                }
+                tls.send(reply("""{"STATUS":{"RESULT":"SUCCESS"}}"""))
+            }
+        }
+        // The first active check holds the queue lock. Each caller must enter the queue
+        // before the following caller or the finishing exchange can acquire that lock.
+        val joining = ThreadLocal<CountDownLatch>()
+        val workers = Executors.newFixedThreadPool(3)
+        val channel = BluetoothChannel(peer, active = {
+            joining.get()?.countDown()
+            true
+        }) { link }
+        try {
+            fun enqueue(method: String, path: String) = CountDownLatch(1).let { entered ->
+                val task = workers.submit<DeviceReply> {
+                    joining.set(entered)
+                    channel.exchange(method, path, if (method == "PUT") json("key" to 1) else null, TIMEOUT)
+                }
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                task
+            }
+            val first = enqueue("GET", "/state")
+            assertTrue(firstRequest.await(5, TimeUnit.SECONDS))
+            assertThrows(ChannelBusy::class.java) { channel.exchange("GET", APP_LIST_PATH, null, 10) }
+            val apps = enqueue("GET", APP_LIST_PATH)
+            val key = enqueue("PUT", KEY_COMMAND)
+            release.countDown()
+            for (request in listOf(first, key, apps, server)) request.get(5, TimeUnit.SECONDS)
+            assertEquals(listOf("GET /state", "PUT $KEY_COMMAND", "GET $APP_LIST_PATH"), received)
+            assertFalse(channel.closed)
+        } finally {
+            release.countDown()
+            channel.close()
+            workers.shutdownNow()
+        }
+    }
 
     @Test
     fun onlyTheLatestTouchpadStateIsAppliedWhenTheLinkConnects() {

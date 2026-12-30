@@ -831,10 +831,18 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
         )
     }
 
-    fun openApp(pin: PinnedShortcut, buttons: ShortcutList, web: WebsiteActions) {
-        if (!web.open(buttons, pin.app) && !tvControlsLocked) {
+    fun openApp(pin: PinnedShortcut, pins: RemotePinsModel, web: WebsiteActions, lumo: Boolean) {
+        if (!web.open(pins.buttons, pin.app) && !tvControlsLocked) {
             usedRemote()
-            launchApp(target, pin.app, pin.label, ::refresh, diagnostics)
+            val tvId = target
+            val saved = isLumoAppId(pin.app)
+            if (saved && pins.programProblem(pin.app) != null) return
+            launchApp(tvId, pin.app, pin.label, ::refresh, diagnostics, refused = {
+                val original = message
+                if (!tvControlsLocked && tvId == target) pins.launchRefused(pin.app) {
+                    if (message == original && tvId == target) message = display(it)
+                }
+            }) { launch(tvId, pin.app, savedLumoButton = saved, knownLumo = lumo) }
         }
     }
 }

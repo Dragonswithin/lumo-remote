@@ -1,14 +1,41 @@
 /**
  * Watches the paired TV's app list while Shortcuts or Lumo program buttons are visible. The
- * main thread owns the current report. Reads run on workers. Failures clear stale permissions
- * and use the same backoff for both views. Nothing persists here.
+ * main thread owns the current report. Reads run on workers. The picker requires a fresh list.
+ * A saved button remembers explicit refusals during this visit. Nothing persists here.
  */
 package app.lumoremote
 
 import android.app.Application
 import androidx.compose.runtime.*
 
-internal abstract class AppListModel(app: Application) : RemoteScreenModel(app) {
+/** A fresh directory is required to suggest a program. A saved button needs a definite reason
+ * to disable it. A failed or incomplete read says nothing about programs omitted from it. */
+internal enum class AppListUse {
+    DIRECTORY, BUTTONS;
+
+    fun update(previous: InstalledApps?, result: InstalledApps?): InstalledApps? {
+        if (this == DIRECTORY || previous == null || result?.complete == true) return result
+        if (result == null) return previous
+        val reported = result.programs.map { it.id }.toSet()
+        return result.copy(
+            programs = result.programs + previous.programs.filterNot { it.id in reported },
+            complete = previous.complete,
+        )
+    }
+
+    fun problem(list: InstalledApps?, id: String, failed: Boolean): Guidance? {
+        if (this == BUTTONS && list?.complete != true)
+            return list?.programs?.firstOrNull { it.id == id }?.problem
+        if (list?.lumo != true)
+            return Guidance(if (failed) R.string.app_list_partial else R.string.label_loading_apps)
+        return list.pinProblem(id)
+    }
+
+    fun delay(interval: PollInterval, error: Throwable? = null): Long? =
+        if (this == BUTTONS) 60_000L else interval.nextAppRead(error)
+}
+
+internal abstract class AppListModel(app: Application, private val use: AppListUse) : RemoteScreenModel(app) {
     private var read: (RemoteBackend.(Boolean, () -> Boolean) -> InstalledApps)? = null
     private var received: ((InstalledApps) -> Unit)? = null
 
@@ -16,7 +43,7 @@ internal abstract class AppListModel(app: Application) : RemoteScreenModel(app) 
         fetch: RemoteBackend.(Boolean, () -> Boolean) -> InstalledApps,
         onReport: ((InstalledApps) -> Unit)? = null,
     ) {
-        stopReadingApps()
+        stopReadingApps(keepReport = use == AppListUse.BUTTONS)
         read = fetch
         received = onReport
         readInstalled()
@@ -28,6 +55,8 @@ internal abstract class AppListModel(app: Application) : RemoteScreenModel(app) 
     var listIssue by mutableStateOf<String?>(null)
         private set
 
+    fun programProblem(id: String) = use.problem(installedApps, id, listIssue != null)
+
     private val readingApps = RequestLifetime()
     private val appInterval = PollInterval(10_000)
     private val readAgain = Runnable { refreshInstalled(automatic = true) }
@@ -38,11 +67,11 @@ internal abstract class AppListModel(app: Application) : RemoteScreenModel(app) 
     }
 
     private fun scheduleAppRead(error: Throwable? = null) {
-        appInterval.nextAppRead(error)?.let { main.postDelayed(readAgain, it) }
+        use.delay(appInterval, error)?.let { main.postDelayed(readAgain, it) }
     }
 
     /** Read on entry and resume. Schedule from completion so slow sets never queue extra polls. */
-    private fun refreshInstalled(automatic: Boolean) {
+    protected fun refreshInstalled(automatic: Boolean, onSuccess: () -> Unit = {}) {
         main.removeCallbacks(readAgain)
         readingApps.end()
         val visible = readingApps.capture()
@@ -55,26 +84,27 @@ internal abstract class AppListModel(app: Application) : RemoteScreenModel(app) 
             {
                 if (visible()) {
                     listIssue = display(it.userMessage())
-                    installedApps = null
+                    installedApps = use.update(installedApps, null)
                     scheduleAppRead(it)
                 }
             },
         ) { rows ->
             if (visible()) {
                 listIssue = null
-                installedApps = rows
+                installedApps = use.update(installedApps, rows)
                 received?.invoke(rows)
+                onSuccess()
                 scheduleAppRead()
             }
         }
     }
 
-    fun stopReadingApps() {
+    fun stopReadingApps(keepReport: Boolean = false) {
         read = null
         received = null
         readingApps.end()
         main.removeCallbacks(readAgain)
-        installedApps = null
+        if (!keepReport) installedApps = null
         listIssue = null
     }
 

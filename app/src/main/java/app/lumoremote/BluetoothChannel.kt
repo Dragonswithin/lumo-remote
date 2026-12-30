@@ -1,6 +1,7 @@
 /**
  * One pinned SmartCast connection over a known LE channel. Workers serialize requests under
- * individual deadlines. Closing from another thread aborts even a blocked Bluetooth connect.
+ * individual deadlines. An app list read yields to queued work until it owns the stream.
+ * Closing from another thread aborts even a blocked Bluetooth connect.
  * A transport failure is terminal. A parsed device refusal is returned to the caller as usual.
  * Touchpad priority changes wait in memory until the raw link connects. No discovery, bonding,
  * network fallback, retries or persistent state.
@@ -17,6 +18,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import org.json.JSONObject
 
 internal interface BluetoothLink : AutoCloseable {
@@ -39,7 +41,10 @@ internal class BluetoothChannel(
         })
 
     private val pin = requireNotNull(peer.pin)
-    private val serial = ReentrantLock(true)
+    private val queue = ReentrantLock(true)
+    private val available = queue.newCondition()
+    private val ordinary = ArrayDeque<Any>()
+    private var occupied = false
     @Volatile override var closed = false
         private set
     private val raw = AtomicReference<BluetoothLink?>()
@@ -65,7 +70,7 @@ internal class BluetoothChannel(
 
     override fun exchange(method: String, path: String, body: JSONObject?, timeoutMs: Int): DeviceReply {
         val request = BluetoothHttp.request(peer, method, path, body)
-        return withStream(timeoutMs) { tls ->
+        return withStream(timeoutMs, method == "GET" && path == APP_LIST_PATH) { tls ->
             if (path == KEY_COMMAND) raw.get()?.key()
             tls.send(request)
             val response = BluetoothHttp.response(tls)
@@ -91,17 +96,39 @@ internal class BluetoothChannel(
         return PinnedStream(engine, link.input, link.output, link.transmitSize)
     }
 
-    private fun <T> withStream(timeoutMs: Int, operation: (PinnedStream) -> T): T {
+    /** Only ordinary callers take FIFO tickets. A list read needs both a free stream and an empty queue. */
+    private fun acquire(list: Boolean, deadline: Long) {
+        if (!queue.tryLock(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) throw ChannelBusy()
+        try {
+            ensureOpen()
+            val ticket = if (list) null else Any().also(ordinary::addLast)
+            try {
+                while (occupied || ordinary.firstOrNull() !== ticket) {
+                    val left = deadline - System.nanoTime()
+                    if (left <= 0) throw ChannelBusy()
+                    available.awaitNanos(left)
+                }
+                occupied = true
+            } finally {
+                if (ticket != null) ordinary.remove(ticket)
+                // A cancelled head waiter may have been the last thing blocking a list read.
+                if (!occupied) available.signalAll()
+            }
+        } finally {
+            queue.unlock()
+        }
+    }
+
+    private fun <T> withStream(timeoutMs: Int, list: Boolean = false, operation: (PinnedStream) -> T): T {
         require(timeoutMs > 0)
-        ensureOpen()
         val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMs.toLong())
         val start = System.nanoTime()
-        if (!serial.tryLock(budget, TimeUnit.NANOSECONDS)) throw ChannelBusy()
+        acquire(list, start + budget)
         try {
             ensureOpen()
             val left = budget - (System.nanoTime() - start)
             if (left <= 0) throw ChannelBusy()
-            // Disarm before releasing the lock. A delayed alarm must never abort the next key.
+            // Disarm before releasing the stream. A delayed alarm must never abort the next key.
             val armed = AtomicBoolean(true)
             val alarm = deadlines.schedule({
                 if (armed.getAndSet(false)) close()
@@ -121,7 +148,10 @@ internal class BluetoothChannel(
                 alarm.cancel(false)
             }
         } finally {
-            serial.unlock()
+            queue.withLock {
+                occupied = false
+                available.signalAll()
+            }
         }
     }
 

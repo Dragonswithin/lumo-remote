@@ -68,6 +68,7 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
         name: String,
         refresh: () -> Unit = {},
         diagnostics: RemoteDiagnostics? = null,
+        refused: () -> Unit = {},
         open: RemoteBackend.() -> Boolean = { launch(target, id) },
     ) {
         if (launching != null) return
@@ -77,9 +78,11 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
             RemoteWorker.LAUNCH,
             open,
             {
-                diagnostics?.failed(RemoteCheck.APP, it)
+                val error = (it as? SavedLaunchRefused)?.reply ?: it
+                diagnostics?.failed(RemoteCheck.APP, error)
                 launching = null
-                message = display(it.userMessage())
+                message = display(error.userMessage())
+                if (it is SavedLaunchRefused) refused()
             },
         ) {
             diagnostics?.record(RemoteCheck.APP, it)

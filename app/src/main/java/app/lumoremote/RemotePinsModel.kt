@@ -24,7 +24,7 @@ internal data class RemotePins(
 /** A button taken off the remote, with its place for Undo. */
 internal data class RemovedPin(val pin: PinnedShortcut, val index: Int)
 
-internal class RemotePinsModel(app: Application) : AppListModel(app) {
+internal class RemotePinsModel(app: Application) : AppListModel(app, AppListUse.BUTTONS) {
     private var saved by mutableStateOf<RemotePins?>(null)
     private var target = ""
 
@@ -58,7 +58,15 @@ internal class RemotePinsModel(app: Application) : AppListModel(app) {
     fun kind(id: String) = buttons.kind(id, saved?.installed.orEmpty())
 
     fun watchButtons(id: String) {
-        watchApps({ _, visible -> device(id, "tv").whileActive(visible).lumoPrograms() })
+        val pinned = buttons.pins.map { it.app }.toSet()
+        watchApps({ _, visible ->
+            val list = device(id, "tv").whileActive(visible).lumoPrograms()
+            list.copy(programs = list.programs.filter { it.id in pinned })
+        })
+    }
+
+    fun launchRefused(id: String, explain: (Guidance) -> Unit) {
+        refreshInstalled(automatic = false) { programProblem(id)?.let(explain) }
     }
 
     fun enter(id: String) {

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 
 @get:Composable
 internal val DevicePower.tvControlsNotice: String?
@@ -67,6 +68,11 @@ internal fun TvRemoteControls(
     val answering = !model.tvControlsLocked
     val enabled = answering && !pins.editing
     val appsAvailable = shell.appsAvailable(tv)
+    val watch = answering && appsAvailable && LocalLumoTv.current && pins.buttons.pins.any { isLumoAppId(it.app) }
+    LifecycleStartEffect(pins, tv.id, watch) {
+        if (watch) pins.watchButtons(tv.id)
+        onStopOrDispose { if (watch) pins.stopReadingApps(keepReport = true) }
+    }
     val state = model.tv.takeIf { answering }
     val keyboard = website?.display?.keyboard ?: model.keyboard
     val typing = !pins.editing && (website?.display?.ready ?: enabled)

@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlin.math.ceil
 
 private val pinPadding = 5.dp
@@ -88,11 +87,6 @@ internal fun PinnedKeys(
     val appCast = appCastAvailable(Build.VERSION.SDK_INT)
     val lumo = LocalLumoTv.current
     val shown = remember(pins.buttons, tvReady, lumo) { pins.buttons.remotePins(tvReady, appCast, lumo) }
-    val check = lumo && shown.any { isLumoAppId(it.value.app) }
-    LifecycleStartEffect(pins, tv.id, check) {
-        if (check) pins.watchButtons(tv.id)
-        onStopOrDispose { if (check) pins.stopReadingApps() }
-    }
     if (shown.isEmpty()) {
         LaunchedEffect(Unit) { pins.finishEditing() }
         // An allowed TV's buttons only wait for the TV to answer, so the remote isn't empty for good.
@@ -117,7 +111,7 @@ internal fun PinnedKeys(
                     when {
                         pins.editing -> Unit
                         casting -> website.options()
-                        else -> model.openApp(pin, pins.buttons, web)
+                        else -> model.openApp(pin, pins, web, lumo)
                     }
                 }
             }

@@ -26,10 +26,7 @@ internal fun ShortcutDestination.launchNotice(id: String, model: AppListModel): 
     val list = model.installedApps
     if (this != ShortcutDestination.TV || !LocalLumoTv.current && list?.lumo != true) return null
     if (!isLumoAppId(id)) return stringResource(R.string.website_not_on_lumo)
-    if (list?.lumo != true) return stringResource(
-        if (model.listIssue != null) R.string.app_list_partial else R.string.label_loading_apps
-    )
-    return list.pinProblem(id)?.text()
+    return model.programProblem(id)?.text()
 }
 
 @Composable

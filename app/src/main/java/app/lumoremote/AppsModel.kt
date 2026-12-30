@@ -50,7 +50,7 @@ private data class ShortcutPage(
     val pendingJellyfin: Boolean,
 )
 
-internal class AppsModel(app: Application) : AppListModel(app) {
+internal class AppsModel(app: Application) : AppListModel(app, AppListUse.DIRECTORY) {
     var buttons by mutableStateOf(ShortcutList(emptyList(), emptyList()))
         private set
 

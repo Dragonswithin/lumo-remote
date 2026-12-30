@@ -136,6 +136,14 @@ SmartCast suggestions. Remove those three flags, create `stock-software` and res
 disposable app without clearing its data. Check for the two original stock buttons, Web apps,
 TV web page and the usual suggestions on stock firmware.
 
+For saved buttons, start with the same Lumo fixture and no stock flag. Create `hold-report`
+and restart the disposable app. Tap Photos as soon as the remote appears. Expect one
+`Program launched before report`. The launch releases the answer. Leave the remote visible
+for 12 seconds and check there was no further `Program report requested`. Remove `hold-report`,
+create `missing-report` and restart the app. Photos should still open. Remove `missing-report`
+and set `lock-photos`. Tap Photos again. Expect one `Rejected locked program` followed by
+one fresh report and a disabled button. A tap on the disabled button sends nothing.
+
 ## Saved TV websites
 
 Start the screenshot TV with `LUMO_WEBSITE=1` on virtual Wi-Fi. It seeds a TV page and a

@@ -315,6 +315,98 @@ class InstalledAppsTest {
     }
 
     @Test
+    fun aSavedButtonWorksBeforeTheFirstReportAndSendsNoListRequestOfItsOwn() {
+        val id = "lumo:lumoplayer"
+        assertNull(AppListUse.BUTTONS.problem(null, id, failed = false))
+        assertEquals(R.string.label_loading_apps, AppListUse.DIRECTORY.problem(null, id, failed = false)?.id)
+        failure = RemoteException("List is busy", "BUSY")
+        assertTrue(device.openInstalled(id, savedLumoButton = true) { true })
+        assertEquals(listOf("PUT /app/launch", "GET ${INPUT}s", "GET /app/current"), calls)
+        val app = writes.single().getJSONObject("VALUE")
+        assertEquals("lumoplayer", app.getString("APP_ID"))
+        assertSame(JSONObject.NULL, app.get("MESSAGE"))
+    }
+
+    @Test
+    fun failedReadsKeepSavedProgramsUsableAndPreserveConfirmedRestrictionsOnlyForThisVisit() {
+        val id = "lumo:web.weather-2"
+        val buttons = AppListUse.BUTTONS
+        val good = device.lumoPrograms()
+        failure = RemoteException("No list", "BUSY")
+        val missed = runCatching { device.lumoPrograms() }.getOrNull()
+        assertNull(missed)
+        assertNull(buttons.problem(missed, id, failed = true))
+        val retained = buttons.update(good, missed)
+        assertSame(good, retained)
+        assertNull(buttons.problem(retained, id, failed = true))
+        assertTrue(device.openInstalled(id, savedLumoButton = true) { true })
+        assertEquals(1, writes.size)
+        assertNull(AppListUse.DIRECTORY.update(good, missed))
+        assertThrows(RemoteException::class.java) { open(id) }
+        failure = null
+        weather.put("LOCKED", true)
+        val locked = buttons.update(good, device.lumoPrograms())
+        assertEquals(R.string.installed_app_locked, buttons.problem(buttons.update(locked, null), id, true)?.id)
+        assertNull(buttons.problem(buttons.update(null, null), id, true))
+        assertEquals(1, writes.size)
+    }
+
+    @Test
+    fun aPartialReplyCannotDisableAnUnknownButtonOrClearAnEarlierLock() {
+        val id = "lumo:app.notes"
+        val buttons = AppListUse.BUTTONS
+        val directory = AppListUse.DIRECTORY
+        notes.put("LOCKED", true)
+        val locked = device.lumoPrograms()
+        report = report(player).put("COMPLETE", false)
+        val partial = device.lumoPrograms()
+        assertNull(buttons.problem(partial, id, false))
+        assertEquals(R.string.app_list_partial, directory.problem(partial, id, false)?.id)
+        val kept = buttons.update(locked, partial)
+        assertEquals(R.string.installed_app_locked, buttons.problem(kept, id, false)?.id)
+        report = report(notes.put("LOCKED", false)).put("COMPLETE", false)
+        assertNull(buttons.problem(buttons.update(kept, device.lumoPrograms()), id, false))
+        report = report(notes.put("ENABLED", false))
+        assertEquals(R.string.installed_app_disabled, buttons.problem(device.lumoPrograms(), id, false)?.id)
+        report = report()
+        assertEquals(R.string.installed_app_missing, buttons.problem(device.lumoPrograms(), id, false)?.id)
+    }
+
+    @Test
+    fun buttonRefreshesWaitOneMinuteEvenWhenAReportFailsAndPickersKeepTheirCadence() {
+        val interval = PollInterval(10_000)
+        assertEquals(60_000L, AppListUse.BUTTONS.delay(interval))
+        assertEquals(60_000L, AppListUse.BUTTONS.delay(interval, SocketTimeoutException()))
+        assertEquals(10_000L, AppListUse.DIRECTORY.delay(interval))
+        assertEquals(20_000L, AppListUse.DIRECTORY.delay(interval, SocketTimeoutException()))
+    }
+
+    @Test
+    fun aSavedButtonStillChecksSelectionAndForwardsTheSingleRefusal() {
+        val id = "lumo:lumoplayer"
+        assertThrows(IllegalArgumentException::class.java) {
+            device.openInstalled(id, savedLumoButton = true) { false }
+        }
+        assertTrue(calls.isEmpty())
+        val refused = RemoteException("Unavailable", "BLOCKED")
+        afterLaunch = { throw refused }
+        assertSame(refused, assertThrows(SavedLaunchRefused::class.java) {
+            device.openInstalled(id, savedLumoButton = true) { true }
+        }.reply)
+        assertEquals(listOf("PUT /app/launch"), calls)
+    }
+
+    @Test
+    fun aFailedConfirmationIsNotALaunchRefusal() {
+        val failure = RemoteException("No confirmation", "BUSY")
+        foregroundFailure = failure
+        assertSame(failure, assertThrows(RemoteException::class.java) {
+            device.openInstalled("lumo:lumoplayer", savedLumoButton = true) { true }
+        })
+        assertEquals(1, writes.size)
+    }
+
+    @Test
     fun threeTypesLaunchWithNullMessagesAndConfirmOnTheHub() {
         for (entry in read().programs) {
             assertTrue(open(entry.id))
@@ -389,7 +481,7 @@ class InstalledAppsTest {
     }
 
     @Test
-    fun aLockRemovalOrChangedSelectionStopsASavedButton() {
+    fun aLockRemovalOrChangedSelectionStopsALaunchFromThePicker() {
         val id = read().programs.first().id
         player.put("LOCKED", true)
         assertThrows(IllegalStateException::class.java) { open(id) }

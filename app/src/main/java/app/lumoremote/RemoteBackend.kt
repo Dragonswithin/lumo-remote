@@ -353,14 +353,19 @@ internal class RemoteBackend(context: Context) {
         }
     }
 
-    fun launch(target: String, id: String): Boolean =
+    fun launch(target: String, id: String, savedLumoButton: Boolean = false, knownLumo: Boolean = false): Boolean =
         manualLaunch(target) { current, choice ->
             val device = choice.device(net)
             if (!isTvAppId(id)) launchOnTv(device, id, current.apps())
             else {
                 if (!isLumoAppId(id) && device.isLumoTv()) unavailable(Guidance(R.string.stock_apps_only))
                 playerHints.forget(device.peer)
-                device.openInstalled(id) {
+                if (savedLumoButton) requireInput(
+                    isLumoAppId(id) && shortcuts(current.state).pins.any { it.app == id }
+                ) { Guidance(R.string.issue_shortcuts_changed) }
+                // Software identification can still be running when the first button is tapped.
+                val direct = savedLumoButton && (knownLumo || device.inputs().any { it.id == HUB_INPUT })
+                device.openInstalled(id, direct) {
                     val latest = selection(target)
                     choice.current() && latest.members == current.members &&
                         publicDevices(latest.state).activeTv?.appsAllowed == true

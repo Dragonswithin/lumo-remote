@@ -160,9 +160,13 @@ async function prepare(temp, devices, identity, volumeFile) {
     row('lumoplayer','Lumo Player'), row('web.photos','Photos',true,flag('lock-photos')),
     row('app.notes','Notes'), row('web.locked','Locked demo',true,true), row('app.off','Disabled demo',false),
   ];
-  let current;
+  let current, heldReport;
   devices.controls.request = function(bar,path,method,body) {
     if (!bar && path === '/app/list' && method === 'GET') {
+      if (catalog) {
+        console.log('Program report requested');
+        if (flag('hold-report') && !heldReport) heldReport = devices.holdReply('tv',path);
+      }
       if (stock() || flag('missing-report')) return {STATUS:{RESULT:'URI_NOT_FOUND'}};
       return {COMPLETE:!flag('partial-report'),ITEMS:programs()};
     }
@@ -171,14 +175,22 @@ async function prepare(temp, devices, identity, volumeFile) {
     if (!bar && path === '/app/launch' && method === 'PUT') {
       if (stock()) console.log('Stock launch');
       else {
-        const chosen = programs().find(app => app.ENABLED && !app.LOCKED &&
+        const chosen = programs().find(app =>
           app.VALUE.APP_ID === body.VALUE?.APP_ID && app.VALUE.NAME_SPACE === body.VALUE.NAME_SPACE);
-        if (!chosen || body.VALUE.MESSAGE !== null || flag('missing-report')) {
+        if (catalog && chosen?.LOCKED && chosen.VALUE.APP_ID === 'web.photos' && body.VALUE.MESSAGE === null) {
+          console.log('Rejected locked program');
+          return {STATUS:{RESULT:'BLOCKED'}};
+        }
+        if (!chosen?.ENABLED || chosen.LOCKED || body.VALUE.MESSAGE !== null) {
           console.log('Unexpected Lumo TV launch');
           process.exitCode = 1;
           return {STATUS:{RESULT:'INVALID_PARAMETER'}};
         }
         console.log('Installed program launch');
+        if (heldReport?.waiting) {
+          console.log('Program launched before report');
+          heldReport.release();
+        }
         current = chosen.VALUE;
         devices.selectSource('Lumo Hub');
         return {};

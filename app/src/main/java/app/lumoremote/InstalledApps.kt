@@ -1,7 +1,8 @@
 /**
  * Discovers installed programs on a paired TV. All device calls block on workers. Only public
  * program identities and labels leave this reader. A pin stores its typed ID and label through
- * Shortcuts. Missing or locked programs cannot be launched from a stale list or saved pin.
+ * Shortcuts. Pickers check the list before sending. The TV checks the live installation and
+ * locks for every launch, including direct taps on saved programs.
  */
 package app.lumoremote
 
@@ -24,6 +25,7 @@ internal fun PollInterval.nextAppRead(error: Throwable? = null): Long? {
     return if (retry) next(false) else null
 }
 
+internal const val APP_LIST_PATH = "/app/list"
 private const val LUMO = "lumo:"
 private const val INPUT_APP = "input:"
 private const val STOCK = "stock:"
@@ -250,7 +252,7 @@ private inline fun optionalAppReport(read: () -> JSONObject): JSONObject? =
         null
     }
 
-private fun Device.report() = optionalAppReport { get("/app/list") }
+private fun Device.report() = optionalAppReport { get(APP_LIST_PATH) }
 
 /** Buttons on the handset need only this one read, with no foreground or input polling. */
 internal fun Device.lumoPrograms() =
@@ -278,7 +280,7 @@ internal fun Device.installedApps(
  * same four seconds as a normal confirmation. Only read the app while waiting, then
  * recheck the Hub input. A different app or input leaves the original refusal intact.
  */
-private fun Device.finishWebLaunch(id: String, busy: RemoteException): Boolean {
+private fun Device.finishWebLaunch(id: String, busy: Exception): Boolean {
     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4)
     val initial = inputs()
     while (System.nanoTime() < deadline) {
@@ -293,25 +295,24 @@ private fun Device.finishWebLaunch(id: String, busy: RemoteException): Boolean {
     throw busy
 }
 
-/** A pin is a request, never permission to launch an app. Resolve it again on this pairing. */
-internal fun Device.openInstalled(id: String, ready: () -> Boolean): Boolean {
+/** Only a rejected launch warrants a fresh list. Power and presentation reads can fail separately. */
+internal class SavedLaunchRefused(val reply: RemoteException) : Exception(reply)
+
+/** A saved Lumo button goes straight to the TV's checked launch. Never replay a saved payload. */
+internal fun Device.openInstalled(id: String, savedLumoButton: Boolean = false, ready: () -> Boolean): Boolean {
     fun missing(): Nothing = unavailable(Guidance(R.string.installed_app_missing))
     fun checkChoice() = requireInput(ready()) { Guidance(R.string.issue_remote_changed) }
     if (!isTvAppId(id)) missing()
     if (id.startsWith(LUMO)) {
-        val list = lumoPrograms()
-        val entry = list.programs.singleOrNull { it.id == id } ?: run {
-            if (list.complete) missing()
-            unavailable(Guidance(R.string.app_list_partial))
-        }
-        entry.problem?.let { unavailable(it) }
+        if (!savedLumoButton) lumoPrograms().pinProblem(id)?.let { unavailable(it) }
         val payload = lumoProgram(id.removePrefix(LUMO)) ?: missing()
         checkChoice()
         try {
             put("/app/launch", json("VALUE" to payload.toWire()))
         } catch (e: RemoteException) {
-            if (payload.namespace != 4 || e.result != "BUSY") throw e
-            return whileActive(ready).finishWebLaunch(id, e)
+            val refusal = if (savedLumoButton) SavedLaunchRefused(e) else e
+            if (payload.namespace != 4 || e.result != "BUSY") throw refusal
+            return whileActive(ready).finishWebLaunch(id, refusal)
         }
         return awaitPresentation(4) { hubState(inputs())?.shortcut == id }
     }
