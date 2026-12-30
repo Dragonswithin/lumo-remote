@@ -2,8 +2,9 @@
  * Drives the numbered Cast clip from a disposable emulator for 40 s or a plain 15 s. An instrumentation
  * worker uses production authentication and negotiation. It can launch twice without a display
  * or media. For a clip a second worker sends the page.
- * UI calls run on main. Only a temporary ownership record survives process death for Stop recovery.
- * Failure or cancellation ends this session only. Results contain no identifiers or addresses.
+ * UI calls run on main. A temporary ownership record permits Stop recovery. Only the explicit
+ * vanish diagnostic kills this emulator process after recording its UTC time, without Stop.
+ * Other failures or cancellation end this session only. Results contain no identifiers or addresses.
  */
 package app.lumoremote.testing
 
@@ -20,6 +21,7 @@ import app.lumoremote.*
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
@@ -42,8 +44,9 @@ class CastTvCheck : Instrumentation() {
     private var launching = false
     private var mode = CastVideo.FULL_60
     private var variant = "live"
+    private val vanish get() = args.getString("vanish") == "yes"
     private val ports get() = args.getString("ports") == "yes"
-    private val plain get() = ports || args.getString("plain") == "yes"
+    private val plain get() = vanish || ports || args.getString("plain") == "yes"
     private var deadline = 0L
     private val offer get() = if (plain) CastVideo.HD else CastVideo.FULL_60
     private val metrics = StringBuilder()
@@ -79,6 +82,7 @@ class CastTvCheck : Instrumentation() {
         check(Build.HARDWARE in setOf("ranchu", "goldfish"))
         val cleanup = args.getString("cleanup") == "yes"
         val rehearsal = args.getString("rehearsal") == "yes"
+        check(!vanish || !ports && !cleanup)
         if (!cleanup) check(!cancel.exists() && !owner.exists())
         if (ports) deadline = SystemClock.elapsedRealtime() + 18_000
         else if (!cleanup) {
@@ -95,7 +99,21 @@ class CastTvCheck : Instrumentation() {
                     cm.getLinkProperties(candidate)?.routes?.any { it.isDefaultRoute } == true
             }.also { if (it == null) SystemClock.sleep(150) }
         })
-        if (rehearsal) {
+        if (rehearsal && vanish) {
+            check(!args.containsKey("host") && args.getString("variant") == "vanish")
+            variant = "vanish"
+            // The independent lab receiver must outlive this process. Only its disposable APK
+            // exposes this provider. It returns its temporary public root, never a destination.
+            network = checkNotNull(cm.activeNetwork)
+            val host = checkNotNull(cm.getLinkProperties(network)).linkAddresses
+                .map { it.address }.filterIsInstance<Inet4Address>().first()
+            val resolver = targetContext.contentResolver
+            checkNotNull(resolver.acquireContentProviderClient("app.lumoremote.sink.receiver")).use { provider ->
+                val reply = checkNotNull(provider.call("listen", "true", null))
+                val root = checkNotNull(reply.getByteArray("root"))
+                connect(host, CastTrust(root.inputStream(), root.inputStream()), false)
+            }
+        } else if (rehearsal) {
             check(!args.containsKey("host") && !cleanup)
             variant = checkNotNull(args.getString("variant"))
             check(when {
@@ -337,6 +355,16 @@ class CastTvCheck : Instrumentation() {
             while (!task.isDone && !cancel.exists()) {
                 val now = SystemClock.elapsedRealtime()
                 if (now - start >= duration) break
+                if (vanish && now - start >= duration / 2) {
+                    val relay = checkNotNull(feedback)
+                    check(connected.get() && relay.firstVideoAckMs >= 0 && relay.firstAudioAckMs >= 0)
+                    check(!cancel.exists())
+                    // Record the boundary before the kernel closes the sockets. No finally blocks,
+                    // Cast closing messages or TLS close_notify can run on this path.
+                    File(targetContext.cacheDir, "cast-tv.vanished").writeText(System.currentTimeMillis().toString())
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                    error("Sender survived termination")
+                }
                 check(now - reply < 14_000)
                 if (now >= ping) {
                     session.ping()

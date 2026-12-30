@@ -240,6 +240,16 @@ without an artificial gap. It runs the same numbered clip for 15 seconds, stops 
 confirms the result with a fresh receiver status. Both tracks must receive a confirmation.
 This option exists only in the test APK. The same authorization requirements apply.
 
+The separate `tools/smoke/cast-tv --vanish --rehearse` check runs a second app as a lab
+receiver. After both tracks receive acknowledgments the sender kills its own process halfway
+through the short clip. No Stop, Cast close or TLS shutdown is sent. The receiver must have
+decoded changing pictures and audio, then observed disconnection and a quiet media socket.
+Success prints only the UTC time of disappearance. A missing timestamp means the check failed.
+
+Only the TV operator may run `tools/smoke/cast-tv --vanish TV_IPV4` on a separately authorized
+physical TV. Observe whether it returns to the earlier input within about ten seconds of that
+time. The lab receiver can verify that the stream ends. It has no physical input to switch back to.
+
 Run `tools/smoke/cast-tv --plain --rehearse-path` offline. The Android control fixture checks the
 single offer, absence of event log requests and Stop. The separate namespace receives actual media
 datagrams and returns confirmations over the isolated path described below. It checks delivery
@@ -273,7 +283,7 @@ session is left alone. Only the diagnostic saves a temporary recovery record in 
 emulator. Failure to write that record still leaves the live connection able to send Stop.
 
 The command supervises cancellation separately from its caller and measures the synthetic stream in memory.
-If the sender dies, cleanup checks the saved session ID before attempting Stop. Loss of power,
+Outside the explicit `--vanish` test, cleanup checks the saved session ID before attempting Stop. Loss of power,
 loss of connectivity or a missing launch reply can prevent confirmation. Check `stopped=yes`.
 The emulator and its temporary files are removed when the command exits.
 

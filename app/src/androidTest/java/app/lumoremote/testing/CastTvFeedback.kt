@@ -115,7 +115,7 @@ internal class CastTvFeedback(
 
     private class Counts {
         val bins = IntArray(20)
-        var first = -1L
+        @Volatile var first = -1L
         var last = -1L
         var count = 0
 
