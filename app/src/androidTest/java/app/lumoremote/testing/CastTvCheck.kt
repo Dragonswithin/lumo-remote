@@ -24,6 +24,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLSocket
 import org.json.JSONObject
 
@@ -148,6 +149,7 @@ class CastTvCheck : Instrumentation() {
                 }
                 mode = destination.video
                 metrics.append("negotiated=").append(if (mode == CastVideo.HD) "720p30 " else "1080p60 ")
+                metrics.append(if (destination.port in 32768..61000) "port=inside 32768 to 61000 " else "port=outside ")
                 stage = "missing ownership record"
                 check(owner.exists())
                 if (variant != "live") {
@@ -172,15 +174,18 @@ class CastTvCheck : Instrumentation() {
                     play(media, control.session, socket, input)
                 }
             } finally {
-                if (control.launched) {
-                    val lastStage = stage
-                    stage = "Stop confirmation"
-                    channel.limit(4500)
-                    runCatching { socket.soTimeout = 3500 }
-                    control.stop()
-                    stage = lastStage
+                try {
+                    if (control.launched) {
+                        val lastStage = stage
+                        stage = "Stop confirmation"
+                        channel.limit(4500)
+                        runCatching { socket.soTimeout = 3500 }
+                        control.stop()
+                        stage = lastStage
+                    }
+                } finally {
+                    feedback?.let { metrics.append(it.report()) }
                 }
-                feedback?.let { metrics.append(it.report()) }
             }
         }
     }
@@ -251,6 +256,7 @@ class CastTvCheck : Instrumentation() {
         val worker = Executors.newSingleThreadExecutor()
         val active = AtomicBoolean(true)
         val connected = AtomicBoolean()
+        val firstAck = AtomicLong(-1)
         val start = SystemClock.elapsedRealtime()
         val task = worker.submit {
             try {
@@ -260,6 +266,7 @@ class CastTvCheck : Instrumentation() {
                         tv.show()
                     }
                 }) {
+                    firstAck.set(SystemClock.elapsedRealtime() - start)
                     runOnMainSync {
                         val site = CustomShortcut("site", "Example", "https://fixture.invalid/page", "cast")
                         val page = TvPage.from(ShortcutList(emptyList(), listOf(site)), site.id)
@@ -296,11 +303,11 @@ class CastTvCheck : Instrumentation() {
             }
             active.set(false)
             task.get(3, TimeUnit.SECONDS)
-            metrics.append("durationMs=${SystemClock.elapsedRealtime() - start} ")
             check(connected.get() || cancel.exists())
         } finally {
             active.set(false)
             worker.shutdownNow()
+            metrics.append("durationMs=${SystemClock.elapsedRealtime() - start} firstVideoAckMs=${firstAck.get()} ")
         }
     }
 }

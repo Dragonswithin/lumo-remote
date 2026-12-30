@@ -181,9 +181,32 @@ If the sender dies, cleanup checks the saved session ID before attempting Stop. 
 loss of connectivity or a missing launch reply can prevent confirmation. Check `stopped=yes`.
 The emulator and its temporary files are removed when the command exits.
 
+### Isolated UDP path check
+
+Run `tools/smoke/cast-tv --rehearse-path` to include the Android 17 emulator’s NAT, the same
+private firewall rules and pasta. A virtual Ethernet pair connects pasta to a synthetic receiver
+in another namespace. There is no physical network interface or route to a real device.
+
+The fixture receives seven 1,200-byte RTP packets. Four confirmations come from its advertised
+port and three from a second port. Three replies contain a second RTCP block that brings the
+datagram to 1,200 bytes. The sender must accept all four matching confirmations and none from
+the other port. A separate datagram to a closed endpoint on the fixture tests ICMP visibility.
+
+- `cable` counts datagrams at the virtual link. Only this rehearsal has access to that link.
+- `rules` counts UDP packets in the sender namespace before and after the existing input rule.
+  It also counts ICMP port-unreachable replies that reach that namespace.
+- `udpSent`, `exactPeer` and `wrongPort` count datagrams at the Android relay. `rtcpKnown`
+  and `rtcpUnknown` count individual RTCP blocks, including withheld replies. A shape such as
+  `pt204f0b1180` gives packet type, format and byte length. The report includes no payload,
+  address or stream ID. The negotiated port is classified only as inside 32768 to 61000 or outside.
+- `firstVideoAckMs` is the sender’s first accepted video confirmation. A value of −1 means none.
+  A zero ICMP count at the sender cannot establish that the receiver sent no refusal.
+
 The first authorized real receiver check passed authentication, launch and video negotiation.
 It ended before the clip started and did not confirm Stop. An offline broadcast launch reply
-reproduced the failure. This result establishes neither the negotiated size nor real TV playback.
+reproduced the failure. After the ownership fix, a second real receiver check negotiated 1080p60
+and confirmed Stop. The sender timed out waiting for video confirmation. Playback, timing and
+recovery on a real TV remain unverified.
 
 ### Physical receiver test
 

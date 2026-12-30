@@ -14,6 +14,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.CastTvCheck"
         android:targetPackage="app.lumoremote" />
+    <!-- Synthetic packet exchange with the isolated emulator namespace fixture. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.CastPathCheck"
+        android:targetPackage="app.lumoremote" />
     <!-- Offline emulator check for a website rendered to a private second display. -->
     <instrumentation
         android:name="app.lumoremote.testing.TvPageCheck"

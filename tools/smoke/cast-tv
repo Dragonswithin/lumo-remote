@@ -4,10 +4,13 @@
 --rehearse runs directed, broadcast and fallback checks on loopback in one boot.
 --rehearse-load runs one loopback check with three competing CPU workers.
 
+--rehearse-path takes synthetic RTP through the emulator, nft and pasta to an isolated receiver.
+
 The CLI owns a pipe's only writer. A separate project_step supervisor survives its
 death, cancels instrumentation, checks the stop result, then destroys the AVD.
 """
 import ipaddress
+import json
 import os
 from pathlib import Path
 import re
@@ -24,6 +27,8 @@ SDK = HOME / "Android/Sdk"
 STEP = HOME / "AIControl/scripts/project_step.py"
 PACKAGE = "app.lumoremote"
 CHECK = PACKAGE + ".test/" + PACKAGE + ".testing.CastTvCheck"
+PATH_TEST = "--rehearse-path"
+FIXTURE = "192.168.57.1"
 SERIAL = "emulator-5584"
 IMAGE = "system-images;android-37.0;google_apis_ps16k;x86_64"
 REHEARSALS = {"--rehearse": ("directed", "broadcast", "fallback"), "--rehearse-load": ("load",)}
@@ -105,29 +110,39 @@ def supervise(target):
         prepare(scratch)
         if cancelled():
             return 1
-        # This first unshare keeps its PID through exec. Its network namespace
-        # survives for exactly as long as the nested PID namespace's controller.
-        with subprocess.Popen(["unshare", "-Urnm", *private_command("isolate", target)]) as child:
-            bridge = None
-            try:
-                if target not in REHEARSALS:
-                    limit = time.monotonic() + 15
-                    while not (scratch / "filtered").exists():
-                        if child.poll() is not None or time.monotonic() > limit or cancelled():
-                            return 1
-                        time.sleep(.05)
-                    bridge = subprocess.Popen(["pasta", "-f", "-4", "--config-net", "--no-map-gw", "-D", "none",
-                                               "-t", "none", "-u", "none", "-T", "none", "-U", "none", str(child.pid)],
-                                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-                return child.wait(timeout=410 + 95 * len(REHEARSALS.get(target, ())))
-            finally:
-                for process in (child, bridge):
-                    if process is not None and process.poll() is None:
-                        process.kill()
-                        process.wait()
+        if target == PATH_TEST:
+            # The outer namespace has no physical interface. The fixture creates a private
+            # veth link to a second namespace before starting the normal sender path.
+            return subprocess.call(["unshare", "-Urnmpf", "--kill-child=KILL", "--mount-proc",
+                                    sys.executable, "-I", "-B", ROOT / "tools/smoke/cast-path.py"], timeout=490)
+        return transport(target)
     except Exception as error:
         failure("Build or isolated check setup", error)
         return 1
+
+
+def transport(target):
+    scratch = Path(os.environ["TMPDIR"])
+    # This first unshare keeps its PID through exec. Its network namespace
+    # survives for exactly as long as the nested PID namespace's controller.
+    with subprocess.Popen(["unshare", "-Urnm", *private_command("isolate", target)]) as child:
+        bridge = None
+        try:
+            if target not in REHEARSALS:
+                limit = time.monotonic() + 15
+                while not (scratch / "filtered").exists():
+                    if child.poll() is not None or time.monotonic() > limit or cancelled():
+                        return 1
+                    time.sleep(.05)
+                bridge = subprocess.Popen(["pasta", "-f", "-4", "--config-net", "--no-map-gw", "-D", "none",
+                                           "-t", "none", "-u", "none", "-T", "none", "-U", "none", str(child.pid)],
+                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+            return child.wait(timeout=410 + 95 * len(REHEARSALS.get(target, ())))
+        finally:
+            for process in (child, bridge):
+                if process is not None and process.poll() is None:
+                    process.kill()
+                    process.wait()
 
 
 def isolate(target):
@@ -145,11 +160,20 @@ def isolated_run(target):
     for path in ("/dev/bus/usb", "/sys/bus/usb"):
         command(["mount", "-t", "tmpfs", "tmpfs", path])
     command(["ip", "link", "set", "lo", "up"])
+    address = FIXTURE if target == PATH_TEST else target
     allow = "" if target in REHEARSALS else f"""
-        ip daddr {target} tcp dport 8009 accept
-        ip daddr {target} udp dport 1024-65535 accept"""
+        ip daddr {address} tcp dport 8009 accept
+        ip daddr {address} udp dport 1024-65535 counter name udpSent accept"""
+    observe = "" if target in REHEARSALS else f"""
+        ip saddr {address} udp length >= 8 counter name udpReceived
+        ip saddr {address} udp length >= 8 ct state established counter name udpAccepted
+        icmp type destination-unreachable icmp code port-unreachable counter name icmpRefused"""
     command(["nft", "-f", "-"], data=f"""
 table inet cast {{
+    counter udpSent {{ }}
+    counter udpReceived {{ }}
+    counter udpAccepted {{ }}
+    counter icmpRefused {{ }}
     chain outbound {{
         type filter hook output priority filter; policy drop;
         oifname "lo" accept
@@ -158,6 +182,7 @@ table inet cast {{
     chain inbound {{
         type filter hook input priority filter; policy drop;
         iifname "lo" accept
+        {observe}
         ct state established accept
     }}
 }}
@@ -168,7 +193,7 @@ table inet cast {{
             if cancelled():
                 return 1
             try:
-                route = command(["ip", "-4", "route", "get", target]).split()
+                route = command(["ip", "-4", "route", "get", address]).split()
             except subprocess.CalledProcessError:
                 time.sleep(.1)
                 continue
@@ -247,7 +272,13 @@ def safe_field(key, value):
 
 
 def instrument(target, cleanup=False, variant=None):
-    if target in REHEARSALS:
+    check = CHECK
+    if target == PATH_TEST:
+        if cleanup or variant is not None:
+            raise ValueError()
+        args = []
+        check = PACKAGE + ".test/" + PACKAGE + ".testing.CastPathCheck"
+    elif target in REHEARSALS:
         if cleanup or variant not in REHEARSALS[target]:
             raise ValueError()
         args = ["-e", "rehearsal", "yes", "-e", "variant", variant]
@@ -257,7 +288,7 @@ def instrument(target, cleanup=False, variant=None):
         args = ["-e", "host", target]
     if cleanup:
         args.extend(["-e", "cleanup", "yes"])
-    cmd = [SDK / "platform-tools/adb", "-s", SERIAL, "shell", "am", "instrument", "-w", *args, CHECK]
+    cmd = [SDK / "platform-tools/adb", "-s", SERIAL, "shell", "am", "instrument", "-w", *args, check]
     limit = time.monotonic() + (45 if cleanup else 95)
     sent = False
     log = Path(os.environ["TMPDIR"]) / "output"
@@ -320,6 +351,19 @@ def rehearse(target):
 
 
 def emulate(target):
+    try:
+        return run_android(target)
+    finally:
+        if target not in REHEARSALS:
+            # Inspect only our private namespace. Never list or alter the host's rules.
+            counts = json.loads(command(["nft", "-j", "list", "counters", "inet"]))["nftables"]
+            values = {c["name"]: int(c["packets"]) for obj in counts
+                      if (c := obj.get("counter")) and c["table"] == "cast"}
+            report("rules " + " ".join(f"{name}={values[name]}" for name in
+                                       ("udpSent", "udpReceived", "udpAccepted", "icmpRefused")))
+
+
+def run_android(target):
     global SDK
     scratch = Path(os.environ["TMPDIR"])
     SDK = scratch / "sdk"
@@ -338,6 +382,9 @@ def emulate(target):
         return 1
     if cancelled():
         return 1
+    if target == PATH_TEST:
+        report("Running the offline UDP path check.")
+        return 0 if instrument(target)[0] and not cancelled() else 1
     if target in REHEARSALS:
         try:
             return rehearse(target)
@@ -362,13 +409,13 @@ def emulate(target):
 
 def main():
     target = sys.argv[1] if len(sys.argv) == 2 else ""
-    if target not in REHEARSALS:
+    if target != PATH_TEST and target not in REHEARSALS:
         try:
             address = ipaddress.IPv4Address(target)
             if not any(address in ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
                 raise ValueError()
         except ValueError:
-            report("Usage: tools/smoke/cast-tv <private IPv4> | --rehearse | --rehearse-load")
+            report("Usage: tools/smoke/cast-tv <private IPv4> | --rehearse | --rehearse-load | --rehearse-path")
             return 2
     reader, writer = os.pipe()
 
