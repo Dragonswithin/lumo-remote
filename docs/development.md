@@ -201,7 +201,9 @@ The receiver’s one-second release covers a disconnected or killed sender.
 The pad uses the same pinned Wi-Fi and optional Bluetooth connection as keys. It requests high
 priority for the entire time the pad is open. Closing the pad sends a release before restoring
 balanced priority or closing the link. The [virtual radio check](../tools/smoke/bluetooth_hci.md#virtual-touchpad)
-uses a simulated TV. Physical phone and TV behavior remains unverified.
+uses a simulated TV. A separate [Wi-Fi guest check](../tools/smoke/guest-remote.md)
+verified the 1.8 preview with the released Lumo TV programs, including the
+transition from HDMI to Hub and back. Physical phone and TV behavior remains unverified.
 
 [TouchpadGestures](../app/src/main/java/app/lumoremote/TouchpadGestures.kt) estimates finger speed
 across three intervals. One smooth curve scales both axes from two to ten TV pixels per dp.
