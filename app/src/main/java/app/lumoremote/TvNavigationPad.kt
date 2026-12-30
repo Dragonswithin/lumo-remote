@@ -82,7 +82,7 @@ internal fun TvNavigationPad(
             val note = if (touchpad?.unavailable == true) stringResource(R.string.touchpad_unavailable) else ""
             Box {
                 if (touchpad == null) DirectionDisc(pad.diameter, navigating, press)
-                else Touchpad(pad.diameter, touchpad, note)
+                else Touchpad(touchpad, note, Modifier.size(pad.diameter))
                 // Keep a nonempty node across both modes. Changing its live region or
                 // enabled state along with the label can give TalkBack a second event.
                 Spacer(

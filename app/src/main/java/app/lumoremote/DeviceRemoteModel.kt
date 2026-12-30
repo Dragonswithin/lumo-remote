@@ -1,6 +1,7 @@
 /**
  * Coordinates one visible remote on independent device workers. Keys and typing stay serialized.
- * An optional touchpad is discovered after power-on and released when leaving that TV.
+ * An optional touchpad is discovered after power-on. Desktop typing requires a foreground
+ * desktop reported by that TV. Both sessions end on leaving the remote.
  * Home input changes use the mutation queue. TV controls wait for confirmed power. TV pages share
  * foreground power polling. Unavailable devices are checked less often until a read succeeds.
  * Confirmed power and source changes update playback. A missed read leaves Lumo Player's
@@ -146,7 +147,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     private val meterInterval = PollInterval(4_000)
     private val levels = VolumeFeedback(main::postDelayed, ::readLevels)
     val screenButton = ScreenButton(main)
-    val pointer = PointerModel()
+    val pointer: PointerModel = PointerModel { desktop.pad(it) }
     private var pointerChecked = false
     private var pointerRevision = 0
 
@@ -166,6 +167,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     }
 
     private fun forgetPointer() {
+        desktop.leave()
         ++pointerRevision
         pointerChecked = false
         pointer.offer(null)
@@ -190,6 +192,17 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
                 done(null)
             }
         }
+
+    val desktop: DesktopKeyboard = DesktopKeyboard(
+        RemoteDesktopLink(main, { target }, { RemoteBackend.get(app) }),
+        enter = keyboard::clear,
+        gone = { message = uiString(R.string.desktop_gone) },
+    )
+
+    private fun refreshInput() {
+        pointer.refresh()
+        desktop.refresh()
+    }
 
     private var powerOnly = false
 
@@ -716,7 +729,8 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     }
 
     private fun showTv(state: TvState?, refreshSignal: Boolean = false, unavailable: Boolean = false) {
-        if (state != null && tv != null && state.selected?.id != tv?.selected?.id) pointer.refresh()
+        if (tvControlsLocked) desktop.leave()
+        if (state != null && tv != null && state.selected?.id != tv?.selected?.id) refreshInput()
         updateTv(state, unavailable)
         val read = signal.observe(state?.selected, refreshSignal) ?: return
         val id = target
@@ -775,7 +789,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             },
             {
                 diagnostics.failed(RemoteCheck.INPUT, it)
-                pointer.refresh()
+                refreshInput()
                 changingInput = false
                 inputResult = ""
                 message = display(it.userMessage())
@@ -783,7 +797,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             },
         ) {
             diagnostics.record(RemoteCheck.INPUT, it)
-            pointer.refresh()
+            refreshInput()
             changingInput = false
             inputResult = ""
             if (!it) message = uiString(if (wallpaper) R.string.chromecast_unconfirmed else R.string.input_unconfirmed)
@@ -850,7 +864,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             val saved = isLumoAppId(pin.app)
             if (saved && pins.programProblem(pin.app) != null) return
             launchApp(tvId, pin.app, pin.label, {
-                pointer.refresh()
+                refreshInput()
                 refresh()
             }, diagnostics, refused = {
                 val original = message

@@ -4,7 +4,7 @@
  * Web links go to a browser or a separate Cast display. The app picker restores the pending
  * TV ID and consent step. Disabled apps or a changed remote invalidate sharing. An opted-in
  * Lumo TV can use Bluetooth for controls while Cast and LAN setup still require network access.
- * Leaving the activity releases the TV touchpad before closing its control link.
+ * Leaving the activity forgets desktop input and releases the TV touchpad before closing its link.
  * Unavailable dimming leaves Android in control.
  * Feedback is handed to an email app or clipboard only from an explicit preview action.
  */
@@ -232,6 +232,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        remote.desktop.leave()
         remote.pointer.close()
         // The launcher can take focus well before onStop. Invalidate in-flight Home and volume
         // work immediately. An opted-in background service keeps its own monitor ownership.

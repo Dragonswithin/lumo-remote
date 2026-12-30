@@ -1,0 +1,9 @@
+<resources>
+    <string name="desktop_type">Type on the desktop</string>
+    <string name="desktop_title">Desktop keyboard</string>
+    <string name="desktop_close">Close desktop keyboard</string>
+    <string name="desktop_gone">The desktop closed on the TV.</string>
+    <string name="desktop_touchpad">Slide to move · Tap to click · Hold to right-click</string>
+    <string name="desktop_right_click">Right-click</string>
+    <string name="desktop_waiting">Waiting for the touchpad…</string>
+</resources>

@@ -33,7 +33,7 @@ internal class PointerTarget(private val tv: Device, private val bluetooth: Blue
     }
 }
 
-internal class PointerModel {
+internal class PointerModel(private val padChanged: (Boolean) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = RemoteWorker.POINTER.executor
     private val wake = Runnable { drain() }
@@ -67,6 +67,7 @@ internal class PointerModel {
         if (closing) return
         active = offer ?: return
         open = true
+        padChanged(true)
         refresh()
     }
 
@@ -90,6 +91,7 @@ internal class PointerModel {
     fun close() {
         if (!open) return
         open = false
+        padChanged(false)
         closing = true
         unavailable = false
         main.removeCallbacks(poll)

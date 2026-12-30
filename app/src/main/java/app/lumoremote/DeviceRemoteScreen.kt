@@ -1,7 +1,8 @@
 /**
  * Fits the selected remote and its key guide to the safe window on the UI thread, at the top or, if
  * the user chose it, at the bottom. A taller remote fills the window and scrolls. A Samsung TV gets
- * [SamsungRemoteControls] and its own model. The header shows the active link
+ * [SamsungRemoteControls] and its own model. The desktop editor uses the safe window without
+ * remote swipes or scrolling. The header shows the active link
  * without moving the controls. Layout, gestures and drafts are transient. The
  * ViewModels handle blocking work, saved changes, commands and errors.
  */
@@ -85,6 +86,11 @@ internal fun DeviceRemoteScreen(
             else stringResource(R.string.app_name)
     CompositionLocalProvider(LocalRemoteNavigation provides navigate) {
         PageFrame(remote = true) {
+            if (selected?.id == model.target && model.desktop.showing && website == null) {
+                SideEffect { lifted(null) }
+                DesktopPanel(model.desktop, model.pointer, title)
+                return@PageFrame
+            }
             BoxWithConstraints(Modifier.fillMaxSize().then(if (pins.editing) Modifier.finishOnTap(pins) else swipe)) {
                 val channels = selected?.kind == "tv" && roster.showChannels
                 val layout =

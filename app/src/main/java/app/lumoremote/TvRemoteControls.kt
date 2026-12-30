@@ -3,7 +3,7 @@
  * section follows the keyboard. While casting a page, the arrows, Back and keyboard drive it. The source
  * shows its name and opens its options. The display includes the HDMI signal or presented Hub app. While the user
  * edits shortcut buttons, the other keys are off and the edit bar covers the input display.
- * Only a supporting TV can offer the touchpad beside the TV keyboard.
+ * Only a supporting TV can offer the touchpad. A desktop takes over typing only on confirmation.
  * Focus and popovers are transient. The model sends commands and reports errors. No I/O or persistence.
  */
 package app.lumoremote
@@ -32,6 +32,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 @get:Composable
 internal val DevicePower.tvControlsNotice: String?
@@ -77,6 +79,7 @@ internal fun TvRemoteControls(
     val keyboard = website?.display?.keyboard ?: model.keyboard
     val typing = !pins.editing && (website?.display?.ready ?: enabled)
     val pointer = model.pointer.takeIf { it.supported && enabled && website == null }
+    val desktop = model.desktop.takeIf { website == null && (LocalLumoTv.current || pointer != null) }
     val pad = pointer?.takeIf { it.open }
     if (pointer == null && model.pointer.open) SideEffect { model.pointer.close() }
     BackHandler(enabled = pad != null) { model.pointer.close() }
@@ -124,7 +127,7 @@ internal fun TvRemoteControls(
                 source()
                 if (website != null) PageFocusKeys(website.display)
                 if (model.showPlayback) playback()
-                KeyboardRow(keyboard, typing, pointer)
+                KeyboardRow(keyboard, typing, pointer, desktop)
                 apps()
             }
             Column(Modifier.width(layout.navigationWidth), verticalArrangement = columnSpacing) {
@@ -142,7 +145,7 @@ internal fun TvRemoteControls(
             navigationPad()
             if (showChannels) ChannelControls(model, enabled)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            KeyboardRow(keyboard, typing, pointer)
+            KeyboardRow(keyboard, typing, pointer, desktop)
             if (model.showPlayback) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 playback()
@@ -306,6 +309,7 @@ internal fun KeyboardRow(
     keyboard: RemoteTyping,
     enabled: Boolean,
     pointer: PointerModel? = null,
+    desktop: DesktopKeyboard? = null,
     onClosed: (() -> Unit)? = null,
 ) {
     val requester = remember { FocusRequester() }
@@ -314,6 +318,20 @@ internal fun KeyboardRow(
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val imeVisible = WindowInsets.isImeVisible
+    val controller = LocalSoftwareKeyboardController.current
+    val waiting = desktop != null && !desktop.ordinary
+    if (desktop != null) LifecycleResumeEffect(desktop) {
+        if (focused && !desktop.showing) desktop.focus(true)
+        onPauseOrDispose {
+            if (focused && !desktop.showing) {
+                desktop.focus(false)
+                focus.clearFocus()
+            }
+        }
+    }
+    LaunchedEffect(focused, desktop, waiting) {
+        if (focused && desktop != null && !waiting) controller?.show()
+    }
     var sawKeyboard by remember { mutableStateOf(false) }
     // Android can cancel a pending IME show without ever reporting visible insets. Intercept Back
     // only during that gap. Once visible, the keyboard handles Back and its own predictive
@@ -356,8 +374,10 @@ internal fun KeyboardRow(
                 }
                 .focusRequester(requester)
                 .onFocusChanged {
+                    if (!focused && it.isFocused) desktop?.focus(true)
                     if (focused && !it.isFocused) {
                         keyboard.finish()
+                        if (desktop?.showing == false) desktop.focus(false)
                         onClosed?.invoke()
                     }
                     focused = it.isFocused
@@ -366,13 +386,14 @@ internal fun KeyboardRow(
                     if (
                         it.key == Key.Backspace &&
                             it.type == KeyEventType.KeyDown &&
-                            keyboard.text.isEmpty()
+                            keyboard.text.isEmpty() && !waiting
                     ) {
                         keyboard.erase()
                         true
                     } else false
                 },
             enabled = enabled,
+            readOnly = waiting,
             singleLine = true,
             textStyle = TextStyle(color = keyInk, fontSize = 16.sp),
             keyboardOptions =
@@ -380,7 +401,10 @@ internal fun KeyboardRow(
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             trailingIcon = if (keyboard.needsSend) {
                 {
-                    TextButton(onClick = keyboard::sendRemaining, enabled = enabled && keyboard.text.isNotEmpty()) {
+                    TextButton(
+                        onClick = keyboard::sendRemaining,
+                        enabled = enabled && !waiting && keyboard.text.isNotEmpty(),
+                    ) {
                         Text(stringResource(R.string.typing_send))
                     }
                 }
@@ -421,7 +445,7 @@ internal fun KeyboardRow(
         ConsoleButton(
             keyboard::erase,
             Modifier.size(52.dp, 48.dp),
-            enabled,
+            enabled && !(focused && waiting),
             stringResource(R.string.label_backspace_on_the_tv),
         ) {
             RemoteIcon(R.drawable.remote_erase)

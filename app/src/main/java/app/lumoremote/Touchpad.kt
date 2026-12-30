@@ -1,5 +1,5 @@
 /**
- * Shows a TV touchpad in the directional disc's space. The UI thread owns contact timing and
+ * Shows a TV touchpad in the directional disc or beside the desktop keyboard. Main owns contact timing and
  * feedback. PointerModel handles availability, delivery and failures. Interrupted touches
  * cancel a held button. No device I/O, blocking work or persistence here.
  */
@@ -27,7 +27,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -47,11 +46,11 @@ internal fun TouchpadToggle(open: Boolean, enabled: Boolean, toggle: () -> Unit)
 }
 
 @Composable
-internal fun Touchpad(diameter: Dp, model: PointerModel, note: String) {
+internal fun Touchpad(model: PointerModel, note: String, modifier: Modifier, desktop: Boolean = false) {
     val input = model.input
     if (input == null) {
         Box(
-            Modifier.size(diameter)
+            modifier
                 .keyFace(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(28.dp))
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
@@ -81,12 +80,12 @@ internal fun Touchpad(diameter: Dp, model: PointerModel, note: String) {
     }
     val contact = remember(gestures) { mutableStateOf<Offset?>(null) }
     val title = stringResource(R.string.touchpad_area)
-    val hint = stringResource(R.string.touchpad_hint)
+    val hint = stringResource(if (desktop) R.string.desktop_touchpad else R.string.touchpad_hint)
     val click = stringResource(R.string.touchpad_click)
-    val rightClick = stringResource(R.string.touchpad_right_click)
+    val rightClick = stringResource(if (desktop) R.string.desktop_right_click else R.string.touchpad_right_click)
     val accent = litInk
     Box(
-        Modifier.size(diameter)
+        modifier
             .keyFace(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(28.dp))
             .trackTouches(gestures, contact)
             .drawWithContent {
@@ -109,7 +108,7 @@ internal fun Touchpad(diameter: Dp, model: PointerModel, note: String) {
             verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            RemoteIcon(R.drawable.remote_touchpad, accent, 24.dp)
+            if (!desktop) RemoteIcon(R.drawable.remote_touchpad, accent, 24.dp)
             Text(
                 hint,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
