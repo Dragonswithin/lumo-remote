@@ -5,7 +5,7 @@
  * closing the route on exit. Touchpad priority follows the route across reconnects in memory.
  * A wide library page can only finish on LAN. A handover is reported before any radio send.
  * Other errors propagate to the same callers as ordinary LAN errors. [BluetoothPause] keeps the
- * radio free while the TV sets up another phone.
+ * radio free while the TV sets up another phone and after it has removed this one.
  */
 package app.lumoremote
 
@@ -28,25 +28,34 @@ internal enum class BluetoothStatus {
 }
 
 /**
- * A TV that shows a setup code answers a paired phone with BUSY and ends the link. The phone then
- * stays away for a while, so that the new phone can use the TV's only link. A key press may still
- * try. BUSY on a link that stays up means something else. One pairing shares this across routes.
+ * Two answers with which the TV ends the link make the phone stay away for a while, so that another
+ * phone can use the TV's only link: BUSY while the TV shows a setup code, and the refusal of a key
+ * that the TV has removed. A key press may still try. BUSY on a link that stays up means something
+ * else. One pairing shares this across routes. Pairing again brings a new key and a new pause.
  */
 internal class BluetoothPause {
-    @Volatile private var busy: Long? = null
-    @Volatile private var until = 0L
+    private class Refusal(val error: RemoteException, val at: Long)
 
-    fun answered(result: String?, now: Long) {
-        busy = if (result == "BUSY") now else null
+    @Volatile private var last: Refusal? = null
+    @Volatile private var ended: Refusal? = null
+
+    /** Null stands for a successful answer. */
+    fun answered(error: RemoteException?, now: Long) {
+        last = error?.takeIf { it.result == "BUSY" || it.needsPairing }?.let { Refusal(it, now) }
     }
 
     fun linkEnded() {
-        busy?.let { until = it + ControlTime.SETUP_PAUSE }
-        busy = null
+        last?.let { ended = it }
+        last = null
     }
 
-    fun holds(method: String, path: String, now: Long) =
-        now < until && (method == "GET" || path.isLibraryPath())
+    /** Fails a request that has to wait. After a removed key it repeats the TV's own refusal. */
+    fun check(method: String, path: String, now: Long) {
+        val refusal = ended ?: return
+        if (now >= refusal.at + ControlTime.SETUP_PAUSE || method != "GET" && !path.isLibraryPath()) return
+        if (refusal.error.needsPairing) throw RemoteException(refusal.error.message.orEmpty(), refusal.error.result)
+        throw IOException("The TV is setting up another phone.")
+    }
 }
 
 internal class BluetoothRoute(
@@ -317,9 +326,13 @@ internal class BluetoothRoute(
             if (volumeOnly && (channel?.connection?.closed != false || !volume.adjustable))
                 throw CancellationException()
             val target = address ?: throw IOException("Bluetooth is disabled.")
-            if (channel?.connection?.closed != false && pause.holds(method, path, now())) {
-                radio = BluetoothStatus.UNAVAILABLE
-                throw IOException("The TV is setting up another phone.")
+            if (channel?.connection?.closed != false) {
+                try {
+                    pause.check(method, path, now())
+                } catch (error: Exception) {
+                    radio = BluetoothStatus.UNAVAILABLE
+                    throw error
+                }
             }
             val link = channel?.takeUnless { it.connection.closed } ?: Stream(create(target)).also {
                 if (pointerOpen) it.connection.pointer(true)
@@ -349,9 +362,10 @@ internal class BluetoothRoute(
             }
             return reply
         } catch (error: Exception) {
-            if (error is RemoteException) pause.answered(error.result, now())
-            if (error !is ChannelBusy && (error !is RemoteException || connection.closed)) pause.linkEnded()
-            if (error !is ChannelBusy && (error !is RemoteException || error.needsPairing)) {
+            val drop = error !is ChannelBusy && (error !is RemoteException || error.needsPairing)
+            if (error is RemoteException) pause.answered(error, now())
+            if (drop || connection.closed) pause.linkEnded()
+            if (drop) {
                 synchronized(guard) {
                     if (stream === channel) {
                         radio = if (error is SecurityException) BluetoothStatus.PERMISSION

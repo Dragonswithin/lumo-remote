@@ -194,7 +194,8 @@ text of `app/src/codeSetup/PRIVACY.md` into [PRIVACY.md](../PRIVACY.md) and drop
 privacy task.
 
 [BluetoothPause](../app/src/main/java/app/lumoremote/BluetoothRoute.kt) keeps a phone that already controls the TV
-away for 30 s while the TV sets up another one. The TV offers the feature by showing a code, so the phone needs no other sign of support.
+away for 30 s while the TV sets up another one, and for 30 s after the TV refused a key that it has removed. A key
+press still tries. The TV offers the feature by showing a code, so the phone needs no other sign of support.
 A TV saved this way has the host `0.0.0.0` until the app finds its certificate and serial number on the home network.
 Never save a blank host. Earlier versions would then refuse the whole file and show no saved remotes.
 `networkAddress` in [DeviceNetwork](../app/src/main/java/app/lumoremote/DeviceNetwork.kt) refuses that host for every

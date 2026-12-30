@@ -247,6 +247,20 @@ try {
     await until('its return', () => seen.includes('SUCCESS'), 30000);
     assert(performance.now() - busy > 28000);
   });
+  await step('a phone that the TV has removed asks once in 30 s', async () => {
+    const phones = [...rules.phones];
+    seen = [];
+    rules.phones.clear();
+    await until('the refusal', () => seen.includes('REQUIRES_PAIRING'), 30000);
+    const refused = performance.now();
+    await delay(20000);
+    assert.deepEqual(seen, ['REQUIRES_PAIRING']);
+    await keep('removed');
+    phones.forEach(([id, row]) => rules.phones.set(id, row));
+    seen = [];
+    await until('its return', () => seen.includes('SUCCESS'), 30000);
+    assert(performance.now() - refused > 28000);
+  });
   await step('pairing again asks first and replaces the key only at the end', async () => {
     const old = phone().key;
     await stopApp();

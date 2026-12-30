@@ -450,6 +450,25 @@ class BluetoothRouteTest {
     }
 
     @Test
+    fun aTvThatRemovedThisPhoneIsLeftAloneTooAndEveryReadStillSaysWhy() {
+        wifi = false
+        val route = route()
+        answer = { throw RemoteException("Refused", "REQUIRES_PAIRING") }
+        fun refused(links: Int, ask: () -> Unit = { route.exchange("GET", "/state", null) }) {
+            assertTrue(assertThrows(RemoteException::class.java) { ask() }.needsPairing)
+            assertEquals(links, this.links.size)
+        }
+        refused(1)
+        time += ControlTime.SETUP_PAUSE - 1
+        refused(1)
+        refused(2) { route.key() } // The TV refuses the key as well, so the pause starts again.
+        time += ControlTime.SETUP_PAUSE - 1
+        refused(2)
+        time++
+        refused(3)
+    }
+
+    @Test
     fun coldPowerKeyWorksInStandbyAndAWarmKeySkipsAllProbes() {
         wifi = false
         val route = route()
