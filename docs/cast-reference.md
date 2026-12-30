@@ -154,8 +154,13 @@ limit to 30 and back. The actual picture rate depends on the emulator and receiv
   provide decoding and playout rates, gaps and timing relative to the receiver’s schedule.
   Missing receiver measurements are labeled `absent`.
 - Each cue reports the first audible 20 ms packet, the matching flash and audio minus video in ms.
-  Positive means sound came later. `PTS` uses sender timestamps. `PLAYED_OUT` requires the
+  Positive means sound came later. `PTS` uses sender RTP timestamps. `PLAYED_OUT` requires the
   receiver to report both events. Neither measures the physical panel or speakers.
+- Each decoded Opus block keeps the timestamp of its input packet. A decoder may advance its own
+  clock by 20 ms per packet and lose gaps in the transmitted timeline. `maxDecoderClockErrorMs`
+  reports the largest discrepancy. After Stop, the test decodes a short copy of the first burst
+  twice, inserting a 4,800-tick RTP gap before the second copy’s tone. `measuredShiftMs` must be
+  100. The calibration never reaches the TV or changes the original cue results.
 
 The command supervises cancellation separately from its caller. It asks the receiver to stop only
 the session it launched, checks the reply, then measures the synthetic stream in memory.

@@ -1,6 +1,6 @@
 /**
  * Supplies offline Web Audio and HTML media tones. On the emulator's instrumentation thread an
- * independent Opus decoder reports the permitted tones with their presentation times and checks
+ * independent Opus decoder associates each decoded block with its original packet time and checks
  * silence for embedded, restricted and muted players. A quieter cue can use a lower crossing threshold.
  * Codec waits are bounded. No device access, recording or storage.
  */
@@ -22,6 +22,9 @@ internal class CastAudioCheck(
 ) : AutoCloseable {
     private val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
     private val info = MediaCodec.BufferInfo()
+    private val timestamps = ArrayDeque<Long>()
+    var maxClockDifferenceUs = 0L
+        private set
     private var webAudioFrames = 0
     private var player = 0
     val toneFrames get() = webAudioFrames + player
@@ -49,6 +52,8 @@ internal class CastAudioCheck(
         check(input >= 0) { "Decoder could not accept audio" }
         checkNotNull(decoder.getInputBuffer(input)).put(opus)
         decoder.queueInputBuffer(input, 0, opus.size, timestamp, 0)
+        timestamps.addLast(timestamp)
+        check(timestamps.size <= 64) { "Opus decoder stopped producing frames" }
         packets++
         while (true) {
             val index = decoder.dequeueOutputBuffer(info, waitUs)
@@ -56,14 +61,20 @@ internal class CastAudioCheck(
             if (index < 0) return
             try {
                 val pcm = checkNotNull(decoder.getOutputBuffer(index)).order(ByteOrder.LITTLE_ENDIAN)
-                if (pcm.remaining() == 3840) listen(pcm)
+                if (!pcm.hasRemaining()) continue
+                // Android's Opus decoder can generate a continuous output clock across input
+                // timestamp gaps. Each packet here carries exactly one 20 ms stereo frame.
+                check(pcm.remaining() == 3840) { "Unexpected Opus output duration" }
+                val pts = timestamps.removeFirst()
+                maxClockDifferenceUs = maxOf(maxClockDifferenceUs, abs(pts - info.presentationTimeUs))
+                listen(pcm, pts)
             } finally {
                 decoder.releaseOutputBuffer(index, false)
             }
         }
     }
 
-    private fun listen(pcm: ByteBuffer) {
+    private fun listen(pcm: ByteBuffer, pts: Long) {
         var peak = 0
         var cycles = 0
         var negative = false
@@ -83,7 +94,7 @@ internal class CastAudioCheck(
                 onset = -1L
                 steady = 0
             } else {
-                if (onset < 0) onset = info.presentationTimeUs
+                if (onset < 0) onset = pts
                 if (cycles in 11..13 && ++steady == 2) burst.invoke(onset)
             }
         }
@@ -91,11 +102,11 @@ internal class CastAudioCheck(
             peak < 100 -> if (player >= 12) quiet++
             cycles in 11..13 -> {
                 webAudioFrames++
-                heard(600, info.presentationTimeUs)
+                heard(600, pts)
             }
             cycles in 19..21 && webAudioFrames >= 12 -> {
                 player++
-                heard(1000, info.presentationTimeUs)
+                heard(1000, pts)
             }
             cycles in 27..29 -> restricted++
             else -> other++

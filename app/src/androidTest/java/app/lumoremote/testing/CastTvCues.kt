@@ -79,6 +79,8 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
     private val flashes = mutableListOf<Long>()
     private var deadline = 0L
     private var decoded = 0
+    private var decoderDifference = 0L
+    private var calibrationUs: Long? = null
     private var roundTrip = false
     private var fallbackHd = false
     var verified = false
@@ -116,7 +118,33 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
                 if (SystemClock.elapsedRealtime() >= deadline) return
                 it.accept(reader.read(sample), sample.pts * 1000L / 48, waitUs = 250L)
             }
+            decoderDifference = it.maxClockDifferenceUs
         }
+    }
+
+    /** Replay a captured burst locally twice. On the second pass insert a 100 ms RTP gap in
+     * the preceding silence. A decoder clock based on sample count will miss this change.
+     * Neither pass alters any measurement or transmits another packet.
+     */
+    private fun calibrate() {
+        val first = tones.firstOrNull() ?: return
+        val at = audio.samples.indexOfFirst { it.pts * 1000L / 48 == first }
+        if (at < 12 || at + 10 >= audio.samples.size) return
+        val packets = audio.samples.subList(at - 12, at + 11)
+        val reader = Reader(audio.stream)
+        fun measure(gap: Int): Long {
+            var onset: Long? = null
+            CastAudioCheck(threshold = 550, burst = { if (onset == null) onset = it }).use { decoder ->
+                decoder.start()
+                for ((index, sample) in packets.withIndex()) {
+                    val rtp = if (index < 8) sample.pts else sample.pts + gap
+                    decoder.accept(reader.read(sample), rtp * 1000L / 48, waitUs = 5000)
+                }
+            }
+            return checkNotNull(onset)
+        }
+        calibrationUs = measure(4800) - measure(0)
+        check(calibrationUs == 100_000L)
     }
 
     /** Skip whole groups between pulses. Restart from an independent frame after any lost part. */
@@ -175,6 +203,7 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
         val lost = (video.samples.lastOrNull()?.id ?: -1) + 1 - video.samples.size
         val status = try {
             listen()
+            calibrate()
             if (tones.isNotEmpty() && SystemClock.elapsedRealtime() < deadline) watch(mode)
             when {
                 SystemClock.elapsedRealtime() >= deadline -> "timeout"
@@ -201,8 +230,9 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
             val delta = String.format(Locale.ROOT, "%+.1f", (tone - flash) / 1000.0)
             pairs += "${tone / 1000}/${flash / 1000}/$delta:$played"
         }
-        verified = status == "complete" && !fallbackHd && pairs.isNotEmpty() && roundTrip
+        verified = status == "complete" && calibrationUs == 100_000L && !fallbackHd && pairs.isNotEmpty() && roundTrip
         return "encoderSequenceMs=$sequence returnedTo60=$roundTrip fallbackHd=$fallbackHd " +
+            "maxDecoderClockErrorMs=${decoderDifference / 1000} measuredShiftMs=${calibrationUs?.div(1000)} " +
             "cueDecode=$status decodedV=$decoded missingV=$lost tones=${tones.size} flashes=${flashes.size} " +
             "pairs=${pairs.size} firstAudible20msPacket/flash/audioMinusVideoMs PTS:PLAYED_OUT " +
             pairs.joinToString(" ").ifEmpty { "absent" }
