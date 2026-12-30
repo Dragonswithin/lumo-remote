@@ -1,7 +1,8 @@
 /**
  * Supplies offline Web Audio and HTML media tones. On the emulator's instrumentation thread an
  * independent Opus decoder associates each decoded block with its original packet time and checks
- * silence for embedded, restricted and muted players. A quieter cue can use a lower crossing threshold.
+ * silence for embedded, restricted and muted players. Timing tests can inspect the first sample
+ * above threshold on the left channel and the peak and crossing count of each block.
  * The projection probe can inspect decoded PCM. Codec waits are bounded. No device access or storage.
  */
 package app.lumoremote.testing
@@ -17,7 +18,7 @@ import kotlin.math.sin
 
 internal class CastAudioCheck(
     private val threshold: Int = 1000,
-    private val burst: ((Long) -> Unit)? = null,
+    private val block: ((Long, Int, Int, Int) -> Unit)? = null,
     private val samples: ((ByteBuffer) -> Unit)? = null,
     private val heard: (frequency: Int, ptsUs: Long) -> Unit = { _, _ -> },
 ) : AutoCloseable {
@@ -33,8 +34,6 @@ internal class CastAudioCheck(
     private var restricted = 0
     private var other = 0
     private var packets = 0
-    private var onset = -1L
-    private var steady = 0
 
     fun start() {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 48_000, 2)
@@ -79,26 +78,19 @@ internal class CastAudioCheck(
         var peak = 0
         var cycles = 0
         var negative = false
-        repeat(960) {
+        var firstSample = -1
+        repeat(960) { index ->
             val left = pcm.short.toInt()
             pcm.short
             peak = maxOf(peak, abs(left))
+            if (firstSample < 0 && peak > threshold) firstSample = index
             if (left < -threshold) negative = true
             if (left > threshold && negative) {
                 negative = false
                 cycles++
             }
         }
-        // Remember a partial first packet, but require two full 600 Hz packets to identify the cue.
-        if (burst != null) {
-            if (peak <= threshold) {
-                onset = -1L
-                steady = 0
-            } else {
-                if (onset < 0) onset = pts
-                if (cycles in 11..13 && ++steady == 2) burst.invoke(onset)
-            }
-        }
+        block?.invoke(pts, peak, cycles, firstSample)
         when {
             peak < 100 -> if (player >= 12) quiet++
             cycles in 11..13 -> {

@@ -1,7 +1,8 @@
 /**
  * Measures the pulses of the synthetic Cast test page. The relay worker copies bounded complete
  * access units into memory. Only after shutdown does the instrumentation worker decode the cues and
- * verify the picture size of each new sequence. The 18 s budget allows partial results for a gap,
+ * verify the picture size of each new sequence. Load checks inspect every scheduled cue even
+ * when its tone was absent. The 18 s budget allows partial results for a gap,
  * timeout or unsupported codec. No storage, device calls, real page content or playback.
  * Receiver timing requires actual playout reports.
  */
@@ -75,7 +76,8 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
         }
     }
 
-    private val tones = mutableListOf<Long>()
+    private val trace = CastCueTrace()
+    private val tones get() = trace.tones
     private val flashes = mutableListOf<Long>()
     private var deadline = 0L
     private var decoded = 0
@@ -115,10 +117,7 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
     /** At -30 dBFS the peak is about 1036 on a 16-bit channel, less after stereo panning. */
     private fun listen() {
         val reader = Reader(audio.stream)
-        val decoder = CastAudioCheck(threshold = 550, burst = { pts ->
-            if (tones.isEmpty() || pts - tones.last() >= 500_000) tones += pts
-        })
-        decoder.use {
+        CastAudioCheck(threshold = 550, block = trace::block).use {
             it.start()
             for (sample in audio.samples) {
                 if (SystemClock.elapsedRealtime() >= deadline) return
@@ -139,15 +138,15 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
         val packets = audio.samples.subList(at - 12, at + 11)
         val reader = Reader(audio.stream)
         fun measure(gap: Int): Long {
-            var onset: Long? = null
-            CastAudioCheck(threshold = 550, burst = { if (onset == null) onset = it }).use { decoder ->
+            val copy = CastCueTrace()
+            CastAudioCheck(threshold = 550, block = copy::block).use { decoder ->
                 decoder.start()
                 for ((index, sample) in packets.withIndex()) {
                     val rtp = if (index < 8) sample.pts else sample.pts + gap
                     decoder.accept(reader.read(sample), rtp * 1000L / 48, waitUs = 5000)
                 }
             }
-            return checkNotNull(onset)
+            return copy.tones.first()
         }
         calibrationUs = measure(4800) - measure(0)
         check(calibrationUs == 100_000L)
@@ -156,10 +155,12 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
     /** Drain each sequence before restarting on the next independent frame, keeping the original RTP clock. */
     private fun watch(mode: CastVideo, allowResize: Boolean) {
         val reader = Reader(video.stream)
+        val windows = if (allowResize) (tones + trace.schedule).sorted() else tones
         var dark = false
         var size: CastVideo? = null
         fun inspect(luma: Int, timestamp: Long) {
             decoded++
+            if (allowResize) trace.picture(luma, timestamp)
             if (luma < 90) dark = true
             if (luma > 180 && dark) {
                 if (flashes.isEmpty() || timestamp - flashes.last() >= 500_000) flashes += timestamp
@@ -200,7 +201,7 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
                         var stop = index
                         while (stop + 1 < end && !video.samples[stop + 1].key) stop++
                         val last = video.samples[stop].pts * 1000L / 90
-                        val pulse = tones.lastOrNull { it in (pts - 1_000_000L)..(last + 1_000_000L) }
+                        val pulse = windows.lastOrNull { it in (pts - 1_000_000L)..(last + 1_000_000L) }
                         through = if (pulse == null) -1L else pulse + 1_000_000L
                     }
                     // Observe startup and every new form even if the next pulse is many seconds away.
@@ -229,6 +230,7 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
         // Leave time to release the codec after the last bounded dequeue.
         deadline = SystemClock.elapsedRealtime() + 17_600
         var sequence = "unavailable"
+        var controls = ""
         var step: Long? = null
         val lost = (video.samples.lastOrNull()?.id ?: -1) + 1 - video.samples.size
         val status = try {
@@ -237,6 +239,7 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
             listen()
             calibrate()
             watch(mode, allowResize)
+            if (allowResize && tones.isNotEmpty()) controls = " " + trace.controls()
             when {
                 SystemClock.elapsedRealtime() >= deadline -> "timeout"
                 limited -> "captureLimit"
@@ -276,6 +279,6 @@ internal class CastTvCues(picture: CastStream, sound: CastStream) {
             "after3s=${settled.size} outside80ms=${timing.outside80} medianMs=$median " +
             "earlyOver60=${timing.early} lateOver125=${timing.late} firstStepMs=${step?.div(1000) ?: -1} " +
             "pairs=${pairs.size} firstAudible20msPacket/flash/audioMinusVideoMs PTS:PLAYED_OUT " +
-            pairs.joinToString(" ").ifEmpty { "absent" }
+            pairs.joinToString(" ").ifEmpty { "absent" } + controls + if (allowResize) " " + trace.report() else ""
     }
 }

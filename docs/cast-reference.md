@@ -330,6 +330,93 @@ the 60 ms early limit, so the load case remains open. The detector missed the to
 detected tones. These totals cannot identify the cause of the missing pair. The offsets are RTP
 times measured in the sender, without the physical panel or speakers.
 
+#### Before repeating the stress check
+
+This is one observation with six paired samples. The sign and the relative RTP shift
+are supported by the 100 ms control. The detector reports the start of the first
+audible 20 ms packet. Sound can begin later within that packet. It pairs that time
+with the first decoded bright frame. At 15 fps even adjacent frames are about
+67 ms apart, and a skipped frame widens that gap. The reported −85.0 and −73.8 ms
+therefore describe the transmitted packet and frame times, with limited precision
+for what a listener would hear. Neither the median nor the calibration explains
+which stage introduced the difference. For second 11 the old record establishes
+only a missing detection. It contains no packet peaks or independent flash check
+that could distinguish silence, partial delivery and a missed detection.
+
+#### Offline repeat and controls
+
+On the next 40 s Android 17 run the original check failed with
+`missing or mistimed load cues`. The one-minute host load rose from 31.3 to 41.2
+on 32 threads. The first step down took 4.204 s. The virtual receiver got 533
+pictures and 1,958 Opus packets. Feedback resumed at 6.10 s and Stop was confirmed.
+The check measured the 100 ms calibration correctly. Seven tones and five flashes
+gave only five pairs after startup, at −25.7, −63.6, +58.6, −6.5 and +43.1 ms.
+The first matched pair was at 7.24 s. The original method again left missing
+picture and sound evidence ambiguous.
+
+`tools/smoke/cast-tv --rehearse-load` now also reports eight windows after Stop.
+Their labels follow the animation's seconds 1, 6, 11, …, 36. The median phase of
+detected bursts on the five-second cadence accounts for delayed WebView startup.
+Without any detected tones the check uses the nominal schedule. It inspects
+video within one second of each slot even when its tone is absent.
+
+- `n` and `gapUs` give the decoded audio block count and largest interval between
+  packet starts. `peak` is the maximum absolute left-channel sample. `full` counts
+  blocks with 11–13 rising crossings. `shape` shows up to 16 blocks between the
+  first and last signal, using t for a full block, p for other audible blocks and
+  q for intervening quiet.
+- `toneUs` is the packet time used in the existing score. `riseUs` is the first
+  sample over the threshold. `darkUs` and `flashUs` bound the observed picture
+  change. A missing measurement is −1. The original pass limits still apply.
+- The test replays statistics from decoded strong and quiet blocks in memory.
+  Advancing audio by 4,080 or 3,542 ticks at 48 kHz must fail the early limit.
+  With only the middle of three strong blocks silenced, the two remaining
+  blocks no longer qualify as one burst. The control picture stays present.
+  These deliberately altered copies never enter the reported pairs.
+
+Two manual-clock JVM tests isolate possible causes. At 15 fps a partial audio
+packet followed by a wait for the next picture can give −85.0 and −73.8 ms
+even when the cues start in one animation callback. With a faster redraw both
+examples pass. In the sender queue a drain 100 ms after an 80 ms burst starts
+retains two of four blocks. Waiting 120 ms leaves only one and loses the
+detection. These are controlled examples. The original run cannot establish
+that either mechanism occurred. No sender timing or thresholds were changed.
+
+#### Second repeat with per-cue evidence
+
+The instrumented 40 s rehearsal also failed with `missing or mistimed load cues`
+at `CastTvCheck.kt:168`. Testing stopped after these two failures. On the same
+Android 17 emulator setup the one-minute host load went from 27.7 to 52.9.
+The first step took 4.500 s against a 4 s limit, and 720p began at 6.621 s.
+The virtual receiver counted 336 pictures and 1,959 Opus packets. Feedback
+resumed at 6.096 s and Stop was confirmed. The decoder's output clock departed
+from the packet times by as much as 680 ms. The RTP calibration found 100 ms,
+and the two negative controls returned −85.000 and −73.792 ms. The split
+control had a flash and no qualifying tone.
+
+Each row uses the clip's scheduled second. Times are **sender RTP milliseconds**
+after the stream began. A dash means no matching detection within that window.
+
+| Cue | Peak | Shape | Burst start packet | First sample over 550 | Last dark before flash | Flash | Audio minus video |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1048 | ttttp | 2960 | 2961.2 | — | — | — |
+| 6 | 1061 | ptttp | 8040 | 8049.2 | — | — | — |
+| 11 | 775 | p | — | 13122.6 | — | — | — |
+| 16 | 1104 | ptttp | 18080 | 18081.7 | — | — | — |
+| 21 | 1124 | pptttp | 23000 | 23015.9 | 22969.0 | 23038.5 | −38.5 |
+| 26 | 535 | none | — | — | 27964.6 | 28033.1 | — |
+| 31 | 1053 | ptttp | 32900 | 32917.2 | 32914.3 | 32963.6 | −63.6 |
+| 36 | 1054 | ptttp | 38000 | 38002.5 | 37954.4 | 38028.1 | −28.1 |
+
+Every window contained 101 decoded audio blocks spaced 20 ms apart. At cue 11
+only one partial block crossed the threshold. At cue 26 the flash was present
+and no sample crossed it. A continuous stream can include replacement silence,
+so these observations do not locate a loss before encoding. The early score at
+cue 31 includes 17.2 ms before the first sample over threshold. That sample led
+the first bright frame by 46.4 ms. The packet score still fails. Only three of
+seven pairs after startup were present, below the minimum of six. Neither the
+emulated receiver nor the synthetic controls establish physical TV sync.
+
 ### Physical receiver test
 
 On December 20, 2026, an Android 17 phone running the debug build sent a test page to the
