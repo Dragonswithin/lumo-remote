@@ -106,20 +106,25 @@ await openScan();
 const server = createServer();
 await new Promise((resolve, reject) => server.once('error', reject).listen(join(folder, 'phone.sock'), resolve));
 console.log('ready for orders');
-let failed = false;
+// Only an "end" order after orders that all worked counts as a pass.
+let failed = true;
 try {
+  let problems = 0;
   const leader = await new Promise(resolve => server.once('connection', resolve));
   leader.on('error', () => {});
   for await (const line of createInterface({input: leader})) {
     const order = JSON.parse(line);
-    if (order.do === 'end') break;
+    if (order.do === 'end') {
+      failed = problems > 0;
+      break;
+    }
     const began = performance.now();
     let reply;
     try {
       assert(Object.hasOwn(orders, order.do), 'Unknown order');
       reply = await orders[order.do](order);
     } catch (error) {
-      failed = true;
+      problems++;
       reply = {failed: error.message};
       await keep('joint-failed').catch(() => {});
     }
@@ -127,6 +132,7 @@ try {
     leader.write(JSON.stringify(reply) + '\n');
   }
   leader.destroy();
+  if (failed) console.log(problems ? 'orders failed: ' + problems : 'the other side left without an end order');
 } finally {
   radio?.kill('SIGTERM');
   server.close();
