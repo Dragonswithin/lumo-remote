@@ -1,7 +1,7 @@
 /**
  * Supplies offline Web Audio and HTML media tones. On the emulator's instrumentation thread an
- * independent Opus decoder counts the permitted 600 Hz frames across changes of video rate and checks
- * both frequencies and silence for embedded, restricted and muted players.
+ * independent Opus decoder reports the permitted tones with their presentation times and checks
+ * silence for embedded, restricted and muted players.
  * Codec waits are bounded. No device access, recording or storage.
  */
 package app.lumoremote.testing
@@ -15,12 +15,14 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-internal class CastAudioCheck : AutoCloseable {
+internal class CastAudioCheck(
+    private val heard: (frequency: Int, ptsUs: Long) -> Unit = { _, _ -> },
+) : AutoCloseable {
     private val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
     private val info = MediaCodec.BufferInfo()
-    var webAudioFrames = 0
-        private set
+    private var webAudioFrames = 0
     private var player = 0
+    val toneFrames get() = webAudioFrames + player
     private var quiet = 0
     private var restricted = 0
     private var other = 0
@@ -73,8 +75,14 @@ internal class CastAudioCheck : AutoCloseable {
         }
         when {
             peak < 100 -> if (player >= 12) quiet++
-            cycles in 11..13 -> webAudioFrames++
-            cycles in 19..21 && webAudioFrames >= 12 -> player++
+            cycles in 11..13 -> {
+                webAudioFrames++
+                heard(600, info.presentationTimeUs)
+            }
+            cycles in 19..21 && webAudioFrames >= 12 -> {
+                player++
+                heard(1000, info.presentationTimeUs)
+            }
             cycles in 27..29 -> restricted++
             else -> other++
         }

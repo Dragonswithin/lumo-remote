@@ -41,13 +41,13 @@ internal fun CastVideo.softwareDecoder(): MediaCodec {
     }
 }
 
-/** Feed one received picture and inspect the center of every available decoded image. */
+/** Pair each center sample with its own decoded timestamp, even when output lags the latest input. */
 internal fun CastVideo.decode(
     decoder: MediaCodec,
     bytes: ByteArray,
     pts: Long,
     waitUs: Long = 0,
-    inspect: (Int) -> Unit,
+    inspect: (luma: Int, ptsUs: Long) -> Unit,
 ) {
     val input = decoder.dequeueInputBuffer(100_000)
     check(input >= 0) { "Decoder could not accept video" }
@@ -66,7 +66,7 @@ internal fun CastVideo.decode(
                 }
                 val plane = image.planes[0]
                 val offset = crop.centerY() * plane.rowStride + crop.centerX() * plane.pixelStride
-                inspect(plane.buffer.get(offset).toInt() and 255)
+                inspect(plane.buffer.get(offset).toInt() and 255, info.presentationTimeUs)
             }
         } finally {
             decoder.releaseOutputBuffer(index, false)
@@ -112,7 +112,7 @@ internal class CastVideoCheck(
                 samples++
                 if (key) keys++
                 if (samples == 1) check(key && keys == 1)
-                CastVideo.HD.decode(decoder, bytes, pts, 10_000, ::seen)
+                CastVideo.HD.decode(decoder, bytes, pts, 10_000) { luma, _ -> seen(luma) }
                 if (changed) ui { tv.checkMuted(withAudio) }
                 changed
             }

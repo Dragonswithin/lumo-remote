@@ -54,7 +54,7 @@ internal class CastStallCheck(private val activity: Activity, private val ui: ((
                             }
                         },
                     ) { bytes, _, pts ->
-                        CastVideo.HD.decode(decoder, bytes, pts, inspect = ::seen)
+                        CastVideo.HD.decode(decoder, bytes, pts) { luma, _ -> seen(luma) }
                         changed >= 3
                     }
                 }.exceptionOrNull()

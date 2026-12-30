@@ -120,8 +120,10 @@ Protected players, embedded frames and cross-origin media without permission to 
 - Unit tests cover destination matching, authentication, control messages, track selection, feedback, retransmission, audio buffering, public video request boundaries, seeks, stale clocks and audio conversion.
 - On the Android 17 emulator, `TvPageCheck` also exercises a 1080p offer at 60 fps and the switch
   to a 30 fps encoder on the same display. The local receiver checks the page layout, decodes
-  changing pictures and hears a 600 Hz tone across the switch. The offer tests the rate limit.
-  Actual frame rates depend on the hardware. Run this case alone with `-e check steps`.
+  changing pictures and checks for matching changes in tone between 600 Hz and 1 kHz. It reports
+  decoded picture rates including repeated frames, the longest gap around the switch, key-to-decode
+  times and the difference between audio and video presentation timestamps. Each audio frame lasts
+  20 ms. These measurements end at the decoder. Run this case alone with `-e check steps`.
 - The `-e check stalls` case withholds feedback for three seconds, then checks for a visible response
   to a key press. A ten-second outage must produce a connection message and Stop near the seven-second
   deadline. Late feedback must leave the old session closed. A fresh cast must show new pictures.
