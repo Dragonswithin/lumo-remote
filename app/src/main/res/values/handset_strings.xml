@@ -54,6 +54,8 @@
     <string name="guide_sleep">Tap the moon to choose when the TV turns off.</string>
     <string name="input_unconfirmed">The device did not confirm the selected input.</string>
     <string name="keyboard_hint">Select a text box on the TV. Lumo sends text as you type. Use up to 200 English letters, numbers or keyboard symbols. Backspace also deletes on the TV.</string>
+    <string name="typing_interrupted">The TV may already have the beginning of your text.</string>
+    <string name="typing_send">Send</string>
     <string name="label_all_devices">All devices</string>
     <string name="label_back_on_tv">Back on TV</string>
     <string name="label_backspace_on_the_tv">Backspace on the TV</string>

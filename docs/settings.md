@@ -74,7 +74,10 @@ used another remote.
   The setting starts off and applies to every TV remote on this phone.
 - **Keyboard** — Select a text field on the TV, then tap **Keyboard**. Lumo sends edits as you type,
   up to 200 printable English letters, numbers, spaces or symbols at a time. Backspace can delete on
-  the TV even with an empty phone field.
+  the TV even with an empty phone field. If a SmartCast or Lumo TV stops answering, it may
+  already have the beginning of your text. The phone keeps the unsent part in the open field.
+  Check the TV, edit the remaining text if necessary and tap **Send**. Closing the field
+  discards the remaining text.
 - **Touchpad** — If your paired TV offers pointer control, tap the touchpad icon beside **Keyboard**.
   The direction pad becomes a touchpad. Slide one finger slowly for precise movement or swipe
   quickly to cover more ground. Tap to click or hold for a right-click. To drag, tap once, then

@@ -1,7 +1,8 @@
 /**
  * Coalesces edits on the UI thread while a previous key batch is in flight. Each focus session
  * starts with an empty field, even when the last one is still draining on the key worker. Only the
- * current remote holds drafts in memory. Failure discards unsent edits and reports why.
+ * current remote holds drafts in memory. After a SmartCast interruption the open field keeps
+ * only unsent text and waits for an explicit Send. Closing it discards that text.
  */
 package app.lumoremote
 
@@ -12,14 +13,42 @@ import androidx.compose.runtime.setValue
 /** One change to send: [backspaces], then [text]. [field] is everything typed since the field opened. */
 internal data class TypedEdit(val text: String, val backspaces: Int, val field: String)
 
+/** Only the batched SmartCast keyboard can distinguish a tail that was never submitted. */
+internal data class TypingFailure(val reason: Guidance, val remaining: Int? = null)
+
 internal class RemoteTyping(
     private val enabled: () -> Boolean,
-    private val send: (TypedEdit, (Guidance?) -> Unit) -> Unit,
+    private val send: (TypedEdit, (TypingFailure?) -> Unit) -> Unit,
 ) {
     private class Draft {
         var text by mutableStateOf("")
         var sent = ""
         var backspaces = 0
+
+        // During one write, remember the original position of each surviving character.
+        // A deletion followed by an append must not make the unchanged middle look new.
+        var positions: IntArray? = null
+
+        fun replace(value: String) {
+            val before = text
+            positions?.let { previous ->
+                val same = before.commonPrefixWith(value).length
+                val tail = before.drop(same).commonSuffixWith(value.drop(same)).length
+                positions = IntArray(value.length) { i ->
+                    when {
+                        i < same -> previous[i]
+                        i >= value.length - tail -> previous[i + before.length - value.length]
+                        else -> -1
+                    }
+                }
+            }
+            text = value
+        }
+
+        fun unsent(boundary: Int): String {
+            val original = checkNotNull(positions)
+            return text.filterIndexed { index, _ -> original[index] < 0 || original[index] >= boundary }
+        }
     }
 
     private var current by mutableStateOf(Draft())
@@ -30,19 +59,32 @@ internal class RemoteTyping(
 
     var problem by mutableStateOf<Guidance?>(null)
         private set
+    var needsSend by mutableStateOf(false)
+        private set
 
     fun edit(value: String) {
         if (!enabled()) return
         problem = typingError(value)
         if (problem != null) return
-        current.text = value
+        current.replace(value)
+        if (needsSend) {
+            problem = Guidance(R.string.typing_interrupted)
+            return
+        }
+        enqueue()
+    }
+
+    fun sendRemaining() {
+        if (!enabled() || !needsSend || text.isEmpty()) return
+        needsSend = false
+        problem = null
         enqueue()
     }
 
     fun erase() {
         if (!enabled()) return
         if (text.isNotEmpty()) edit(text.dropLast(1))
-        else {
+        else if (!needsSend) {
             problem = null
             current.backspaces++
             enqueue()
@@ -52,6 +94,7 @@ internal class RemoteTyping(
     fun finish() {
         current = Draft()
         problem = null
+        needsSend = false
     }
 
     fun clear() {
@@ -80,13 +123,27 @@ internal class RemoteTyping(
             val replace = draft.sent.length - same
             val extra = draft.backspaces.coerceAtMost(MAX_TYPED_CHARS - replace)
             val next = if (extra == draft.backspaces) wanted else ""
+            draft.positions = IntArray(wanted.length) { it }
             sending = true
             send(TypedEdit(next.drop(same), replace + extra, next)) { failure ->
                 if (pending.firstOrNull() !== draft) return@send
                 if (failure != null) {
+                    val remaining = failure.remaining
+                    val open = enabled()
+                    val tail = when {
+                        !open || remaining == null -> ""
+                        draft === current -> draft.unsent(next.length - remaining)
+                        // The current field opened while the old one was draining. None of
+                        // the new field has left the phone. Never restore the closed field.
+                        else -> current.text
+                    }
+                    val report = open && (draft === current || tail.isNotEmpty())
                     clear()
-                    problem = failure
+                    current.text = tail
+                    needsSend = tail.isNotEmpty()
+                    if (report) problem = failure.reason
                 } else {
+                    draft.positions = null
                     draft.sent = next
                     draft.backspaces -= extra
                     sending = false

@@ -61,7 +61,7 @@ internal class TvPageDisplay(
             val view = browser
             val events =
                 if (text.isEmpty()) emptyArray() else characters.getEvents(text.toCharArray())
-            if (view == null || events == null) done(Guidance(R.string.typing_characters))
+            if (view == null || events == null) done(TypingFailure(Guidance(R.string.typing_characters)))
             else {
                 repeat(back) { press(KeyEvent.KEYCODE_DEL) }
                 events.forEach { view.dispatchKeyEvent(it) }

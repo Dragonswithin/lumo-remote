@@ -366,6 +366,26 @@ class RemoteControlsTest {
     }
 
     @Test
+    fun interruptedTypingIgnoresAttemptedKeysAndCountsOnlyRemainingCharacters() {
+        fun interrupted(chars: Int, deletes: Int, failAt: Int): Int {
+            var calls = 0
+            val tv = mock { _, _, _ ->
+                if (++calls == failAt) throw java.io.IOException()
+                json()
+            }
+            val failure = assertThrows(InterruptedTyping::class.java) { tv.type("x".repeat(chars), deletes) }
+            assertEquals(failAt, calls)
+            assertTrue(failure.cause is java.io.IOException)
+            return failure.remaining
+        }
+        assertEquals(2, interrupted(18, 0, 1))
+        assertEquals(3, interrupted(32, 3, 2))
+        assertEquals(4, interrupted(4, 25, 1))
+        assertEquals(0, interrupted(0, 20, 1))
+        assertEquals(0, interrupted(18, 0, 2))
+    }
+
+    @Test
     fun parsesOnlyUsCatalogAndGenericChipsetLaunches() {
         fun row(id: Int, country: String) =
             json("id" to id, "name" to "Sample $id", "country" to JSONArray(listOf(country)))

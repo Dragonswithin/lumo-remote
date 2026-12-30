@@ -178,7 +178,14 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
             run(
                 RemoteWorker.KEY,
                 { device(id, "tv").type(text, back) },
-                { done(it.userMessage()) },
+                { failure ->
+                    if (failure is InterruptedTyping) {
+                        val reason = checkNotNull(failure.cause).userMessage()
+                        val notice = if (reason.id == R.string.no_device_response)
+                            Guidance(R.string.typing_interrupted) else reason
+                        done(TypingFailure(notice, failure.remaining))
+                    } else done(TypingFailure(failure.userMessage()))
+                },
             ) {
                 done(null)
             }

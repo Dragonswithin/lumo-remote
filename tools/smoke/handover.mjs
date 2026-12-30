@@ -6,7 +6,7 @@ export function handover({devices,shell,pointer}) {
   const original = devices.controls.request;
   const order = ['hold','volume','typing','drag'];
   const received = [];
-  let stage = 0, hold, fault, cutting, reset = false;
+  let stage = 0, hold, fault, cutting, reset = false, tail = 0;
   function require(value,message) {
     if (!value) fault ??= message;
   }
@@ -28,6 +28,9 @@ export function handover({devices,shell,pointer}) {
       if (one(2,0)) lose('hold',path,le);
       else if (one(5,1)) lose('volume',path,le);
       else if (keys.length === 16 && keys.every(k => k.CODESET === 0 && k.CODE === 97)) lose('typing',path,le);
+      else if (keys.length === 2 && keys.every((k,i) => k.CODESET === 0 && k.CODE === 98+i)) {
+        require(!le && stage === 3 && !hold && ++tail === 1,'unexpected typing tail');
+      }
       else if (one(4,0)) {
         if (le) {
           require(hold?.waiting,'missing held reply on LE');
@@ -70,6 +73,7 @@ export function handover({devices,shell,pointer}) {
       assert.match(log,/^INSTRUMENTATION_CODE: -1/m);
       assert.deepEqual(received,order.flatMap(name => [name,'LE','Wi-Fi']));
       assert.equal(devices.panel().tvVolume,19);
+      assert.equal(tail,1);
       const {D1,M,duplicate,invalid,held,lastX} = pointer.snapshot();
       assert(reset && !held && lastX && !duplicate && !invalid && D1 === 1 && M === 1);
       console.log('PASS interrupted seek, volume, typing and drag.');

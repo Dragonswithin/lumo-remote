@@ -38,7 +38,9 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
     val keyboard =
         RemoteTyping({ power == DevicePower.ON }) { edit, done ->
             val id = target
-            run(RemoteWorker.KEY, { samsungType(id, edit.field) }, { done(it.userMessage()) }) { done(null) }
+            run(RemoteWorker.KEY, { samsungType(id, edit.field) }, { done(TypingFailure(it.userMessage())) }) {
+                done(null)
+            }
         }
 
     fun enter(id: String) {

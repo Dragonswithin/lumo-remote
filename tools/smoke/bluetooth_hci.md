@@ -57,8 +57,11 @@ The virtual TV holds one reply after accepting a held seek, a relative volume st
 the first text batch and a movement with the pointer button down. Each time the host
 cuts virtual Wi-Fi. The Android test calls the same remote model as the UI, waits for
 Bluetooth, sends a fresh Back, restores Wi-Fi and sends a separate Back over Wi-Fi.
-Require four deliveries of each Back route, no replay, one volume step, a cleared
-typing draft and a released pointer. A timeout alone cannot pass this check.
+Require four deliveries of each Back route, no replay, one volume step and a released
+pointer. The phone must retain the two distinct unsent characters through both route
+changes and deliver them once when the test calls Send. A timeout alone cannot pass.
+If another network callback arrives before Back, wait for the route to settle. The peer
+verifies where the command actually arrived.
 
 On the Android 17 emulator the peer counted four Back commands on each path. The
 measurements below run from starting the action to observing Bluetooth ready and from
@@ -67,10 +70,10 @@ network and poll the app state. The held-key check samples every 450 ms.
 
 | Interrupted action | What happens on the remote and TV | Bluetooth ready | Wi-Fi ready |
 | --- | --- | ---: | ---: |
-| Hold fast-forward | One step lands. Repeating stops on the missing reply. Press again to continue. | 957 ms | 4,571 ms |
-| Volume up | One step lands. The meter reads 19 after starting at 18 on both paths. | 553 ms | 4,557 ms |
-| Type 18 characters | The TV keeps the first 16. The remote clears the draft and reports the failed send. Check the TV before entering the rest. | 603 ms | 5,346 ms |
-| Drag | The pointer moves once. The new visit releases the button before any further input. Start a new drag to continue. | 352 ms | 4,148 ms |
+| Hold fast-forward | One step lands. Repeating stops on the missing reply. Press again to continue. | 810 ms | 4,594 ms |
+| Volume up | One step lands. The meter reads 19 after starting at 18 on both paths. | 564 ms | 4,632 ms |
+| Type 18 characters | The TV keeps the first 16. The open field keeps the last two until the person taps Send or closes it. | 516 ms | 4,574 ms |
+| Drag | The pointer moves once. The new visit releases the button before any further input. Start a new drag to continue. | 473 ms | 4,824 ms |
 
 The peer observed one button down, one move and a release at the start of the next
 visit. No timeout release was needed. The old visit lacked its closing release because

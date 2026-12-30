@@ -11,7 +11,7 @@ class RemoteTypingTest {
     private var enabled = true
     private val sends = mutableListOf<Pair<String, Int>>()
     private val fields = mutableListOf<String>()
-    private val replies = ArrayDeque<(Guidance?) -> Unit>()
+    private val replies = ArrayDeque<(TypingFailure?) -> Unit>()
     private val keyboard =
         RemoteTyping({ enabled }) { (text, back, field), done ->
             sends += text to back
@@ -19,7 +19,7 @@ class RemoteTypingTest {
             replies.addLast(done)
         }
 
-    private fun complete(failure: Guidance? = null) = replies.removeFirst()(failure)
+    private fun complete(failure: Guidance? = null) = replies.removeFirst()(failure?.let { TypingFailure(it) })
 
     @Test
     fun middleEditReplacesOnlyTheChangedSuffixAndRejectsAnUnsupportedPasteInFull() {
@@ -114,6 +114,79 @@ class RemoteTypingTest {
         assertEquals("", keyboard.text)
         assertEquals(listOf("one" to 0, "two" to 0), sends)
         assertTrue(replies.isEmpty())
+    }
+
+    @Test
+    fun uncertainBatchAndLaterEditKeepOnlyUnsentTextUntilExplicitSend() {
+        val sent = "m".repeat(16)
+        keyboard.edit(sent + "a")
+        keyboard.edit(sent + "ab")
+        val notice = Guidance(R.string.typing_interrupted)
+        replies.removeFirst()(TypingFailure(notice, 1))
+        assertEquals("ab", keyboard.text)
+        assertEquals(notice, keyboard.problem)
+        assertTrue(keyboard.needsSend)
+        keyboard.erase()
+        keyboard.edit("ac")
+        assertEquals(1, sends.size)
+        assertTrue(replies.isEmpty())
+        keyboard.sendRemaining()
+        keyboard.sendRemaining()
+        assertEquals(listOf(sent + "a" to 0, "ac" to 0), sends)
+        assertFalse(keyboard.needsSend)
+        complete()
+        assertNull(keyboard.problem)
+    }
+
+    @Test
+    fun closeBeforeOrAfterFailureNeverRecoversTextFromAnOldField() {
+        for (before in listOf(true, false)) {
+            keyboard.edit("a".repeat(18))
+            if (before) keyboard.finish()
+            replies.removeFirst()(TypingFailure(Guidance(R.string.typing_interrupted), 2))
+            if (!before) keyboard.finish()
+            assertEquals("", keyboard.text)
+            assertFalse(keyboard.needsSend)
+            keyboard.sendRemaining()
+            assertTrue(replies.isEmpty())
+        }
+    }
+
+    @Test
+    fun oldFailureCanOnlyKeepTheNewFieldsOwnTextAndClearingDoesNotResumeLiveSending() {
+        keyboard.edit("a".repeat(18))
+        keyboard.finish()
+        keyboard.edit("new")
+        replies.removeFirst()(TypingFailure(Guidance(R.string.typing_interrupted), 2))
+        assertEquals("new", keyboard.text)
+        keyboard.edit("")
+        keyboard.erase()
+        keyboard.sendRemaining()
+        keyboard.edit("other")
+        assertTrue(keyboard.needsSend)
+        assertTrue(replies.isEmpty())
+        keyboard.sendRemaining()
+        assertEquals("other" to 0, sends.last())
+        complete()
+    }
+
+    @Test
+    fun correctionsAcrossTheUncertainPrefixDoNotResendItsUnchangedSuffix() {
+        fun recover(vararg edits: String): String {
+            keyboard.finish()
+            keyboard.edit("abcdef")
+            edits.forEach(keyboard::edit)
+            replies.removeFirst()(TypingFailure(Guidance(R.string.typing_interrupted), 2))
+            return keyboard.text
+        }
+        assertEquals("efnew", recover("abcdefnew"))
+        assertEquals("Xef", recover("aXcdef"))
+        assertEquals("f", recover("af"))
+        assertEquals("", recover("a"))
+        assertEquals("ef", recover())
+        assertEquals("efg", recover("acdef", "acdefg"))
+        assertEquals("ef", recover("acdef", "acdefg", "acdef"))
+        assertEquals("f", recover("abcdf"))
     }
 
     @Test

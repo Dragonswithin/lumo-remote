@@ -336,7 +336,7 @@ internal fun KeyboardRow(
         if (focused && (!enabled || sawKeyboard && !imeVisible)) focus.clearFocus()
         sawKeyboard = focused && imeVisible
     }
-    if (focused) SettingsNote(stringResource(R.string.keyboard_hint))
+    if (focused && !keyboard.needsSend) SettingsNote(stringResource(R.string.keyboard_hint))
     StatusMessage(keyboard.problem?.text().orEmpty())
     SidesRow(
         Modifier.fillMaxWidth(),
@@ -378,6 +378,13 @@ internal fun KeyboardRow(
             keyboardOptions =
                 KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            trailingIcon = if (keyboard.needsSend) {
+                {
+                    TextButton(onClick = keyboard::sendRemaining, enabled = enabled && keyboard.text.isNotEmpty()) {
+                        Text(stringResource(R.string.typing_send))
+                    }
+                }
+            } else null,
             colors =
                 OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = litInk,

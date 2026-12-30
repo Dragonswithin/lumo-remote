@@ -44,11 +44,11 @@ internal fun Instrumentation.handover(
         worker.executor.submit {}.get(10, TimeUnit.SECONDS)
     }
 
-    // A synchronous, separate press proves that the new link can answer a fresh write.
+    // Another network callback can invalidate the probe between linked() and this press.
+    // Wait only before sending. The peer verifies which path delivered the single Back.
     fun back(status: BluetoothStatus) {
-        check(onLink(status))
+        await { onLink(status) }
         tv.key("back", "tv")
-        check(onLink(status))
     }
 
     fun wifi() {
@@ -106,14 +106,27 @@ internal fun Instrumentation.handover(
     interrupt("typing", {
         ui {
             // One full wire batch, an unsent tail and a further edit during the first batch.
-            model.keyboard.edit("a".repeat(17))
-            model.keyboard.edit("a".repeat(18))
+            model.keyboard.edit("a".repeat(16) + "b")
+            model.keyboard.edit("a".repeat(16) + "bc")
         }
     }) {
         drain(RemoteWorker.KEY)
-        check(ui { model.keyboard.text.isEmpty() })
+        check(ui {
+            model.keyboard.text == "bc" && model.keyboard.needsSend &&
+                model.keyboard.problem?.id == R.string.typing_interrupted
+        })
     }
-    metrics.putBoolean("draftCleared", true)
+    ui {
+        check(model.keyboard.text == "bc" && model.keyboard.needsSend)
+        model.keyboard.sendRemaining()
+    }
+    drain(RemoteWorker.KEY)
+    ui {
+        check(!model.keyboard.needsSend && model.keyboard.problem == null)
+        model.keyboard.finish()
+        check(model.keyboard.text.isEmpty() && !model.keyboard.needsSend)
+    }
+    metrics.putInt("unsentCharacters", 2)
 
     stage("touchpad")
     await { ui { pad.available && !pad.open && !pad.closing } }
