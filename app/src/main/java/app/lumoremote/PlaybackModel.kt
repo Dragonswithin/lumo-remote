@@ -2,7 +2,8 @@
  * Shows SmartCast or the foreground Lumo Player only while the remote is visible. Polls and
  * commands run on workers. All UI state is transient. A lost or replaced Jellyfin session blocks transport
  * keys until a fresh check, a switch to TV keys or departure from that Jellyfin page. Acknowledged
- * stops settle on the read queue. Each TV seek sends just the requested direction on the key queue.
+ * stops settle on the read queue. Native seeks hold their target until the TV replies. Native
+ * controls expire on silence. Stock TV seeks send only the requested direction on the key queue.
  */
 package app.lumoremote
 
@@ -18,6 +19,11 @@ internal data class PlayerRead(
 
 internal fun samePlayer(previous: PlayingSession?, next: PlayingSession?): Boolean =
     previous != null && previous.id == next?.id && previous.profileId == next.profileId
+
+internal fun PlayingSession.positionAfter(elapsedMs: Long, waiting: Boolean): Double {
+    val progress = if (paused || waiting) 0.0 else elapsedMs.coerceAtLeast(0) / 1000.0
+    return (position + progress).coerceAtMost(if (duration > 0) duration else Double.MAX_VALUE)
+}
 
 internal fun playbackProblem(
     previous: PlayingSession?,
@@ -101,7 +107,7 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         showTvPause = false
     }
 
-    private var busy = false
+    private var busy by mutableStateOf(false)
     private var stopping: StoppingVideo? = null
     private var version = 0
     private var previous: PlayingSession? = null
@@ -114,6 +120,10 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
     private var preferTv = false
     private var rechecking = false
     private val poll = Runnable { if (watchingLumo) pollLumo() else pollPlayback() }
+    private val expireLumo = Runnable {
+        lumo = null
+        playing = null
+    }
 
     override fun leave() {
         super.leave()
@@ -125,6 +135,7 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
     private fun stopPlayback() {
         resetTvPlayback()
         main.removeCallbacks(poll)
+        main.removeCallbacks(expireLumo)
         version++
         observing = false
         watchingLumo = false
@@ -137,7 +148,7 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
     }
 
     val transportAvailable
-        get() = if (watchingLumo) lumo != null && showPlayback
+        get() = if (watchingLumo) !busy && lumo != null && showPlayback
             else playbackReady(tv, profileId, playing, preferTv, checkingPlayer, playbackIssue)
 
     // TV state keeps updating even while an error or a manual override stops the player poll.
@@ -225,6 +236,14 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         pollPlayback()
     }
 
+    private fun showLumo(item: LumoPlayback?) {
+        main.removeCallbacks(expireLumo)
+        lumo = item
+        playing = item?.session
+        observedAt = SystemClock.elapsedRealtime()
+        if (item != null) main.postDelayed(expireLumo, LUMO_FRESH_MS)
+    }
+
     // Keep one read outstanding, including while idle. The four-second source label can lag
     // behind the TV or go blank while the first picture loads.
     private fun pollLumo() {
@@ -232,13 +251,13 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         val id = target
         val active = operationActive()
         val revision = ++version
+        val started = SystemClock.elapsedRealtime()
         fun complete(item: LumoPlayback?, failure: Throwable? = null) {
             if (revision != version) return
             busy = false
-            lumo = item
-            playing = item?.session
-            observedAt = SystemClock.elapsedRealtime()
-            val delay = nextLumoRead(failure)
+            val elapsed = SystemClock.elapsedRealtime() - started
+            showLumo(item.takeIf { elapsed < LUMO_FRESH_MS })
+            val delay = nextLumoRead(failure, elapsed)
             if (delay == null) lumoUnsupported = true else main.postDelayed(poll, delay)
         }
         run(
@@ -292,13 +311,10 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         )
     }
 
-    fun position() =
-        playing?.let {
-            (it.position +
-                    if (it.paused || lumo?.waiting == true || playbackIssue != null) 0.0
-                    else (SystemClock.elapsedRealtime() - observedAt) / 1000.0)
-                .coerceAtMost(if (it.duration > 0) it.duration else Double.MAX_VALUE)
-        } ?: 0.0
+    fun position() = playing?.positionAfter(
+        SystemClock.elapsedRealtime() - observedAt,
+        lumo?.waiting == true || playbackIssue != null,
+    ) ?: 0.0
 
     fun togglePlayback() {
         if (!canControl() || lumo?.waiting == true) return
@@ -335,18 +351,22 @@ internal abstract class PlaybackModel(app: Application) : RemoteScreenModel(app)
         busy = true
         main.removeCallbacks(poll)
         val revision = ++version
-        // A fresh read settles the command, even on a lost reply. Never replay a command
-        // or redirect it to the Jellyfin server or a TV key.
-        fun refresh(failed: Boolean) {
+        if (seconds != null) showLumo(item.seeking(seconds))
+        val started = SystemClock.elapsedRealtime()
+        // The PUT returns the TV's new state. A follow-up read also covers a lost reply.
+        // Never repeat the command or send it to Jellyfin or a TV key.
+        fun refresh(reply: LumoPlayback?, failed: Boolean) {
             if (revision != version) return
             if (failed) message = uiString(R.string.playback_unconfirmed, item.session.serverName)
+            busy = false
+            showLumo(reply.takeIf { SystemClock.elapsedRealtime() - started < LUMO_FRESH_MS })
             main.postDelayed(poll, 150)
         }
         run(
             RemoteWorker.PLAYBACK,
             { item.send(device(id, "tv").whileActive(active), action, seconds) },
-            { refresh(true) },
-            { refresh(false) },
+            { refresh(null, true) },
+            { refresh(it, false) },
         )
     }
 

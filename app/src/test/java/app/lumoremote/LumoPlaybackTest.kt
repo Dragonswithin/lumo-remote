@@ -1,5 +1,5 @@
 /**
- * Exercises foreground detection, transient playback reports and item-bound controls on a fake
+ * Exercises detection, progress between replies, seek confirmation and item-bound controls on a fake
  * paired transport. JVM only, no network or persistence. JUnit reports wire or targeting mistakes.
  */
 package app.lumoremote
@@ -37,7 +37,7 @@ class LumoPlaybackTest {
                 assertEquals("PUT", method)
                 commands.add(checkNotNull(body))
                 if (body.opt("id") != item.opt("id")) throw RemoteException("", "INVALID_PARAMETER")
-                DeviceReply(json(), "")
+                DeviceReply(json("ITEM" to item), "")
             }
         },
         peer,
@@ -61,12 +61,53 @@ class LumoPlaybackTest {
     @Test
     fun onlyOneProbeForOldBuildsAndOneSecondForIdleOrBusyPlayer() {
         assertEquals(1000L, nextLumoRead(null))
+        assertEquals(680L, nextLumoRead(null, 320))
+        assertEquals(150L, nextLumoRead(null, 1900))
         for (code in listOf("BUSY", "BLOCKED")) assertEquals(1000L, nextLumoRead(RemoteException("", code)))
         for (code in listOf("URI_NOT_FOUND", "INVALID_PARAMETER", "NOT_SUPPORTED", "REQUIRES_PAIRING")) {
             assertNull(nextLumoRead(RemoteException("", code)))
         }
         assertEquals(4000L, nextLumoRead(java.io.IOException()))
         assertEquals(4000L, nextLumoRead(RemoteException("", "FAILURE")))
+    }
+
+    @Test
+    fun clockAdvancesWithoutAReplyAndStopsForPauseBufferingAndEnd() {
+        fun after(ms: Long): Double {
+            val current = checkNotNull(LumoPlayback.read(tv))
+            return current.session.positionAfter(ms, current.waiting)
+        }
+        assertEquals(1.5, after(250), 0.0)
+        assertEquals(2.75, after(1500), 0.0)
+        item.put("position_ms", 91900)
+        assertEquals(92.111, after(500), 0.0)
+        item.put("length_ms", JSONObject.NULL)
+        assertEquals(92.4, after(500), 0.0)
+        assertFalse(checkNotNull(LumoPlayback.read(tv)).session.canSeek)
+        for (state in listOf("paused", "waits", "opening")) {
+            item.put("state", state)
+            assertEquals(91.9, after(1500), 0.0)
+        }
+    }
+
+    @Test
+    fun theSliderHoldsTheWireTargetUntilTheTvReportsItsPosition() {
+        val current = checkNotNull(LumoPlayback.read(tv))
+        val request = 73.2539
+        val preview = current.seeking(request)
+        assertFalse(preview.session.canSeek)
+        assertEquals(73.254, preview.session.positionAfter(900, preview.waiting), 0.0)
+        assertEquals(0.0, current.seeking(-15.0).session.position, 0.0)
+        assertEquals(92.111, current.seeking(110.0).session.position, 0.0)
+        item.put("state", "opening").put("position_ms", 73254)
+        val opening = checkNotNull(current.send(tv, LumoAction.SEEK, request))
+        assertEquals(73254L, commands.single().getLong("position_ms"))
+        assertEquals(preview.session.position, opening.session.positionAfter(250, opening.waiting), 0.0)
+        item.put("state", "plays")
+        val confirmed = checkNotNull(LumoPlayback.read(tv))
+        assertEquals(73.754, confirmed.session.positionAfter(500, confirmed.waiting), 0.0)
+        item = json("state" to "idle", "id" to current.session.id)
+        assertNull(confirmed.send(tv, LumoAction.STOP))
     }
 
     @Test

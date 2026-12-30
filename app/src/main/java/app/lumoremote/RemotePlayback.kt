@@ -1,6 +1,7 @@
 /**
  * Renders the compact playback summary, seek bar and transport keys on the main thread. Timers
- * update progress and held seek keys without blocking. Lifting a finger, sliding off the key or
+ * update progress independently of TV replies and repeat held seek keys without blocking.
+ * Lifting a finger, sliding off the key or
  * leaving the player ends repetition. No persistence. The model handles failures.
  */
 package app.lumoremote
@@ -120,7 +121,7 @@ private fun PlaybackPanel(model: DeviceRemoteModel) {
             }
         }
     }
-    if (playing != null && available) PlaybackTimeline(model, playing)
+    if (playing != null && (available || model.lumo != null)) PlaybackTimeline(model, playing)
 }
 
 @Composable
@@ -168,19 +169,22 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
     val resources = LocalResources.current
     var tick by remember { mutableLongStateOf(0) }
     val waiting = model.lumo?.waiting == true
-    DisposableEffect(playing, model.observedAt, waiting) {
+    val seekable = playing.canSeek && model.transportAvailable
+    val advancing = !playing.paused && !waiting
+    val interval = if (model.lumo != null) 250L else 1000L
+    DisposableEffect(advancing, interval) {
         val handler = Handler(Looper.getMainLooper())
         val repaint =
             object : Runnable {
                 override fun run() {
                     tick++
-                    handler.postDelayed(this, 1000)
+                    handler.postDelayed(this, interval)
                 }
             }
-        if (!playing.paused && !waiting) handler.postDelayed(repaint, 1000)
+        if (advancing) handler.postDelayed(repaint, interval)
         onDispose { handler.removeCallbacks(repaint) }
     }
-    val pos = remember(playing, model.observedAt, tick) { model.position() }
+    val pos = remember(playing, model.observedAt, tick, waiting) { model.position() }
     var dragging by remember(playing.id, playing.itemId) { mutableStateOf(false) }
     val slider =
         if (playing.duration > 0) {
@@ -215,7 +219,7 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
                                 playbackTime(playing.duration),
                             )
                     },
-                enabled = playing.canSeek,
+                enabled = seekable,
                 onValueChangeFinished = {
                     model.seek(slider.value.toDouble())
                     dragging = false
@@ -224,7 +228,7 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
                 thumb = {
                     SliderDefaults.Thumb(
                         interactions,
-                        enabled = playing.canSeek,
+                        enabled = seekable,
                         thumbSize = DpSize(14.dp, 14.dp),
                     )
                 },
@@ -232,7 +236,7 @@ private fun PlaybackTimeline(model: DeviceRemoteModel, playing: PlayingSession) 
                     SliderDefaults.Track(
                         it,
                         Modifier.height(4.dp),
-                        enabled = playing.canSeek,
+                        enabled = seekable,
                         drawStopIndicator = null,
                         thumbTrackGapSize = 0.dp,
                     )
