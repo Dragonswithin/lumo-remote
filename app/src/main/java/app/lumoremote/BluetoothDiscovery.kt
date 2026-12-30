@@ -1,37 +1,40 @@
 /**
  * Learns whether one pairing can use Bluetooth. Worker-only reads on the ordinary LAN path,
  * with no radio access, writes or persistent cache. Stock TVs get no Bluetooth request.
- * An older Lumo TV receives at most one unsupported endpoint read per pairing and process.
+ * A missing Bluetooth endpoint is remembered only until Settings closes. A new opening can
+ * see updated TV software without the phone restarting or the user pairing again.
  */
 package app.lumoremote
 
 import java.util.concurrent.ConcurrentHashMap
 
 internal class BluetoothDiscovery {
-    private enum class Support { STOCK, MISSING, AVAILABLE }
+    private val lumo = ConcurrentHashMap<Pair<String, String>, Boolean>()
 
-    private val support = ConcurrentHashMap<Pair<String, String>, Support>()
+    /** Each opening belongs to one TV. Late replies can only change their own opening. */
+    class Opening {
+        @Volatile var status: BluetoothStatus? = null
+    }
 
-    fun check(pair: BluetoothPairing, network: DeviceTransport): BluetoothState {
+    fun check(pair: BluetoothPairing, network: DeviceTransport, opening: Opening): BluetoothState {
         val id = pair.tv.id
-        val key = id to pair.epoch
-        // Reopening a settings page must not send the missing request again, even if two
-        // workers opened the same TV during a rotation.
-        var status = BluetoothStatus.UNSUPPORTED
-        val device = support.compute(key) { _, previous ->
-            if (previous == Support.STOCK || previous == Support.MISSING) return@compute previous
-            val tv = pair.tv.connect(network)
-            if (previous == null && !tv.reportsLumoTv()) return@compute Support.STOCK
+        val tv = pair.tv.connect(network)
+        if (!lumo.computeIfAbsent(id to pair.epoch) { tv.reportsLumoTv() })
+            return BluetoothState(id, false, false, BluetoothStatus.UNSUPPORTED)
+        val status = synchronized(opening) {
+            if (opening.status == BluetoothStatus.UNSUPPORTED) return@synchronized BluetoothStatus.UNSUPPORTED
             val offer = try {
                 BluetoothOffer.read(tv.get(BLUETOOTH_PATH).optJSONObject("ITEM"))
             } catch (error: RemoteException) {
                 if (!error.notOffered) throw error
                 null
             }
-            if (offer == null) return@compute Support.MISSING
-            status = if (offer.address == null) BluetoothStatus.TV_OFF else BluetoothStatus.READY
-            Support.AVAILABLE
+            when {
+                offer == null -> BluetoothStatus.UNSUPPORTED
+                offer.address == null -> BluetoothStatus.TV_OFF
+                else -> BluetoothStatus.READY
+            }.also { opening.status = it }
         }
-        return BluetoothState(id, device != Support.STOCK, false, status)
+        return BluetoothState(id, true, false, status)
     }
 }

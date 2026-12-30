@@ -24,7 +24,6 @@ internal class BluetoothModel(app: Application) : RemoteScreenModel(app) {
         private set
 
     private var visit: BluetoothVisit? = null
-    private var detail = false
     private var pending = false
     private val poll = Runnable { refresh() }
 
@@ -34,7 +33,11 @@ internal class BluetoothModel(app: Application) : RemoteScreenModel(app) {
             visit = BluetoothVisit(id)
             state = BluetoothState(id, false, false, BluetoothStatus.CHECKING)
         }
-        detail = page == "settings"
+        val request = checkNotNull(visit)
+        val previous = request.settings
+        request.showSettings(page == "settings")
+        if (previous !== request.settings && state?.enabled == false && state?.busy == false)
+            state = BluetoothState(id, false, false, BluetoothStatus.CHECKING)
         refresh()
     }
 
@@ -43,28 +46,33 @@ internal class BluetoothModel(app: Application) : RemoteScreenModel(app) {
         if (pending || request.ended) return
         main.removeCallbacks(poll)
         pending = true
-        val settings = detail
+        val opening = request.settings
+        fun failed(failure: Throwable) {
+            val current = state ?: return
+            complete(opening, current.copy(
+                status = BluetoothStatus.UNAVAILABLE,
+                busy = false,
+                message = display(failure.userMessage()),
+            ))
+        }
         run(RemoteWorker.BLUETOOTH, { bluetooth.select(request, enable) }, ::failed) {
-            run(RemoteWorker.READ, { bluetooth.refresh(request, settings, enable) }, ::failed) {
-                complete(it)
-                if (settings != detail) refresh()
+            run(RemoteWorker.READ, { bluetooth.refresh(request, opening != null, enable) }, ::failed) {
+                complete(opening, it)
             }
         }
     }
 
-    private fun failed(failure: Throwable) {
-        val current = state ?: return
-        complete(current.copy(
-            status = BluetoothStatus.UNAVAILABLE,
-            busy = false,
-            message = display(failure.userMessage()),
-        ))
-    }
-
-    private fun complete(result: BluetoothState) {
+    private fun complete(opening: BluetoothDiscovery.Opening?, result: BluetoothState) {
         pending = false
+        // Settings can close and reopen during a single LAN read. Never publish the old answer.
+        if (opening !== visit?.settings) {
+            refresh()
+            return
+        }
         state = result
-        if (detail || result.enabled || result.status == BluetoothStatus.UNAVAILABLE)
+        if (result.enabled || result.status == BluetoothStatus.UNAVAILABLE ||
+            opening != null && result.status != BluetoothStatus.UNSUPPORTED
+        )
             main.postDelayed(poll, if (result.enabled) 500L else 2000L)
     }
 

@@ -22,6 +22,14 @@ internal class BluetoothPairing(val tv: PairedDevice, val epoch: String, val sav
 
 internal class BluetoothVisit(val id: String) {
     @Volatile var ended = false
+    @Volatile var settings: BluetoothDiscovery.Opening? = null
+        private set
+
+    /** Navigation on main keeps the transport alive but gives each Settings page its own checks. */
+    fun showSettings(visible: Boolean) {
+        if (!visible) settings = null
+        else if (settings == null) settings = BluetoothDiscovery.Opening()
+    }
 }
 
 internal class BluetoothControl(
@@ -33,9 +41,7 @@ internal class BluetoothControl(
         val visit: BluetoothVisit,
         val pair: BluetoothPairing,
         @Volatile var route: BluetoothRoute?,
-    ) {
-        @Volatile var offered = false
-    }
+    )
 
     private val discovery = BluetoothDiscovery()
     private val direct = DeviceTransport { peer, method, path, body -> net.lan(peer, method, path, body, null) }
@@ -65,7 +71,7 @@ internal class BluetoothControl(
         if (Build.VERSION.SDK_INT < 33 || visit.ended) return
         val previous = current.get()
         if (previous?.visit === visit) {
-            if (enable && previous.offered && previous.route == null)
+            if (enable && visit.settings?.status == BluetoothStatus.READY && previous.route == null)
                 previous.route = newRoute(visit, previous.pair)
             return
         }
@@ -103,10 +109,9 @@ internal class BluetoothControl(
         val selected = current.get()?.takeIf { it.visit === visit && !visit.ended }
             ?: return BluetoothState(visit.id, false, false, BluetoothStatus.UNSUPPORTED)
         val route = selected.route ?: run {
-            if (!settings) return BluetoothState(visit.id, false, false, BluetoothStatus.CHECKING)
-            val state = discovery.check(selected.pair, direct)
-            selected.offered = state.status == BluetoothStatus.READY
-            return state
+            val opening = visit.settings
+            if (!settings || opening == null) return BluetoothState(visit.id, false, false, BluetoothStatus.CHECKING)
+            return discovery.check(selected.pair, direct, opening)
         }
         try {
             if (enable && permitted()) route.enable()
