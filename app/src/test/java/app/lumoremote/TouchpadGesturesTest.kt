@@ -67,10 +67,22 @@ class TouchpadGesturesTest {
             val moves = events.filterIsInstance<Move>()
             val x = moves.sumOf { it.dx }
             val y = moves.sumOf { it.dy }
-            assertEquals(dx * 1220f / 130f, x.toFloat(), .5f)
-            assertEquals(dy * 1220f / 130f, y.toFloat(), .5f)
+            assertEquals(dx * 1250f / 130f, x.toFloat(), .5f)
+            assertEquals(dy * 1250f / 130f, y.toFloat(), .5f)
             assertTrue(hypot(x.toFloat(), y.toFloat()) >= 960f)
         }
+    }
+
+    @Test
+    fun slowSlideMovesBeforeTheShortAndroidHoldDeadline() {
+        val small = TouchpadGestures(8f, 400, 300) { events.add(it) }
+        for (i in 0..10) {
+            small.touch(50L * i, 1, 30f, 60f + i)
+            small.hold(50L * i)
+        }
+        small.lift(500)
+        assertTrue(events.all { it is Move })
+        assertEquals(10, events.filterIsInstance<Move>().sumOf { it.dy })
     }
 
     @Test

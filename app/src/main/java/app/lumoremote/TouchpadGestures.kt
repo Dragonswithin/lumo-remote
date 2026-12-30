@@ -22,7 +22,7 @@ internal fun pointerGain(dx: Float, dy: Float, elapsedMs: Long): Float {
 }
 
 internal class TouchpadGestures(
-    private val slop: Float,
+    slop: Float,
     private val longPressMs: Long,
     private val doubleTapMs: Long,
     private val send: (PointerEvent) -> Unit,
@@ -30,6 +30,9 @@ internal class TouchpadGestures(
     private enum class Mode { IDLE, TAP, MOVE, DRAG, SCROLL, FINISHED }
     private data class Sample(val x: Float, val y: Float, val time: Long)
 
+    // At 20 dp/s Android's usual 8 dp allowance takes the entire 400 ms hold time.
+    // Five dp still tolerates a shaky tap and leaves 150 ms to recognize a slow slide.
+    private val slop = minOf(slop, 5f)
     private val recent = ArrayDeque<Sample>(3)
     private var mode = Mode.IDLE
     private var x = 0f
