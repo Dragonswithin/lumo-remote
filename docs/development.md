@@ -189,9 +189,22 @@ the messages, the texts and what each failure does. It needs Android 14, a camer
 
 `codeSetupInReleases` in [app/build.gradle.kts](../app/build.gradle.kts) decides whether release builds have it.
 Debug builds always do. While it is off, a release has no camera permission, no ZXing code and no privacy text
-about it. Those live in [app/src/codeSetup](../app/src/codeSetup). To turn it on, set the value to `true`, move the
-text of `app/src/codeSetup/PRIVACY.md` into [PRIVACY.md](../PRIVACY.md) and drop the `codeSetup` input of the
-privacy task.
+about it. Those live in [app/src/codeSetup](../app/src/codeSetup).
+
+To release it, after the first pairing with a real TV has passed:
+
+1. In `app/build.gradle.kts`, set `codeSetupInReleases` to `true`, correct its comment and drop the `codeSetup` input
+   of the privacy task. Raise both `versionCode` and `versionName`. A test build before that also needs its own pair,
+   and the public build a higher `versionCode` than any test build.
+2. In [PRIVACY.md](../PRIVACY.md), put the text of `app/src/codeSetup/PRIVACY.md` before “Network destinations” and
+   delete that file. Change the date. “Control without Wi-Fi” says that the address comes over the home network, and
+   “Bluetooth control” that it needs an opt-in for that TV. With Scan Code the address comes from the code, and a
+   finished setup turns Bluetooth control on.
+3. Bring `site/remote/privacy/index.html` in the `lumo-tv` repository to the same text and date.
+4. In the [README](../README.md) and [docs/setup.md](setup.md), “Pair over Wi-Fi first” and “Control without Wi-Fi” need
+   Scan Code as a second way, and no longer say that no physical phone has connected to a TV.
+5. In [the contract](bluetooth-setup.md), update the introduction, “Agreed” and “Open risks” with what the real pairing
+   showed. Here, correct this section and the sentence about an unverified physical link above.
 
 [BluetoothPause](../app/src/main/java/app/lumoremote/BluetoothRoute.kt) keeps a phone that already controls the TV
 away for 30 s while the TV sets up another one, and for 30 s after the TV refused a key that it has removed. A key
