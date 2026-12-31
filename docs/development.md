@@ -437,11 +437,19 @@ art mode. Reading the volume level, which may be possible through UPnP.
 
 ## Backlog
 
-Each item waits until Lumo TV is installed on a TV to test with.
+The first item waits until Lumo TV is installed on a TV to test with.
 
 - Explore controlling the separate Lumo TV project’s browser and media player on older SmartCast TVs.
 - First-time Bluetooth pairing with Lumo TV. The phone half is [built](#scan-code) and stays out of release
   builds until the owner decides to release it.
+- Soundbar settings such as equalizer, bass and subwoofer without a home network. The phone should reach the bar
+  directly, not through the TV. Two ways are open, and neither has worked yet:
+  - **The bar’s own Wi-Fi.** On December 30, 2026 one bar with an Ethernet cable offered `cast/start_soft_ap` and
+    `cast/stop_soft_ap`, and its open network was on within a second. A computer joined at the second attempt but got
+    no address in about 29 s. Whether the bar answers settings there, with or without its cable, is unknown.
+  - **Bluetooth.** Not tried. That bar’s manual describes Bluetooth as an input for music. Changing the input
+    disconnects the phone, so sound from the TV over the optical cable probably stops while the phone is connected.
+    The manual names no settings over Bluetooth except the volume.
 
 ## Website
 
