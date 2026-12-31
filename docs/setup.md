@@ -155,7 +155,7 @@ tap **No PIN on the TV?** for help. To leave a store demo, hold the rear **INPUT
 
 ## Control without Wi-Fi on Lumo TV
 
-This feature is in development. It needs Android 14 or newer, Bluetooth Low Energy on your phone
+It needs Android 14 or newer, Bluetooth Low Energy on your phone
 and a TV running Lumo TV that offers **Control Without Wi-Fi**. Stock SmartCast TVs, Samsung TVs
 and soundbars do not offer this connection. On Android 13 and earlier, the remote continues
 to work over Wi-Fi. It never asks for Bluetooth access on those phones.

@@ -87,7 +87,7 @@ used another remote.
   and the touchpad says so. **Back** stays on its own key.
   Slide two fingers to scroll. **Back**, **Home**, **Exit** and **Keyboard** still work.
   Tap the icon again or use the phone’s Back gesture to return to the direction pad.
-  Leaving the remote closes the touchpad. This feature is in development with a simulated TV.
+  Leaving the remote closes the touchpad. This feature has been tested with a simulated TV only.
 - **Playback** — On SmartCast, tap **Rewind** or **Fast forward** once, or hold to repeat.
   Release to stop sending presses. If playback stays paused, tap **Play**. The TV app decides the
   speed. The Play/Pause icon follows your taps and **Stop** sends Back, which can leave the screen.
