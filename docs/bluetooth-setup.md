@@ -5,8 +5,9 @@ neither has Wi-Fi. The phone half is built. Every row of [the failure table](#wh
 on Android 14 and 17 emulators without Wi-Fi, with a [simulated TV](../tools/smoke/setupTv.mjs), camera and
 radio. The app on Android 17 and the TV’s own programs then passed four steps [together](../tools/smoke/codeJoint.mjs),
 still with a simulated camera and radio: Don’t Allow, a link lost before `FINISH`, a link lost before the answer
-`PAIRED`, and the volume while neither had a network. Release builds leave it out until the first pairing with a real
-TV has passed. It needs Android 14. The link, the TLS connection and the saved key are the ones that
+`PAIRED`, and the volume while neither had a network. On December 30, 2026 a physical Android 17 phone with Wi-Fi off
+paired with a real TV and controlled it: 696 requests, 696 replies. Release builds leave it out until the project
+owner decides to release it. It needs Android 14. The link, the TLS connection and the saved key are the ones that
 [Bluetooth control](development.md#bluetooth-control-for-a-paired-lumo-tv) already uses. Pairing with a PIN on the
 home network stays as it is. Here the code’s secret and a question on the TV take the place of the PIN.
 
@@ -156,22 +157,23 @@ sockets. This flow uses neither.
 ## Agreed
 
 The project owner chose ZXing as the reader and allowed the camera permission, asked for only when scanning. The
-first pairing with a real TV happens together with the owner, who scans the code and chooses Allow, after every step
-has passed in the simulated setup.
+first pairing with a real TV took place together with the owner, who scanned the code and chose Allow, after every
+step had passed in the simulated setup. The owner also decides when release builds get it.
 
 ## Open risks
 
-1. **Connecting without a scan.** The documentation promises the device object, not the connection. On the
+1. **Connecting without a scan.** Settled for one phone, so the no-scan rule stays. The documentation promises the
+   device object, not the connection. A physical Android 17 phone connected this way to a real TV. On the
    [virtual radio](bluetooth-versions.md) Android 14, 16 and 17 connected to a random address they had never scanned.
-   Android 15 passes the address type on in the same way in its source but was not run. No physical phone has done
-   it. **Try this first, and keep the no-scan rule if it works.** If a phone fails, add one 10 s scan for Lumo’s
-   service after the code is read, with [`BLUETOOTH_SCAN`](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)
+   Android 15 passes the address type on in the same way in its source but was not run. Phones of other makers are
+   untested. If one fails, add one 10 s scan for Lumo’s service after the code is read, with
+   [`BLUETOOTH_SCAN`](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)
    marked `neverForLocation`. That needs a new permission and a change to the privacy policy. The
    [Companion Device Manager](https://developer.android.com/develop/connectivity/bluetooth/companion-device-pairing)
    is the weaker choice: Location must be on, it adds a system dialog, and it opens no connection itself.
-2. **The TV’s radio.** No phone has been paired this way with a real TV.
+2. **The TV’s radio.** Settled with one TV and one phone. Range and busy surroundings are untested.
 3. **The proof.** Settled. Android 14 and 17 and the TV’s own TLS code exported the same 32 bytes in ten of ten
    connections, on emulators. [SetupCodeTest](../app/src/test/java/app/lumoremote/SetupCodeTest.kt) holds a proof
    and a number for both sides to check against.
 4. **Blocking.** Someone in radio range can keep the link busy and prevent setup. They cannot gain control.
-5. **The camera.** Flicker, moiré and reflections of a real TV are untested.
+5. **The camera.** One phone read the code from a real TV. Other rooms, distances and cameras are untested.

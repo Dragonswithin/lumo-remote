@@ -91,8 +91,8 @@ See the [button and settings guide](docs/settings.md) for channel keys, typing a
 **Control without Wi-Fi** is in development for phones with Android 14 or newer and TVs running
 Lumo TV. After pairing, [enable Bluetooth for that TV](docs/setup.md#control-without-wi-fi-on-lumo-tv)
 while both devices are on your home network. Lumo uses Bluetooth if Wi-Fi becomes unavailable.
-Android 14, 16 and 17 emulators connected to a simulated TV. Android 15 and a physical
-phone-to-TV link remain unverified. On older phones, keep using the remote over Wi-Fi.
+One Android 17 phone has controlled a real TV this way. Android 14 and 16 were tested on
+emulators only, and Android 15 not at all. On older phones, keep using the remote over Wi-Fi.
 
 ## Jellyfin setup
 

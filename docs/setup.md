@@ -159,8 +159,8 @@ This feature is in development. It needs Android 14 or newer, Bluetooth Low Ener
 and a TV running Lumo TV that offers **Control Without Wi-Fi**. Stock SmartCast TVs, Samsung TVs
 and soundbars do not offer this connection. On Android 13 and earlier, the remote continues
 to work over Wi-Fi. It never asks for Bluetooth access on those phones.
-The app connected to a simulated TV on Android 14, 16 and 17 emulators. Android 15 and
-a physical phone-to-TV connection still need testing.
+One Android 17 phone has controlled a real TV this way. Android 14 and 16 were tested on
+emulators only, and Android 15 not at all.
 
 1. [Pair the TV](#add-a-device) using the PIN on its screen. Keep the phone on home Wi-Fi and
    the TV on the same network.

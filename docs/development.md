@@ -160,7 +160,8 @@ dropped the first link, the first Back reply took 588 ms. No application data re
 link. The app allows one new GATT attempt within the original deadline, before opening L2CAP.
 The virtual advertiser is faster than a standby TV. The [version tests and Android source
 review](bluetooth-versions.md) explain why Android 13 and earlier use Wi-Fi only.
-Android 15 and a physical phone-to-TV connection remain unverified.
+One physical Android 17 phone has set up and controlled a real TV with its Wi-Fi off. Android 15 remains
+unverified.
 
 The app requests high priority while sending keys and balanced priority after ten quiet seconds.
 The TV switch is checked again while Settings is visible. Turning it off removes the saved details
@@ -191,7 +192,8 @@ the messages, the texts and what each failure does. It needs Android 14, a camer
 Debug builds always do. While it is off, a release has no camera permission, no ZXing code and no privacy text
 about it. Those live in [app/src/codeSetup](../app/src/codeSetup).
 
-To release it, after the first pairing with a real TV has passed:
+The first pairing with a real TV has passed. The switch stays off until the project owner decides to release it.
+Then:
 
 1. In `app/build.gradle.kts`, set `codeSetupInReleases` to `true`, correct its comment and drop the `codeSetup` input
    of the privacy task. Raise both `versionCode` and `versionName`. A test build before that also needs its own pair,
@@ -202,9 +204,9 @@ To release it, after the first pairing with a real TV has passed:
    finished setup turns Bluetooth control on.
 3. Bring `site/remote/privacy/index.html` in the `lumo-tv` repository to the same text and date.
 4. In the [README](../README.md) and [docs/setup.md](setup.md), “Pair over Wi-Fi first” and “Control without Wi-Fi” need
-   Scan Code as a second way, and no longer say that no physical phone has connected to a TV.
-5. In [the contract](bluetooth-setup.md), update the introduction, “Agreed” and “Open risks” with what the real pairing
-   showed. Here, correct this section and the sentence about an unverified physical link above.
+   Scan Code as a second way.
+5. In [the contract](bluetooth-setup.md), the introduction and “Agreed” say that release builds leave it out. Correct
+   both, and this section.
 
 [BluetoothPause](../app/src/main/java/app/lumoremote/BluetoothRoute.kt) keeps a phone that already controls the TV
 away for 30 s while the TV sets up another one, and for 30 s after the TV refused a key that it has removed. A key
@@ -439,7 +441,7 @@ Each item waits until Lumo TV is installed on a TV to test with.
 
 - Explore controlling the separate Lumo TV project’s browser and media player on older SmartCast TVs.
 - First-time Bluetooth pairing with Lumo TV. The phone half is [built](#scan-code) and stays out of release
-  builds until the TV half exists and the owner has tried it with a real TV.
+  builds until the owner decides to release it.
 
 ## Website
 
