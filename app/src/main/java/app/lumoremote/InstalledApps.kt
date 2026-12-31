@@ -29,6 +29,8 @@ internal const val APP_LIST_PATH = "/app/list"
 private const val LUMO = "lumo:"
 private const val INPUT_APP = "input:"
 private const val STOCK = "stock:"
+// One Player, twelve Hub packages, eight Web apps and 200 streaming apps. The TV sends no more.
+private const val MOST_LUMO_APPS = 1 + 12 + 8 + 200
 private val inputName = Regex("[a-zA-Z][a-zA-Z0-9_-]{0,47}")
 private val stockProgram = Regex("[35]/[0-9]{1,10}")
 
@@ -141,8 +143,7 @@ private fun webTitleCharacter(code: Int): Boolean =
 private fun lumoApps(data: JSONObject): InstalledApps {
     val complete = data.opt("COMPLETE") as? Boolean ?: invalidList()
     val items = data.optJSONArray("ITEMS") ?: invalidList()
-    // One Player, twelve Hub packages and eight Web apps.
-    if (items.length() > 21) invalidList()
+    if (items.length() > MOST_LUMO_APPS) invalidList()
     val rows = List(items.length()) { index ->
         val row = items.optJSONObject(index) ?: invalidList()
         val value = row.optJSONObject("VALUE") ?: invalidList()

@@ -286,10 +286,21 @@ class InstalledAppsTest {
     }
 
     @Test
+    fun aTvWithManyStreamingAppsStillListsAndOpensThem() {
+        for (count in listOf(80, 220)) {
+            report = report(player, *Array(count) { program(4, "web.a$it", "Service $it") })
+            val list = read()
+            assertEquals(count + 1, list.offered.size)
+            assertTrue(list.complete)
+        }
+        assertTrue(open("lumo:web.a79"))
+    }
+
+    @Test
     fun privateAndMalformedReportsAreNeverReplayed() {
         val bad = listOf(
             report(player, player),
-            report(*Array(22) { program(3, "app.n$it", "N") }),
+            report(*Array(222) { program(3, "app.n$it", "N") }),
             report(program(3, HUB_INPUT, "Home")),
             report(program(4, "web.screen", "Browser")),
             report(program(3, "web.notes", "Wrong type")),
