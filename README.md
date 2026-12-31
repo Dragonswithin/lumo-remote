@@ -17,7 +17,7 @@ The other 229 models in the list are untested. Features can vary by model and fi
 **Does Lumo work with your TV?** Open **Settings → Feedback** or **? → Give feedback** to
 [report your model and what worked](docs/settings.md#feedback). You can also report a failed pairing.
 
-[Google Play test](#google-play-test) · [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
+[Google Play test](#google-play-test) · [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [Next version](#in-the-next-version) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 
 ## TV remote
 
@@ -26,10 +26,14 @@ Aurora, Moonrise, Daylight or Evergreen and use a true black background with any
 For one-handed use, **Appearance** can also [flip the controls or align the remote to the bottom](docs/settings.md#phone-preferences).
 
 <p align="center">
-  <a href="docs/screenshots/remote.png">
-    <img src="docs/screenshots/remote.png" width="320" alt="Lumo Remote with three rows of app shortcuts, soundbar volume, channel buttons and a Jellyfin playback timeline">
-  </a>
+  <a href="docs/screenshots/remote.png"><img src="docs/screenshots/remote.png" width="160" alt="TV remote with the current input, six shortcut buttons, soundbar volume, direction pad and keyboard"></a>
+  <a href="docs/screenshots/shortcuts.png"><img src="docs/screenshots/shortcuts.png" width="160" alt="Shortcuts page listing an installed app, a website and web apps, each with an Unpin button"></a>
+  <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" width="160" alt="Settings for power, TV privacy, backups, paired devices, appearance and background controls"></a>
+  <a href="docs/screenshots/soundbar.png"><img src="docs/screenshots/soundbar.png" width="160" alt="Soundbar remote with volume, surround sound, loudness, tuning and settings"></a>
 </p>
+
+The remote, shortcuts, settings and the soundbar’s remote in version 1.7.0, the current download.
+The pictures on this page show a simulated TV and soundbar.
 
 ## Google Play test
 
@@ -69,7 +73,7 @@ If the TV is stuck on the language screen after a reset,
 
 After saving a new TV and confirming it is on, Lumo tries **Quick Start** for network wake and
 asks the TV to [limit ad tracking and turn off viewing data collection](docs/setup.md#what-changes-on-the-tv).
-Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy opt-in is separate. On a TV that runs Lumo TV, the same page is where you accept or withdraw Google’s terms for Chromecast.
+Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy opt-in is separate.
 
 [Pairing, Wi-Fi setup and connection help](docs/setup.md)
 
@@ -88,17 +92,42 @@ Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy o
 
 See the [button and settings guide](docs/settings.md) for channel keys, typing and sleep timers.
 
-**Control without Wi-Fi** is in development for phones with Android 14 or newer and TVs running
-Lumo TV. After pairing, [enable Bluetooth for that TV](docs/setup.md#control-without-wi-fi-on-lumo-tv)
-while both devices are on your home network. Lumo uses Bluetooth if Wi-Fi becomes unavailable.
-One Android 17 phone has controlled a real TV this way. Android 14 and 16 were tested on
-emulators only, and Android 15 not at all. On older phones, keep using the remote over Wi-Fi.
-
 ## Jellyfin setup
 
-- **Use Lumo Player on Lumo TV** — Tap the grid and choose **Lumo Player** under **On this TV**, then [find your server and use Quick Connect](docs/jellyfin.md#use-lumo-player-on-lumo-tv).
 - **Use the TV keys** — Add a [TV web page shortcut](docs/jellyfin.md#open-jellyfin-with-the-tv-keys) to Jellyfin Web. No API key is needed.
 - **See what’s playing and seek from your phone** — Open **Add shortcut → Web apps → Streaming services → Jellyfin** and [connect your server](docs/jellyfin.md#connect-playback-controls).
+
+## In the next version
+
+**None of this is in the 1.7.0 download.** The guides in `docs/` already describe it. Most of it is for
+TVs that run [Lumo TV](https://lumotv.org/), and most of it has been tried only with simulated TVs.
+
+<p align="center">
+  <a href="docs/screenshots/next-playing.png"><img src="docs/screenshots/next-playing.png" width="160" alt="Next version: remote with a bar for the film playing in Lumo Player and a Bluetooth symbol on the Settings button"></a>
+  <a href="docs/screenshots/next-touchpad.png"><img src="docs/screenshots/next-touchpad.png" width="160" alt="Next version: remote with a touchpad in place of the direction pad"></a>
+  <a href="docs/screenshots/next-desktop.png"><img src="docs/screenshots/next-desktop.png" width="160" alt="Next version: touchpad, a row of computer keys and the phone keyboard for Lumo Desktop"></a>
+  <a href="docs/screenshots/next-bluetooth.png"><img src="docs/screenshots/next-bluetooth.png" width="160" alt="Next version: Settings with Control without Wi-Fi turned on and using Bluetooth"></a>
+</p>
+
+The bar for what’s playing in Lumo Player, the touchpad, the keyboard for Lumo Desktop and Control without Wi-Fi.
+
+On any supported TV:
+
+- **Apps on this TV** — [Shortcuts lists the apps the TV reports](docs/apps.md#find-apps-on-this-tv). SmartCast TVs may report only some of them.
+- **Sound when casting an app** — [Allow sound or send only the picture](docs/casting.md#sharing-an-android-app). This needs Android 17.
+- **Steadier casting** — Lumo [lowers and raises the picture quality](docs/casting.md#picture-quality) to suit your phone and network.
+- **Interrupted typing** — If the TV stops answering, the unsent part of your text stays on the phone.
+
+On a TV that runs Lumo TV:
+
+- **Lumo Player** — See what’s playing, pause and seek. You can also [browse the player’s library](docs/apps.md#browse-player-on-lumo-tv) after allowing it on the TV.
+- **Touchpad** — [Move a pointer](docs/settings.md#channels-keyboard-and-playback) in Lumo Hub and the TV’s menus.
+- **Lumo Desktop** — Use the touchpad together with a [keyboard that has Ctrl, Alt and function keys](docs/desktop-keys.md).
+- **Control without Wi-Fi** — Lumo [switches to Bluetooth](docs/setup.md#control-without-wi-fi-on-lumo-tv) when Wi-Fi stops working. This needs Android 14 or newer.
+- **Chromecast terms** — Accept or withdraw Google’s terms in **Settings → TV privacy**.
+
+Control without Wi-Fi works only with Lumo TV, which has no public installer yet, and setting up a TV by
+scanning a code is turned off in public versions.
 
 ## Privacy
 
