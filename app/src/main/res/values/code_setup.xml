@@ -2,7 +2,7 @@
 <!-- First pairing with the code on a Lumo TV. docs/bluetooth-setup.md lists when each text appears. -->
 <resources>
     <string name="code_scan">Scan Code</string>
-    <string name="code_scan_detail">Set up a Lumo TV without Wi-Fi. On the TV, choose Menu, System, Set Up a Phone, Bluetooth.</string>
+    <string name="code_scan_detail">Set up a Lumo TV without Wi-Fi. On the TV, choose Menu, System, Phones, Add a Phone.</string>
     <string name="code_access">Lumo needs the camera to read the code on the TV, and Nearby devices to connect to the TV.</string>
     <string name="code_allow">Allow access</string>
     <string name="code_camera">Camera picture</string>

@@ -17,8 +17,8 @@ The rear buttons are enough: Volume moves, Input selects.
 
 | | TV | Phone |
 | --- | --- | --- |
-| 1 | **Menu → System → Set Up a Phone → Bluetooth.** “Show Code turns on Bluetooth to set up a phone.” | **Add a TV → Scan Code.** Asks for the camera and Nearby devices, then opens the camera. |
-| 2 | The code, the time left and **Close**. “In Lumo Remote, choose Add a TV, then Scan Code.” | “Point your phone at the code on the TV.” |
+| 1 | **Menu → System → Phones → Add a Phone.** The code comes by itself. A new TV begins with this page and needs one press on **Show Code**: “Show Code turns on Bluetooth to set up a phone.” | **Add a TV → Scan Code.** Asks for the camera and Nearby devices, then opens the camera. |
+| 2 | The code and the time left. “In Lumo Remote, choose Add a TV, then Scan Code.” | “Point your phone at the code on the TV.” |
 | 3 | No change. | “Connecting to your TV…” |
 | 4 | The code disappears. “Let Lumo Remote control this TV? Allow only if your phone shows” and below it, large, **4821**. **Don’t Allow** is selected, **Allow** is below it. | **4821**, just as large. “Check that your TV shows the same number. Then choose Allow on the TV.” |
 | 5 | “Finishing…” | “Finishing…” |
@@ -27,17 +27,19 @@ The rear buttons are enough: Volume moves, Input selects.
 Show the code only once the TV has its Bluetooth address and is advertising. Until then the page says “Starting
 Bluetooth…”. If Bluetooth stays away for 20 s, or the TV has given it up, say “Bluetooth isn’t ready. Try again.” If
 Bluetooth ends while a code is on the screen, the TV shows a new code by itself. The code lasts **120 s** and the
-question **60 s**. Close, Back, Screen Off, standby, another input or a restart ends either one. After Allow, leaving
+question **60 s**. Back, Screen Off, standby, another input or a restart ends either one. After Allow, leaving
 the page no longer ends the setup.
 Only standby, turning Phone Control off or 20 s without `FINISH` do: “The phone didn’t finish. Show a new code.”
-Every Show Code makes a new secret. The TV keeps it in memory only and erases it when the code ends or is used.
+After a code has ended, **Show Code** brings a new one. Opening the page and Show Code do the same, and each makes a
+new secret. The TV keeps it in memory only and erases it when the code ends or is used.
 
-**Who can choose.** Show Code ends the link of a phone that controls the TV over Bluetooth, so Show Code and Allow need
-the buttons on the TV or a phone on Wi-Fi. The page says “Use the buttons on the TV.” Keyboards, mice, assistants
+**Who can choose.** A new code ends the link of a phone that controls the TV over Bluetooth, so Show Code and Allow need
+the buttons on the TV or a phone on Wi-Fi. Opened any other way, the page has no code yet, only **Show Code**, and
+says “Use the buttons on the TV.” Keyboards, mice, assistants
 and held keys can choose neither, and the question takes no keys for its first 0.7 s.
 
 **Bluetooth goes back.** Only `PAIRED` leaves **Control Without Wi-Fi** on. Every other end returns the switch to
-what it was before Show Code: Close, time running out, Don’t Allow, no answer, a lost link, a missing `FINISH`,
+what it was before the code: leaving the page, time running out, Don’t Allow, no answer, a lost link, a missing `FINISH`,
 a restart, and a crash of the Bluetooth worker, Phone Control or the menu. Save the earlier setting before
 turning Bluetooth on, so that the next start can restore it. After a refusal Bluetooth stays on for 3 s more, so
 that the phone can read the answer.
@@ -105,7 +107,7 @@ treats an ended link as lost.
 **The first normal request.** After `PAIRED` the phone saves the pairing and then reads `GET /lumo/bluetooth` with the
 new key on the same link. That claims the key. Until then an earlier key of the same `DEVICE_ID` keeps working.
 
-**A key nobody has.** If the phone dies after the TV has saved, its key is never used. Paired Devices lists such a
+**A key nobody has.** If the phone dies after the TV has saved, its key is never used. **Phones** lists such a
 phone as “Not finished” until its first normal request. After 24 hours of running time without one, the TV removes
 the new key. An earlier key of that phone stays. **Control Without Wi-Fi** stays on in this case. The owner sees
 the switch and can turn it off.

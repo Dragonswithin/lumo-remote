@@ -164,7 +164,7 @@ emulators only, and Android 15 not at all.
 
 1. [Pair the TV](#add-a-device) using the PIN on its screen. Keep the phone on home Wi-Fi and
    the TV on the same network.
-2. On the TV, turn on **System → Bluetooth → Control Without Wi-Fi**. Keep **Phone Control**
+2. On the TV, turn on **System → Phones → Control Without Wi-Fi**. Keep **Phone Control**
    and **Quick Start** on if you want the phone to wake the TV from standby.
 3. On the phone, open that TV’s remote and tap **Settings**. Leave Settings open while
    Lumo checks the TV. The switch appears only for TVs that offer this feature. After a TV
