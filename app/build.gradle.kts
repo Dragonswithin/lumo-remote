@@ -106,6 +106,8 @@ android {
         // Android 10 added the Wi-Fi request that joins a TV's or soundbar's setup network.
         minSdk = 29
         targetSdk = 37
+        // Android takes an update only with a higher code. The test builds 1.9.0-test1 and 1.9.0-test2 have 20
+        // and 21, so the public 1.9.0 needs at least 22.
         versionCode = 19
         versionName = "1.8.0"
 
