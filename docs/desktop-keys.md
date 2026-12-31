@@ -41,8 +41,12 @@ including escaping and the envelope. One example is
 | A through Z, 0 through 9, MINUS, EQUAL | Requires CTRL, ALT or SUPER |
 
 Plain letters always use `S`. The TV refuses combinations that exit or terminate
-the desktop, including Ctrl+Alt with a function key or Backspace. The phone
+the desktop, including Ctrl+Alt with a function key, Backspace or Home. The phone
 shows one short sentence on refusal and never retries a refused batch.
+
+`BUSY` is no refusal. A long text has filled the TV's queue, nothing of this batch
+was typed, and the TV doesn't count it as seen. The phone sends the same batch
+again as if the answer had been lost.
 
 ## Delivery and privacy
 

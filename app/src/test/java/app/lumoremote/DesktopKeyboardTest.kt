@@ -263,6 +263,24 @@ class DesktopKeyboardTest {
     }
 
     @Test
+    fun aFullQueueOnTheTvDelaysALongTextAndLosesNothing() {
+        assertEquals(DesktopReply.REFUSED, desktopReply(RemoteException("", "INVALID_PARAMETER")))
+        assertEquals(DesktopReply.REFUSED, desktopReply(RemoteException("", "FAILURE")))
+        open()
+        val pasted = "a".repeat(256) + "b".repeat(256)
+        keyboard.text(pasted)
+        link.answer(desktopReply(RemoteException("", "BUSY")))
+        link.advance(400)
+        assertEquals(2, link.attempts.size)
+        assertSame(link.attempts[0].batch, link.attempts[1].batch)
+        link.answer()
+        link.answer()
+        assertEquals(pasted, link.effects.joinToString("") { (it as Text).value })
+        assertNull(keyboard.notice)
+        assertFalse(keyboard.needsSend)
+    }
+
+    @Test
     fun failedAndExpiredWritesCannotRetry() {
         for (reply in listOf(DesktopReply.FAILED, DesktopReply.EXPIRED)) {
             open()

@@ -13,6 +13,17 @@ import javax.net.ssl.SSLException
 
 internal enum class DesktopReply { ACCEPTED, REFUSED, LOST, EXPIRED, FAILED }
 
+/**
+ * BUSY means that nothing was typed and that the TV still accepts this batch. A long text fills
+ * its queue, so the batch takes the same way as one whose answer was lost.
+ */
+internal fun desktopReply(error: Exception): DesktopReply = when (error) {
+    is RemoteException -> if (error.result == "BUSY") DesktopReply.LOST else DesktopReply.REFUSED
+    is SSLException -> DesktopReply.FAILED
+    is IOException -> DesktopReply.LOST
+    else -> DesktopReply.FAILED
+}
+
 internal class DesktopWrite(batch: DesktopBatch, val deadline: Long) {
     @Volatile var payload: DesktopBatch? = batch
         private set
@@ -75,14 +86,8 @@ internal class RemoteDesktopLink(
                     tv.desktopSend(batch)
                     DesktopReply.ACCEPTED
                 }
-            } catch (_: RemoteException) {
-                DesktopReply.REFUSED
-            } catch (_: SSLException) {
-                DesktopReply.FAILED
-            } catch (_: IOException) {
-                DesktopReply.LOST
-            } catch (_: Exception) {
-                DesktopReply.FAILED
+            } catch (error: Exception) {
+                desktopReply(error)
             }
             main.post { if (request.payload != null) result(reply) }
         }
