@@ -89,3 +89,8 @@ switches back to the ordinary TV field. Wait for `$TMPDIR/desktop-ready`
 before collecting the layout and recovery pictures and stopping the peer.
 This check uses virtual Wi-Fi. The JVM tests simulate a handover during
 delivery. Neither check establishes compatibility with a real TV desktop.
+
+On 30 December 2026 the app also typed into the TV's own programs, `lumo-phone`
+and Base, on a computer with a made-up desktop behind them. A pasted text of 3,099
+characters, é, an emoji, Enter, Ctrl+C and a click arrived once and in order. For
+that, `lumo-phone` had to pass on Base's word that its queue is full as `BUSY`.
