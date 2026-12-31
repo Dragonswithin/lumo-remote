@@ -4,6 +4,7 @@
     <string name="desktop_close">Close desktop keyboard</string>
     <string name="desktop_gone">The desktop closed on the TV.</string>
     <string name="desktop_touchpad">Slide to move · Tap to click · Hold to right-click</string>
+    <string name="desktop_touchpad_hint">Slide to move\nTap to click\nHold to right-click\nTap, then hold to drag\nTwo fingers to scroll</string>
     <string name="desktop_right_click">Right-click</string>
     <string name="desktop_waiting">Waiting for the touchpad…</string>
 </resources>

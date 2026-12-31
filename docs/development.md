@@ -239,7 +239,9 @@ A screen change during a drag ends the hold before reading. A refused write disc
 gestures, releases the pointer and checks once. The next usable screen starts a fresh visit.
 
 The TV controls the pointer. The phone sends relative motion, wheel deltas in 120ths of
-a step, button changes (Select and Back) and a release-all event.
+a step, button changes (Select and Back) and a release-all event. In Lumo Desktop the second button is
+a right-click. The pad takes that label while `/app/current` reports `web.desktop`, so it can be one
+status poll late. The events stay the same.
 Text uses the existing typing queue. The app saves no touch history and asks for no new permission.
 
 [PointerStream](../app/src/main/java/app/lumoremote/PointerStream.kt) allows one outstanding PUT.

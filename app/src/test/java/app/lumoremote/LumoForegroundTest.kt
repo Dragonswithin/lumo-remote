@@ -50,10 +50,14 @@ class LumoForegroundTest {
         val desktop = state(4, "web.desktop")
         assertEquals("Desktop", desktop.sourceLabel)
         assertEquals("4/web.desktop", desktop.foregroundApp)
+        assertTrue(desktop.showsDesktop)
+        for (other in listOf(state(4, "web.photos"), state(3, "web.desktop"), state(3, "lumohub")))
+            assertFalse(other.showsDesktop)
         assertNull(desktop.shortcut)
         assertFalse(isTvAppId("lumo:web.desktop"))
         assertThrows(IllegalStateException::class.java) { tv.openInstalled("lumo:web.desktop") { true } }
-        assertEquals("Only the one read, no launch", 1, reads)
+        assertEquals("One read for each state, no launch", 4, reads)
+        state(4, "web.desktop")
         reply.getJSONObject("ITEM").put("NAME", "\u0007Pay here")
         assertEquals("Desktop", tv.hubState(listOf(hub))?.sourceLabel)
         assertEquals("Lumo Hub", state(3, "web.desktop").sourceLabel)
@@ -77,6 +81,7 @@ class LumoForegroundTest {
     fun overlaysOlderBuildsAndConflictingResultsKeepTheSource() {
         reply = json("ITEM" to json("TYPE" to "T_APP_V1", "VALUE" to JSONObject.NULL))
         assertEquals("Lumo Hub", tv.hubState(listOf(hub))?.sourceLabel)
+        assertEquals("A menu over the desktop", false, tv.hubState(listOf(hub))?.showsDesktop)
         for (result in listOf(
             state(3, "web.photos"), state(8, "hdmi1"), state(3, "app.letters.1.2"),
             state(4, "web.screen"), state(4, "web.https://example.invalid"), state(0, "lumoplayer"),

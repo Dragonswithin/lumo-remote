@@ -59,7 +59,7 @@ internal fun DesktopPanel(model: DesktopKeyboard, pad: PointerModel, title: Stri
         val short = maxHeight < 190.dp
         val header = @Composable { DesktopHeader(model, title) }
         val surface = @Composable {
-            Touchpad(pad, stringResource(R.string.desktop_waiting), Modifier.fillMaxSize(), desktop = true)
+            Touchpad(pad, stringResource(R.string.desktop_waiting), Modifier.fillMaxSize(), desktop = true, oneLine = true)
         }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (short) 2.dp else 6.dp)) {
             if (wide) {

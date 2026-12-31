@@ -1,6 +1,6 @@
 /**
- * Shows a TV touchpad in the directional disc or beside the desktop keyboard. Main owns contact timing and
- * feedback. PointerModel handles availability, delivery and failures. Interrupted touches
+ * Shows a TV touchpad in the directional disc or, in one line, beside the desktop keyboard. In the
+ * desktop holding is a right click, elsewhere it is Back. Main owns contact timing and feedback. PointerModel handles availability, delivery and failures. Interrupted touches
  * cancel a held button. No device I/O, blocking work or persistence here.
  */
 package app.lumoremote
@@ -46,7 +46,13 @@ internal fun TouchpadToggle(open: Boolean, enabled: Boolean, toggle: () -> Unit)
 }
 
 @Composable
-internal fun Touchpad(model: PointerModel, note: String, modifier: Modifier, desktop: Boolean = false) {
+internal fun Touchpad(
+    model: PointerModel,
+    note: String,
+    modifier: Modifier,
+    desktop: Boolean = false,
+    oneLine: Boolean = false,
+) {
     val input = model.input
     if (input == null) {
         Box(
@@ -80,7 +86,13 @@ internal fun Touchpad(model: PointerModel, note: String, modifier: Modifier, des
     }
     val contact = remember(gestures) { mutableStateOf<Offset?>(null) }
     val title = stringResource(R.string.touchpad_area)
-    val hint = stringResource(if (desktop) R.string.desktop_touchpad else R.string.touchpad_hint)
+    val hint = stringResource(
+        when {
+            oneLine -> R.string.desktop_touchpad
+            desktop -> R.string.desktop_touchpad_hint
+            else -> R.string.touchpad_hint
+        }
+    )
     val click = stringResource(R.string.touchpad_click)
     val rightClick = stringResource(if (desktop) R.string.desktop_right_click else R.string.touchpad_right_click)
     val accent = litInk
@@ -108,7 +120,7 @@ internal fun Touchpad(model: PointerModel, note: String, modifier: Modifier, des
             verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!desktop) RemoteIcon(R.drawable.remote_touchpad, accent, 24.dp)
+            if (!oneLine) RemoteIcon(R.drawable.remote_touchpad, accent, 24.dp)
             Text(
                 hint,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

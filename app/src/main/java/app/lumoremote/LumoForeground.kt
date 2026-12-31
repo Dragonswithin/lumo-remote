@@ -2,6 +2,7 @@
  * Reads one foreground report on a worker for a selected Lumo Hub input. The TV confirms an app
  * after its first frame. Older builds, covers and inconsistent replies keep the input label.
  * Connection and pairing failures propagate. No persistence or shortcut catalog lookup.
+ * The touchpad names its second button after the desktop's report.
  */
 package app.lumoremote
 
@@ -20,6 +21,9 @@ internal fun lumoProgram(id: String): AppPayload? =
         id != "web.screen" && id != DESKTOP && webId.matches(id) -> AppPayload(4, id, null)
         else -> null
     }
+
+/** The desktop is in front with nothing of the TV over it. The touchpad's second button is a right click there. */
+internal val TvState.showsDesktop get() = foregroundApp == "4/$DESKTOP"
 
 internal fun List<TvInput>.selectedHub(): TvInput? =
     singleOrNull { it.selected }?.takeIf { it.id == HUB_INPUT && it.enabledOnRemote }
