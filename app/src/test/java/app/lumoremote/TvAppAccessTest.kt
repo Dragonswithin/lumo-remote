@@ -50,6 +50,22 @@ class TvAppAccessTest {
     }
 
     @Test
+    fun overBluetoothNoTermsAreReadAndTheSavedRestrictionStays() {
+        val id = add("first")
+        var radio = true
+        val access = TvAppAccess(store, transport) { radio }
+        assertEquals(TvTerms.UNKNOWN, access.check(id))
+        assertNull(access.launchBlock(id))
+        assertTrue(checks.isEmpty())
+
+        radio = false
+        assertEquals(TvTerms.PENDING, access.check(id))
+        radio = true
+        assertEquals(Guidance(R.string.tv_terms_required), access.launchBlock(id))
+        assertEquals(listOf("first"), checks)
+    }
+
+    @Test
     fun termsCannotBeWrittenEvenIfFirmwareAdvertisesAnEditableList() {
         val menus = Menus(access.device(add("first")), "tv")
         val item = json("TYPE" to "T_LIST_V1", "ELEMENTS" to JSONArray(listOf("Off", "On")))

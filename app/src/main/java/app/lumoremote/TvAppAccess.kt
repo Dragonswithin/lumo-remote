@@ -2,7 +2,8 @@
  * Gates app launches on the per-TV Lumo switch and the TV's read-only terms status. Workers use
  * DeviceStore for both preferences and propagate save failures. A newly paired TV starts with the
  * switch off. Missing firmware support keeps the last known restriction. Lumo never writes this
- * terms choice to the TV. Google's terms on Lumo TV are another one, see LumoTvPrivacy.
+ * terms choice to the TV. Google's terms on Lumo TV are another one, see LumoTvPrivacy. Over
+ * Bluetooth nothing is read, because only Lumo TV answers there and it has no such terms.
  */
 package app.lumoremote
 
@@ -54,7 +55,11 @@ internal fun JSONObject.startWithTvAppsOff() {
     if (!optBoolean(TV_TERMS_PENDING)) put(HOME_FALLBACK, "")
 }
 
-internal class TvAppAccess(private val store: DeviceStore, private val network: DeviceTransport) {
+internal class TvAppAccess(
+    private val store: DeviceStore,
+    private val network: DeviceTransport,
+    private val overBluetooth: (Endpoint) -> Boolean = { false },
+) {
     val choices = TvChoices(store)
 
     private fun paired(state: JSONObject, id: String): JSONObject =
@@ -89,6 +94,7 @@ internal class TvAppAccess(private val store: DeviceStore, private val network: 
     fun check(id: String): TvTerms {
         val original = paired(store.snapshot(), id)
         val tv = PairedDevice.read(original)
+        if (overBluetooth(tv.endpoint)) return TvTerms.UNKNOWN
         val terms = tv.connect(network).readTvTerms()
         if (terms == TvTerms.UNKNOWN) return terms
         if (original.optBoolean(TV_TERMS_PENDING) != (terms == TvTerms.PENDING)) {

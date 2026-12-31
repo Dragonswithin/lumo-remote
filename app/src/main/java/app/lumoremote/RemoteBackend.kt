@@ -81,7 +81,7 @@ internal class RemoteBackend(private val appContext: Context) {
     fun samsungLeave(id: String) = samsung.release(id)
 
     val screens = ScreenRequests(store)
-    val tvApps = TvAppAccess(store, net)
+    val tvApps = TvAppAccess(store, net, net::viaBluetooth)
     val tvHome = TvHome(store, tvApps)
     private val volume = VolumeControls()
     val catalog = Catalog(appContext.filesDir, options = store.artworkOptions())
@@ -261,7 +261,11 @@ internal class RemoteBackend(private val appContext: Context) {
         return menu.browse("cast", items) to setup
     }
 
-    fun castSetup(target: String, terms: TvTerms) = settings.device(target, WifiDevice.TV).readCastSetup(terms)
+    /** Casting needs Wi-Fi. Over Bluetooth only Lumo TV answers, which has no SmartCast opt-in to read. */
+    fun castSetup(target: String, terms: TvTerms): TvCastSetup {
+        val tv = settings.device(target, WifiDevice.TV)
+        return if (net.viaBluetooth(tv.peer)) TvCastSetup(terms, null) else tv.readCastSetup(terms)
+    }
 
     fun optInToGoogle(offer: GoogleOptIn, active: () -> Boolean) =
         synchronized(settingsLock) {
@@ -834,7 +838,7 @@ internal class RemoteBackend(private val appContext: Context) {
         val s = Selection(store.snapshot())
         val target = publicDevices(s.state).activeTv ?: return 0
         if (!active() || HomePause.appliesTo(target.id)) return 0
-        val access = TvAppAccess(store, transport)
+        val access = TvAppAccess(store, transport, net::viaBluetooth)
         if (target.returnInput != null) {
             // A launch in progress must settle before SmartCast Home can send the TV to an input.
             synchronized(launchLock) {
