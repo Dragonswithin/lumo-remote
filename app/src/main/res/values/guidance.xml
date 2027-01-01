@@ -38,7 +38,7 @@
     <string name="issue_same_network">Connect to the same Wi-Fi or Ethernet network as the device and check its address.</string>
     <string name="issue_pairing_network">Continue pairing on the network where you requested the PIN.</string>
     <string name="issue_tv_power">Could not confirm that the TV is on.</string>
-    <string name="issue_tv_not_found">Could not find a SmartCast or Samsung TV at that address. Check its power and network connection.</string>
+    <string name="issue_tv_not_found">Could not find a compatible TV at that address. Check its power and network connection.</string>
     <string name="issue_restore_picture">Couldn’t verify the save or restore the preset. Check %1$s on the TV before trying again.</string>
     <string name="issue_bar_mute_unknown">Could not read soundbar mute.</string>
     <string name="issue_unknown_pin_app">Each pinned button must name a known app.</string>
@@ -174,6 +174,7 @@
     <string name="samsung_denied">The TV refused Lumo Remote. Tap Try again, then choose Allow on the TV.</string>
     <string name="samsung_no_app">This TV does not have that app. Add it from the TV’s Home screen first.</string>
     <string name="samsung_no_key">This Samsung TV has no such key.</string>
+    <string name="samsung_typing_characters">That edit was not sent. Enter a single line without control characters.</string>
     <string name="samsung_no_wake">Lumo does not know this TV’s hardware address, so it cannot turn the TV on. Use the TV’s own remote.</string>
     <string name="samsung_not_let_in">The TV did not let Lumo connect. Make sure it is on. If it asks for permission every time, open Device Connection Manager in the TV’s settings and set Access Notification to First Time Only.</string>
     <string name="samsung_unanswered">The TV did not let Lumo connect. Make sure it is on, tap Try again, then choose Allow on the TV. If the TV shows no message, its software may not accept phone remotes.</string>

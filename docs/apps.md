@@ -2,7 +2,7 @@
 
 [Back to Lumo Remote](../README.md) · [Remote controls](settings.md) · [Jellyfin](jellyfin.md) · [Casting](casting.md)
 
-Select a TV and tap the **grid** at the top of the remote. It opens **Shortcuts**, with every
+Select a SmartCast or Lumo TV and tap the **grid** at the top of the remote. It opens **Shortcuts**, with every
 button on this remote, followed by saved websites and servers that aren’t pinned. Apps
 reported by the TV appear below them. **Add shortcut** also offers websites and casting.
 Each TV has its own buttons, labels, order and Home choice.
@@ -15,6 +15,18 @@ On Lumo TV, use **Add shortcut → Installed apps** for Player, Hub packages and
 Only apps the TV reports as enabled and unlocked are offered. Stock buttons stay saved under
 **Hidden from the remote for now** and return on stock firmware. **Phone browser** and
 **TV mode via Cast** still run on the phone.
+
+## Samsung TV apps
+
+On the [Samsung TV preview](setup.md#samsung-tv-preview), tap the grid to open **Apps**.
+Lumo asks the TV for its apps. If the TV gives no list, Lumo checks a built-in list of
+common apps. When the TV can’t confirm what’s installed, some choices may be unavailable.
+Use **Home** on the TV for anything missing.
+
+Tap an app to open it. If Lumo can’t confirm that it opened, check the TV before trying again.
+Choose **Pin** to put a button below **Keyboard** on that TV’s remote. Return to **Apps** and
+choose **Unpin** to remove it, even if the TV no longer lists the app. Each Samsung TV starts
+with no pins. The phone keeps these choices separate from SmartCast shortcuts and backups.
 
 ## Browse Player on Lumo TV
 

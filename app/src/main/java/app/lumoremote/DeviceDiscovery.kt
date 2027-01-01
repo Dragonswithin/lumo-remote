@@ -1,5 +1,5 @@
 /**
- * Resolves SmartCast LAN advertisements and verifies device identities on workers. Discovery
+ * Resolves SmartCast and Samsung LAN advertisements and verifies device identities on workers. Discovery
  * never sends a TV token. Setup keeps the advertised model separate from user labels and prefers
  * a saved TV's own report after verification. Only verified devices can update their address or identity in
  * DeviceStore. Missing or ambiguous results leave the pairing untouched.
@@ -9,10 +9,12 @@ package app.lumoremote
 import org.json.JSONObject
 
 /** Only a hint for discovery. The saved certificate and firmware identity decide any move. */
-internal enum class RemoteService(val type: String) {
+internal enum class RemoteService(val type: String, val maker: DeviceMaker = DeviceMaker.VIZIO) {
     DISPLAY("_viziocast._tcp"),
     SOUNDBAR("_viziocast._tcp"),
-    CAST_AUDIO("_googlecast._tcp");
+    CAST_AUDIO("_googlecast._tcp"),
+    SMART_VIEW("_samsungmsf._tcp", DeviceMaker.SAMSUNG),
+    AIRPLAY("_airplay._tcp", DeviceMaker.SAMSUNG);
 
     fun label(port: Int, txt: Map<String, String>, fallback: String): String? =
         when (this) {
@@ -25,10 +27,17 @@ internal enum class RemoteService(val type: String) {
                     txt["mdl"] ?: txt["name"]?.takeIf(::safeDeviceText) ?: fallback
                 else null
             CAST_AUDIO -> txt["md"]?.takeIf(barModel::containsMatchIn)
+            // These ports advertise services, not the control channel. Never connect to them.
+            SMART_VIEW, AIRPLAY -> {
+                val manufacturer = txt.entries.firstOrNull { it.key.equals("manufacturer", true) }?.value
+                if (this == AIRPLAY && manufacturer?.startsWith("Samsung", ignoreCase = true) != true) null
+                else fallback.trim().takeIf { safeDeviceText(it) && !barModel.containsMatchIn(it) }
+            }
         }
 
     // Service names and "name" are user-editable. Only model attributes can identify a product.
     fun advertisedModel(txt: Map<String, String>): String {
+        if (maker == DeviceMaker.SAMSUNG) return ""
         val field = if (this == CAST_AUDIO) "md" else "mdl"
         return txt[field]?.trim()?.takeIf { safeDeviceText(it) && it.any(Char::isDigit) }.orEmpty()
     }
@@ -36,8 +45,10 @@ internal enum class RemoteService(val type: String) {
     companion object {
         private val barModel = Regex("""sound\s*bar|\bSB\d""", RegexOption.IGNORE_CASE)
 
-        fun forDevice(device: WifiDevice) =
-            if (device == WifiDevice.TV) listOf(DISPLAY) else listOf(SOUNDBAR, CAST_AUDIO)
+        /** Setup searches both TV families. A saved remote or Wi-Fi handoff searches only its own. */
+        fun forDevice(device: WifiDevice, maker: DeviceMaker? = DeviceMaker.VIZIO) =
+            if (device == WifiDevice.SOUNDBAR) listOf(SOUNDBAR, CAST_AUDIO)
+            else listOf(DISPLAY, SMART_VIEW, AIRPLAY).filter { maker == null || it.maker == maker }
     }
 }
 
@@ -61,24 +72,33 @@ internal fun SetupNetwork.reconnectDevice(
     val saved = PairedDevice.read(row)
     val peer = saved.endpoint
     val type = if (saved.kind == "tv") WifiDevice.TV else WifiDevice.SOUNDBAR
-    val number = stableDeviceSerial(row.string("serial")) ?: return null
+    val samsung = saved.maker == DeviceMaker.SAMSUNG
+    val number = row.savedSerial()
+    val family = rows.filter { it.string("kind") == saved.kind && DeviceMaker.saved(it.string("maker")) == saved.maker }
+    if (samsung) {
+        val mac = SamsungProtocol.mac(row.string("mac")) ?: return null
+        if (family.count { SamsungProtocol.mac(it.string("mac")) == mac } != 1) return null
+    } else if (number == null) return null
     if (peer.host != host || peer.pin.isNullOrBlank() || type == WifiDevice.TV && peer.auth.isNullOrBlank())
         return null
     // Discard late results even if the user changed a route or pairing and then changed it back.
-    val budget = DiscoveryBudget { active() && store.revision == version }
+    val budget = DiscoveryBudget(maker = saved.maker) { active() && store.revision == version }
     val probes = budget.probes(this)
     fun current() = budget.current()
     if (!current()) return null
 
-    val known = rows.filter { it.string("kind") == saved.kind }.map { it.string("host") }.toSet()
-    val candidates = discover(type, budget).map { it.host }.distinct()
+    val known = family.map { it.string("host") }.toSet()
+    val candidates = discover(type, budget).filter { it.maker == saved.maker }.map { it.host }.distinct()
         .filter { it !in known && isLanIpv4(it) }
     var match: String? = null
     for (address in candidates) {
         if (!current()) return null
         val verified = try {
-            val (device, info) = probes.inspectDevice(peer.copy(host = address, auth = null), type)
-            device.peer.pin == peer.pin && serial(info) == number
+            if (samsung) matchesSamsung(row, address, budget)
+            else {
+                val (device, info) = probes.inspectDevice(peer.copy(host = address, auth = null), type)
+                device.peer.pin == peer.pin && serial(info) == number
+            }
         } catch (_: Exception) {
             false
         }
@@ -90,15 +110,25 @@ internal fun SetupNetwork.reconnectDevice(
     if (!current()) return null
     // Check a read-only control before publishing the move. Only the verified TV gets its
     // token. Soundbars use pinned HTTPS without a token. Never replay a failed command.
-    val device = Device(probes, peer.copy(host = address))
-    if (type == WifiDevice.TV) device.inputs() else if (device.power() == DevicePower.UNKNOWN) return null
+    if (!samsung) {
+        val device = Device(probes, peer.copy(host = address))
+        if (type == WifiDevice.TV) device.inputs() else if (device.power() == DevicePower.UNKNOWN) return null
+    }
     if (!current()) return null
     return store.update { state ->
-        val live = checkedWifiRecord(state, target, type, peer, number, selected)
+        val live = checkedWifiRecord(state, target, type, peer, number.orEmpty(), selected)
         if (!current() || live.savedSerial() != number) unavailable(Guidance(R.string.issue_pairing_changed))
-        moveDeviceAddress(state, live, address, number)
+        moveDeviceAddress(state, live, address, number.orEmpty())
         address
     }
+}
+
+/** Read only the pinned description. A new address also needs the TV's own saved hardware address. */
+private fun SetupNetwork.matchesSamsung(row: JSONObject, host: String, budget: DiscoveryBudget): Boolean {
+    val pin = row.string("pin").takeIf { it.isNotBlank() } ?: return false
+    val info = samsung(host, pin)?.info(budget.timeout()) ?: return false
+    val mac = SamsungProtocol.mac(row.string("mac"))
+    return if (mac != null) mac == info.mac else row.string("host") == host && row.string("model") == info.model
 }
 
 /** Learn a missing model or serial at the device's existing, pinned address. */
@@ -140,13 +170,20 @@ internal fun SetupNetwork.nearby(
 ): List<SetupCandidate> {
     val saved = state.rows("devices").filter { it.string("kind") == kind }
     val type = if (kind == "tv") WifiDevice.TV else WifiDevice.SOUNDBAR
-    val budget = DiscoveryBudget(searchMs = SETUP_SEARCH_MS)
+    val budget = DiscoveryBudget(searchMs = SETUP_SEARCH_MS, maker = null)
     val probes = budget.probes(this)
-    val listed = linkedMapOf<String, SetupCandidate>()
+    val listed = linkedMapOf<Pair<String, DeviceMaker>, SetupCandidate>()
+
+    fun savedAt(found: DiscoveredDevice) = saved.singleOrNull {
+        it.string("host") == found.host && DeviceMaker.saved(it.string("maker")) == found.maker
+    }
 
     fun check(found: DiscoveredDevice, row: JSONObject): SetupCandidate {
         var tvModel = if (type == WifiDevice.TV) found.model else ""
         val verified = runCatching {
+            if (found.maker == DeviceMaker.SAMSUNG) {
+                return@runCatching row.string("id").takeIf { matchesSamsung(row, found.host, budget) }
+            }
             val endpoint = PairedDevice.read(row).endpoint.copy(auth = null)
             require(!endpoint.pin.isNullOrBlank())
             val (peer, info) = probes.inspectDevice(endpoint, type)
@@ -155,22 +192,25 @@ internal fun SetupNetwork.nearby(
             if (id != null && type == WifiDevice.TV) tvModel = reportedModel(info, tvModel)
             id
         }.getOrNull()
-        return SetupCandidate(found.host, found.name, verified, tvModel)
+        return SetupCandidate(found.host, found.name, verified, tvModel, found.maker)
     }
 
     fun list(devices: List<DiscoveredDevice>) {
-        val (known, new) = devices.filter { isLanIpv4(it.host) }
-            .partition { found -> saved.count { it.string("host") == found.host } == 1 }
+        val (known, new) = devices
+            .filter { isLanIpv4(it.host) && (type == WifiDevice.TV || it.maker == DeviceMaker.VIZIO) }
+            .partition { savedAt(it) != null }
         for (found in new + known) {
             if (!budget.current()) return
-            val old = listed[found.host]
+            val key = found.host to found.maker
+            val old = listed[key]
             val candidate = when {
-                found in new -> SetupCandidate(found.host, found.name, null, if (kind == "tv") found.model else "")
+                found in new ->
+                    SetupCandidate(found.host, found.name, null, if (kind == "tv") found.model else "", found.maker)
                 old != null -> old.copy(name = found.name)
-                else -> check(found, saved.single { it.string("host") == found.host })
+                else -> check(found, checkNotNull(savedAt(found)))
             }
             if (candidate == old) continue
-            listed[found.host] = candidate
+            listed[key] = candidate
             if (budget.current()) progress(listed.values.toList())
         }
     }

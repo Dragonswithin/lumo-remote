@@ -4,7 +4,7 @@
  * can receive defaults. DeviceStore saves verified home LAN pairings. Model-specific setup
  * guidance stays in the pairing session.
  * Moving a saved device preserves its ID and volume routes.
- * A TV on the home network that does not answer as SmartCast is handed to [SamsungSetup].
+ * [SamsungSetup] handles Samsung announcements directly and manual addresses with no SmartCast answer.
  * Expired sessions, certificate changes and firmware errors reach the setup screen.
  */
 package app.lumoremote
@@ -97,21 +97,33 @@ internal class DeviceSetup(
         return null
     }
 
-    fun startTv(host: String, modelHint: String, fallbackName: String = "") =
-        startTv(net.lanAddress(host), modelHint, fallbackName, null)
+    fun startTv(host: String, modelHint: String, fallbackName: String = "", maker: DeviceMaker? = null) =
+        startTv(net.lanAddress(host), modelHint, fallbackName, null, maker)
 
-    fun startHotspotTv(wifi: SetupHotspot = net.setupHotspot()) = startTv(wifi.host, "", "", wifi)
+    fun startHotspotTv(wifi: SetupHotspot = net.setupHotspot()) = startTv(wifi.host, "", "", wifi, DeviceMaker.VIZIO)
 
     @Synchronized
-    private fun startTv(host: String, modelHint: String, fallbackName: String, wifi: SetupHotspot?): PairingPrompt {
+    private fun startTv(
+        host: String,
+        modelHint: String,
+        fallbackName: String,
+        wifi: SetupHotspot?,
+        maker: DeviceMaker?,
+    ): PairingPrompt {
         expireWifi()
         requireInput(wireless == null) { Guidance(R.string.issue_setup_in_progress) }
         requireInput((tv?.expires ?: 0) <= now()) { Guidance(R.string.pairing_in_progress) }
-        val details = inspectTv(host, modelHint, fallbackName, wifi)
+        // A listing only chooses which protocol to check. A name or model never decides the pairing.
+        val knownSamsung = maker == null && store.snapshot().rows("devices").any {
+            it.string("host") == host && it.string("maker") == DeviceMaker.SAMSUNG.saved
+        }
+        if (knownSamsung) samsung.inspect(host)?.let { return it }
+        val details = if (maker == DeviceMaker.SAMSUNG) null else inspectTv(host, modelHint, fallbackName, wifi)
         if (details == null) {
             // A TV on its own setup Wi-Fi is always SmartCast. On the home network it may be a Samsung.
             if (wifi != null) unavailable(Guidance(R.string.issue_tv_setup_unresponsive))
-            return samsung.inspect(host) ?: unavailable(Guidance(R.string.issue_tv_not_found))
+            if (maker != DeviceMaker.VIZIO && !knownSamsung) samsung.inspect(host)?.let { return it }
+            unavailable(Guidance(R.string.issue_tv_not_found))
         }
         val identity = details.record()
         if (wifi != null) identity.remove("host")

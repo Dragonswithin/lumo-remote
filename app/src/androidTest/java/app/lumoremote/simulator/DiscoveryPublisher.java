@@ -18,6 +18,12 @@ public final class DiscoveryPublisher extends Service {
     private final Advertisement tv = new Advertisement("Test Display", "_viziocast._tcp", 7345, "mdl", "Test Display");
     private final Advertisement bar = new Advertisement("Test Soundbar", "_googlecast._tcp", 8009, "md", "Test Soundbar");
     private final Advertisement nativeBar = new Advertisement("Test Soundbar", "_viziocast._tcp", 9000, "dt", "2");
+    private final Advertisement smartView =
+        new Advertisement("Test Living Room", "_samsungmsf._tcp", 8001, "name", "Test Living Room");
+    private final Advertisement airPlay =
+        new Advertisement("Test Living Room", "_airplay._tcp", 7000, "manufacturer", "Samsung");
+    private final Advertisement speaker =
+        new Advertisement("Unrelated Speaker", "_airplay._tcp", 7001, "manufacturer", "Other");
 
     @Override public void onCreate() {
         super.onCreate();
@@ -31,6 +37,10 @@ public final class DiscoveryPublisher extends Service {
             tv.show(intent.getBooleanExtra("tv", false));
             bar.show(intent.getBooleanExtra("bar", false));
             nativeBar.show(intent.getBooleanExtra("nativeBar", false));
+            boolean samsung = intent.getBooleanExtra("samsung", false);
+            smartView.show(samsung);
+            airPlay.show(samsung);
+            speaker.show(samsung);
         }
         return START_NOT_STICKY;
     }
@@ -82,6 +92,9 @@ public final class DiscoveryPublisher extends Service {
         tv.show(false);
         bar.show(false);
         nativeBar.show(false);
+        smartView.show(false);
+        airPlay.show(false);
+        speaker.show(false);
         super.onDestroy();
     }
 }

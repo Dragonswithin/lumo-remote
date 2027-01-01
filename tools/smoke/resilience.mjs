@@ -244,7 +244,7 @@ export async function checkFocus(context) {
   });
   devices.showSmartCastHome();
   await capture('smartcast-controls','Rewind');
-  await checkLandscape(context,true);
+  await checkLandscape(context,'SmartCast');
   const original = await shell('settings','get','secure','show_ime_with_hard_keyboard');
   const count = devices.keys.length;
   try {

@@ -14,7 +14,8 @@
  * A phone already on the TV's setup network can request a PIN without another Wi-Fi change.
  *
  * A Samsung TV has no PIN. The wizard opens the Allow step and then waits on its worker for the
- * owner's answer on the TV. Leaving the step ends that wait at once.
+ * owner's answer on the TV. Leaving the step ends that wait at once. Pair again starts with the
+ * saved Samsung TV's address and still checks the original pairing before asking for approval.
  */
 package app.lumoremote
 
@@ -162,9 +163,13 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
                             else -> SetupStep.DEVICES
                         }
                 )
+                if (route == PAIR_TV && restored == null) {
+                    val target = it.current
+                    if (target?.maker == DeviceMaker.SAMSUNG && isLanIpv4(target.host)) requestAllow(target.host)
+                }
                 if (route == CHANGE_TV_WIFI && restored == null) {
                     val target = it.current
-                    if (target?.kind == "tv") {
+                    if (target?.kind == "tv" && target.smartCast) {
                         savedTvId = target.id
                         move(SetupStep.NETWORK)
                         scan()
@@ -229,7 +234,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         addressError = ""
     }
 
-    fun connectAddress(input: String) {
+    fun connectAddress(input: String, listing: SetupCandidate? = null) {
         if (busy) return
         val address = input.trim()
         if (!isLanIpv4(address)) {
@@ -237,10 +242,14 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
             return
         }
         addressError = ""
-        val candidate = found.orEmpty().singleOrNull { it.host == address }
+        val candidate = found.orEmpty().singleOrNull { it.host == address && (listing == null || listing == it) }
+        if (listing != null && candidate == null) return
         stopSearch()
         when (step) {
-            SetupStep.TV -> requestPin { startTv(address, candidate?.tvModel.orEmpty(), candidate?.name.orEmpty()) }
+            SetupStep.TV -> requestPin {
+                // A typed address can also have one unambiguous listing. Use the same protocol as a tap.
+                startTv(address, candidate?.tvModel.orEmpty(), candidate?.name.orEmpty(), candidate?.maker)
+            }
             SetupStep.BAR -> openBar(address, false)
             SetupStep.RECONNECT -> finishOnHomeWifi(address)
             else -> Unit
@@ -312,8 +321,10 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     fun retryAllow() {
         if (busy || step != SetupStep.ALLOW) return
         val host = tv?.host ?: return
-        requestPin { startTv(host, "") }
+        requestAllow(host)
     }
+
+    private fun requestAllow(host: String) = requestPin { startTv(host, "", maker = DeviceMaker.SAMSUNG) }
 
     fun retryPin() {
         if (busy || step != SetupStep.PIN || accepted && !pinExpired) return
@@ -504,7 +515,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     }
 
     fun checkTerms(id: String) {
-        if (roster?.devices?.none { it.id == id && it.kind == "tv" } != false) return
+        if (roster?.devices?.none { it.id == id && it.kind == "tv" && it.smartCast } != false) return
         work(
             {
                 backend.tvApps.check(id)

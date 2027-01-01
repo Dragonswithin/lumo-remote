@@ -1,6 +1,7 @@
 /**
  * Scopes optional Jellyfin addresses to one paired TV on a worker. Only DeviceStore commits edits.
- * A legacy address list is usable with a sole TV. Ambiguous or conflicting addresses never grant
+ * A legacy address list is usable with a sole SmartCast TV. All paired TVs reserve their own
+ * addresses, including those without Jellyfin controls. Conflicting addresses never grant
  * playback controls. Parsing accepts numeric addresses only and cannot look up hostnames. For a
  * settings file, ShortcutBackup exchanges local TV IDs for hashed identities here.
  */
@@ -44,7 +45,7 @@ internal class JellyfinAddresses(private val state: JSONObject) {
             when {
                 id == null -> null
                 book != null -> book.optJSONArray(id)
-                tvs.size == 1 -> connection.optJSONArray("addresses")
+                others.none { it.smartCast } -> connection.optJSONArray("addresses")
                 else -> null
             }
         val occupied = occupied(book)

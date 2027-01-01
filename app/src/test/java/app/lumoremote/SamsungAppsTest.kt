@@ -64,6 +64,21 @@ class SamsungAppsTest {
     }
 
     @Test
+    fun leavingATvEndsCommonAppChecksAndPreventsTheFallbackLaunch() {
+        val changed = Guidance(R.string.issue_remote_changed)
+        val probe = assertThrows(Exception::class.java) { apps.list(tv) { questions.isEmpty() } }
+        assertEquals(changed, probe.userMessage())
+        assertEquals(1, questions.size)
+        obeys = emptySet()
+        val error = assertThrows(Exception::class.java) { apps.open(tv, youtube) { tv.takeIf { steps.isEmpty() } } }
+        assertEquals(changed, error.userMessage())
+        assertEquals(listOf("https"), steps)
+        assertEquals(1, questions.size)
+        assertThrows(Exception::class.java) { apps.open(tv, youtube.copy(id = "..")) }
+        assertEquals(listOf("https"), steps)
+    }
+
+    @Test
     fun aTvsOwnListIsCompleteAndNeedsNoFurtherQuestions() {
         own = listOf(SamsungApp("2", "video", true), SamsungApp("1", "Browser", false), SamsungApp("2", "Video", true))
         val list = apps.list(tv)
@@ -90,6 +105,22 @@ class SamsungAppsTest {
         answers = true
         installed = emptySet()
         assertEquals(commonSamsungApps.size, apps.list(tv).apps.size)
+    }
+
+    @Test
+    fun aChannelLaunchUsesTheCurrentTokenAndCanConfirmAfterAnotherRefresh() {
+        val renewed = tv.copy(endpoint = tv.endpoint.copy(auth = "renewed"))
+        val after = tv.copy(endpoint = tv.endpoint.copy(auth = "latest"))
+        var live = tv
+        val opener = SamsungApps({ emptyList() }, { target, app ->
+            assertEquals(renewed, target)
+            ask("channel", app.id)
+            live = after
+        }, { television }, pause = { if (live == tv) live = renewed })
+        obeys = setOf("channel")
+        assertTrue(opener.open(tv, youtube) { live })
+        assertEquals(after, live)
+        assertEquals(listOf("https", "channel"), steps)
     }
 
     @Test

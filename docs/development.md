@@ -57,13 +57,14 @@ They require no paired hardware.
   `./gradlew assembleDebug assembleDebugAndroidTest`, run
   `node tools/smoke/emulator.mjs AVD_NAME app/build/outputs/apk/debug/app-debug.apk`. It boots a
   read-only AVD without a window, cuts the app off from the internet and drives it against
-  loopback SmartCast and Jellyfin simulators. The script's first lines list its options. It can
+  loopback SmartCast, Samsung and Jellyfin simulators. The script's first lines list its options. It can
   erase app data, so never run it against a phone, and never point an emulator at a real TV,
   soundbar or Jellyfin server.
 - Keep the emulator's system images and AVDs in scratch under `/var/tmp` by setting `ANDROID_HOME`
   and `ANDROID_AVD_HOME`, and delete them after the last check. Each run uses ports 7345 and 9000
-  on the host's loopback. To run two at once, start each one inside `unshare -Urn` and bring its
-  loopback up first. Such a run is offline, and Android 10 then stops rejoining Wi-Fi that has no
+  on the host's loopback. To run two at once, use separate network namespaces and bring each
+  loopback up first. For example, run `unshare -Urn` and use `ip link set lo up` inside it.
+  Such a run is offline, and Android 10 then stops rejoining Wi-Fi that has no
   internet. The script turns that check off after boot. Saving
   `settings put global captive_portal_mode 0` in the AVD beforehand avoids the race.
 - The emulator draws in software. On a busy host its renderer can time out
@@ -75,8 +76,8 @@ They require no paired hardware.
 - `LUMO_SMOKE_ONLY=inputs,keyboard,fullScreen,home,moved` covers what differs between Android
   versions: the input picker, the keyboard and Back key, system bars, background controls with
   their notification, and device search. The other closing sections check features that behave
-  the same on every version. Of those, `keys`, `apps`, `players`, `placement` and `samsung` match the current
-  screens. Others may need updating.
+  the same on every version. Of those, `keys`, `apps`, `players`, `placement` and `samsung` match
+  the current screens. Others may need updating.
 - `LUMO_SMOKE_QUICK=1 LUMO_SMOKE_ONLY=keys,apps` skips the setup flow and starts with a paired TV and
   soundbar. Use it while working on a closing section. A run without it is still needed for setup,
   pairing and groups. The `players` section needs an emulator image with root access, because the
@@ -318,83 +319,90 @@ tree and a verified signer before distributing any APK. Test the verifier with
 
 ## Roadmap
 
-Samsung TV support is planned below. Nothing else is scheduled, and the backlog waits for Lumo TV.
+The Samsung preview has passed simulator checks. The first hardware checks remain open.
 
 ### Samsung TVs over the home network
 
-Lumo Remote would control Samsung TVs as a second kind of device, beside SmartCast TVs and
-soundbars. These choices are fixed:
+Lumo Remote supports two TV protocols. The paired device’s maker selects the transport,
+handset, guide and Apps page. A missing maker means SmartCast, including TVs running Lumo TV.
+The preview uses no SmartThings cloud, Samsung account, new library or internet destination.
+No Samsung TV has been tested on hardware.
 
-- **Home network only.** No SmartThings cloud, no Samsung account and no new internet
-  destination. Samsung's own app controls TVs through its cloud, which Lumo does not use.
-- **Encrypted route first.** Samsung TVs from about 2018 accept a WebSocket connection on port
-  8002. The TV shows an Allow prompt once and gives the phone a token for later connections.
-- **No new library.** Lumo gets a small WebSocket client of its own on top of its pinned TLS
-  connection.
-- **No Samsung TV has been tested.** Everything here comes from published open-source projects
-  such as [samsung-tv-ws-api](https://github.com/xchwarze/samsung-tv-ws-api). Lumo takes protocol
-  facts from them and no code. A real TV must still confirm each fact.
+**Finding a TV.** Android DNS-SD looks for SmartCast displays, the
+[`_samsungmsf._tcp` service used to find Tizen TVs](https://github.com/xbmc/xbmc/blob/master/docs/README.Tizen.md)
+and [AirPlay listings with a Samsung manufacturer](https://github.com/home-assistant/core/blob/dev/homeassistant/components/samsungtv/manifest.json).
+Two services for one maker and address produce one row. A listing supplies a name and a hint
+about which protocol to try. Its port is never used for a Samsung connection. Entering an
+address also works if the TV advertises neither service.
 
-What the TV offers on this route, and what it does not:
+**Pairing.** [SamsungSetup](../app/src/main/java/app/lumoremote/SamsungSetup.kt) reads
+the TV description over HTTPS on port 8002 and checks its type and model before the Allow step.
+The WebSocket handshake pins the certificate seen during setup. A refusal, an expired prompt,
+cancellation or a changed certificate leaves the saved remote alone. DeviceStore saves the token,
+pin, model and, when supplied, hardware address. A move to another address requires a unique
+match for the saved certificate and hardware address. Search uses no TV token.
 
-| Offered | Not offered |
-| --- | --- |
-| Every remote key, including holds | Picture modes and picture settings |
-| Typing into the TV's text fields | An input list with names |
-| App launch, and on older TVs the installed app list | Settings backups and privacy settings |
-| Model, name and network address | The current volume level |
-| Power on with a wake-up packet | Anything while the TV refuses phone remotes |
+**Controls.** [SamsungProtocol](../app/src/main/java/app/lumoremote/SamsungProtocol.kt)
+maps Lumo keys to the TV’s commands. The remote sends one click or a press and release on the
+same open channel. Changing remotes ends the hold. Power has its own action and holding it opens
+Power options. The number pad offers the TV’s channel list. Source opens the TV’s input picker.
+The handset shares the SmartCast navigation disc and uses two columns when the screen is wide enough.
+The keyboard sends the full UTF-8 field and waits for outstanding edits before an explicit Done.
+The initial channel notification contains no text. These messages follow the
+[published remote client](https://github.com/xchwarze/samsung-tv-ws-api/blob/master/samsungtvws/remote.py).
+An unanswered key is never replayed.
 
-A Samsung remote in Lumo therefore has fewer controls than a SmartCast one, and hides the ones
-its TV cannot answer.
+**Apps.** [SamsungApps](../app/src/main/java/app/lumoremote/SamsungApps.kt) first asks the TV for
+its list. If the TV stays silent, Lumo checks a built-in set of IDs over pinned HTTPS and uses the
+whole set if the TV supplies no useful answers. A launch starts over HTTPS. If the app is not
+confirmed visible, Lumo also tries the remote channel while the same TV is selected.
+The optional `samsung_pins` array in that TV’s existing private device row holds app IDs, labels
+and the native or deep-link launch choice. SmartCast shortcuts, catalog and backups stay separate.
 
-Stages, each ending with the [canonical check](../README.md#build-and-verify):
+**Power and groups.** A wake request sends the TV’s hardware address in a Wake-on-LAN packet.
+A Samsung TV that supplies no usable address can still be controlled when on. Groups send
+one volume step to each member. Power off sends the Samsung toggle only after a fresh reading
+says the TV is on. A successful send does not confirm the resulting state. The group keeps
+SmartCast Eco Mode checks and individual failure messages.
 
-1. **Transport.** A WebSocket client limited to what the TV needs: the opening handshake, masked
-   text frames, ping and pong, close, a frame size limit and timeouts. A Samsung client that pins
-   the TV's certificate at first contact, as SmartCast pairing does, and never accepts a changed
-   one. A sender for the wake-up packet, which is a broadcast on the home network. JVM tests with
-   recorded frames.
-2. **Device and storage.** A Samsung TV kind in `remote.json`, owned by `DeviceStore`, with its
-   token, certificate pin, hardware address and model. Existing installs keep loading unchanged.
-   A typed map from Lumo's keys to Samsung's key names. The TV's own app list is used when it
-   sends one. Other TVs get a built-in list of common apps. There is no catalog download.
-3. **Setup.** Add a Samsung TV by address, then by search once the search method is confirmed.
-   Lumo explains the Allow prompt and what to do when the TV has phone remotes turned off.
-4. **Remote.** Keys, typing, apps and power. Controls that need SmartCast stay hidden for a
-   Samsung TV: the input picker, picture mode, sleep timer, settings backups, TV privacy and the
-   return to the last input.
-5. **Simulated TV.** A Samsung simulator for the [emulator checks](#verification), with the Allow
-   prompt, a token, keys and apps, so Android 10 to 17 can be checked without hardware.
-6. **Rules and words.** `AGENTS.md` and the store text describe a remote for SmartCast devices
-   only, so both change with the project owner's approval. Samsung is named as a compatibility
-   note, never as part of the brand, and the docs say Samsung does not endorse Lumo. The privacy
-   policy gains the token and the wake-up packet.
-7. **Real TV.** At least one Samsung TV must pass setup, keys, typing, apps and power on. The
-   Lumo TV Emulator comes first, once it can run a Samsung TV image. Version 1.5.0 includes the
-   unfinished support, so its release notes call it an untested preview.
+**Offline checks.** Build `assembleDebug` and `assembleDebugAndroidTest` in the same private
+scratch checkout. Run the Samsung section twice on an [isolated Android emulator](#verification).
+Use a local checkout of Lumo TV Emulator with the Samsung remote lab, its Python and Qt
+requirements and OpenSSL for the second run.
 
-Done so far:
+```sh
+LUMO_SMOKE_QUICK=1 LUMO_SMOKE_ONLY=samsung \
+node tools/smoke/emulator.mjs AVD_NAME app/build/outputs/apk/debug/app-debug.apk
 
-- Stage 1, the transport.
-- Stage 2 in part: a saved TV carries its maker, and a SmartCast request to a Samsung TV is
-  refused in two places.
-- Stage 3 by address: **Add a TV** recognises a Samsung TV at an address that gives no SmartCast
-  answer, shows the Allow step and saves the pairing. A Samsung TV is not found by search yet.
-- Stage 4 in part: a paired Samsung TV has its own remote with power, menu keys, the direction
-  disc, volume, Back, Home, playback keys, optional channel keys and typing. Power on is the
-  wake-up packet.
-- Apps, also stage 4: the Apps page shows the TV's own list when it sends one. Otherwise
-  [SamsungApps](../app/src/main/java/app/lumoremote/SamsungApps.kt) asks the TV about each common
-  app and shows the ones it has. To open one, Lumo asks over HTTPS, checks whether the TV shows the
-  app, and then asks over the remote channel.
-- Stage 5 in part: [samsung.mjs](../tools/smoke/samsung.mjs) plays an older and a newer TV. The
-  emulator script's `samsung` section adds it through the app, presses keys, types and opens apps.
+LUMO_SMOKE_SAMSUNG_LAB=/path/to/lumo-tv-emulator LUMO_SMOKE_ONLY=samsung \
+node tools/smoke/emulator.mjs AVD_NAME app/build/outputs/apk/debug/app-debug.apk
+```
 
-Still missing for a Samsung TV: key holds, apps pinned to the remote, a place in device groups (a
-group key shows that it needs a SmartCast device), and search. The button that submits a TV's
-address still says **Show PIN on TV**, which is wrong for a Samsung TV. The wake-up packet has not
-been sent on any network, because the emulator check blocks it.
+Both runs exercise a blocked request, Deny, Allow and reconnecting after a restart. The first
+adds a Samsung TV beside an existing SmartCast TV and soundbar. [The network fixture](../tools/smoke/samsung.mjs)
+checks the exact commands, pins, renewed approval, mixed groups and address recovery.
+It previews a voluntary TV report for the selected model without opening email or sharing it.
+It also gives the paired display Lumo Hub, pauses Lumo Player and switches to Samsung.
+Pressing Play on the Samsung remote must leave Lumo Player paused.
+The test APK advertises two services and an unrelated speaker.
+The Android emulator redirects the app’s wake packet to a loopback listener and blocks real broadcasts.
+
+The second starts with no remotes and connects directly to [the Samsung lab’s receiver](../tools/smoke/samsungLab.py)
+on loopback port 8002. [The check](../tools/smoke/samsungLab.mjs) reads the virtual screen after
+navigation, a held volume key, typing in Search, tuning a channel, choosing HDMI, launching apps,
+seeking, stopping playback and entering standby. It uses all three app-list and launch modes.
+It also revokes the phone’s approval, checks that re-pairing keeps the same remote and pins, and
+removes the pairing from the phone without changing approvals on the TV.
+The virtual TV discards the approval and certificate when the test ends. Neither run verifies
+Samsung firmware or wake from physical standby.
+
+Both checks passed on Android 10, 11, 12, 12L, 13, 14, 15, 16 and 17 emulators.
+The first-device check used the minified release build on every version. The mixed-device
+check also ran with that build on Android 10 and 17. Each release APK used for testing
+was a copy signed with a disposable emulator key. No physical phone or TV was used.
+
+On some Android versions, the shell can crop the last column at the system bars. In that case
+the test APK reads the original button bounds from the same accessibility tree.
 
 To add a common app, look its number up in Samsung's app store first. The
 [store page](https://www.samsung.com/us/tvs/smart-tv/samsung-tv-apps-detail/?appId=111299001912)
@@ -419,13 +427,12 @@ Owners report these through published projects. None is confirmed with Lumo:
   Manager**. Lumo connects again after its remote was closed, and its message names that setting.
 - A Frame TV in art mode [reports standby](https://github.com/xchwarze/samsung-tv-ws-api/issues/185), so Lumo would show it as off.
 
-Open questions for the first real TV: how phones find the TV on the network, whether its
-certificate changes after an update, whether the token survives one, how often it asks for Allow
-again, whether it reports its power state, and whether it answers about its apps on the encrypted
-port.
+On the first real Samsung TV, verify discovery, Allow, saved pairing after restart, key holds,
+typing, apps, standby and network wake. Check the reported power state and hardware address,
+whether the token and certificate survive a software update and how often the TV asks for Allow.
 
-Later, after the Lumo TV Emulator can run a Samsung TV image: pairing without Samsung's app and
-without the TV's own remote, including the first Wi-Fi setup of a new TV. Samsung's app has been
+Pairing without the TV’s own remote and setting up Wi-Fi on a new TV would require a Samsung
+image that runs those services. Samsung's app has been
 studied. It reaches a TV over Bluetooth, where the phone waits and the TV connects to it, and it
 sets up a new TV's Wi-Fi through a Samsung account. What the TV expects on its side can only be
 learned from a TV image. A Samsung setup flow would require its own permission review under the
@@ -433,9 +440,12 @@ learned from a TV image. A Samsung setup flow would require its own permission r
 Until then a Samsung TV must already be on the home network, and its owner confirms the Allow
 prompt with the TV's remote.
 
-Not planned: TVs from 2016 and 2017, which use the same commands without encryption and would need
-an exception to Lumo's HTTPS rule. TVs from 2015 and earlier, which use older protocols. Frame TV
-art mode. Reading the volume level, which may be possible through UPnP.
+Use [the model guide](setup.md#which-samsung-tvs-to-try) as a starting point. Model year alone
+cannot establish support. A [2017 MU7000](https://github.com/Gathin23/cleanyourtv/blob/main/docs/devices/samsung-tizen.md)
+report describes remote pairing with a token. A [2016 KU6290](https://github.com/home-assistant/core/issues/177252)
+report describes legacy PIN pairing. Lumo requires HTTPS and a token over the encrypted remote
+channel on port 8002. Cleartext control, legacy pairing, Art Mode and UPnP volume readings are
+outside this preview.
 
 ## Backlog
 

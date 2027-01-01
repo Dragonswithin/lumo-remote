@@ -11,8 +11,9 @@ internal data class SetupCandidate(
     val name: String,
     val pairedId: String?,
     val tvModel: String,
+    val maker: DeviceMaker,
 ) {
-    val guide = TvSetupGuide.forModel(tvModel)
+    val guide = if (maker == DeviceMaker.VIZIO) TvSetupGuide.forModel(tvModel) else null
 }
 
 internal data class PairingPrompt(

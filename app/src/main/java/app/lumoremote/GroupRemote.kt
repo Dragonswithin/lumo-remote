@@ -1,7 +1,8 @@
 /**
- * Fans a key out to the selected devices on a bounded pool. The calling worker waits for every
- * acknowledgment. A failed member has its own result. Before a group turns off, it can also find the
- * TVs in Eco Mode within a fixed time. This class holds no pairing state.
+ * Fans a key out to the selected devices on a bounded pool. The calling worker waits for each
+ * result. A SmartCast device can acknowledge a command. A Samsung TV can already have the requested
+ * power state or accept a send without acknowledging the result. Only SmartCast TVs are checked for
+ * Eco Mode before power off. This class holds no pairing state.
  */
 package app.lumoremote
 
@@ -9,7 +10,12 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 
-internal data class Delivery(val id: String, val error: Guidance?, val memorySaved: Boolean = true)
+internal data class Delivery(
+    val id: String,
+    val error: Guidance?,
+    val memorySaved: Boolean = true,
+    val already: Boolean = false,
+)
 
 internal data class GroupResult(
     val action: String = "",
@@ -30,7 +36,7 @@ internal class GroupRemote(
     fun inEcoMode(members: List<PairedDevice>, waitMs: Long = 2000L): Set<String> {
         val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)
         val timely = transport.whileActive { System.nanoTime() < end }
-        val checks = members.filter { it.kind == "tv" }.map { member ->
+        val checks = members.filter { it.kind == "tv" && it.maker == DeviceMaker.VIZIO }.map { member ->
             Callable {
                 val tv = member.connect(timely)
                 val eco = tv.power() == DevicePower.ON && Menus(tv, "tv").browse("system").ecoReading()?.on == true
@@ -46,6 +52,7 @@ internal class GroupRemote(
         members: List<PairedDevice>,
         key: String,
         target: DeviceGroup,
+        samsungKey: ((PairedDevice) -> Boolean)? = null,
         tvPower: ((PairedDevice, DevicePower) -> Boolean)? = null,
     ): List<Delivery> {
         requireInput(
@@ -58,7 +65,10 @@ internal class GroupRemote(
             .map { member ->
                 workers.submit<Delivery> {
                     try {
-                        if (tvPower != null && member.kind == "tv" && key.startsWith("power-")) {
+                        if (member.maker == DeviceMaker.SAMSUNG) {
+                            val send = requireInputValue(samsungKey) { Guidance(R.string.issue_group_action) }
+                            Delivery(member.id, null, already = !send(member))
+                        } else if (tvPower != null && member.kind == "tv" && key.startsWith("power-")) {
                             val wanted = if (key == "power-on") DevicePower.ON else DevicePower.OFF
                             Delivery(member.id, null, tvPower(member, wanted))
                         } else {

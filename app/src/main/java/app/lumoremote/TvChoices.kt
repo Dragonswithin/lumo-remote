@@ -1,5 +1,5 @@
 /**
- * Orders source-changing actions per paired TV on workers. Each explicit choice invalidates older
+ * Orders source-changing actions per paired SmartCast TV on workers. Each explicit choice invalidates older
  * wake and restart callbacks before I/O. An obsolete request cannot choose another TV. Only the
  * paired identity and ticket are held in memory, and a missing or changed remote stops the request.
  */
@@ -32,7 +32,7 @@ internal class TvChoices(private val store: DeviceStore) {
     fun begin(id: String, expected: PairedDevice? = null): Choice = synchronized(store) {
         val state = store.snapshot()
         val record = requireInputValue(state.rows("devices").singleOrNull {
-            it.string("id") == id && it.string("kind") == "tv"
+            it.string("id") == id && it.smartCastTv()
         }) { Guidance(R.string.issue_remote_removed) }
         val tv = PairedDevice.read(record)
         requireInput(expected == null || tv == expected) { Guidance(R.string.issue_remote_changed) }

@@ -1,9 +1,9 @@
 /**
  * Owns remote.json, handset preferences, legacy migrations and the phone pairing ID. Access on
- * workers. Each paired TV row also keeps its screen-off request, last input and, only after
+ * workers. Each SmartCast TV row also keeps its screen-off request, last input and, only after
  * opt-in, the private Bluetooth address received over the pinned LAN connection. A TV set up
  * with its code has that address from the start and [NO_ADDRESS] until it is met on the network.
- * A Samsung TV row keeps its maker, token and hardware address.
+ * A Samsung TV row keeps its maker, token, hardware address and its own optional pinned apps.
  * Startup rejects unreadable data without exposing it or writing a partial migration. Edits are
  * serialized and published only after a successful atomic write.
  */
@@ -218,12 +218,57 @@ internal class DeviceStore(
         state.rows("devices").map(PairedDevice::read).filter { it.maker == DeviceMaker.SAMSUNG }
             .associate { it.id to it.endpoint }
 
+    private fun JSONObject.selectedSamsung(id: String): JSONObject {
+        val row = rows("devices").singleOrNull { it.string("id") == id }
+        requireInput(string("selected") == id && row != null) { Guidance(R.string.issue_remote_changed) }
+        PairedDevice.read(row).samsung()
+        return row
+    }
+
+    private fun JSONObject.samsungPins() =
+        rows("samsung_pins").take(MAX_PINS).mapNotNull { row ->
+            val id = row.opt("id") as? String ?: return@mapNotNull null
+            val name = row.opt("name") as? String ?: return@mapNotNull null
+            val link = row.opt("deep_link") as? Boolean ?: return@mapNotNull null
+            SamsungApp(id, name, link).takeIf(SamsungProtocol::validApp)
+        }.distinctBy { it.id }
+
+    @Synchronized
+    fun samsungPins(id: String): List<SamsungApp> = state.selectedSamsung(id).samsungPins()
+
+    /** A launch can outlive a channel refresh. Accept the new token only for the same saved pairing. */
+    @Synchronized
+    fun currentSamsung(tv: PairedDevice, epoch: String): PairedDevice? {
+        if (tv.maker != DeviceMaker.SAMSUNG || state.string("selected") != tv.id) return null
+        val row = state.rows("devices").singleOrNull { it.string("id") == tv.id } ?: return null
+        if (row.string(BACKUP_PAIR) != epoch) return null
+        val live = PairedDevice.read(row)
+        return live.takeIf { it.endpoint == tv.endpoint.copy(auth = it.endpoint.auth) }
+    }
+
+    /** Phone-only, scoped to the current TV. Leave SmartCast pins and in-flight commands alone. */
+    @Synchronized
+    fun saveSamsungPin(id: String, app: SamsungApp, pin: Boolean): List<SamsungApp> = write { next ->
+        requireInput(SamsungProtocol.validApp(app)) { Guidance(R.string.issue_unknown_pin_app) }
+        val row = next.selectedSamsung(id)
+        val pins = row.samsungPins()
+        val updated = if (pin) (pins + app).distinctBy { it.id } else pins.filterNot { it.id == app.id }
+        requireInput(updated.size <= MAX_PINS) { Guidance(R.string.issue_pin_limit) }
+        if (updated.isEmpty()) row.remove("samsung_pins")
+        else row.put("samsung_pins", JSONArray(updated.map {
+            json("id" to it.id, "name" to it.name, "deep_link" to it.deepLink)
+        }))
+        updated
+    }
+
     /** A Samsung TV may hand out a new token when Lumo reconnects. */
-    fun saveSamsungToken(id: String, token: String) {
+    fun saveSamsungToken(device: PairedDevice, token: String) {
         update { state ->
-            state.rows("devices")
-                .firstOrNull { it.string("id") == id && it.string("maker") == DeviceMaker.SAMSUNG.saved }
-                ?.put("auth", token)
+            val row = state.rows("devices").singleOrNull { it.string("id") == device.id }
+            requireInput(device.maker == DeviceMaker.SAMSUNG && row != null && PairedDevice.read(row) == device) {
+                Guidance(R.string.issue_active_pairing_changed)
+            }
+            row.put("auth", token)
         }
     }
 
@@ -241,7 +286,7 @@ internal class DeviceStore(
     }
 
     private fun JSONObject.tv(id: String) =
-        rows("devices").firstOrNull { it.string("id") == id && it.string("kind") == "tv" }
+        rows("devices").firstOrNull { it.string("id") == id && it.smartCastTv() }
 
     @Synchronized
     fun samePairing(tv: PairedDevice, epoch: String): Boolean {
@@ -348,7 +393,7 @@ internal class DeviceStore(
     @Synchronized
     fun finishTvPrompt(number: String) {
         val model = unconfirmedTvModel(number) ?: return
-        if (state.rows("devices").none { it.string("kind") == "tv" && feedbackTvModel(it.string("model")) == model })
+        if (state.rows("devices").none { it.smartCastTv() && feedbackTvModel(it.string("model")) == model })
             return
         if (TvFeedbackPrompt.read(state, model) != TvFeedbackPrompt.seen)
             write { TvFeedbackPrompt.seen.save(it, model) }

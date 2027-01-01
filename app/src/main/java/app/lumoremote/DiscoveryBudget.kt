@@ -1,14 +1,16 @@
 /**
  * Shares one monotonic deadline across a foreground discovery and its identity checks. Workers
  * collect the services [NsdSearch] resolves for every type in parallel, in a single window. It is
- * short when a remote looks for its device again. Setup listens longer, because some TVs answer
- * late, and shows devices as they are heard.
+ * limited to the saved maker when a remote looks for its device again. Setup listens longer because
+ * some TVs answer late, and shows devices as they are heard. One unavailable search cannot hide TVs
+ * from the other services.
  * Closing the screen stops the wait and discards partial results. Nothing is saved or logged.
  */
 package app.lumoremote
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** How long setup listens for devices. A TV can take several seconds to answer. */
 internal const val SETUP_SEARCH_MS = 15_000L
@@ -19,6 +21,7 @@ private const val CHECK_MS = 16_700L
 internal class DiscoveryBudget(
     private val now: () -> Long = { System.nanoTime() / 1_000_000L },
     private val searchMs: Long = 3300L,
+    val maker: DeviceMaker? = DeviceMaker.VIZIO,
     private val active: () -> Boolean = { true },
 ) {
     private val deadline = now() + searchMs + CHECK_MS
@@ -54,13 +57,24 @@ internal class DiscoveryBudget(
         register: (RemoteService, () -> Unit) -> AutoCloseable,
     ): Boolean {
         val end = now() + searchMs
-        val services = RemoteService.forDevice(type)
+        val services = RemoteService.forDevice(type, maker)
         val failed = CountDownLatch(services.size)
         val searches = mutableListOf<AutoCloseable>()
         try {
             for (service in services) {
                 if (!current()) return false
-                searches.add(register(service, failed::countDown))
+                val stopped = AtomicBoolean()
+                fun stop() {
+                    if (stopped.compareAndSet(false, true)) failed.countDown()
+                }
+                try {
+                    searches.add(register(service, ::stop))
+                } catch (error: RuntimeException) {
+                    if (type != WifiDevice.TV || services.size == 1) throw error
+                    // Some Android versions limit the number of simultaneous service searches.
+                    stop()
+                    if (searches.isEmpty() && service == services.last()) throw error
+                }
             }
             while (current()) {
                 val wait = minOf(50L, remaining(), end - now())

@@ -220,11 +220,14 @@ internal class CodePairing(
     }
 }
 
+/** Only a SmartCast pairing can supply a saved address for a Lumo TV setup code. */
+private fun JSONObject.tvWithCode(code: SetupCode) =
+    rows("devices").firstOrNull { it.smartCastTv() && it.string("pin") == code.pin }
+
 /** The saved TV with this certificate, before asking whether to pair it again. */
 internal fun DeviceStore.codeTv(code: SetupCode): RemoteDevice? {
     val state = snapshot()
-    val id = state.rows("devices").firstOrNull { it.string("kind") == "tv" && it.string("pin") == code.pin }
-        ?.string("id")
+    val id = state.tvWithCode(code)?.string("id")
     return publicDevices(state).devices.find { it.id == id }
 }
 
@@ -240,7 +243,7 @@ internal fun DeviceStore.saveCodeTv(code: SetupCode, tv: CodeTv, phoneName: Stri
     if (tv.model.isNotEmpty()) details.put("model", tv.model)
     if (tv.serial.isNotEmpty()) details.put("serial", tv.serial)
     return update { state ->
-        val known = state.rows("devices").firstOrNull { it.string("kind") == "tv" && it.string("pin") == code.pin }
+        val known = state.tvWithCode(code)
         val before = known?.let(PairedDevice::read)?.endpoint
         details.put("host", before?.host ?: NO_ADDRESS).put("port", before?.port ?: SmartCastProtocol.TV_PORT)
         val id = remember(state, "tv", details)

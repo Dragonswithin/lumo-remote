@@ -38,6 +38,33 @@ class DiscoveryBudgetTest {
     }
 
     @Test
+    fun missingSamsungServiceDoesNotEndSmartCastSetupOrLeaveAListenerOpen() {
+        val setup = DiscoveryBudget({ elapsed }, maker = null)
+        val complete = setup.listen(WifiDevice.TV, { failed, ms ->
+            assertEquals(1L, failed.count)
+            assertTrue(RemoteService.DISPLAY in open)
+            elapsed += ms
+            false
+        }) { service, stopped ->
+            when (service) {
+                RemoteService.SMART_VIEW -> error("Search limit")
+                RemoteService.AIRPLAY -> {
+                    stopped()
+                    stopped()
+                    register(service)
+                }
+                else -> register(service)
+            }
+        }
+        assertTrue(complete)
+        assertEquals(3300L, elapsed)
+        assertTrue(open.isEmpty())
+        assertThrows(IllegalStateException::class.java) {
+            setup.listen(WifiDevice.TV) { _, _ -> error("Unavailable") }
+        }
+    }
+
+    @Test
     fun setupListensLongerReportsMeanwhileAndStillHasTimeToCheckDevices() {
         val setup = DiscoveryBudget({ elapsed }, searchMs = SETUP_SEARCH_MS)
         var reports = 0

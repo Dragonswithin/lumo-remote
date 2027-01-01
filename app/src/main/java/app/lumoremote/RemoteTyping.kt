@@ -2,7 +2,8 @@
  * Coalesces edits on the UI thread while a previous key batch is in flight. Each focus session
  * starts with an empty field, even when the last one is still draining on the key worker. Only the
  * current remote holds drafts in memory. After a SmartCast interruption the open field keeps
- * only unsent text and waits for an explicit Send. Closing it discards that text.
+ * only unsent text and waits for an explicit Send. Closing it discards that text. A TV with its
+ * own keyboard can finish input after the last edit from an explicit Done. No I/O or persistence.
  */
 package app.lumoremote
 
@@ -18,12 +19,16 @@ internal data class TypingFailure(val reason: Guidance, val remaining: Int? = nu
 
 internal class RemoteTyping(
     private val enabled: () -> Boolean,
+    private val validate: (String) -> Guidance? = ::typingError,
+    private val endInput: (() -> Unit)? = null,
     private val send: (TypedEdit, (TypingFailure?) -> Unit) -> Unit,
 ) {
     private class Draft {
         var text by mutableStateOf("")
         var sent = ""
         var backspaces = 0
+        var edited = false
+        var end = false
 
         // During one write, remember the original position of each surviving character.
         // A deletion followed by an append must not make the unchanged middle look new.
@@ -62,9 +67,13 @@ internal class RemoteTyping(
     var needsSend by mutableStateOf(false)
         private set
 
+    /** Whole-field keyboards cannot delete pre-existing text one character at a time. */
+    val replacesField get() = endInput != null
+    val canErase get() = !replacesField || text.isNotEmpty()
+
     fun edit(value: String) {
         if (!enabled()) return
-        problem = typingError(value)
+        problem = validate(value)
         if (problem != null) return
         current.replace(value)
         if (needsSend) {
@@ -82,8 +91,8 @@ internal class RemoteTyping(
     }
 
     fun erase() {
-        if (!enabled()) return
-        if (text.isNotEmpty()) edit(text.dropLast(1))
+        if (!enabled() || !canErase) return
+        if (text.isNotEmpty()) edit(text.substring(0, text.offsetByCodePoints(text.length, -1)))
         else if (needsSend) {
             // A deliberate delete still goes on the ordered key queue. Keep the manual
             // draft separate so that its next edit cannot ride along with the deletion.
@@ -96,6 +105,14 @@ internal class RemoteTyping(
             current.backspaces++
             enqueue()
         }
+    }
+
+    /** Dismissing the phone keyboard or changing remotes must never submit a field. */
+    fun done() {
+        if (endInput == null || !enabled() || current.end || problem != null) return
+        if (!current.edited && pending.lastOrNull() !== current) return
+        current.end = true
+        enqueue()
     }
 
     fun finish() {
@@ -123,6 +140,7 @@ internal class RemoteTyping(
             val wanted = draft.text
             if (wanted == draft.sent && draft.backspaces == 0) {
                 pending.removeFirst()
+                if (draft.end) endInput?.invoke()
                 continue
             }
             // Backspaces beyond the start of this draft apply to pre-existing text on the TV.
@@ -152,6 +170,7 @@ internal class RemoteTyping(
                 } else {
                     draft.positions = null
                     draft.sent = next
+                    draft.edited = true
                     draft.backspaces -= extra
                     sending = false
                     flush()

@@ -63,6 +63,10 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
     var launching by mutableStateOf<String?>(null)
         private set
 
+    protected open fun showFailure(error: Throwable) {
+        message = display(error.userMessage())
+    }
+
     protected fun launchApp(
         target: String,
         id: String,
@@ -82,7 +86,7 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
                 val error = (it as? SavedLaunchRefused)?.reply ?: it
                 diagnostics?.failed(RemoteCheck.APP, error)
                 launching = null
-                message = display(error.userMessage())
+                showFailure(error)
                 if (it is SavedLaunchRefused) refused()
             },
         ) {
@@ -96,7 +100,7 @@ internal abstract class RemoteScreenModel(app: Application) : AndroidViewModel(a
     protected fun <T> run(
         worker: RemoteWorker,
         action: RemoteBackend.() -> T,
-        failed: (Throwable) -> Unit = { message = display(it.userMessage()) },
+        failed: (Throwable) -> Unit = ::showFailure,
         receive: (T) -> Unit = {},
     ) {
         val active = operationActive()

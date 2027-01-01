@@ -74,6 +74,10 @@ internal fun stableDeviceSerial(number: String) = number.trim().takeIf {
 
 internal const val SAMSUNG_GENERIC_MODEL = "Samsung TV"
 
+/** SmartCast preferences and backups also belong to legacy rows without a maker. */
+internal fun JSONObject.smartCastTv() =
+    string("kind") == "tv" && DeviceMaker.saved(string("maker")) == DeviceMaker.VIZIO
+
 internal data class RemoteDevice(
     val id: String,
     val kind: String,
@@ -190,6 +194,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
             val model = row.string("model")
             val privacy = row.optJSONObject("privacy_setup")
             val maker = DeviceMaker.saved(row.string("maker")) ?: DeviceMaker.VIZIO
+            val smartCastTv = row.smartCastTv()
             RemoteDevice(
                 row.getString("id"),
                 kind,
@@ -203,13 +208,13 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                 },
                 // Only a SmartCast device reports the serial number that an identity check reads.
                 maker == DeviceMaker.VIZIO && (model.isEmpty() || row.savedSerial() == null),
-                privacy?.savedPrivacy(),
-                if (kind == "tv") volumeRoute(state, row) else null,
-                returnLastInput = kind == "tv" && row.optBoolean(RETURN_LAST_INPUT),
-                termsPending = kind == "tv" && row.optBoolean(TV_TERMS_PENDING),
+                privacy?.takeIf { smartCastTv }?.savedPrivacy(),
+                if (smartCastTv) volumeRoute(state, row) else null,
+                returnLastInput = smartCastTv && row.optBoolean(RETURN_LAST_INPUT),
+                termsPending = smartCastTv && row.optBoolean(TV_TERMS_PENDING),
                 appsEnabled = row.optBoolean(TV_APPS_ENABLED, true),
-                homeInput = if (kind == "tv") row.effectiveHomeInput() else null,
-                homePrefersInput = kind == "tv" && row.optBoolean(HOME_PREFERS_INPUT),
+                homeInput = if (smartCastTv) row.effectiveHomeInput() else null,
+                homePrefersInput = smartCastTv && row.optBoolean(HOME_PREFERS_INPUT),
                 maker = maker,
                 powerOnOpen = row.optBoolean(POWER_ON_OPEN),
                 powerWith = powerPartners(state, row),
@@ -234,7 +239,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
 }
 
 internal fun matching(state: JSONObject, kind: String, details: JSONObject): JSONObject? {
-    val rows = state.rows("devices").filter { it.string("kind") == kind }
+    val rows = state.rows("devices").filter { it.string("kind") == kind && (kind != "tv" || it.smartCastTv()) }
     val serial = details.savedSerial()
     // TVs without a network address share a placeholder. Only the certificate tells them apart.
     val unplaced = details.string("host") == NO_ADDRESS
@@ -258,10 +263,11 @@ internal fun matching(state: JSONObject, kind: String, details: JSONObject): JSO
 internal fun JSONObject.activeRemote(id: String, kind: String, volumeFor: String?): Boolean {
     if (volumeFor == null) return string("selected") == id
     if (kind != "soundbar" || string("selected") != volumeFor) return false
-    val tv = rows("devices").singleOrNull { it.string("kind") == "tv" && it.string("id") == volumeFor }
+    val tv = rows("devices").singleOrNull { it.smartCastTv() && it.string("id") == volumeFor }
     return tv != null && volumeRoute(this, tv).activeBarId == id
 }
 
+/** The selected SmartCast TV or soundbar used for settings, backups and shortcut edits. */
 internal fun selectedDeviceRecord(
     state: JSONObject,
     id: String,
@@ -270,7 +276,8 @@ internal fun selectedDeviceRecord(
 ): JSONObject =
     requireInputValue(
         state.rows("devices").singleOrNull {
-            it.string("id") == id && it.string("kind") == type.kind && state.activeRemote(id, type.kind, volumeFor)
+            it.string("id") == id && it.string("kind") == type.kind &&
+                (type != WifiDevice.TV || it.smartCastTv()) && state.activeRemote(id, type.kind, volumeFor)
         }
     ) { Guidance(R.string.issue_active_pairing_changed) }
 
@@ -298,6 +305,7 @@ internal fun moveDeviceAddress(state: JSONObject, row: JSONObject, host: String,
     requireInput(
         state.rows("devices").none {
             it !== row && it.string("kind") == row.string("kind") &&
+                DeviceMaker.saved(it.string("maker")) == DeviceMaker.saved(row.string("maker")) &&
                 (it.string("host") == host || verified != null && it.savedSerial() == verified)
         }
     ) { Guidance(R.string.issue_address_conflict) }
@@ -318,7 +326,7 @@ internal fun selectDevice(state: JSONObject, id: String) {
 
 /** A handset preference for TVs that always start on one port. Turning it off forgets the input. */
 internal fun returnToLastInput(state: JSONObject, id: String, enabled: Boolean) {
-    val row = state.rows("devices").find { it.string("id") == id && it.string("kind") == "tv" }
+    val row = state.rows("devices").find { it.string("id") == id && it.smartCastTv() }
     requireInput(row != null && state.string("selected") == id) {
         Guidance(R.string.issue_remote_changed)
     }
@@ -334,7 +342,7 @@ internal fun remember(state: JSONObject, kind: String, details: JSONObject): Str
         matching(state, kind, details)
             ?: json("id" to uid(), "kind" to kind).also {
                 if (kind == "soundbar") retainVolumeRoutes(state)
-                if (kind == "tv" && state.rows("devices").any { row -> row.string("kind") == "tv" })
+                if (kind == "tv" && state.rows("devices").any { row -> row.smartCastTv() })
                     it.startTvPreferences(state)
                 state.getJSONArray("devices").put(it)
                 state.put("linked_volume", false)
@@ -350,17 +358,20 @@ internal fun removeDevice(state: JSONObject, id: String) {
     val rows = state.getJSONArray("devices")
     val index = rows.rows().indexOfFirst { it.string("id") == id }
     requireInput(index >= 0) { Guidance(R.string.issue_remove_device) }
-    if (rows.getJSONObject(index).string("kind") == "tv") {
+    val removed = rows.getJSONObject(index)
+    if (removed.smartCastTv()) {
         forgetJellyfinAddresses(state, id)
-        if (rows.rows().count { it.string("kind") == "tv" } == 1) {
+        if (rows.rows().count { it.smartCastTv() } == 1) {
             // An unrelated TV added later must not inherit the last removed TV's legacy choices.
             state.remove("home_app")
             state.remove("shortcuts")
         }
     }
-    clearVolumeRoutes(state, id)
+    if (DeviceMaker.saved(removed.string("maker")) == DeviceMaker.VIZIO) {
+        clearVolumeRoutes(state, id)
+        state.put("linked_volume", false)
+    }
     rows.remove(index)
-    state.put("linked_volume", false)
     if (state.string("last_tv") == id) state.remove("last_tv")
     if (state.string("selected") == id)
         state.put("selected", rows.optJSONObject(0)?.get("id") ?: JSONObject.NULL)

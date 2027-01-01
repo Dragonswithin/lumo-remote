@@ -6,6 +6,8 @@
 // LUMO_SMOKE_QUICK=1 skips the setup flow and starts with a paired TV and soundbar. Use it while
 // working on the closing sections. Only a run without it checks setup, pairing and groups.
 // Use LUMO_SMOKE_QUICK=1 with LUMO_SMOKE_ONLY=playbackLayout for the two portrait playback fixtures alone.
+// With LUMO_SMOKE_ONLY=samsung, LUMO_SMOKE_SAMSUNG_LAB points to a lumo-tv-emulator checkout. Its virtual
+// Samsung TV is the first paired remote. The default Samsung fixture adds a TV beside SmartCast.
 // LUMO_SMOKE_HOLD keeps a failed emulator and its fixtures for that many seconds, or until a file
 // named "release" appears in the screenshots folder.
 import assert from 'node:assert/strict';
@@ -34,12 +36,16 @@ import { homePassword, networkNames, startDevices } from './devices.mjs';
 import { startPaired } from './pairedStart.mjs';
 import { checkPlaybackLayout, layoutHub } from './playbackLayout.mjs';
 import { startSamsung } from './samsung.mjs';
+import { startSamsungLab } from './samsungLab.mjs';
 import { checkSamsung } from './samsungChecks.mjs';
 import { jellyfinCertificate } from './trustStore.mjs';
 
 const [avd, apk, mode] = process.argv.slice(2);
 const interactive = mode === '--interactive';
 const quick = process.env.LUMO_SMOKE_QUICK === '1';
+const lab = process.env.LUMO_SMOKE_SAMSUNG_LAB;
+assert(!lab || apk && !interactive && process.env.LUMO_SMOKE_ONLY === 'samsung',
+  'Run the Samsung lab alone on a disposable emulator with an APK and LUMO_SMOKE_ONLY=samsung.');
 const hub = process.env.LUMO_SMOKE_ONLY === 'playbackLayout' ? layoutHub() : null;
 assert(!hub || quick, 'The playback layout check needs LUMO_SMOKE_QUICK=1.');
 assert(!mode || interactive, 'Unknown emulator option');
@@ -269,7 +275,7 @@ try {
   const webTls = await certificate(jellyfinCertificate,'-subj','/CN=Test Jellyfin',
     '-addext','subjectAltName=IP:10.0.2.2');
   devices = await startDevices(tls, interactive ? {tv:0,bar:0} : undefined, webTls, hub);
-  if (!interactive) samsung = await startSamsung(tls);
+  if (!interactive) samsung = lab ? await startSamsungLab(lab) : await startSamsung(tls);
   if (!interactive) {
     devices.setLink('bar', 'ethernet', true);
     if (apk && !quick) devices.requireTerms();
@@ -383,13 +389,14 @@ async function exerciseApp(context) {
   await until('emulator Wi-Fi connected',async () => (await shell('ip','-4','addr','show','wlan0')).includes('inet '),
     120000);
   if (hub) return checkPlaybackLayout(context,hub);
-  if (quick) await startPaired(context);
+  if (lab) await startTvSetup(context);
+  else if (quick) await startPaired(context);
   else await setUpDevices(context);
   if (apk) await checkSections(context);
 }
 
-// Sets up and pairs both devices through the app's own screens, as a new user would.
-async function setUpDevices(context) {
+// Start from a new install for both SmartCast and the Samsung remote lab.
+async function startTvSetup(context) {
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
   // The first start after an install can take a while on a busy host.
   await until('setup choices',async () => (await ui()).some(n => n.text === 'Add a soundbar'),90000);
@@ -398,6 +405,11 @@ async function setUpDevices(context) {
   await capture('welcome','App privacy policy');
   await tap('Add a TV',false);
   await checkAccess(context);
+}
+
+// Sets up and pairs both devices through the app's own screens, as a new user would.
+async function setUpDevices(context) {
+  await startTvSetup(context);
   if (apk) {
     await until('automatic TV search completes', async () => (await ui()).some(n =>
       ['No TVs found on your network.', 'Tap your TV.'].includes(n.text)));
@@ -408,6 +420,7 @@ async function setUpDevices(context) {
     await tap('Hide setup help');
     // The offline smoke test uses one radio to exercise the Wi-Fi settings fallback.
     await tap('Use Wi-Fi settings instead');
+    await reveal('Open Wi-Fi settings',true);
     await tap('Open Wi-Fi settings');
     await until('Android Wi-Fi panel', async () => (await ui()).some(n =>
       ['com.android.settings','com.android.systemui'].includes(n.package) &&
@@ -460,7 +473,7 @@ async function setUpDevices(context) {
   } else {
     await tap('Enter IP address');
     await type('TV IP address','10.0.2.2');
-    await tap('Show PIN on TV');
+    await tap('Connect by address');
     await type('TV pairing PIN','0123',false,false); // Four digits pair and save the TV.
   }
   if (apk) await checkSetupTerms(context);
@@ -553,7 +566,8 @@ async function setUpDevices(context) {
   await tap('Mute');
   await until('both outputs muted with TV speakers on', () =>
     devices.tvAudio.mute === 'On' && devices.barAudio.mute === 'On');
-  await hold('Volume · Both');
+  // Both outputs received the step and mute. The meter names the source of its level.
+  await hold('Volume · Soundbar');
   await reveal('Keep TV volume in sync with soundbar', true);
   await tap('Keep TV volume in sync with soundbar');
   await reveal('Save volume controls', true);
@@ -564,7 +578,7 @@ async function setUpDevices(context) {
   await until('TV speaker follows the bar only after opt-in', () =>
     devices.tvAudio.volume === Math.round((startLevel + 2) * 50 / 35));
   await checkSyncPause(context);
-  await hold('Volume · Both · Sync on');
+  await hold('Volume · Soundbar · Sync on');
   await tap('TV');
   await reveal('Save volume controls', true);
   await tap('Save volume controls');

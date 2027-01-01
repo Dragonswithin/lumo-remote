@@ -384,7 +384,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Reconnect(selected: String, device: RemoteDevice) {
         LifecycleStartEffect(selected, device.id, device.host) {
-            val search = shell.findMovedDevice(selected, device) { remote.addressChanged(selected, device.id) }
+            val search = shell.findMovedDevice(selected, device) {
+                if (device.smartCast) remote.addressChanged(selected, device.id)
+            }
             onStopOrDispose { search.close() }
         }
     }
@@ -440,8 +442,8 @@ class MainActivity : ComponentActivity() {
         val row = roster.current
         val id = roster.selected.orEmpty()
         // A Samsung TV has its own remote model and Apps page, and none of the SmartCast pages below.
-        val samsungTv = row?.smartCast == false
-        val tv = row?.kind == "tv" && !samsungTv
+        val samsungTv = row?.maker == DeviceMaker.SAMSUNG
+        val tv = row?.kind == "tv" && row.smartCast
         val page = route.substringBefore('/').substringBefore('?')
         // The TV has one phone link. Scan Code needs it even if this phone already controls the TV.
         val scanning = page in setupPages && setup.step == SetupStep.CODE
@@ -534,7 +536,10 @@ class MainActivity : ComponentActivity() {
             ) shell.checkSoftware(id)
         }
         // Look for the network address of a TV that was set up over Bluetooth, even while it answers.
-        if (row != null && inForeground && fullRemote && lanAllowed && !row.hasAddress) Reconnect(id, row)
+        if (row != null && inForeground && lanAllowed && samsungPage && samsung.target == id &&
+            samsung.unreachable && !samsung.changingPower
+        ) Reconnect(id, row)
+        else if (row != null && inForeground && fullRemote && lanAllowed && !row.hasAddress) Reconnect(id, row)
         else if (row != null && inForeground && observePower && lanAllowed && !overBluetooth && remote.target == id) {
             if (power == DevicePower.UNKNOWN && !remote.checkingPower && !remote.changingPower)
                 Reconnect(id, row)
@@ -550,8 +555,8 @@ class MainActivity : ComponentActivity() {
                 remote.target == id && remote.removedByTv -> stringResource(R.string.issue_pair_again)
                 else -> power.tvControlsNotice
             }
-        val backupReady = row != null && inForeground && lanAllowed && !overBluetooth && power == DevicePower.ON &&
-            casting == null && sharing == null
+        val backupReady = row?.smartCast == true && inForeground && lanAllowed && !overBluetooth &&
+            power == DevicePower.ON && casting == null && sharing == null
         val pictureOpen = tv && page == "picture" && !picture.busy
         if ((fullRemote || pictureOpen) && backupReady) {
             val backup = backups.getValue(if (tv) WifiDevice.TV else WifiDevice.SOUNDBAR)
@@ -639,7 +644,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            page == "apps" && samsungTv -> SamsungAppsScreen(samsung, lanAllowed) { navigate("remote") }
+            page == "apps" && samsungTv -> SamsungAppsScreen(samsung, lanAllowed, ::navigate)
             page == "apps" && !tv -> {
                 NativeSettingsPage(
                     stringResource(R.string.shortcut_apps),
@@ -696,7 +701,7 @@ class MainActivity : ComponentActivity() {
                     SettingsNote(stringResource(R.string.bluetooth_needs_wifi))
                 }
             }
-            page == "volume" && row?.kind == "tv" -> {
+            page == "volume" && tv -> {
                 DisposableEffect(id) {
                     volumeSettings.enter(row, roster.devices)
                     onDispose { if (!isChangingConfigurations) volumeSettings.leave() }
@@ -710,7 +715,7 @@ class MainActivity : ComponentActivity() {
                 }
                 VolumeSettings(volumeSettings, roster, row, back)
             }
-            backupPage != null && row != null && row.kind == backupPage.kind -> {
+            backupPage != null && row != null && row.smartCast && row.kind == backupPage.kind -> {
                 val backup = backups.getValue(backupPage)
                 LifecycleStartEffect(route, id, backupReady) {
                     backup.enter(id, backupReady, route.substringAfter('/', "").ifBlank { null })
@@ -755,7 +760,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
-            page == "monitor" -> {
+            page == "monitor" && !samsungTv -> {
                 val origin = pageOrigin(route)
                 // Holding Home opens the Home choice for the selected TV. Other entries show background controls.
                 val editHome = tv && route == RemoteAction.HOME.route
@@ -784,7 +789,7 @@ class MainActivity : ComponentActivity() {
                     PictureScreen(picture, roster.label(row), ::navigate)
                 }
             }
-            row != null && WifiDevice.entries.any { it.kind == row.kind && it.ownsMenu(page) } -> {
+            row != null && row.smartCast && WifiDevice.entries.any { it.kind == row.kind && it.ownsMenu(page) } -> {
                 LaunchedEffect(route, id, inForeground) {
                     if (inForeground) menu.enter(id, row.kind, route)
                 }

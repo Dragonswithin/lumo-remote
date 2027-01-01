@@ -2,22 +2,27 @@
 
 **Full control. No ads, no trackers, open source.**
 
-Lumo Remote is a free Android app for Vizio SmartCast TVs and compatible soundbars.
-Switch to a game console, open Jellyfin or turn down the soundbar from one screen.
+Lumo Remote is a free Android app for Vizio SmartCast TVs, TVs running Lumo TV and compatible
+soundbars. Version 1.10.0 expands the [Samsung TV preview](docs/setup.md#samsung-tv-preview).
+Pick a TV to see its own remote. The remote buttons work over your home network.
 
 **[Join the Google Play test](https://lumotv.org/remote/test/)** · Needs Android 10 or newer and a Google Play account in the United States
 
 **[Download Lumo Remote for Android 10 or newer](https://github.com/Dragonswithin/lumo-remote/releases/latest/download/Lumo-Remote.apk)** · [Release notes and checksum](https://github.com/Dragonswithin/lumo-remote/releases/latest)
 
-**[Check your Vizio TV model](https://dragonswithin.github.io/lumo-remote/)** · [Model guide on lumotv.org](https://lumotv.org/remote/compatibility/) · [Model list and sources](docs/tv-models.csv)
+**[Check your TV model](https://dragonswithin.github.io/lumo-remote/)** · [Samsung guide](https://lumotv.org/remote/compatibility/#samsung) · [Model list and sources](docs/tv-models.csv)
 
-**The Vizio M60-D1 and V555-H1 are confirmed with Lumo Remote.** A tester reported that the V555-H1 works.
-The other 229 models in the list are untested. Features can vary by model and firmware.
+- **Vizio** — The M60-D1 and V555-H1 are confirmed. A tester reported partial support on the
+  M75Q6-L4 with version 1.4.0. The other 228 Vizio models in the list are untested.
+- **Samsung** — Start with a Tizen TV from 2018 or later that accepts encrypted phone control.
+  [Check the model and firmware](docs/setup.md#which-samsung-tvs-to-try) before pairing.
+  We tested the preview with simulated TVs on Android 10 through 17 emulators. We’re looking
+  for the first reports from physical Samsung TVs.
 
 **Does Lumo work with your TV?** Open **Settings → Feedback** or **? → Give feedback** to
 [report your model and what worked](docs/settings.md#feedback). You can also report a failed pairing.
 
-[Google Play test](#google-play-test) · [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [New in 1.9.0](#new-in-version-190) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
+[Google Play test](#google-play-test) · [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [New in 1.10.0](#new-in-version-1100) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 
 ## TV remote
 
@@ -49,10 +54,10 @@ on your Android 10 or newer phone. Open the APK and follow Android’s installat
 The same link provides updates. Install over an existing GitHub release to keep your pairings,
 shortcuts and saved settings. You can also [build from source](#build-and-verify).
 
-Lumo Remote is tested on a phone with Android 17. On Android 10 to 16 it has been checked only on
-emulators with simulated TVs and soundbars, and casting a site only on Android 15 and 16, so please
-[report what you see](docs/settings.md#feedback). **Cast an app** needs Android 17 and
-**Full screen** needs Android 11.
+SmartCast control has been tested on a physical phone running Android 17. Checks on Android 10
+through 16 used emulators with simulated TVs and soundbars. Of those versions, only Android 15
+and 16 have been checked for casting a site. **Cast an app** needs Android 17 and **Full screen**
+needs Android 11. Please [report what you see](docs/settings.md#feedback).
 
 **Switching from a debug build?** Android checks the signing certificate when installing an update.
 Before removing a build signed with a different key, [save your settings copies to a file](docs/backups.md#keep-copies-outside-lumo).
@@ -63,21 +68,26 @@ load your saved copies and reconnect any shortcuts or Jellyfin servers you used.
 
 Connect a phone running **Android 10 or newer** to your home Wi-Fi. Your TV or soundbar can use
 Wi-Fi or Ethernet on the same network.
-If the TV is stuck on the language screen after a reset,
+If a SmartCast TV is stuck on the language screen after a reset,
 [start here without a remote](docs/setup.md#set-up-a-tv-without-a-remote).
 
 1. Open Lumo and choose **Add a TV** or **Add a soundbar**. Allow **Nearby devices** if Android asks.
-2. Tap your TV to request a PIN, then enter the four digits from the TV screen in Lumo.
+2. Tap your TV. On a SmartCast TV or Lumo TV, enter the four digits from the screen in Lumo.
+   On a compatible Samsung TV, choose **Allow** with the TV’s own remote.
    For a soundbar, tap **Save soundbar remote**.
 3. Tap **?** for the button guide. To add another device, open **Settings → Paired devices**.
 
-After saving a new TV and confirming it is on, Lumo tries **Quick Start** for network wake and
+After saving a new SmartCast TV and confirming it is on, Lumo tries **Quick Start** for network wake and
 asks the TV to [limit ad tracking and turn off viewing data collection](docs/setup.md#what-changes-on-the-tv).
 Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy opt-in is separate.
 
 [Pairing, Wi-Fi setup and connection help](docs/setup.md)
 
 ## Controls
+
+The table covers SmartCast and Lumo TV. Selecting a [Samsung TV](docs/settings.md#samsung-tv-preview)
+opens its own handset. **Source** opens the input menu on the TV. The grid opens **Apps**, where
+you can pin buttons to just that TV.
 
 | Task | Start here |
 | --- | --- |
@@ -101,9 +111,22 @@ See the [button and settings guide](docs/settings.md) for channel keys, typing a
   <a href="docs/screenshots/playing.png"><img src="docs/screenshots/playing.png" width="160" alt="Remote with a bar for the episode playing in Jellyfin, with its title, time, seek and pause buttons"></a>
 </p>
 
+## New in version 1.10.0
+
+- **Try a Samsung TV.** Choose **Add a TV**, select it or enter its address, then choose
+  **Allow** on the TV. You can use the remote without SmartThings or a Samsung account.
+- **Try the controls.** With that TV selected, use [Source, the channel list, the keyboard
+  and Apps](docs/settings.md#samsung-tv-preview). Pin apps you use often. App launches,
+  typing and waking the TV depend on its firmware. Switch back to a SmartCast or Lumo TV
+  to get your usual buttons, shortcuts and settings.
+- **Longer app lists.** Lumo can read a longer list of streaming apps from a TV running Lumo TV.
+
+Please [send feedback](docs/settings.md#feedback) with your full model code and what
+happened when you paired, pressed a key and reopened the remote. Failed pairings help too.
+
 ## New in version 1.9.0
 
-On any supported TV:
+These features apply to SmartCast and Lumo TV.
 
 - **Apps on this TV** — [Shortcuts lists the apps the TV reports](docs/apps.md#find-apps-on-this-tv). SmartCast TVs may report only some of them.
 - **Sound when casting an app** — [Allow sound or send only the picture](docs/casting.md#sharing-an-android-app). This needs Android 17.
@@ -174,4 +197,4 @@ For help, open **Settings → Feedback** or email **support@lumotv.org**. You ca
 the problem. Leave out passwords, pairing codes, API keys and private network details.
 
 Lumo Remote is an independent project under the [Apache License 2.0](LICENSE).
-Vizio has no affiliation with the project and does not endorse it.
+Neither Vizio nor Samsung is affiliated with the project or endorses it.

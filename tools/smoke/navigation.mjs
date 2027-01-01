@@ -1,5 +1,6 @@
 // Drive only the disposable AVD. A hold must navigate without invoking the corresponding tap.
 import assert from 'node:assert/strict';
+import { installTestApp } from './discovery.mjs';
 
 // Filter on the AVD. A full IME dump can exceed the ADB buffer and include field contents.
 // BACK must never leave the screen when a hardware keyboard keeps the soft keyboard hidden.
@@ -39,7 +40,8 @@ export function navigation({ui, labelMatches, center, shell, until, touch, scrol
   const shortcuts = async () => {
     await goRemote();
     await tap('Shortcuts');
-    await pageTop('Shortcuts','Your shortcuts');
+    // A newly paired TV can have no visible shortcuts until TV apps are enabled.
+    await pageTop('Shortcuts','Add shortcut');
   };
   const addShortcut = async () => {
     await shortcuts();
@@ -80,7 +82,7 @@ async function checkGuide({tap, capture, ui}, tv) {
 }
 
 // The outer keys define the pad's center in both a single column and the wide split remote.
-export function checkPad(nodes, labelMatches) {
+export function checkPad(nodes, labelMatches, meter = true) {
   const bounds = label => {
     const node = nodes.find(n => labelMatches(n,label,true));
     assert(node,'Missing remote key '+label);
@@ -97,15 +99,33 @@ export function checkPad(nodes, labelMatches) {
   }
   // The volume meter stays on the volume keys' side of the pad in every layout, and the key
   // guide stays reachable.
-  assert(bounds('Volume · Soundbar')[2] < expected);
+  if (meter) assert(bounds('Volume · Soundbar')[2] < expected);
+  else assert(!nodes.some(n => n['content-desc']?.startsWith('Volume ·')));
   bounds('Remote key guide');
+}
+
+// Android's shell can crop the dump at the system bars, turning the last column into
+// empty rectangles. Read the actual bounds from the same accessibility tree on the test APK.
+async function fullBounds(shell,helper,rows) {
+  const result = await shell('am','instrument','-w','-r',helper+'/app.lumoremote.testing.HandsetBounds');
+  const rects = result.match(/bounds=(.+)/)?.[1].match(/\[-?\d+,-?\d+\]\[-?\d+,-?\d+\]/g);
+  if (rects?.length !== rows.length) return [];
+  // A different layout may have appeared between snapshots. Discard it even if the counts match.
+  const [, ,width,height] = rows[0].bounds.match(/\d+/g).map(Number);
+  for (let i = 0; i < rows.length; i++) {
+    const [l,t,r,b] = rects[i].match(/-?\d+/g).map(Number);
+    if (l >= 0 && t >= 0 && r <= width && b <= height && rows[i].bounds !== rects[i]) return [];
+  }
+  return rows.map((row,i) => ({...row,bounds:rects[i]}));
 }
 
 // The default pins should fit with or without the SmartCast playback row. A one-pixel
 // overflow still makes Compose expose the remote as scrollable.
-export async function checkLandscape({shell, ui, capture, until, labelMatches}, smartCast) {
+export async function checkLandscape({adb, shell, ui, capture, until, labelMatches}, input) {
   const density = Number((await shell('wm','density')).match(/\d+/g).at(-1))/160;
-  const input = smartCast ? 'SmartCast' : 'Antenna';
+  const samsung = input === 'Samsung';
+  const source = samsung ? 'Source' : input;
+  let helper;
   try {
     for (const [width,height] of [[840,360],[680,320]]) {
       const w = Math.round(width*density), h = Math.round(height*density);
@@ -113,9 +133,15 @@ export async function checkLandscape({shell, ui, capture, until, labelMatches}, 
       const nodes = await until(input+' landscape remote without scrolling at '+height+' dp',async () => {
         // A panel resize can reset Android's rotation lock even after the first layout.
         if (await shell('wm','user-rotation') !== 'lock 1') await shell('wm','user-rotation','lock','1');
-        const rows = await ui();
-        if (rows[0]?.bounds !== '[0,0]['+w+','+h+']' || !rows.some(n => n.text === input)) return false;
+        let rows = await ui();
+        if (!rows.some(n => n.text === source)) return false;
         if (await shell('wm','user-rotation') !== 'lock 1') return false;
+        const expected = '[0,0]['+w+','+h+']';
+        if (rows[0]?.bounds !== expected && rows[0]?.bounds.endsWith(','+h+']')) {
+          helper ??= await installTestApp(adb,shell);
+          rows = await fullBounds(shell,helper,rows);
+        }
+        if (rows[0]?.bounds !== expected) return false;
         const back = rows.find(n => n['content-desc'] === 'Back on TV');
         if (!back || !rows.some(n => n['content-desc'] === 'TV power · Turn off')) return false;
         // Wait for the rotated activity to restore immersive mode and the final safe insets.
@@ -123,20 +149,27 @@ export async function checkLandscape({shell, ui, capture, until, labelMatches}, 
         return left > w/2 && right <= w &&
           !rows.some(n => n.scrollable === 'true') && rows;
       });
-      checkPad(nodes,labelMatches);
-      assert.equal(hasPlayback(nodes),smartCast,'Wrong playback visibility on '+input);
-      const keys = ['Up','Down','Left','Right','OK','Screen off','Backspace on the TV'];
-      if (smartCast) keys.push(...tvPlaybackKeys);
+      checkPad(nodes,labelMatches,!samsung);
+      assert.equal(hasPlayback(nodes),input !== 'Antenna','Wrong playback visibility on '+input);
+      const keys = ['Up','Down','Left','Right','OK','Backspace on the TV'];
+      if (samsung) keys.push('Rewind','Play','Pause','Stop','Fast forward','Channel up','Channel down');
+      else keys.push('Screen off');
+      if (input === 'SmartCast') keys.push(...tvPlaybackKeys);
       for (const key of keys) {
         const node = nodes.find(n => labelMatches(n,key,true));
         assert(node,'Missing landscape button '+key);
         const [l,t,r,b] = node.bounds.match(/\d+/g).map(Number);
         assert(Math.min(r-l,b-t) >= Math.round(48*density),key+' too small in landscape');
       }
-      for (const label of ['Menu','Exit','Info','Keyboard','Open YouTube on TV','Open Prime Video on TV'])
+      const extra = samsung ? ['Tools','Guide','Number pad'] : ['Open YouTube on TV','Open Prime Video on TV'];
+      for (const label of ['Menu','Exit','Info','Keyboard',...extra])
         assert(nodes.some(n => labelMatches(n,label,true)),'Missing landscape control '+label);
       await capture('landscape-'+input+'-'+height);
     }
+  } catch (error) {
+    // The outer failure handler will see the restored portrait window.
+    await capture('landscape-'+input+'-failed').catch(() => {});
+    throw error;
   } finally {
     await shell('wm','user-rotation','lock','0');
     await shell('wm','size','reset');
@@ -169,7 +202,7 @@ export async function checkNavigation(context) {
   // The first edit removes the one-line tip, which a landscape remote has no room for.
   await checkEditing(context);
   assert.deepEqual(commands(),initial,'Editing shortcuts sent a device command');
-  await checkLandscape(context,false);
+  await checkLandscape(context,'Antenna');
   const open = async (button,screen,exact=true) => {
     await hold(button,exact);
     await until(screen+' from '+button,async () => {

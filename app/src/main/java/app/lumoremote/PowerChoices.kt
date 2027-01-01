@@ -24,9 +24,7 @@ internal fun powerPartners(state: JSONObject, row: JSONObject): Set<String> {
     val others = state.rows("devices").filter { it.string("kind") != row.string("kind") }.map { it.string("id") }
     val saved = row.optJSONArray(POWER_WITH)
     if (saved != null) return others.filter { it in saved.values() }.toSet()
-    val followsVolume = row.string("kind") == "tv" &&
-        DeviceMaker.saved(row.string("maker")) == DeviceMaker.VIZIO
-    return if (followsVolume) setOfNotNull(volumeRoute(state, row).activeBarId) else emptySet()
+    return if (row.smartCastTv()) setOfNotNull(volumeRoute(state, row).activeBarId) else emptySet()
 }
 
 internal fun setPowerOnOpen(state: JSONObject, id: String, enabled: Boolean) {

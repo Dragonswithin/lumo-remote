@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { networkNames, startDevices } from './devices.mjs';
+import { layoutHub } from './playbackLayout.mjs';
 import { startWizardWifi } from './wizardWifi.mjs';
 
 let tls;
@@ -448,6 +449,21 @@ async function pairedTvMenu({devices, request}) {
     request('tv', '/menu_native/'+view+'/tv_settings/'+key, body, pair.ITEM.AUTH_TOKEN);
 }
 
+test('the mixed remote check restores the original inputs even after a Lumo Player failure', async t => {
+  const target = await fixture(t);
+  const tv = await pairedTvMenu(target);
+  const inputs = async () => (await tv('devices/current_inputs')).ITEMS[0].VALUE;
+  const original = await inputs();
+  const hub = layoutHub();
+  await assert.rejects(target.devices.withLumoHub(hub,async () => {
+    const selected = (await inputs()).filter(i => i.SELECTED);
+    assert.deepEqual(selected.map(i => i.NAME),['Lumo Hub']);
+    await assert.rejects(target.devices.withLumoHub(hub,async () => {}),/already has a player/);
+    throw Error('Interrupted playback');
+  }),/Interrupted playback/);
+  assert.deepEqual(await inputs(),original);
+});
+
 test('a TV can have accepted Cast terms and an independent Google privacy choice', async t => {
   const target = await fixture(t);
   const tv = await pairedTvMenu(target);
@@ -582,6 +598,10 @@ test('TV terms are read-only, survive pairing and block launches until a user de
     PAIRING_REQ_TOKEN:challenge.ITEM.PAIRING_REQ_TOKEN, DEVICE_NAME:'Phone', DEVICE_ID:'phone'})).ITEM.AUTH_TOKEN;
   const command = (path, body) => request('tv',path,body,token);
   const path = '/menu_native/dynamic/tv_settings/cast/tos_accepted';
+  assert.equal((await command('/app/list')).STATUS.RESULT,'URI_NOT_FOUND');
+  await devices.withLumoHub(layoutHub(),async () => {
+    assert.deepEqual(await command('/app/list'),{STATUS:{RESULT:'SUCCESS'},COMPLETE:false,ITEMS:[]});
+  });
   const read = async () => (await command(path)).ITEMS[0].VALUE;
   assert.equal(await read(),'false');
   assert.equal((await command(path,{VALUE:true})).STATUS.RESULT,'INVALID_PARAMETER');

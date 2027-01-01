@@ -23,7 +23,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 @Composable
-internal fun HandsetGuide(features: TvHandsetFeatures?) {
+internal fun HandsetGuide(features: TvHandsetFeatures?, samsung: Boolean = false) {
     val feedback = LocalFeedback.current
     var show by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(R.string.label_remote_key_guide)
@@ -54,7 +54,8 @@ internal fun HandsetGuide(features: TvHandsetFeatures?) {
                         close()
                         feedback()
                     })
-                    if (features != null) {
+                    if (samsung) SettingsNote(stringResource(R.string.guide_samsung))
+                    else if (features != null) {
                         SettingsNote(stringResource(R.string.guide_intro))
                         SettingsNote(stringResource(R.string.guide_home))
                         if (features.picture) SettingsNote(stringResource(R.string.guide_picture))
@@ -71,7 +72,12 @@ internal fun HandsetGuide(features: TvHandsetFeatures?) {
                         GuideItem(R.string.guide_cast_app) { RemoteIcon(R.drawable.shortcut_cast) }
                     } else SettingsNote(stringResource(R.string.guide_soundbar))
                     GuideItem(R.string.guide_power) { RemoteIcon(R.drawable.remote_power) }
-                    GuideItem(if (features != null) R.string.guide_shortcuts else R.string.guide_apps) {
+                    val apps = when {
+                        samsung -> R.string.guide_samsung_apps
+                        features != null -> R.string.guide_shortcuts
+                        else -> R.string.guide_apps
+                    }
+                    GuideItem(apps) {
                         RemoteIcon(R.drawable.remote_apps)
                     }
                     GuideItem(R.string.guide_settings) { RemoteIcon(R.drawable.remote_settings) }

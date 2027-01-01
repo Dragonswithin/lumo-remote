@@ -87,7 +87,12 @@ internal data class SetupHotspot(
     val transport: DeviceTransport,
 )
 
-internal data class DiscoveredDevice(val host: String, val name: String, val model: String = "")
+internal data class DiscoveredDevice(
+    val host: String,
+    val name: String,
+    val model: String = "",
+    val maker: DeviceMaker = DeviceMaker.VIZIO,
+)
 
 /** Android LAN services called only from the remote's worker threads. */
 @Suppress("DEPRECATION")
@@ -311,6 +316,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
 
     /** A saved Samsung TV. Its power readings share one connection. */
     fun samsung(device: Endpoint): SamsungTv {
+        require(device.maker == DeviceMaker.SAMSUNG && !device.pin.isNullOrBlank() && isLanIpv4(device.host))
         val route = lanRoute(device.host)
         return samsungClients.get(device, route) { SamsungClient(device.host, device.pin, route) }
     }
@@ -337,7 +343,7 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
     ): List<DiscoveredDevice> {
         try {
             checkPermission()
-            val found = RemoteService.forDevice(type).associateWith {
+            val found = RemoteService.forDevice(type, budget.maker).associateWith {
                 ConcurrentHashMap<Pair<Network?, String>, FoundService>()
             }
             var last = emptyList<DiscoveredDevice>()
@@ -369,14 +375,16 @@ internal class DeviceNetwork(private val context: Context) : SetupNetwork {
     }
 
     private fun devices(found: Map<RemoteService, Map<Pair<Network?, String>, FoundService>>): List<DiscoveredDevice> {
-        val devices = mutableMapOf<String, DiscoveredDevice>()
+        val devices = mutableMapOf<Pair<String, DeviceMaker>, DiscoveredDevice>()
         for ((source, results) in found) {
             for (info in results.values.sortedBy { it.name }) {
                 val txt = info.attributes.mapValues { it.value?.toString(Charsets.UTF_8).orEmpty() }
                 val name = source.label(info.port, txt, info.name) ?: continue
                 val model = source.advertisedModel(txt)
                 for (ip in info.addresses.filter(::isLanIpv4)) {
-                    devices[ip] = DiscoveredDevice(ip, name, model.ifEmpty { devices[ip]?.model.orEmpty() })
+                    val key = ip to source.maker
+                    val number = model.ifEmpty { devices[key]?.model.orEmpty() }
+                    devices[key] = DiscoveredDevice(ip, name, number, source.maker)
                 }
             }
         }

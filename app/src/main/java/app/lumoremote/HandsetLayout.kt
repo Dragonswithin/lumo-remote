@@ -18,7 +18,7 @@ internal class HandsetLayout(
     height: Dp,
     density: Density,
     tv: Boolean,
-    channels: Boolean,
+    val channels: Boolean,
 ) {
     val horizontalPadding = 10.dp
     val columnGap = if (width < 600.dp) 8.dp else 16.dp

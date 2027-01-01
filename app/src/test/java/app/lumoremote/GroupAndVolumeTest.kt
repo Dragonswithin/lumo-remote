@@ -36,6 +36,43 @@ class GroupAndVolumeTest {
     }
 
     @Test
+    fun mixedGroupsDispatchExactlyOnceByMakerAndOnlySmartCastTvsGetEcoChecks() {
+        val first = PairedDevice("v", "tv", "Display", Endpoint("10.0.2.8", 7345, "p", "a"))
+        val second = PairedDevice("s", "tv", "TV", Endpoint("10.0.2.9", 8002, "p", "b", DeviceMaker.SAMSUNG))
+        val group = DeviceGroup("all", "", setOf(first.id, second.id))
+        val devices = listOf(first, second)
+        val stock = mutableListOf<String>()
+        val transport = DeviceTransport { peer, method, _, _ ->
+            assertEquals(first.endpoint, peer)
+            stock += method
+            DeviceReply(json(), "p")
+        }
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val remote = GroupRemote(transport, pool, SoundbarStandby { 0L })
+            assertTrue(remote.inEcoMode(devices).isEmpty())
+            assertEquals(listOf("GET"), stock)
+            val sent = mutableListOf<PairedDevice>()
+            val volume = remote.send(devices, "volume-down", group, samsungKey = { sent.add(it) })
+            assertEquals(listOf(second), sent)
+            assertEquals(listOf("GET", "PUT"), stock)
+            assertEquals(listOf(Delivery(first.id, null), Delivery(second.id, null)), volume)
+            val off = remote.send(devices, "power-off", group, samsungKey = { false }) { member, wanted ->
+                assertEquals(first, member)
+                assertEquals(DevicePower.OFF, wanted)
+                true
+            }
+            assertFalse(off.first().already)
+            assertTrue(off.last().already)
+            val missing = remote.send(devices, "volume-up", group)
+            assertEquals(Guidance(R.string.issue_group_action), missing.last().error)
+            assertNull(missing.first().error)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
     fun groupRunsConcurrentlyAndReportsEveryMemberIncludingOffline() {
         val rows =
             (1..4).map {

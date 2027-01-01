@@ -1,8 +1,8 @@
 <resources>
     <string name="no_tvs">No TVs found on your network.</string>
     <string name="no_soundbars">No soundbars found on your network.</string>
-    <string name="samsung_allow_help">The message stays on the TV for a short time. A Samsung TV has no PIN to enter here.</string>
-    <string name="samsung_allow_prompt">Your Samsung TV %1$s is asking whether Lumo Remote may connect. Choose Allow with the TV’s own remote.</string>
+    <string name="samsung_allow_help">The message stays on the TV for a short time. There’s no PIN to enter here.</string>
+    <string name="samsung_allow_prompt">When your Samsung TV (%1$s) asks whether Lumo Remote may connect, choose Allow with the TV’s remote.</string>
     <string name="samsung_waiting">Waiting for Allow on the TV…</string>
     <string name="search_finished">Search finished.</string>
     <string name="searching_tvs">Looking for TVs on your network… This can take 15 seconds.</string>
@@ -100,6 +100,7 @@
     <string name="removal_bar_effect">" Power and volume will control only the TV for %1$s. Sync stops. Choose a soundbar again in Volume controls."</string>
     <string name="removal_groups">" Lumo will remove this device from its groups and delete any groups left empty."</string>
     <string name="removal_pairing">" Saved settings stay under TV settings backups for use after pairing again. To remove the phone on the TV too, open Mobile Devices on the TV."</string>
+    <string name="removal_samsung">" This also removes the app buttons pinned to this remote. The TV may still remember this phone."</string>
     <string name="removal_soundbar">" Saved settings stay on this phone. After adding a soundbar, open Soundbar settings backups to review them."</string>
     <string name="removal_tv_effect">" This TV’s volume sync will stop."</string>
     <string name="return_home_network">Switch your phone back to this network in Wi-Fi settings, then return here.</string>
@@ -109,7 +110,7 @@
     <string name="select_home_network">Choose home Wi-Fi for the %1$s.</string>
     <string name="setup_cancel_after_handoff">Your %1$s may already be joining Wi-Fi. You can find it again on your home network.</string>
     <string name="setup_cancel_before_handoff">You’ll need to reconnect to the %1$s to continue setup.</string>
-    <string name="setup_interrupted">Setup was interrupted. Reconnect to continue. TVs need a new PIN.</string>
+    <string name="setup_interrupted">Setup was interrupted. Reconnect to continue pairing.</string>
     <string name="setup_progress">Step %1$s of %2$s</string>
     <string name="setup_title">Set up a %1$s</string>
     <string name="store_demo_help">If a store demo is playing and your TV has a rear INPUT button, hold it until the demo exits.</string>

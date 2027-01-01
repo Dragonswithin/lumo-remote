@@ -8,26 +8,38 @@ import { isDeepStrictEqual } from 'node:util';
 const helper = 'app.lumoremote.test';
 const apk = fileURLToPath(new URL('../../app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk',import.meta.url));
 
-export async function startPublisher(adb, shell, api) {
+export async function publisherAvailable() {
+  try { await access(apk); return true; }
+  catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    console.log('SKIP: build assembleDebugAndroidTest for the Android discovery check.');
+    return false;
+  }
+}
+
+export async function installTestApp(adb, shell) {
   assert.equal(await shell('getprop','ro.kernel.qemu'),'1');
   await adb('install','-t','-r','--no-streaming',apk);
+  return helper;
+}
+
+export async function startPublisher(adb, shell, api) {
+  await installTestApp(adb,shell);
   // Android 17 added this permission. Earlier versions let any app advertise on the LAN.
   if (api >= 37) await shell('pm','grant',helper,'android.permission.ACCESS_LOCAL_NETWORK');
   await shell('cmd','deviceidle','whitelist','+'+helper);
-  return async (tv, bar, nativeBar = false) => {
+  return async (tv, bar, nativeBar = false, samsung = false) => {
     const started = await shell('am','startservice','-n',helper+'/app.lumoremote.simulator.DiscoveryPublisher',
-      '--ez','tv',String(tv),'--ez','bar',String(bar),'--ez','nativeBar',String(nativeBar));
+      '--ez','tv',String(tv),'--ez','bar',String(bar),'--ez','nativeBar',String(nativeBar),
+      '--ez','samsung',String(samsung));
     assert(!started.includes('Error'),started);
   };
 }
 
-export async function checkMovedDevices({adb, shell, pkg, identity, devices, ui, until, tap, api}) {
-  try { await access(apk); }
-  catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    console.log('SKIP: build assembleDebugAndroidTest for the Android discovery check.');
-    return;
-  }
+export async function checkMovedDevices({adb, shell, pkg, identity, devices, ui, until, tap, api, goRemote}) {
+  if (!await publisherAvailable()) return;
+  // The preceding section can leave Shortcuts open. Recovery runs on the visible handset.
+  await goRemote();
   const publish = await startPublisher(adb,shell,api);
   const path = '/data/data/'+pkg+'/files/remote.json';
   const own = (...args) => shell('su',identity,...args);
@@ -66,6 +78,8 @@ export async function checkMovedDevices({adb, shell, pkg, identity, devices, ui,
     assert(isDeepStrictEqual(before,after),'The move must change only the device address');
   }
 
+  const connected = () => visible('TV power · Turn off');
+  await until('TV connected before the address change',connected);
   const before = await saved();
   assert.equal(tv(before).id,before.selected);
   assert.equal(bar(before).serial,'fixture-b');
@@ -73,7 +87,6 @@ export async function checkMovedDevices({adb, shell, pkg, identity, devices, ui,
   await until('old TV address unavailable',() => visible('TV power · Try power on'));
   await publish(true,false);
   await verifyMove(before,tv);
-  const connected = () => visible('TV power · Turn off');
   await until('remote recovered without another PIN',connected);
   await shell('am','force-stop',pkg);
   await start();

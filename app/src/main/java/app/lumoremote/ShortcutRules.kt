@@ -8,6 +8,7 @@ import java.net.URI
 import java.net.URISyntaxException
 
 internal const val SHORTCUT_URL_LIMIT = 500
+internal const val MAX_PINS = 100
 
 private const val HTTPS = "https://"
 private val pastedScheme = Regex("""^(?:https?://\s*)+""", RegexOption.IGNORE_CASE)
@@ -190,6 +191,6 @@ internal fun pinKeys(pins: List<PinnedShortcut>): List<String> {
 internal fun ShortcutList.limitError() =
     when {
         custom.size > 50 -> Guidance(R.string.issue_shortcut_limit)
-        pins.size > 100 -> Guidance(R.string.issue_pin_limit)
+        pins.size > MAX_PINS -> Guidance(R.string.issue_pin_limit)
         else -> null
     }

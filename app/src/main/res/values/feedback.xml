@@ -32,7 +32,7 @@
     <string name="feedback_copy_failed">Couldn’t copy the report. Try opening an email draft.</string>
     <string name="feedback_draft_opened">Check your email draft before sending. If the report is missing, copy and paste it.</string>
     <string name="feedback_email_missing">Couldn’t open an email app. Copy the report and paste it into a message to the address above.</string>
-    <string name="feedback_invalid_model">Enter just the TV model number, including the dash. You can also choose General feedback.</string>
+    <string name="feedback_invalid_model">Enter the full TV model number as printed, including any dash. You can also choose General feedback.</string>
     <string name="feedback_need_result">Choose how well Lumo worked with this TV.</string>
     <string name="feedback_need_text">Enter a message to review.</string>
     <string name="feedback_private_text">That text may include private details. Remove addresses, codes, credentials or hidden characters and try again.</string>

@@ -16,7 +16,6 @@ import org.json.JSONObject
 
 private const val MAX_TVS = 64
 private const val MAX_SHORTCUTS = 50
-private const val MAX_PINS = 100
 private const val MAX_ALIASES = 16
 private val catalogId = Regex("[0-9]{1,10}")
 
@@ -67,7 +66,7 @@ private fun PinnedShortcut.portable(custom: Set<String>) =
         shortcutNameError(label) == null && label == shortcutName(label)
 
 private fun JSONObject.tvsByIdentity() =
-    rows("devices").filter { it.string("kind") == "tv" }.associateBy(BackupProfile::savedIdentity)
+    rows("devices").filter { it.smartCastTv() }.associateBy(BackupProfile::savedIdentity)
 
 private fun JSONArray.pins() = rows().map { PinnedShortcut(it.string("app"), it.string("label")) }
 

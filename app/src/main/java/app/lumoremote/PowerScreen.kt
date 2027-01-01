@@ -41,6 +41,6 @@ internal fun PowerScreen(
                 !bluetooth && !shell.switching,
             ) { shell.setPowerPartner(device.id, other.id, it) }
         }
-        SettingsNote(stringResource(R.string.power_reach))
+        SettingsNote(stringResource(if (device.smartCast) R.string.power_reach else R.string.samsung_power_reach))
     }
 }

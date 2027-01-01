@@ -47,9 +47,9 @@ export async function startSamsung(tls, port = 8002) {
   const tokens = new Set();
   const waiting = [];
   const sockets = new Set();
-  let decision = 'allow', newer = false, front = '';
-  const info = {device: {type:'Samsung SmartTV', name:'Test Samsung TV', modelName:'QN00TEST', wifiMac:'02:00:5e:10:00:ff',
-    TokenAuthSupport:'true', PowerState:'on'}, name:'Test Samsung TV', version:'2.0.25'};
+  let decision = 'allow', newer = false, renew = false, front = '';
+  const info = {device: {type:'Samsung SmartTV', name:'Test Samsung TV', modelName:'QN58Q88TAFXZA',
+    wifiMac:'02:00:5e:10:00:ff', TokenAuthSupport:'true', PowerState:'on'}, name:'Test Samsung TV', version:'2.0.25'};
   const server = (tls ? https : http).createServer(tls ?? {}, (req, res) => {
     if (req.method === 'GET' && req.url === '/api/v2/') {
       readings.push(req.socket.remotePort);
@@ -74,8 +74,14 @@ export async function startSamsung(tls, port = 8002) {
   function serve(socket, token) {
     const send = (event, data) => socket.write(textFrame(JSON.stringify(data === undefined ? {event} : {event, data})));
     const granted = tokens.has(token);
+    let accepted = false;
     const accept = () => {
-      const fresh = granted ? undefined : randomBytes(4).readUInt32BE().toString();
+      accepted = true;
+      const fresh = granted && !renew ? undefined : randomBytes(4).readUInt32BE().toString();
+      if (granted && renew) {
+        tokens.delete(token);
+        renew = false;
+      }
       if (fresh) tokens.add(fresh);
       send('ms.channel.connect', {id:'fixture', clients:[], ...(fresh ? {token:fresh} : {})});
     };
@@ -84,7 +90,14 @@ export async function startSamsung(tls, port = 8002) {
     if (decision === 'block') send('ms.channel.timeOut');
     else if (granted || decision === 'allow') accept();
     else if (decision === 'deny') refuse();
-    else waiting.push(allowed => allowed ? accept() : refuse());
+    else {
+      const decide = allowed => allowed ? accept() : refuse();
+      waiting.push(decide);
+      socket.on('close',() => {
+        const index = waiting.indexOf(decide);
+        if (index !== -1) waiting.splice(index,1);
+      });
+    }
     let pending = Buffer.alloc(0), message = [];
     socket.on('data', chunk => {
       try {
@@ -92,6 +105,7 @@ export async function startSamsung(tls, port = 8002) {
           if (opcode === 8) return socket.end(Buffer.from([0x88, 0]));
           if (opcode === 9) return socket.write(Buffer.concat([Buffer.from([0x8A, payload.length]), payload]));
           if (opcode !== 1 && opcode !== 0) return;
+          if (!accepted) return refuse();
           message.push(payload);
           if (!last) return;
           const command = JSON.parse(Buffer.concat(message).toString());
@@ -104,11 +118,16 @@ export async function startSamsung(tls, port = 8002) {
   }
 
   function handle({method, params = {}}, send) {
-    if (method === 'ms.remote.control' && params.TypeOfRemote === 'SendRemoteKey' && /^KEY_[A-Z0-9_]+$/.test(params.DataOfCmd))
+    if (method === 'ms.remote.control' && params.TypeOfRemote === 'SendRemoteKey' &&
+        /^KEY_[A-Z0-9_]+$/.test(params.DataOfCmd) && ['Click','Press','Release'].includes(params.Cmd)) {
+      if (params.DataOfCmd === 'KEY_POWER' && params.Cmd === 'Click')
+        info.device.PowerState = info.device.PowerState === 'on' ? 'standby' : 'on';
       return keys.push({key: params.DataOfCmd, action: params.Cmd});
+    }
     if (method === 'ms.remote.control' && params.TypeOfRemote === 'SendInputString' && params.DataOfCmd === 'base64')
       return typed.push(Buffer.from(params.Cmd, 'base64').toString());
     if (method === 'ms.remote.control' && params.TypeOfRemote === 'SendInputEnd') return typed.push(null);
+    if (method === 'ms.channel.emit' && params.event === 'custom.remote.textReceived') return;
     if (method === 'ms.channel.emit' && params.event === 'ed.installedApp.get') {
       if (!newer) send('ed.installedApp.get', {data: samsungApps});
       return;
@@ -133,7 +152,7 @@ export async function startSamsung(tls, port = 8002) {
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
   return {
-    port: server.address().port, keys, typed, launched, names, info,
+    port: server.address().port, model:info.device.modelName, keys, typed, launched, names, info,
     // The phone's port for each reading of the description. One port means one shared connection.
     readings,
     tokens: () => [...tokens],
@@ -142,6 +161,7 @@ export async function startSamsung(tls, port = 8002) {
     answer(allowed) { waiting.splice(0).forEach(decide => decide(allowed)); },
     pending: () => waiting.length,
     forget() { tokens.clear(); },
+    renewNext() { renew = true; },
     // An older TV lists its apps and opens them from the channel. A newer one does neither.
     setNewer(value) { newer = value; front = ''; },
     front: () => front,

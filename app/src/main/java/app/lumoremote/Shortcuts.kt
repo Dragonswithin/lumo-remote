@@ -20,7 +20,7 @@ private fun JSONObject.tvForApps(): JSONObject? {
     val selected = string("selected")
     val group = groupTarget()?.members.orEmpty()
     return rows("devices").singleOrNull {
-        it.string("kind") == "tv" && (it.string("id") in group || it.string("id") == selected)
+        it.smartCastTv() && (it.string("id") in group || it.string("id") == selected)
     }
 }
 
@@ -122,7 +122,7 @@ internal fun saveShortcuts(
 
 private fun clearShortcutReferences(state: JSONObject, removed: Set<String>, deleted: Set<String>) {
     if (removed.isEmpty() && deleted.isEmpty()) return
-    for (device in listOf(state) + state.rows("devices").filter { it.string("kind") == "tv" }) {
+    for (device in listOf(state) + state.rows("devices").filter { it.smartCastTv() }) {
         if (device.string("home_app") in removed) device.put("home_app", "")
         if (device.string("last_jellyfin") in removed) device.remove("last_jellyfin")
         if (deleted.isNotEmpty()) device.optJSONArray("shortcuts")?.let { pins ->

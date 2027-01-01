@@ -1,21 +1,33 @@
 /**
- * Limits compatibility questions to unconfirmed TV models after three different days of control
- * use. Pure calculations on the caller's thread. DeviceStore owns the local progress. Unknown
- * names and malformed saved records never qualify for a question.
+ * Recognises model codes for voluntary TV reports and limits SmartCast questions to unconfirmed
+ * models after three different days of control. Pure calculations on the caller's thread.
+ * DeviceStore owns the local progress. Names and malformed records never qualify for a question.
  */
 package app.lumoremote
 
 import org.json.JSONObject
 
 // Pairings can have a friendly name in place of a model. Never use that name as a report field.
-private val productCode = Regex(
+private val vizioCode = Regex(
     """(?:OLED|PX|V4K|V(?:FD|HD|QM|QD|FQ|QP)|[DEMPV])[0-9]{2,3}[A-Z0-9]{0,3}-[A-Z]?[0-9]{1,4}"""
+)
+// A Samsung retail code has a market prefix, screen size, series and optional regional suffix.
+// A family name alone (such as S90D) cannot identify the set. Keep the full code for review.
+private val samsungCode = Regex(
+    """(?:[UQ][AEN]|[GTK][QU])(?:[1-9][0-9]|1[0-2][0-9])""" +
+        """(?:[ABCDHJKMNQRST]U|[EHJK][HS]|LS|QN|[C-HJKMNPQRSTU])[0-9]{1,4}(?:[A-Z][A-Z0-9]{0,6})?"""
 )
 private val confirmedTvs = BuildConfig.CONFIRMED_TVS.split(',').toSet()
 
-internal fun feedbackTvModel(value: String) = normalizedTvModel(value)?.takeIf(productCode::matches)
+internal fun feedbackTvModel(value: String): String? {
+    val code = normalizedTvModel(value) ?: return null
+    if (vizioCode.matches(code)) return code
+    if (value.trimStart().startsWith("VIZIO ", ignoreCase = true)) return null
+    return code.removePrefix("SAMSUNG ").trimStart().takeIf(samsungCode::matches)
+}
 
-internal fun unconfirmedTvModel(value: String) = feedbackTvModel(value)?.takeUnless(confirmedTvs::contains)
+internal fun unconfirmedTvModel(value: String) =
+    normalizedTvModel(value)?.takeIf(vizioCode::matches)?.takeUnless(confirmedTvs::contains)
 
 internal const val TV_FEEDBACK = "tv_feedback"
 

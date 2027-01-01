@@ -31,6 +31,10 @@
     <instrumentation
         android:name="app.lumoremote.testing.LibraryScrollCheck"
         android:targetPackage="app.lumoremote.test" />
+    <!-- Read unclipped accessibility bounds without restarting the emulator's open remote. -->
+    <instrumentation
+        android:name="app.lumoremote.testing.HandsetBounds"
+        android:targetPackage="app.lumoremote.test" />
     <!-- Manual diagnostic only. It runs inside this project's debug app and defaults to read-only. -->
     <instrumentation
         android:name="app.lumoremote.testing.PictureMap"

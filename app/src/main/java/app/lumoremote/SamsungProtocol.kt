@@ -21,7 +21,7 @@ internal data class SamsungApp(val id: String, val name: String, val deepLink: B
 internal enum class SamsungAppState { MISSING, INSTALLED, HIDDEN, SHOWN }
 
 /** What a TV says about itself before pairing. The hardware address is what a wake-up packet needs. */
-internal data class SamsungInfo(val name: String, val model: String, val mac: String?, val standby: Boolean = false)
+internal data class SamsungInfo(val name: String, val model: String, val mac: String?, val power: DevicePower? = null)
 
 internal enum class SamsungKeyAction(val wire: String) {
     CLICK("Click"),
@@ -70,6 +70,9 @@ internal object SamsungProtocol {
             "home" to "KEY_HOME",
             "menu" to "KEY_MENU",
             "info" to "KEY_INFO",
+            "source" to "KEY_SOURCE",
+            "guide" to "KEY_GUIDE",
+            "tools" to "KEY_TOOLS",
             "volume-up" to "KEY_VOLUP",
             "volume-down" to "KEY_VOLDOWN",
             "mute" to "KEY_MUTE",
@@ -79,8 +82,10 @@ internal object SamsungProtocol {
             "seek-back" to "KEY_REWIND",
             "pause" to "KEY_PAUSE",
             "play" to "KEY_PLAY",
+            "stop" to "KEY_STOP",
             "channel-up" to "KEY_CHUP",
             "channel-down" to "KEY_CHDOWN",
+            "channel-list" to "KEY_CH_LIST",
             "prev" to "KEY_PRECH",
         )
 
@@ -103,9 +108,21 @@ internal object SamsungProtocol {
         return remote("Cmd" to action.wire, "DataOfCmd" to name, "Option" to "false", "TypeOfRemote" to "SendRemoteKey")
     }
 
+    /** Some TVs wait for a channel notification. It must never contain the field itself. */
+    fun textStart(): String = emit(json("event" to "custom.remote.textReceived", "to" to "broadcast"))
+
+    /** The remote channel takes UTF-8. Reject line breaks, control codes and incomplete characters. */
+    fun typingError(text: String): Guidance? = when {
+        text.length > MAX_TYPED_CHARS -> Guidance(R.string.typing_length)
+        text.codePoints().anyMatch {
+            Character.isISOControl(it) || it in 0xd800..0xdfff || it == 0x2028 || it == 0x2029
+        } -> Guidance(R.string.samsung_typing_characters)
+        else -> null
+    }
+
     /** Replaces the text in the field the TV is editing. Send [textEnd] to close its keyboard. */
     fun text(text: String): String {
-        require(text.length <= MAX_TYPED_CHARS)
+        require(typingError(text) == null)
         val encoded = Base64.getEncoder().encodeToString(text.toByteArray())
         return remote("Cmd" to encoded, "DataOfCmd" to "base64", "TypeOfRemote" to "SendInputString")
     }
@@ -114,8 +131,12 @@ internal object SamsungProtocol {
 
     fun installedApps(): String = emit(json("event" to "ed.installedApp.get", "to" to "host"))
 
+    private fun validId(id: String) = APP_ID.matches(id) && id != "." && id != ".."
+
+    fun validApp(app: SamsungApp) = validId(app.id) && safeDeviceText(app.name) && app.name == app.name.trim()
+
     fun launch(app: SamsungApp): String {
-        require(APP_ID.matches(app.id))
+        require(validApp(app))
         val data =
             json(
                 "action_type" to if (app.deepLink) "DEEP_LINK" else "NATIVE_LAUNCH",
@@ -127,7 +148,7 @@ internal object SamsungProtocol {
 
     /** The address of one app on the TV. A GET describes the app and a POST opens it. */
     fun appPath(id: String): String {
-        require(APP_ID.matches(id))
+        require(validId(id))
         return "/api/v2/applications/$id"
     }
 
@@ -156,7 +177,7 @@ internal object SamsungProtocol {
         val data = reply.optJSONObject("data")
         return when (val name = reply.optString("event")) {
             "ms.channel.connect" ->
-                SamsungEvent.Connected(data?.optString("token")?.takeIf(TOKEN::matches))
+                SamsungEvent.Connected(data?.string("token")?.takeIf(TOKEN::matches))
             "ms.channel.unauthorized" -> SamsungEvent.Unauthorized
             "ms.channel.timeOut" -> SamsungEvent.TimedOut
             "ms.error" -> SamsungEvent.Failed(data?.optString("message").orEmpty().take(MAX_NAME_CHARS))
@@ -197,22 +218,32 @@ internal object SamsungProtocol {
             } catch (_: JSONException) {
                 null
             }
-        val model = device?.optString("modelName").orEmpty().trim()
-        if (device == null || model.isEmpty() || !device.optString("type").startsWith("Samsung")) {
+        val model = (device?.opt("modelName") as? String).orEmpty().trim()
+        if (device == null || !safeDeviceText(model) || !device.optString("type").equals("Samsung SmartTV", true)) {
             throw RemoteException("Device is not a Samsung TV.")
         }
         return SamsungInfo(
-            device.optString("name").trim().take(MAX_NAME_CHARS),
-            model.take(MAX_NAME_CHARS),
-            device.optString("wifiMac").takeIf(MAC::matches),
-            device.optString("PowerState").equals("standby", ignoreCase = true),
+            device.string("name").trim().takeIf(::safeDeviceText).orEmpty(),
+            model,
+            mac(device.string("wifiMac")),
+            when (device.string("PowerState").trim().lowercase()) {
+                "on" -> DevicePower.ON
+                "off", "standby" -> DevicePower.OFF
+                "" -> null
+                else -> DevicePower.UNKNOWN
+            },
         )
     }
 
+    /** Use only a unicast address from the TV itself. Some TVs report a placeholder when wired. */
+    fun mac(value: String): String? {
+        if (!MAC.matches(value) || value.take(2).toInt(16) and 1 != 0) return null
+        return value.lowercase().replace('-', ':').takeUnless { it == "00:00:00:00:00:00" }
+    }
+
     /** Six bytes of 0xFF, then the TV's hardware address sixteen times. */
-    fun wakePacket(mac: String): ByteArray {
-        require(MAC.matches(mac))
-        val address = mac.split(':', '-').map { it.toInt(16).toByte() }.toByteArray()
+    fun wakePacket(value: String): ByteArray {
+        val address = requireNotNull(mac(value)).split(':').map { it.toInt(16).toByte() }.toByteArray()
         return ByteArray(6) { 0xFF.toByte() } + List(16) { address }.reduce(ByteArray::plus)
     }
 
@@ -221,10 +252,9 @@ internal object SamsungProtocol {
         if (rows.length() > MAX_APPS) throw RemoteException("Device reply exceeded expected size.")
         return (0 until rows.length()).mapNotNull { index ->
             val row = rows.optJSONObject(index) ?: return@mapNotNull null
-            val id = row.optString("appId")
-            val name = row.optString("name").trim()
-            if (!APP_ID.matches(id) || name.isEmpty()) null
-            else SamsungApp(id, name.take(MAX_NAME_CHARS), row.optInt("app_type") == 2)
+            val id = row.string("appId")
+            val name = (row.opt("name") as? String)?.trim() ?: return@mapNotNull null
+            SamsungApp(id, name, row.optInt("app_type") == 2).takeIf(::validApp)
         }
     }
 

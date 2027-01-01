@@ -1,11 +1,11 @@
 /**
  * Fits the selected remote and its key guide to the safe window on the UI thread, at the top or, if
  * the user chose it, at the bottom. A taller remote fills the window and scrolls. A Samsung TV gets
- * [SamsungRemoteControls] and its own model. A TV that has removed this phone gets only the way to
- * pair again, except while it shows a cast page, which needs no pairing. The desktop editor uses the safe window without
- * remote swipes or scrolling. The header shows the active link
- * without moving the controls. Layout, gestures and drafts are transient. The
- * ViewModels handle blocking work, saved changes, commands and errors.
+ * [SamsungRemoteControls], its own guide and its own model. A TV that has removed this phone gets
+ * only the way to pair again, except while it shows a cast page, which needs no pairing. The desktop
+ * editor uses the safe window without remote swipes or scrolling. The header shows the active link
+ * without moving the controls. Layout, gestures and drafts are transient. The ViewModels handle
+ * blocking work, saved changes, commands and errors.
  */
 package app.lumoremote
 
@@ -60,6 +60,9 @@ internal fun DeviceRemoteScreen(
 ) {
     val selected = roster.current
     val all = roster.selected == "all" && roster.groupAvailable
+    val samsungTv = selected?.maker == DeviceMaker.SAMSUNG
+    val target = if (samsungTv) samsung.target else model.target
+    val removedByTv = if (samsungTv) samsung.removedByTv else model.removedByTv && website == null
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     BackHandler(enabled = pins.editing) { pins.finishEditing() }
     val swipe =
@@ -121,8 +124,12 @@ internal fun DeviceRemoteScreen(
                 ) {
                     RemoteHeader(title, roster, shell, model)
                     StatusMessage(shell.message)
-                    StatusMessage(pins.message)
-                    StatusMessage(if (selected?.smartCast == false) samsung.message else model.message)
+                    if (samsungTv) {
+                        if (target == selected.id) StatusMessage(samsung.message)
+                    } else {
+                        StatusMessage(pins.message)
+                        StatusMessage(model.message)
+                    }
                     when {
                         shell.switching -> Text(stringResource(R.string.label_switching_remote))
                         all -> GroupControls(roster, model, shell::selectGroup) { navigate("groups") }
@@ -130,14 +137,9 @@ internal fun DeviceRemoteScreen(
                             Button(onClick = { navigate("welcome") }) {
                                 Text(stringResource(R.string.label_set_up_a_remote))
                             }
-                        // A Samsung TV has its own model and a smaller remote.
-                        !selected.smartCast ->
-                            if (samsung.target == selected.id) SamsungRemoteControls(samsung, channels, layout)
-                            else Text(stringResource(R.string.label_loading_remote))
-                        model.target != selected.id ->
-                            Text(stringResource(R.string.label_loading_remote))
-                        model.removedByTv && website == null ->
-                            SettingsLink(stringResource(R.string.issue_pair_again), { navigate(PAIR_TV) })
+                        target != selected.id -> Text(stringResource(R.string.label_loading_remote))
+                        removedByTv -> SettingsLink(stringResource(R.string.issue_pair_again), { navigate(PAIR_TV) })
+                        samsungTv -> SamsungRemoteControls(samsung, layout)
                         selected.kind == "tv" -> {
                             TvRemoteControls(
                                 model,
@@ -270,7 +272,8 @@ private fun RemoteHeader(title: String, roster: DeviceRoster, shell: RemoteShell
                     )
             }
             if (arrows) HeaderArrow(next = !flipped, shell)
-            if (device != null && model.target == device.id)
+            if (device?.smartCast == false) HandsetGuide(null, samsung = true)
+            else if (device != null && model.target == device.id)
                 HandsetGuide(if (device.kind == "tv") model.tvFeatures else null)
             Box {
                 IconButton(onClick = { navigate("settings") }, enabled = !shell.switching) {
@@ -370,6 +373,7 @@ private fun GroupControls(
     manage: () -> Unit,
 ) {
     val target = roster.groupTarget ?: return
+    val members = roster.devices.filter { it.id in target.members }
     val result = model.groupResult.takeIf { it.target == target } ?: GroupResult()
     val all = target.everyone
     val everyone = stringResource(R.string.label_all_devices)
@@ -448,18 +452,13 @@ private fun GroupControls(
         StatusMessage(stringResource(R.string.group_sending, actionLabel, if (all) everyone else target.name))
     else if (result.deliveries.isNotEmpty()) {
         val count = result.deliveries.count { it.error == null }
-        StatusMessage(
-            pluralStringResource(
-                R.plurals.group_result,
-                result.deliveries.size,
-                actionLabel,
-                count,
-                result.deliveries.size,
-            )
-        )
-        SettingsNote(stringResource(R.string.group_acknowledged))
+        val replies = members.all { it.smartCast }
+        val summary = if (replies) R.plurals.group_result else R.plurals.group_handled
+        val total = result.deliveries.size
+        StatusMessage(pluralStringResource(summary, total, actionLabel, count, total))
+        SettingsNote(stringResource(if (replies) R.string.group_acknowledged else R.string.group_check_result))
     }
-    for (device in roster.devices.filter { it.id in target.members }) {
+    for (device in members) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(device.model, style = MaterialTheme.typography.titleMedium)
         val kind =
@@ -483,7 +482,10 @@ private fun GroupControls(
         if (observed.isNotEmpty()) SettingsNote(stringResource(R.string.last_seen, observed))
         result.deliveries
             .find { it.id == device.id }
-            ?.let { Text(it.error?.text() ?: stringResource(R.string.group_sent, actionLabel)) }
+            ?.let {
+                val label = if (it.already) R.string.group_already else R.string.group_sent
+                Text(it.error?.text() ?: stringResource(label, actionLabel))
+            }
     }
     SettingsNote(stringResource(R.string.group_step))
 }

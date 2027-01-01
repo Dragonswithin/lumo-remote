@@ -2,8 +2,12 @@
 
 [Back to Lumo Remote](../README.md) · [Pairing and Wi-Fi](setup.md) · [Remote controls](settings.md)
 
-Lumo saves settings on this phone. You can recover a picture mode after a reset, undo a change or
-copy selected settings to another device of the same model.
+Lumo saves settings for SmartCast TVs, Lumo TV and compatible soundbars on this phone. You can
+recover a picture mode after a reset, undo a change or copy selected settings to another device
+of the same model.
+
+The [Samsung TV preview](setup.md#samsung-tv-preview) has no settings backup page. Its app buttons
+stay with that phone’s pairing. Removing the pairing deletes those buttons.
 
 Removing a pairing keeps your saved copies. Clearing Lumo’s app storage or uninstalling it deletes
 them and your shortcuts, so [save them to a file](#keep-copies-outside-lumo) first.
@@ -40,7 +44,7 @@ such as a cloud folder. One file holds:
 
 - every saved TV and soundbar copy, including input names
 - your **Shortcuts**, with their web addresses
-- each TV’s pinned buttons, in order
+- pinned buttons for each SmartCast or Lumo TV, in order
 - each Jellyfin server’s addresses, including extra TV addresses
 - the app settings you have changed: theme, True black background, Flip controls, Align remote to the
   bottom, Show channel controls, Show All devices remote, Auto dim with its brightness, and Full screen

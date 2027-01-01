@@ -354,7 +354,10 @@ internal fun KeyboardRow(
         if (focused && (!enabled || sawKeyboard && !imeVisible)) focus.clearFocus()
         sawKeyboard = focused && imeVisible
     }
-    if (focused && !keyboard.needsSend) SettingsNote(stringResource(R.string.keyboard_hint))
+    if (focused && !keyboard.needsSend) {
+        val hint = if (keyboard.replacesField) R.string.keyboard_field_hint else R.string.keyboard_hint
+        SettingsNote(stringResource(hint))
+    }
     StatusMessage(keyboard.problem?.text().orEmpty())
     SidesRow(
         Modifier.fillMaxWidth(),
@@ -398,7 +401,10 @@ internal fun KeyboardRow(
             textStyle = TextStyle(color = keyInk, fontSize = 16.sp),
             keyboardOptions =
                 KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            keyboardActions = KeyboardActions(onDone = {
+                keyboard.done()
+                focus.clearFocus()
+            }),
             trailingIcon = if (keyboard.needsSend) {
                 {
                     TextButton(
@@ -445,7 +451,7 @@ internal fun KeyboardRow(
         ConsoleButton(
             keyboard::erase,
             Modifier.size(52.dp, 48.dp),
-            enabled && !(focused && waiting),
+            enabled && keyboard.canErase && !(focused && waiting),
             stringResource(R.string.label_backspace_on_the_tv),
         ) {
             RemoteIcon(R.drawable.remote_erase)

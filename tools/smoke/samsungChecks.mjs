@@ -1,29 +1,42 @@
 // Adds a simulated Samsung TV through the app's "Add a TV" screen: recognition by address, a TV that
 // takes no phone remotes, a Deny, then Allow, and the saved pairing. Then it uses the TV's remote:
-// keys, typing, the apps of an older and a newer TV, and the power state. It restores the saved
+// taps, holds, typing, report preview, apps, pins, power and groups. It restores the saved
 // remotes afterwards. The simulated SmartCast devices share the emulator's host address, so they
-// are out of reach during this check.
+// are out of reach during pairing. All traffic stays with the loopback fixtures.
 import assert from 'node:assert/strict';
+import { checkLandscape, guideInstruction } from './navigation.mjs';
+import { layoutHub } from './playbackLayout.mjs';
+import { checkSamsungLab } from './samsungLab.mjs';
+import { checkSamsungMove, checkSamsungWake } from './samsungNetwork.mjs';
 
-export async function checkSamsung({
-  shell, pkg, identity, ui, until, tap, touch, type, reveal, capture, devices, samsung,
-}) {
+export async function checkSamsung(context) {
+  const {shell, pkg, identity, ui, until, tap, touch, type, reveal, capture, devices, samsung, hold, goRemote} = context;
   const path = '/data/data/'+pkg+'/files/remote.json';
   const own = (...args) => shell('su',identity,...args);
   const saved = async () => JSON.parse(await own('cat',path));
   const shows = async text => (await ui()).some(n => [n.text, n['content-desc']].some(v => v?.includes(text)));
   const start = () => shell('am','start','-W','-n',pkg+'/.MainActivity');
-  await shell('am','force-stop',pkg);
+  const first = !!samsung.screen;
+  if (!first) await shell('am','force-stop',pkg);
   const before = (await saved()).devices;
-  await own('cp',path,path+'.before-samsung');
-  devices.setPhoneNetwork('none');
+  if (first) assert.equal(before.length,0);
+  else await own('cp',path,path+'.before-samsung');
   try {
-    await start();
-    await tap('Settings');
-    await reveal('Paired devices');
-    await tap('Paired devices');
-    await reveal('Add a TV');
-    await tap('Add a TV');
+    if (!first) {
+      await start();
+      // The first power reading can change the height of a bottom-aligned remote after a restart.
+      await until('the saved remote opens Settings',async () => {
+        const nodes = await ui();
+        if (nodes.some(n => n['content-desc'] === 'Back to Remote')) return true;
+        const gear = nodes.find(n => n['content-desc'] === 'Settings' && n.enabled === 'true');
+        if (gear) await touch(gear);
+        return false;
+      });
+      await reveal('Paired devices');
+      await tap('Paired devices');
+      await reveal('Add a TV');
+      await tap('Add a TV');
+    }
     // The search result can move the button while it is being tapped, so tap until the field opens.
     await until('the address field opens',async () => {
       if (await shows('TV IP address')) return true;
@@ -31,60 +44,112 @@ export async function checkSamsung({
       return false;
     },90000);
     await type('TV IP address','10.0.2.2');
-    samsung.prompt('block');
-    await tap('Show PIN on TV');
+    devices.setPhoneNetwork('none');
+    await samsung.prompt('block');
+    await tap('Connect by address');
     // The app must not wait out its minute for a prompt that this TV never shows.
     await until('a TV that ends the request is explained',() => shows('may not accept phone remotes'),30000);
-    samsung.prompt('deny');
+    await samsung.prompt('wait');
     await tap('Try again');
+    await until('the TV offers a choice',() => samsung.pending(),60000);
+    await samsung.answer(false);
     await until('the refusal is explained',() => shows('The TV refused Lumo Remote'),60000);
-    assert(await shows('QN00TEST'),'The Allow step should name the TV model');
+    assert(await shows(samsung.model),'The Allow step should name the TV model');
     assert.equal((await saved()).devices.length,before.length,'A refused TV must not be saved');
-    samsung.prompt('wait');
     await tap('Try again');
-    await until('the TV shows its prompt',() => samsung.pending() > 0,60000);
+    await until('the TV shows its prompt',() => samsung.pending(),60000);
     assert(await shows('Waiting for Allow on the TV'));
     assert.equal((await saved()).devices.length,before.length,'Nothing is saved before Allow');
-    samsung.answer(true);
+    await samsung.answer(true);
     await until('the Samsung TV is saved',async () => (await saved()).devices.length === before.length + 1,60000);
     const row = (await saved()).devices.find(device => device.maker === 'samsung');
     assert.equal(row.kind,'tv');
     assert.equal(row.port,samsung.port);
-    assert.equal(row.model,'QN00TEST');
+    assert.equal(row.model,samsung.model);
     assert.match(row.pin,/^[0-9a-f]{64}$/);
-    assert(samsung.tokens().includes(row.auth),'The saved token should be the one the TV handed out');
-    assert(samsung.names.every(name => name === 'Lumo Remote'));
+    assert(row.auth,'The TV must issue a pairing token');
     for (const absent of ['privacy_setup','serial','shortcuts']) assert(!(absent in row),absent+' belongs to SmartCast TVs');
-    assert.equal(samsung.keys.length,0,'Pairing must not press keys');
-    await until('the saved TV is listed',() => shows('QN00TEST'));
+    await until('the saved TV is listed',() => shows(samsung.model));
+    for (const hidden of ['TV pairing PIN','Review terms on TV','Verified private at setup'])
+      assert(!await shows(hidden),hidden+' is unavailable during Samsung setup');
+    await tap('Open TV remote');
+    await until('the paired TV is ready',() => shows('TV Home'));
+    assert.equal((await saved()).setup_complete,true);
     console.log('PASS: a Samsung TV is recognised by address, refused on Deny, and saved with its token after Allow.');
 
     // The paired TV is selected, so a fresh start opens its remote.
     await shell('am','force-stop',pkg);
-    const earlier = samsung.readings.length;
+    const earlier = samsung.readings?.length;
     await start();
-    const sent = name => samsung.keys.some(({key, action}) => key === name && action === 'Click');
-    // Keys stay off until the first power reading says the TV is on.
-    await until('Home reaches the TV',async () => { await tap('TV Home'); return sent('KEY_HOME'); },60000);
-    for (const [label, key] of [['Volume up','KEY_VOLUP'],['Mute','KEY_MUTE'],['Up','KEY_UP'],['OK','KEY_ENTER'],
-      ['Back on TV','KEY_RETURN'],['Menu','KEY_MENU'],['Play','KEY_PLAY']]) {
-      await reveal(label,true);
-      await tap(label);
-      await until(label+' reaches the TV',() => sent(key));
+    if (first) return await checkSamsungLab(context,shows,saved);
+    assert(samsung.tokens().includes(row.auth),'The saved token should be the one the TV handed out');
+    assert(samsung.names.every(name => name === 'Lumo Remote'));
+    assert.equal(samsung.keys.length,0,'Pairing must not press keys');
+    const send = async (label, key, long = false) => {
+      const count = samsung.keys.length;
+      if (long) await hold(label);
+      else await tap(label);
+      const actions = long ? ['Press','Release'] : ['Click'];
+      await until(label+' reaches the TV',() => samsung.keys.length >= count+actions.length);
+      assert.deepEqual(samsung.keys.slice(count),actions.map(action => ({key,action})));
+    };
+    for (const [label, key] of [['TV Home','KEY_HOME'],['Volume up','KEY_VOLUP'],['Volume down','KEY_VOLDOWN'],
+      ['Mute','KEY_MUTE'],['Up','KEY_UP'],['OK','KEY_ENTER'],['Back on TV','KEY_RETURN'],['Menu','KEY_MENU'],
+      ['Source','KEY_SOURCE'],['Guide','KEY_GUIDE'],['Tools','KEY_TOOLS'],['Play','KEY_PLAY'],['Stop','KEY_STOP']]) {
+      await send(label,key);
     }
-    assert.deepEqual(samsung.tokens(),[row.auth],'Opening the remote must reuse the saved token');
+    await send('Volume up','KEY_VOLUP',true);
+    await send('Right','KEY_RIGHT',true);
+    assert(samsung.tokens().length === 1 && samsung.tokens().includes(row.auth),'The remote must reuse the saved token');
     await capture('samsung-remote','TV Home');
     await reveal('Keyboard',true);
     await type('Keyboard','abc');
     await until('typed text reaches the TV',() => samsung.typed.at(-1) === 'abc');
     // The TV replaces its whole field, so a second keyboard session must not bring back the first.
-    await type('Keyboard','x');
+    await type('Keyboard','x',false,false);
     await until('a new session starts with an empty field',() => samsung.typed.at(-1) === 'x');
     assert(!samsung.typed.includes('abcx'),'Text from an earlier field was sent again');
+    assert(!samsung.typed.includes(null),'Dismissing the phone keyboard must not submit the TV field');
+    await shell('input','keyevent','ENTER');
+    await until('Done finishes the TV field',() => samsung.typed.at(-1) === null);
+    assert.deepEqual(samsung.typed.slice(-2),['x',null]);
     for (const absent of ['SmartCast devices','CURRENT INPUT:','Picture mode'])
       assert(!(await shows(absent)),absent+' needs a SmartCast TV');
     const readings = samsung.readings.slice(earlier);
     assert(readings.length > 3 && new Set(readings).size === 1,'Power readings must share one connection: '+readings);
+    console.log('PASS: Samsung taps, holds, typing and only the selected TV’s controls.');
+    await checkGuide(context,shows,true);
+    const beforePower = samsung.keys.length;
+    await hold('TV power · Turn off');
+    await until('network wake help on the Power page',() => shows('Lumo sends a wake-up packet'));
+    assert(!await shows('Eco Mode'));
+    assert.equal(samsung.keys.length,beforePower,'Opening Power options should not switch off the TV');
+    await goRemote();
+    if (!(await saved()).show_channels) {
+      await tap('Settings');
+      await reveal('Appearance',true);
+      const directory = (await ui()).map(node => node.text);
+      for (const hidden of ['TV privacy','Background controls','TV settings backups','Control without Wi-Fi'])
+        assert(!directory.includes(hidden),hidden+' is unavailable on this TV');
+      await tap('Appearance');
+      await reveal('Show channel controls',true);
+      await tap('Show channel controls');
+      await until('channel controls enabled',async () => (await saved()).show_channels);
+      await goRemote();
+    }
+    await send('Channel up','KEY_CHUP',true);
+    await send('Channel down','KEY_CHDOWN');
+    await tap('Number pad');
+    await until('number pad appears',() => shows('Previous channel'));
+    assert(!(await shows('Dash for subchannels')));
+    await capture('samsung-pad');
+    await send('Channel list','KEY_CH_LIST');
+    await tap('Number pad');
+    await send('Previous channel','KEY_PRECH');
+    for (const digit of '703') await send(digit,'KEY_'+digit);
+    await send('OK','KEY_ENTER');
+    console.log('PASS: the Samsung number pad sends digits, previous channel and OK.');
+    await checkLandscape(context,'Samsung');
     const openApps = async (label, name) => {
       await tap('Apps');
       await until(label,() => shows('Open '+name+' on TV'),30000);
@@ -94,6 +159,8 @@ export async function checkSamsung({
     assert(await shows('Open Netflix on TV'));
     assert(!(await shows('Open Hulu on TV')),'An app the TV does not have must not be offered');
     assert(await shows('Lumo lists the common apps it knows'));
+    await tap('Pin YouTube to Remote');
+    await until('remote pin saved',() => shows('Unpin YouTube'));
     await capture('samsung-apps','Open YouTube on TV');
     await tap('Open YouTube on TV');
     await until('YouTube opens on the newer TV',() => samsung.front() === '111299001912');
@@ -109,11 +176,31 @@ export async function checkSamsung({
     await until('Browser opens on the older TV',() => samsung.front() === 'org.example.browser',30000);
     assert.deepEqual(samsung.launched.slice(1),
       [{id:'org.example.browser', action:'https'},{id:'org.example.browser', action:'NATIVE_LAUNCH'}]);
+    await tap('Unpin YouTube');
+    await tap('Pin Browser to Remote');
+    await until('native app pinned',() => shows('Unpin Browser'));
     await tap('Back to Remote');
+    await shell('am','force-stop',pkg);
+    samsung.setNewer(false);
+    await start();
     await until('the remote is back',() => shows('TV Home'));
+    await reveal('Open Browser on TV');
+    await capture('samsung-pins','Open Browser on TV');
+    assert(!(await shows('Open YouTube on TV')));
+    // Opening the pin reconnects the channel. Its new token must survive the launch confirmation.
+    samsung.renewNext();
+    await tap('Open Browser on TV');
+    await until('the native pin launches on the TV after restart',() => samsung.front() === 'org.example.browser');
+    await until('confirmation after token renewal',async () => !await shows('Opening Browser'));
+    assert(!await shows('The selected remote changed'));
+    assert(!await shows('confirm that the TV opened'));
+    const paired = (await saved()).devices.find(device => device.id === row.id);
+    assert(paired.auth !== row.auth && samsung.tokens().includes(paired.auth),'The renewed token was not saved');
+    assert.deepEqual(paired.samsung_pins,[{id:'org.example.browser',name:'Browser',deep_link:false}]);
+    await goRemote();
     console.log('PASS: Samsung apps come from the TV or from the common apps it has, and open either way.');
 
-    samsung.info.device.PowerState = 'standby';
+    await send('TV power · Turn off','KEY_POWER');
     await until('standby is shown',() => shows('TV power · Turn on'),30000);
     const pressed = samsung.keys.length;
     const home = (await ui()).find(n => n['content-desc'] === 'TV Home');
@@ -121,18 +208,114 @@ export async function checkSamsung({
     await touch(home);
     await capture('samsung-standby','TV power · Turn on');
     assert.equal(samsung.keys.length,pressed,'Keys must stay off while the TV is in standby');
-    samsung.info.device.PowerState = 'on';
+    await checkSamsungWake(context);
     await until('power on is shown',() => shows('TV power · Turn off'),30000);
-    console.log('PASS: the Samsung remote sends keys and typed text over one channel and follows the TV\'s power state.');
+    devices.setPhoneNetwork('home');
+    await checkMixedGroup(context,saved,shows);
+    await checkSamsungMove(context,saved,shows);
   } catch (error) {
     // The cleanup below restarts the app, so keep the screen the check failed on.
     await capture('samsung-failed').catch(() => {});
+    console.log('Samsung screen', (await ui().catch(() => [])).map(n => n.text || n['content-desc']).filter(Boolean));
     throw error;
   } finally {
     await shell('am','force-stop',pkg);
-    await own('mv',path+'.before-samsung',path);
     devices.setPhoneNetwork('home');
-    samsung.prompt('allow');
-    await start();
+    if (!first) {
+      await own('mv',path+'.before-samsung',path);
+      samsung.prompt('allow');
+      await start();
+    }
   }
+}
+
+async function checkGuide({tap, until, shell, reveal, samsung: tv}, shows, samsung) {
+  await tap('Remote key guide');
+  const source = 'Tap Source to choose an input';
+  await until('key guide for the selected TV',() => shows(samsung ? source : guideInstruction));
+  assert(!await shows(samsung ? guideInstruction : source));
+  if (samsung) {
+    await tap('Give feedback');
+    await until('the TV report contains the selected model',() => shows(tv.model));
+    await tap('Partly');
+    await reveal('Review report');
+    await tap('Review report');
+    await until('review the Samsung TV report',() => shows('TV report · '+tv.model+' · Partly worked'));
+    assert(!await shows('Diagnostic log'));
+    await shell('input','keyevent','BACK');
+    await until('back to the feedback editor',async () => await shows('TV report') || await shows('Review report'));
+    console.log('PASS: the Samsung TV report can be reviewed without sharing or adding diagnostics.');
+  }
+  await shell('input','keyevent','BACK');
+  await until('remote after closing guide',() => shows('TV Home'));
+}
+
+async function checkMixedGroup(context, saved, shows) {
+  const {devices, samsung, tap, until, reveal, goRemote, capture, ui} = context;
+  if (!(await saved()).show_all_devices) {
+    await tap('Settings');
+    await reveal('Show All devices remote',true);
+    await tap('Show All devices remote');
+    await goRemote();
+  }
+  await tap('Next remote');
+  await until('all devices are selected',() => shows('Power on all'));
+  const before = devices.keys.length, count = samsung.keys.length;
+  await tap('Volume up on all devices');
+  await until('the mixed group received volume',() => samsung.keys.length > count && devices.keys.length >= before+2);
+  assert.deepEqual(samsung.keys.slice(count),[{key:'KEY_VOLUP',action:'Click'}]);
+  assert.deepEqual(devices.keys.slice(before).sort(),[['bar',5,1],['tv',5,1]]);
+  await until('group status',() => shows('3 of 3 devices without errors'));
+  await capture('samsung-group');
+  await tap('Power on all');
+  await until('skip power toggle for an awake TV',() => shows('Already in this state'));
+  assert.equal(samsung.keys.length,count+1);
+  await tap('Next remote');
+  await until('SmartCast handset restored',() => shows('CURRENT INPUT:'));
+  const checkDisplay = async () => {
+    const remote = await ui();
+    for (const label of ['Source','Tools','Guide','Open Browser on TV'])
+      assert(!remote.some(n => n.text === label || n['content-desc'] === label),label+' leaked onto the other TV');
+  };
+  await checkDisplay();
+  await checkGuide(context,shows,false);
+  const at = devices.keys.length;
+  await tap('Up');
+  await until('SmartCast Up reached its own TV',() => devices.keys.length > at);
+  assert.deepEqual(devices.keys.slice(at),[['tv',3,8]]);
+  assert.equal(samsung.keys.length,count+1);
+  const backToSamsung = async () => {
+    await tap('Previous remote');
+    await until('group restored',() => shows('Power on all'));
+    await tap('Previous remote');
+    await until('Samsung handset restored',() => shows('Source'));
+  };
+  await backToSamsung();
+  console.log('PASS: one volume command per device and no Samsung controls or pins on the SmartCast remote.');
+
+  const player = layoutHub();
+  player.start();
+  await devices.withLumoHub(player,async () => {
+    await tap('Next remote');
+    await until('group before Lumo TV',() => shows('Power on all'));
+    await tap('Next remote');
+    await until('Lumo Player on the paired display',() => shows('Lumo Player'));
+    await checkDisplay();
+    await reveal('Pause',true);
+    await until('Lumo Player seek controls',() => shows('Forward 10 seconds'));
+    await capture('samsung-switch-lumo');
+    await tap('Pause');
+    await until('only Lumo Player paused',player.paused);
+    assert.equal(samsung.keys.length,count+1);
+    await goRemote();
+    await backToSamsung();
+    await until('Samsung pin restored',() => shows('Open Browser on TV'));
+    for (const label of ['Playback position','Back 10 seconds','Lumo Player','Shortcuts'])
+      assert(!await shows(label),label+' leaked onto the Samsung TV');
+    await tap('Play');
+    await until('Play reached the Samsung TV',() => samsung.keys.length === count+2);
+    assert.deepEqual(samsung.keys.at(-1),{key:'KEY_PLAY',action:'Click'});
+    assert(player.paused(),'Samsung Play resumed the other TV');
+  });
+  console.log('PASS: Lumo Player and the Samsung handset keep separate playback controls and commands.');
 }

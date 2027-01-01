@@ -10,6 +10,13 @@
     <string name="channel_dash">Dash for subchannels</string>
     <string name="channel_hint">Digits go straight to the TV. Use − for channels like 7‑2.</string>
     <string name="key_menu">Menu</string>
+    <string name="samsung_source">Source</string>
+    <string name="samsung_tools">Tools</string>
+    <string name="samsung_guide">Guide</string>
+    <string name="samsung_channels_short">List</string>
+    <string name="samsung_channels">Channel list</string>
+    <string name="samsung_hold">Hold on TV</string>
+    <string name="guide_samsung">Tap Source to choose an input on the TV. Use the arrows and OK to select it. Hold a direction, volume or channel button to repeat. Some keys depend on your TV and the app that’s open.</string>
     <string name="key_exit">Exit</string>
     <string name="key_info">Info</string>
     <string name="signal_hz">%1$s Hz</string>
@@ -34,6 +41,12 @@
     </plurals>
     <string name="group_sending">Sending %1$s to %2$s…</string>
     <string name="group_sent">%1$s · Sent</string>
+    <plurals name="group_handled">
+        <item quantity="one">%1$s · %2$d of %3$d device without errors</item>
+        <item quantity="other">%1$s · %2$d of %3$d devices without errors</item>
+    </plurals>
+    <string name="group_already">%1$s · Already in this state</string>
+    <string name="group_check_result">Some devices do not confirm commands. Check the result on each device.</string>
     <string name="group_step">Group volume sends one step to each device. Proportional sync pauses here.</string>
     <string name="open_setting">Open %1$s</string>
     <string name="input_settings">Input settings</string>
@@ -45,6 +58,7 @@
     <string name="guide_power">Hold Power to link a TV and soundbar, or to turn the device on when Lumo opens.</string>
     <string name="guide_soundbar">Hold Current input to rename inputs. Tap Soundbar settings below Soundbar tuning for network, pairing and system controls.</string>
     <string name="guide_apps">Tap the grid at the top of the remote to open Apps.</string>
+    <string name="guide_samsung_apps">Tap the grid to open Apps. Choose Pin to add an app to this TV’s remote or Unpin to remove it.</string>
     <string name="guide_shortcuts">Hold a shortcut button to edit, move or remove it. Tap the grid at the top of the remote to add more.</string>
     <string name="guide_settings">Tap the gear at the top of the remote to add devices or change app settings.</string>
     <string name="stop_tv_back">Stop (sends Back on TV)</string>
@@ -54,6 +68,7 @@
     <string name="guide_sleep">Tap the moon to choose when the TV turns off.</string>
     <string name="input_unconfirmed">The device did not confirm the selected input.</string>
     <string name="keyboard_hint">Select a text box on the TV. Lumo sends text as you type. Use up to 200 English letters, numbers or keyboard symbols. Backspace also deletes on the TV.</string>
+    <string name="keyboard_field_hint">Select a text box on the TV. Typing here replaces the whole field, up to 200 characters. Tap Done to finish on the TV.</string>
     <string name="typing_interrupted">The TV may already have the beginning of your text.</string>
     <string name="typing_send">Send</string>
     <string name="label_all_devices">All devices</string>

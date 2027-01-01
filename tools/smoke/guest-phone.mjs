@@ -21,7 +21,7 @@ const shell = async (...args) => (await exec(adb,['-s',serial,'shell',...args],
   {timeout:20000,maxBuffer:2*1024*1024})).stdout.trim();
 const labels = {
   welcome:'Add a TV', nearby:'Allow nearby devices', manual:'Enter IP address', ip:'TV IP address',
-  request:'Show PIN on TV', pin:'TV pairing PIN', open:'Open TV remote',
+  request:'Connect by address', pin:'TV pairing PIN', open:'Open TV remote',
   up:'Up', down:'Down', left:'Left', right:'Right', back:'Back on TV', ok:'OK',
   menu:'Menu', exit:'Exit', louder:'Volume up', quieter:'Volume down',
   inputs:'CURRENT INPUT:', hub:'Lumo Hub', hdmi1:'HDMI-1', hdmi2:'HDMI-2', hdmi5:'HDMI-5',

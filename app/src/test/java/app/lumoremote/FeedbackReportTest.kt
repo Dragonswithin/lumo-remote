@@ -37,6 +37,22 @@ class FeedbackReportTest {
     }
 
     @Test
+    fun samsungReportsWorkBeforeAndAfterPairingAndKeepTheSamePrivacyChecks() {
+        val model = "UN50AU8000FXZA"
+        for (scope in listOf(FeedbackScope.SETUP, FeedbackScope.TV)) {
+            val paired = model.takeIf { scope == FeedbackScope.TV }
+            val draft = FeedbackDraft(FeedbackContext(scope, true, 37, paired), result = TvResult.PARTLY)
+            val answer = if (paired == null) draft.copy(model = model.lowercase()) else draft
+            val preview = checkNotNull(answer.preview())
+            assertEquals("TV model — $model\nResult — Partly worked", preview.body)
+            assertEquals(model, preview.model)
+            assertNull(answer.copy(note = "PIN 1234").preview())
+            assertNull(answer.copy(note = "serial: example").preview())
+            assertNull(answer.copy(model = "Samsung TV").preview())
+        }
+    }
+
+    @Test
     fun generalFeedbackDoesNotIncludeAnyTvDetailsUnlessLogIsChosen() {
         assertEquals(R.string.feedback_need_text, worked.copy(tv = false, note = " \n ").issue())
         for (scope in FeedbackScope.entries) {

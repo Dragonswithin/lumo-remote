@@ -3,12 +3,14 @@
 [Back to Lumo Remote](../README.md) · [Remote controls](settings.md) · [Apps and Home](apps.md) · [Backups](backups.md)
 
 Pair over Wi-Fi first. Use a phone running Android 10 or newer.
-Your SmartCast TV or soundbar can connect to the same router over Wi-Fi or Ethernet.
+Your TV or soundbar can connect to the same router over Wi-Fi or Ethernet.
 
-[Check your Vizio TV model](https://lumotv.org/remote/compatibility/).
-Only the **M60-D1** has been tested and confirmed with Lumo Remote.
+[Check your TV model](https://lumotv.org/remote/compatibility/).
+The Vizio **M60-D1** and **V555-H1** are confirmed. A tester reported partial support
+on the **M75Q6-L4** with version 1.4.0. Samsung testing is open.
 
 - **Already connected to the router?** [Add the device](#add-a-device).
+- **Samsung TV?** [Pair with the TV’s Allow prompt](#samsung-tv-preview).
 - **Connected but missing the code?** [Get the pairing PIN](#get-the-pairing-pin).
 - **Stuck on the language screen without a remote?** [Start with the buttons on the TV](#set-up-a-tv-without-a-remote).
 - **New or factory-reset device?** [Use its setup Wi-Fi](#use-the-devices-setup-wi-fi).
@@ -22,19 +24,67 @@ Only the **M60-D1** has been tested and confirmed with Lumo Remote.
 2. On Android 17 or newer, allow **Nearby devices** so Lumo can find and control devices on your
    network. Earlier Android versions don’t ask during network setup. If you previously denied
    access, tap **Open app settings → Permissions → Nearby devices → Allow**.
-3. Lumo searches your network for about 15 seconds and lists each device as it answers. Tap your
-   TV’s name to ask it to show a PIN. If the device is missing, tap **Search again** or choose
-   **Enter IP address**. Use the address from your router’s list of connected devices.
-   For a TV, tap **Show PIN on TV** after entering the address.
-4. Look at the TV screen and type the four digits into Lumo. Pairing starts with the fourth digit.
+3. Lumo searches for about 15 seconds. Tap your device’s name. If it’s missing, tap **Search again**
+   or **Enter IP address**. Use the address from your router and tap **Connect by address**.
+4. For a SmartCast or Lumo TV, type the four digits on the TV screen into Lumo. Pairing starts
+   with the fourth digit. For a [Samsung TV](#samsung-tv-preview), choose **Allow** on the TV.
    For a soundbar, tap **Save soundbar remote**.
-5. Open the remote or choose **Add another device**. You can skip **Review terms on TV** and
-   still use HDMI, volume and the regular remote buttons.
+5. Open the remote or choose **Add another device**. If **Review terms on TV** appears, you
+   can skip it and still use HDMI, volume and the regular remote buttons.
 
 To switch remotes, tap the device name or swipe left or right. If two devices have the same model name,
 check the address beside each one.
 
+### Samsung TV preview
+
+Start with the TV on and already connected to your home network. Have its remote ready.
+The TV must accept [encrypted phone control](#which-samsung-tvs-to-try) on port 8002. Lumo uses no SmartThings cloud
+or Samsung account. [Samsung testing](development.md#samsung-tvs-over-the-home-network)
+used Android 10 through 17 emulators and simulated TVs. Physical phones and Samsung TVs
+remain unverified for this preview.
+
+In **Add a TV**, select the TV or enter its address as above. Check the model Lumo shows.
+Choose **Allow** on that TV when it asks about **Lumo Remote**. Lumo saves the pairing
+on this phone after approval. You can now use the [Samsung handset](settings.md#samsung-tv-preview).
+
+If the prompt disappears, tap **Try again**. A TV that never shows a prompt may have blocked
+the phone or may lack support for this connection. If it asks on every connection, look for
+**Device Connection Manager → Access Notification → First Time Only** on the TV.
+
+If the TV forgets this phone, tap **Pair this device again to restore access** on the remote
+or in **Apps**, then choose **Allow** on the TV. This keeps your pinned apps.
+
+When the TV changes addresses, Lumo can find it again while its remote is open if it advertises
+a compatible service and reports the same certificate and hardware address. Otherwise, enter its
+new address in **Add a TV**. Lumo refuses a changed certificate. Check which TV you’re connecting
+to before removing the old pairing and adding it again.
+
+#### Which Samsung TVs to try
+
+Look for the full model code and software version under **Settings → Support → About This TV**.
+You can also find the model code on the TV’s label. [Find the model year](https://www.samsung.com/au/support/tv-audio-video/what-model-year-is-your-samsung-tv/)
+and [check the model list](https://lumotv.org/remote/compatibility/#samsung).
+These are suggestions based on other remote apps. No physical Samsung TV is confirmed with Lumo yet.
+
+| TV | What to expect |
+| --- | --- |
+| 2018–2023 Tizen TVs | Good first candidates include the NU, RU, TU, AU, BU and CU series, QLED and The Frame. Try pairing and keys first. |
+| 2024 and newer | Worth trying if the TV accepts phone remotes. Some firmware versions refuse the encrypted connection. |
+| 2016–2017 | Mixed. Some support encrypted pairing. A TV that requires a legacy PIN or only offers port 8001 cannot pair. |
+| 2015 and older, or non-smart TVs | Expect no support. Lumo does not use the older remote protocols or infrared. |
+
+Lumo reads the TV’s description over HTTPS, then asks for permission over an encrypted
+WebSocket on the same port. The TV must return a pairing token after **Allow**. A TV showing
+up in search or working with SmartThings alone does not establish compatibility. Never open
+a port on your router. The Frame’s Art Mode is outside this preview.
+
+Please [report](settings.md#feedback) your full model code, whether you saw **Allow**,
+which keys worked and whether you could reconnect. Leave out serial numbers, network addresses
+and pairing codes.
+
 ### What changes on the TV
+
+These setup changes apply to SmartCast devices. Samsung pairing leaves the TV’s settings alone.
 
 If the TV accepted the PIN but the phone could not finish saving, tap **Retry save**.
 After the session expires, request a new PIN.
@@ -223,6 +273,12 @@ networks and Ethernet settings alone.
 
 ## If the remote stops responding
 
+For a [Samsung TV](#samsung-tv-preview), check the TV’s own remote and network connection.
+If the TV revoked phone access, pair again to keep your pins. **Remove from this phone** deletes
+the pairing and its pinned buttons from Lumo. The TV may still list the phone as approved.
+
+For SmartCast, Lumo TV and soundbars, start with the symptom below.
+
 | Symptom | What to try |
 | --- | --- |
 | Lumo can’t wake the TV | Turn it on with its physical button. **Eco Mode** can disconnect a sleeping TV. Check **System → Power Mode**. |
@@ -243,7 +299,7 @@ authorized list, open **Mobile Devices** on the TV.
 
 ### Network details
 
-Hold **Menu** on a TV remote or open **Soundbar settings** on a soundbar remote.
+Hold **Menu** on a SmartCast or Lumo TV remote or open **Soundbar settings** on a soundbar remote.
 Choose **Network → Network details**. Each device decides which options it offers.
 
 - **Test Connection** runs the device’s own network test after confirmation. Tap **Refresh** if results

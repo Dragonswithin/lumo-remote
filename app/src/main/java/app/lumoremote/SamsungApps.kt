@@ -4,7 +4,7 @@
  * TVs differ in whether they open an app over HTTPS or over the remote channel, so Lumo asks one
  * way, checks what the TV says about the app, and then asks the other way. Calls block a worker
  * for several seconds. Nothing is kept in memory or saved. Channel errors propagate, and an HTTPS
- * error only means that the TV did not answer.
+ * error only means that the TV did not answer. Leaving the TV stops remaining probes and fallbacks.
  */
 package app.lumoremote
 
@@ -50,29 +50,37 @@ internal class SamsungApps(
     private val tv: (Endpoint) -> SamsungTv,
     private val pause: (Long) -> Unit = Thread::sleep,
 ) {
-    fun list(device: PairedDevice): SamsungAppList {
-        val own = ownApps(device).distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    fun list(device: PairedDevice, active: () -> Boolean = { true }): SamsungAppList {
+        val endpoint = device.samsung()
+        requireInput(active()) { Guidance(R.string.issue_remote_changed) }
+        val own =
+            ownApps(device).filter(SamsungProtocol::validApp).distinctBy { it.id }.sortedBy { it.name.lowercase() }
         if (own.isNotEmpty()) return SamsungAppList(own, complete = true)
-        return SamsungAppList(installed(tv(device.samsung())), complete = false)
+        return SamsungAppList(installed(tv(endpoint), active), complete = false)
     }
 
     /** True once the TV says that the app is on its screen. False when Lumo could not confirm it. */
-    fun open(device: PairedDevice, app: SamsungApp): Boolean {
+    fun open(device: PairedDevice, app: SamsungApp, current: () -> PairedDevice? = { device }): Boolean {
+        requireInput(SamsungProtocol.validApp(app)) { Guidance(R.string.issue_unknown_pin_app) }
+        val active = { current() != null }
+        requireInput(active()) { Guidance(R.string.issue_remote_changed) }
         val television = tv(device.samsung())
         runCatching { television.openApp(app.id, ANSWER_MS) }
-        if (settled(television, app.id, FIRST_CHECKS) == SamsungAppState.SHOWN) return true
+        if (settled(television, app.id, FIRST_CHECKS, active) == SamsungAppState.SHOWN) return true
         // Asking twice for the same app only brings it to the front again.
-        launch(device, app)
-        val state = settled(television, app.id, LAST_CHECKS)
+        // Another key may have opened a channel and renewed the pairing token during the HTTPS wait.
+        launch(requireInputValue(current()) { Guidance(R.string.issue_remote_changed) }, app)
+        val state = settled(television, app.id, LAST_CHECKS, active)
         if (state == SamsungAppState.MISSING) unavailable(Guidance(R.string.samsung_no_app))
         return state == SamsungAppState.SHOWN
     }
 
     /** All common apps when the TV gives no useful answer or claims to have none of them. */
-    private fun installed(television: SamsungTv): List<SamsungApp> {
+    private fun installed(television: SamsungTv, active: () -> Boolean): List<SamsungApp> {
         val found = mutableListOf<SamsungApp>()
         for ((name, ids) in commonSamsungApps) {
             for (id in ids) {
+                requireInput(active()) { Guidance(R.string.issue_remote_changed) }
                 val state = state(television, id) ?: return common()
                 if (state == SamsungAppState.MISSING) continue
                 found += app(name, id)
@@ -88,9 +96,10 @@ internal class SamsungApps(
     private fun app(name: String, id: String) = SamsungApp(id, name, deepLink = !id.startsWith("org.tizen."))
 
     /** Gives an app time to appear. Any other answer than HIDDEN would not change by waiting. */
-    private fun settled(television: SamsungTv, id: String, checks: Int): SamsungAppState? {
+    private fun settled(television: SamsungTv, id: String, checks: Int, active: () -> Boolean): SamsungAppState? {
         repeat(checks) {
             pause(CHECK_MS)
+            requireInput(active()) { Guidance(R.string.issue_remote_changed) }
             val state = state(television, id)
             if (state != SamsungAppState.HIDDEN) return state
         }

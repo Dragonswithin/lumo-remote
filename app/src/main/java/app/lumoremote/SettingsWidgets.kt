@@ -12,7 +12,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -346,12 +345,14 @@ internal fun SettingsDirectory(
                 detail = stringResource(R.string.appearance_detail),
                 enabled = !shell.switching,
             )
-            SettingsLink(
-                stringResource(R.string.label_background_controls),
-                { navigate("monitor/settings") },
-                detail = stringResource(R.string.background_summary),
-            )
-            appCastSound()
+            if (current?.maker != DeviceMaker.SAMSUNG) {
+                SettingsLink(
+                    stringResource(R.string.label_background_controls),
+                    { navigate("monitor/settings") },
+                    detail = stringResource(R.string.background_summary),
+                )
+                appCastSound()
+            }
         }
         DirectoryGroup(stringResource(R.string.settings_help)) {
             FeedbackLink()

@@ -81,7 +81,7 @@ internal fun ConsoleButton(
     description: String? = null,
     shape: Shape = keyShape,
     fill: Color = keyFill,
-    hold: RemoteAction? = null,
+    hold: HoldAction? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -140,7 +140,7 @@ internal fun RemoteKey(
     modifier: Modifier = Modifier,
     description: String = label,
     enabled: Boolean = true,
-    hold: RemoteAction? = null,
+    hold: HoldAction? = null,
     largeLabel: Boolean = false,
     click: () -> Unit,
 ) {
@@ -163,6 +163,7 @@ internal fun OkKey(
     modifier: Modifier,
     enabled: Boolean = true,
     shape: Shape = keyShape,
+    hold: HoldAction? = null,
     click: () -> Unit,
 ) {
     ConsoleButton(
@@ -172,6 +173,7 @@ internal fun OkKey(
         stringResource(R.string.label_ok),
         shape,
         MaterialTheme.colorScheme.tertiary,
+        hold,
     ) {
         KeyLabel(
             stringResource(R.string.printed_ok),
@@ -199,7 +201,7 @@ internal fun RoundKey(
     diameter: Dp,
     modifier: Modifier = Modifier,
     fill: Color = keyFill,
-    hold: RemoteAction? = null,
+    hold: HoldAction? = null,
     checked: Boolean? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -299,7 +301,8 @@ internal fun InputDisplay(
             else stringResource(R.string.current_input)
         val caption =
             @Composable {
-                Text(label, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = litInk)
+                // A stacked caption takes the same space as the HDMI signal line.
+                Text(label, fontSize = 11.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = litInk)
             }
         val current =
             @Composable {

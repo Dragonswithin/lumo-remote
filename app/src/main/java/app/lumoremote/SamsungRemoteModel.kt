@@ -1,9 +1,10 @@
 /**
  * Holds the state of one Samsung TV's remote and Apps page: whether the TV is on, its apps, and the
- * keys, typed text, power and app requests the handset sends. Runs on the main thread. Keys and
+ * taps, holds, typed text, power and app requests the handset sends. Runs on the main thread. Keys and
  * typing stay in order on the key worker, while power readings, the app list and launches use
  * others. It polls the TV's power while either page is open and closes the TV's channel when both
- * are closed. App lists stay in memory only. Failures appear as the screen's message.
+ * are closed. Only the apps pinned to this TV are saved by DeviceStore on the mutation worker.
+ * A refused saved token offers pairing again. Other failures appear as the screen's message.
  */
 package app.lumoremote
 
@@ -19,15 +20,40 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
     var power by mutableStateOf(DevicePower.UNKNOWN)
         private set
 
+    var unreachable by mutableStateOf(false)
+        private set
+
     var changingPower by mutableStateOf(false)
         private set
+
+    var removedByTv by mutableStateOf(false)
+        private set
+
+    val controlsEnabled
+        get() = target.isNotEmpty() && power == DevicePower.ON && !changingPower && !removedByTv
+
+    // The public power reading can still say On after the TV forgets this phone.
+    private fun checkApproval(error: Throwable) {
+        if (error is RemoteException && error.needsPairing) {
+            removedByTv = true
+            dismiss()
+        }
+    }
+
+    override fun showFailure(error: Throwable) {
+        checkApproval(error)
+        if (!removedByTv) super.showFailure(error)
+    }
 
     /** Null until the TV has sent its list or Lumo has asked it about the common apps. */
     var apps by mutableStateOf<SamsungAppList?>(null)
         private set
 
-    // Each TV's last list, so that its Apps page does not start with a wait every time.
-    private val lists = mutableMapOf<String, SamsungAppList>()
+    var pins by mutableStateOf(emptyList<SamsungApp>())
+        private set
+
+    var savingPins by mutableStateOf(false)
+        private set
 
     private val poll = Runnable { readPower() }
 
@@ -36,9 +62,25 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
      * keyboard opened. The TV's field then always holds what the phone shows.
      */
     val keyboard =
-        RemoteTyping({ power == DevicePower.ON }) { edit, done ->
+        RemoteTyping(
+            { controlsEnabled },
+            SamsungProtocol::typingError,
+            endInput = {
+                val id = target
+                val active = operationActive()
+                run(RemoteWorker.KEY, { if (active()) samsungEndInput(id) })
+            },
+        ) { edit, done ->
             val id = target
-            run(RemoteWorker.KEY, { samsungType(id, edit.field) }, { done(TypingFailure(it.userMessage())) }) {
+            val active = operationActive()
+            run(
+                RemoteWorker.KEY,
+                { if (active()) samsungType(id, edit.field) },
+                {
+                    checkApproval(it)
+                    done(TypingFailure(it.userMessage()))
+                },
+            ) {
                 done(null)
             }
         }
@@ -47,8 +89,9 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         if (id == target) return
         leave()
         target = id
-        apps = lists[id]
-        if (id.isNotEmpty()) readPower()
+        if (id.isEmpty()) return
+        readPower()
+        updatePins { samsungPins(id) }
     }
 
     override fun leave() {
@@ -56,47 +99,98 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         super.leave()
         target = ""
         apps = null
+        pins = emptyList()
+        savingPins = false
         keyboard.clear()
         power = DevicePower.UNKNOWN
+        unreachable = false
         changingPower = false
+        removedByTv = false
         if (id.isNotEmpty()) run(RemoteWorker.KEY, { samsungLeave(id) })
     }
 
     private fun readPower() {
+        if (removedByTv) return
         val id = target
         main.removeCallbacks(poll)
         run(RemoteWorker.READ, { samsungPower(id) }, { main.postDelayed(poll, POLL_MS) }) {
-            if (!changingPower) power = it
+            if (!changingPower) {
+                power = it
+                unreachable = it == DevicePower.UNKNOWN
+            }
             main.postDelayed(poll, POLL_MS)
         }
     }
 
+    private fun canPress(name: String) =
+        controlsEnabled && name != "power-off" && SamsungProtocol.keyName(name) != null
+
     fun key(name: String) {
-        if (power != DevicePower.ON) return
+        if (!canPress(name)) return
         val id = target
+        val active = operationActive()
         dismiss()
-        run(RemoteWorker.KEY, { samsungKey(id, name) })
+        run(RemoteWorker.KEY, { if (active()) samsungKey(id, name) })
+    }
+
+    /** Bound a physical hold too, in case Android never delivers the release. */
+    fun hold(name: String, continuous: Boolean): () -> Unit {
+        if (!canPress(name)) return {}
+        val id = target
+        val active = operationActive()
+        val press = SamsungHold(name)
+        dismiss()
+        run(RemoteWorker.KEY, { if (active()) samsungHold(id, press) })
+        var held = true
+        val lift = Runnable {
+            if (held && active()) run(RemoteWorker.KEY, { samsungLift(id, press) })
+            held = false
+        }
+        main.postDelayed(lift, if (continuous) MAX_HOLD_MS else ACCESSIBLE_HOLD_MS)
+        return {
+            main.removeCallbacks(lift)
+            lift.run()
+        }
     }
 
     /** A silent TV takes seconds to give up on, so this must not hold up keys or launches. */
     fun loadApps() {
+        if (!controlsEnabled) return
         val id = target
+        val active = operationActive()
         dismiss()
-        run(RemoteWorker.READ, { samsungApps(id) }) {
-            lists[id] = it
-            apps = it
-        }
+        run(RemoteWorker.READ, { samsungApps(id, active) }) { apps = it }
     }
 
     fun open(app: SamsungApp) {
-        if (power != DevicePower.ON) return
+        if (!controlsEnabled || app !in apps?.apps.orEmpty() && app !in pins) return
         val id = target
-        launchApp(id, app.id, app.name) { samsungOpen(id, app) }
+        val active = operationActive()
+        launchApp(id, app.id, app.name) { samsungOpen(id, app, active) }
+    }
+
+    fun pin(app: SamsungApp, value: Boolean) {
+        if (savingPins || target.isEmpty() || !SamsungProtocol.validApp(app)) return
+        if (value && app !in apps?.apps.orEmpty() || !value && pins.none { it.id == app.id }) return
+        val id = target
+        dismiss()
+        updatePins { saveSamsungPin(id, app, value) }
+    }
+
+    private fun updatePins(change: RemoteBackend.() -> List<SamsungApp>) {
+        savingPins = true
+        run(RemoteWorker.MUTATION, change, {
+            savingPins = false
+            message = display(it.userMessage())
+        }) {
+            savingPins = false
+            pins = it
+        }
     }
 
     /** The TV confirms neither request, so the next power readings show whether it worked. */
     fun togglePower() {
-        if (changingPower) return
+        if (changingPower || removedByTv) return
         val id = target
         val wanted = if (power == DevicePower.ON) DevicePower.OFF else DevicePower.ON
         dismiss()
@@ -106,13 +200,15 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         run(
             RemoteWorker.KEY,
             { requestSamsungPower(id, wanted, linkFailed) },
-            { message = display(it.userMessage()); changingPower = false },
+            { showFailure(it); changingPower = false },
         ) {
             settle()
         }
     }
 
     private companion object {
+        const val MAX_HOLD_MS = 8000L
+        const val ACCESSIBLE_HOLD_MS = 700L
         const val POLL_MS = 4000L
         // A TV takes a few seconds to answer again after it wakes, and to stop answering after it sleeps.
         const val SETTLE_MS = 5000L

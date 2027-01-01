@@ -8,10 +8,9 @@ import { trustJellyfin } from './trustStore.mjs';
 const title = 'Across the Bay', about = 'A Coastal Journey';
 const position = 'Playback position';
 const media = ['Back 10 seconds','Pause','Stop','Forward 10 seconds'];
-const pins = [
-  ['44','YouTube'], ['33','Prime Video'], ['12','Adventures'],
-  ['108','Music'], ['104','Cinema'], ['67','News'],
-].map(([app,label]) => ({app,label}));
+// This fixture advertises Lumo Hub. Its remote shows Lumo programs, which have their own IDs.
+const pins = ['Weather','Field notes','Adventures','Music','Cinema','News'].map(label =>
+  ({app:'lumo:app.'+label.toLowerCase().replaceAll(' ', ''),label}));
 
 // The TV owns this item. The browser on the second Jellyfin profile has its own play state.
 export function layoutHub() {
@@ -71,6 +70,8 @@ export async function checkPlaybackLayout(context, hub) {
       await capture(shot);
       const places = locations(rows);
       checkPad(rows,labelMatches);
+      for (const key of ['Source','Guide','Tools','Channel list'])
+        assert(!find(rows,key),shot+' shows a Samsung-only control');
       assert.equal(Boolean(find(rows,'Number pad')),channels);
       assert.equal(new Set(labels.map(label => top(rows,label))).size,channels ? 3 : 2,'Shortcut row count');
       if (rows.some(n => n.scrollable === 'true')) {
@@ -110,6 +111,11 @@ export async function checkPlaybackLayout(context, hub) {
     assert(shift > 0,'The controls did not move up');
     assert.deepEqual(playing.places,before.places.map(([key,l,t,r,b]) => [key,l,t-shift,r,b-shift]),
       'The remote must move together');
+    if (channels) {
+      const initial = hub.fraction();
+      await context.hold('Forward 10 seconds');
+      await until('holding seek still advances Lumo Player',() => hub.fraction() > initial);
+    }
     if (!channels) {
       assert.deepEqual(opening.places,playing.places,'Receiving the duration moved the remote twice');
       const hold = devices.holdReply('tv','/lumo/player');

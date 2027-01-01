@@ -76,7 +76,7 @@ internal fun volumeRoute(state: JSONObject, tv: JSONObject): VolumeRoute {
 
 internal fun saveVolumeRoute(state: JSONObject, id: String, route: VolumeRoute) {
     val devices = state.rows("devices")
-    val tv = devices.find { it.string("kind") == "tv" && it.string("id") == id }
+    val tv = devices.find { it.smartCastTv() && it.string("id") == id }
     requireInput(tv != null) { Guidance(R.string.issue_select_tv) }
     requireInput(
         route.bluetooth == null && route.share in 0..100 && (!route.sync || route.output == VolumeOutput.BOTH)
@@ -100,7 +100,7 @@ internal fun saveVolumeRoute(state: JSONObject, id: String, route: VolumeRoute) 
 internal fun retainVolumeRoutes(state: JSONObject) {
     val rows = state.rows("devices")
     if (rows.count { it.string("kind") == "soundbar" } != 1) return
-    for (tv in rows.filter { it.string("kind") == "tv" && !it.has("volume_output") }) {
+    for (tv in rows.filter { it.smartCastTv() && !it.has("volume_output") }) {
         saveVolumeRoute(state, tv.getString("id"), volumeRoute(state, tv))
     }
 }
@@ -109,7 +109,7 @@ internal fun clearVolumeRoutes(state: JSONObject, removedId: String) {
     val rows = state.rows("devices")
     val bars = rows.filter { it.string("kind") == "soundbar" }
     if (bars.none { it.string("id") == removedId }) return
-    for (tv in rows.filter { it.string("kind") == "tv" }) {
+    for (tv in rows.filter { it.smartCastTv() }) {
         val route = volumeRoute(state, tv)
         val wouldAdoptRemainingBar = bars.size == 2 && tv.string("volume_output").isEmpty()
         if (route.barId != removedId && !wouldAdoptRemainingBar) continue

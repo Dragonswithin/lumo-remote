@@ -8,12 +8,7 @@ package app.lumoremote
 
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -22,8 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -335,28 +328,7 @@ private fun SeekKey(
         player?.itemId,
         enabled,
     ) {
-        val source = remember { MutableInteractionSource() }
-        var pressed by remember { mutableStateOf(false) }
-        var touching by remember { mutableStateOf(false) }
         var hold by remember { mutableStateOf<SeekHold?>(null) }
-        fun finish() {
-            hold?.cancel()
-            hold = null
-        }
-        // Keyboard activation has no pointer. Touch can cancel its own press interaction
-        // when keyboard focus clears, so follow the physical release while a finger is down.
-        LaunchedEffect(source) {
-            source.interactions.collect { event ->
-                when (event) {
-                    is PressInteraction.Press -> pressed = true
-                    is PressInteraction.Release,
-                    is PressInteraction.Cancel -> {
-                        pressed = false
-                        if (!touching) finish()
-                    }
-                }
-            }
-        }
         hold?.let { current ->
             DisposableEffect(current) {
                 val handler = Handler(Looper.getMainLooper())
@@ -381,48 +353,19 @@ private fun SeekKey(
                 .alpha(if (enabled) 1f else .5f)
                 .keyFace()
                 .focusRing()
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    awaitEachGesture {
-                        val down =
-                            awaitFirstDown(
-                                requireUnconsumed = false,
-                                pass = PointerEventPass.Initial,
-                            )
-                        touching = true
-                        try {
-                            while (true) {
-                                val change =
-                                    awaitPointerEvent(PointerEventPass.Initial)
-                                        .changes
-                                        .singleOrNull { it.id == down.id } ?: break
-                                val pos = change.position
-                                if (
-                                    pos.x < 0 ||
-                                        pos.x >= size.width ||
-                                        pos.y < 0 ||
-                                        pos.y >= size.height
-                                )
-                                    break
-                                if (!change.pressed) break
-                            }
-                        } finally {
-                            touching = false
-                            finish()
+                .keyPress(
+                    enabled,
+                    { model.skip(forward) },
+                    WhileHeld(R.string.label_hold_to_repeat) { continuous ->
+                        val current = if (continuous) SeekHold() else null
+                        hold = current
+                        model.skip(forward, current)
+                        val release = {
+                            current?.cancel()
+                            hold = null
                         }
-                    }
-                }
-                .combinedClickable(
-                    interactionSource = source,
-                    indication = LocalIndication.current,
-                    enabled = enabled,
-                    role = Role.Button,
-                    onLongClickLabel = stringResource(R.string.label_hold_to_repeat),
-                    onLongClick = {
-                        hold = if (touching || pressed) SeekHold() else null
-                        model.skip(forward, hold)
+                        release
                     },
-                    onClick = { model.skip(forward) },
                 )
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,

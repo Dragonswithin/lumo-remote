@@ -38,7 +38,12 @@ internal class RemoteBackend(private val appContext: Context) {
     private val store = DeviceStore(appContext, ::devicesChanged)
     val bluetooth = BluetoothControl(appContext, store, net).also { net.bluetooth = it }
 
-    private val samsung = SamsungRemote({ net.samsung(it) }, net::deviceName, store::saveSamsungToken)
+    private val samsung = SamsungRemote(
+        { net.samsung(it) },
+        net::deviceName,
+        { store.samsungTvs()[it.id] == it.endpoint },
+        store::saveSamsungToken,
+    )
 
     private val samsungApps = SamsungApps(samsung::apps, samsung::launch, { net.samsung(it) })
 
@@ -49,15 +54,19 @@ internal class RemoteBackend(private val appContext: Context) {
         RemoteMonitor.changed()
     }
 
-    private fun samsungTv(target: String) = selection(target).row("tv")
+    private fun samsungTv(target: String) = selection(target).samsungTv()
 
     fun samsungPower(target: String) = samsung.power(samsungTv(target))
 
     fun samsungKey(target: String, key: String) = samsung.press(samsungTv(target), key)
 
+    fun samsungHold(target: String, hold: SamsungHold) = samsung.hold(samsungTv(target), hold)
+
+    fun samsungLift(id: String, hold: SamsungHold) = samsung.lift(id, hold)
+
     fun requestSamsungPower(target: String, wanted: DevicePower, linkFailed: (PairedDevice, Exception) -> Unit) {
         val s = selection(target)
-        val tv = s.row("tv")
+        val tv = s.samsungTv()
         val owns = links.replace(tv.id)
         switchSamsung(tv, wanted)
         links.follow(s.partners(tv.id), wanted, { owns() && canLink(tv) }, linkFailed)
@@ -67,16 +76,27 @@ internal class RemoteBackend(private val appContext: Context) {
     private fun switchSamsung(tv: PairedDevice, wanted: DevicePower) {
         if (wanted == DevicePower.OFF) return samsung.press(tv, wanted.command)
         val mac = store.snapshot().rows("devices").first { it.string("id") == tv.id }.string("mac")
-        requireInput(mac.isNotEmpty()) { Guidance(R.string.samsung_no_wake) }
         samsung.wake(tv, mac)
     }
 
     fun samsungType(target: String, text: String) = samsung.type(samsungTv(target), text)
 
-    fun samsungApps(target: String): SamsungAppList = samsungApps.list(samsungTv(target))
+    fun samsungEndInput(target: String) = samsung.endInput(samsungTv(target))
+
+    fun samsungPins(target: String) = store.samsungPins(target)
+
+    fun saveSamsungPin(target: String, app: SamsungApp, pin: Boolean) = store.saveSamsungPin(target, app, pin)
+
+    fun samsungApps(target: String, active: () -> Boolean): SamsungAppList =
+        samsungApps.list(samsungTv(target), active)
 
     /** False when the TV did not confirm that the app opened. */
-    fun samsungOpen(target: String, app: SamsungApp): Boolean = samsungApps.open(samsungTv(target), app)
+    fun samsungOpen(target: String, app: SamsungApp, active: () -> Boolean): Boolean {
+        val selected = selection(target)
+        val tv = selected.samsungTv()
+        val epoch = selected.state.rows("devices").single { it.string("id") == tv.id }.string(BACKUP_PAIR)
+        return samsungApps.open(tv, app) { if (active()) store.currentSamsung(tv, epoch) else null }
+    }
 
     fun samsungLeave(id: String) = samsung.release(id)
 
@@ -129,7 +149,8 @@ internal class RemoteBackend(private val appContext: Context) {
     private fun linkedReading(device: PairedDevice): PowerReading {
         if (device.maker != DeviceMaker.SAMSUNG) return power.read(device)
         // A Samsung TV that is off usually stops answering.
-        return PowerReading(if (samsung.power(device) == DevicePower.ON) DevicePower.ON else DevicePower.OFF)
+        val state = samsung.power(device, requireReading = true)
+        return PowerReading(if (state == DevicePower.ON) DevicePower.ON else DevicePower.OFF)
     }
 
     private fun switchLinked(device: PairedDevice, wanted: DevicePower, current: () -> Boolean) {
@@ -166,7 +187,7 @@ internal class RemoteBackend(private val appContext: Context) {
         val route =
             state
                 .rows("devices")
-                .find { it.string("kind") == "tv" && it.string("id") == selected }
+                .find { it.smartCastTv() && it.string("id") == selected }
                 ?.let {
                     volumeRoute(state, it).forControl(
                         bluetooth(),
@@ -197,6 +218,12 @@ internal class RemoteBackend(private val appContext: Context) {
                         if (kind == "tv") "TV" else "soundbar",
                     )
                 )
+
+        fun samsungTv() = row("tv").also {
+            requireInput(it.id == selected && it.maker == DeviceMaker.SAMSUNG) {
+                Guidance(R.string.issue_remote_changed)
+            }
+        }
 
         fun playbackTarget(profileId: String) =
             JellyfinTarget(row("tv"), paired, JellyfinAddresses(state).otherAliases(profileId))
@@ -605,15 +632,31 @@ internal class RemoteBackend(private val appContext: Context) {
         return group.inEcoMode(s.members)
     }
 
+    // Owned by the serial group worker. Repeated volume taps can share the same channel.
+    private var groupChannels = emptySet<String>()
+
+    fun endGroup() {
+        val selected = store.snapshot().string("selected")
+        groupChannels.filterNot { it == selected }.forEach(samsung::release)
+        groupChannels = emptySet()
+    }
+
     fun sendGroup(key: String, expected: DeviceGroup): List<Delivery> {
         val s = selection("all")
         requireInput(s.targetGroup == expected) { Guidance(R.string.issue_remote_changed) }
         if (key.startsWith("power-")) s.members.forEach { links.replace(it.id) }
-        return group.send(s.members, key, expected) { member, wanted ->
-            power.group(member, wanted) {
-                val live = selection("all")
-                live.targetGroup == expected && member in live.members
-            }
+        val channels = s.members.filter { it.maker == DeviceMaker.SAMSUNG }.map { it.id }.toSet()
+        (groupChannels - channels).forEach(samsung::release)
+        groupChannels = channels
+        fun current(member: PairedDevice): Boolean {
+            val live = selection("all")
+            return live.targetGroup == expected && member in live.members
+        }
+        return group.send(s.members, key, expected, samsungKey = { member ->
+            val mac = s.state.rows("devices").single { it.string("id") == member.id }.string("mac")
+            samsung.group(member, key, mac) { current(member) }
+        }) { member, wanted ->
+            power.group(member, wanted) { current(member) }
         }
     }
 
@@ -819,7 +862,7 @@ internal class RemoteBackend(private val appContext: Context) {
     fun chooseHome(target: String?, id: String) =
         store.update { state ->
             val tv = publicDevices(state).current
-            requireInput(tv != null && tv.kind == "tv" && tv.id == target) {
+            requireInput(tv != null && tv.kind == "tv" && tv.smartCast && tv.id == target) {
                 Guidance(R.string.issue_single_tv)
             }
             requireInput(id.isEmpty() || tv.appsEnabled) {
@@ -850,7 +893,8 @@ internal class RemoteBackend(private val appContext: Context) {
         val shortcut = s.state.homeApp()
         val remaining = nextHome - SystemClock.elapsedRealtime()
         if (shortcut.isEmpty() || remaining > 0) return remaining.coerceAtLeast(0)
-        val tv = s.row("tv").connect(transport)
+        // A group can contain a Samsung TV alongside the one SmartCast TV that owns Home.
+        val tv = s.controlTv?.connect(transport) ?: return 0
         val apps = s.apps()
         if (shortcut !in apps) return 0
         synchronized(launchLock) {

@@ -361,6 +361,9 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
       return items({CNAME:'tv_information', NAME:'TV information', TYPE:'T_MENU_V1'});
     if (path.endsWith('/system/mobile_devices')) return items({CNAME:'paired_devices', NAME:'Paired devices',
       TYPE:'T_LIST_PAIRED_DEVICES_V1', VALUE:[...otherPhones, ...(pairedPhone ? [pairedPhone] : [])]});
+    // Stock SmartCast has no list. The optional Hub fixture reports no additional programs.
+    if (!bar && path === '/app/list' && method === 'GET')
+      return hub ? {COMPLETE:false,ITEMS:[]} : {STATUS:{RESULT:'URI_NOT_FOUND'}};
     if (path === '/app/current' && source === 'Lumo Hub')
       return {ITEM:{TYPE:'T_APP_V1', VALUE:{NAME_SPACE:3, APP_ID:'lumoplayer', MESSAGE:null}}};
     if (path === '/app/current') return {ITEM: {VALUE: foreground}};
@@ -540,6 +543,21 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
           [kind, {...networkStatus(kind), reachable:reachable(kind)}]))};
     },
     setLink, press, factoryReset, forgetWifi,
+    // Reuse the paired display to check switching from Lumo Player to a different TV.
+    async withLumoHub(player, check) {
+      if (hub) throw Error('This TV already has a player');
+      const previous = source;
+      hub = player;
+      tvInputs.push('Lumo Hub');
+      try {
+        selectSource('Lumo Hub');
+        await check();
+      } finally {
+        selectSource(previous);
+        tvInputs.pop();
+        hub = undefined;
+      }
+    },
     broadcastActions,
     restartTvBroadcast() { networks.tv.broadcast = true; },
     ignoreNextTvStop() { ignoreTvStop = true; },

@@ -22,6 +22,43 @@ class RemoteTypingTest {
     private fun complete(failure: Guidance? = null) = replies.removeFirst()(failure?.let { TypingFailure(it) })
 
     @Test
+    fun samsungDoneWaitsForTheLastWholeFieldAndIsNeverImplicit() {
+        val events = mutableListOf<String>()
+        val field = RemoteTyping({ enabled }, SamsungProtocol::typingError, { events += "Done" }) { edit, done ->
+            events += edit.field
+            replies.addLast(done)
+        }
+        assertFalse(field.canErase)
+        field.erase()
+        field.done()
+        assertTrue(events.isEmpty())
+        field.edit("café")
+        field.edit("café🚀")
+        assertTrue(field.canErase)
+        field.done()
+        field.finish()
+        field.edit("次")
+        complete()
+        assertEquals(listOf("café", "café🚀"), events)
+        complete()
+        assertEquals(listOf("café", "café🚀", "Done", "次"), events)
+        complete()
+        field.edit("次🚀")
+        complete()
+        field.erase()
+        complete()
+        assertEquals("次", events.last())
+        field.finish()
+        assertEquals(1, events.count { it == "Done" })
+        for (bad in listOf("abc\n", "\u0000", "\u2028", "\udc00", "a".repeat(201))) {
+            field.edit(bad)
+            assertNotNull(field.problem)
+            assertEquals("", field.text)
+            assertThrows(IllegalArgumentException::class.java) { SamsungProtocol.text(bad) }
+        }
+    }
+
+    @Test
     fun middleEditReplacesOnlyTheChangedSuffixAndRejectsAnUnsupportedPasteInFull() {
         keyboard.edit("abdc")
         for (value in listOf("café", "a🚀z", "a".repeat(201))) {

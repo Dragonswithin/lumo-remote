@@ -9,6 +9,7 @@ package app.lumoremote
 import java.net.SocketTimeoutException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -36,6 +37,11 @@ class SamsungProtocolTest {
         assertEquals("KEY_ENTER", SamsungProtocol.keyName("ok"))
         assertEquals("KEY_RETURN", SamsungProtocol.keyName("back"))
         assertEquals("KEY_VOLUP", SamsungProtocol.keyName("volume-up"))
+        assertEquals("KEY_SOURCE", SamsungProtocol.keyName("source"))
+        assertEquals("KEY_GUIDE", SamsungProtocol.keyName("guide"))
+        assertEquals("KEY_CH_LIST", SamsungProtocol.keyName("channel-list"))
+        assertEquals("KEY_TOOLS", SamsungProtocol.keyName("tools"))
+        assertEquals("KEY_STOP", SamsungProtocol.keyName("stop"))
         assertEquals("KEY_POWER", SamsungProtocol.keyName("power-off"))
         assertEquals("KEY_7", SamsungProtocol.keyName("7"))
         // Power on is the wake-up packet, and the TV has no dash key in the published lists.
@@ -176,6 +182,22 @@ class SamsungProtocolTest {
     }
 
     @Test
+    fun appPathsAndButtonLabelsAcceptOnlyUsableApps() {
+        val app = SamsungApp("abc.1", "Video", true)
+        assertTrue(SamsungProtocol.validApp(app))
+        for (id in listOf(".", "..", "a/b", "a ?b", "", "x".repeat(129))) {
+            assertFalse(SamsungProtocol.validApp(app.copy(id = id)))
+            assertThrows(IllegalArgumentException::class.java) { SamsungProtocol.appPath(id) }
+            assertThrows(IllegalArgumentException::class.java) { SamsungProtocol.launch(app.copy(id = id)) }
+        }
+        for (name in listOf(" ", " a", "Remote\n", "\u202eVideo", "x".repeat(101)))
+            assertFalse(SamsungProtocol.validApp(app.copy(name = name)))
+        val rows = """[{"appId":null,"name":"Bad"},{"appId":"1234","name":null},{"appId":"..","name":"TV"}]"""
+        val event = SamsungProtocol.event("""{"event":"ed.installedApp.get","data":{"data":$rows}}""")
+        assertEquals(SamsungEvent.Apps(emptyList()), event)
+    }
+
+    @Test
     fun descriptionNamesASamsungTvAndRefusesAnythingElse() {
         val reply =
             """{"device":{"type":"Samsung SmartTV","name":" Den TV ","modelName":"QN00TEST",
@@ -183,8 +205,13 @@ class SamsungProtocolTest {
         assertEquals(SamsungInfo("Den TV", "QN00TEST", "02:00:5e:10:00:ff"), SamsungProtocol.info(reply))
         val wired =
             """{"device":{"type":"Samsung SmartTV","modelName":"QN00TEST","wifiMac":"none","PowerState":"standby"}}"""
-        assertEquals(SamsungInfo("", "QN00TEST", null, standby = true), SamsungProtocol.info(wired))
+        assertEquals(SamsungInfo("", "QN00TEST", null, DevicePower.OFF), SamsungProtocol.info(wired))
+        assertEquals(DevicePower.OFF, SamsungProtocol.info(wired.replace("standby", "OFF")).power)
+        assertEquals(DevicePower.ON, SamsungProtocol.info(wired.replace("standby", "On")).power)
+        assertEquals(DevicePower.UNKNOWN, SamsungProtocol.info(wired.replace("standby", "starting")).power)
         for (other in listOf("not json", "{}", """{"device":{"type":"Samsung SmartTV","modelName":" "}}""",
+            """{"device":{"type":"Samsung Soundbar","modelName":"X1"}}""",
+            """{"device":{"type":"Samsung SmartTV","modelName":null}}""",
             """{"device":{"type":"Other TV","modelName":"X1"}}""")) {
             assertThrows(RemoteException::class.java) { SamsungProtocol.info(other) }
         }
@@ -198,7 +225,10 @@ class SamsungProtocolTest {
         val address = listOf(0x02, 0x00, 0x5e, 0x10, 0x00, 0xff).map(Int::toByte)
         assertEquals(List(16) { address }.flatten(), packet.drop(6))
         assertEquals(packet.toList(), SamsungProtocol.wakePacket("02-00-5E-10-00-FF").toList())
-        for (mac in listOf("", "02:00:5e:10:00", "02:00:5e:10:00:gg", "0200.5e10.00ff")) {
+        assertEquals("02:00:5e:10:00:ff", SamsungProtocol.mac("02-00-5E-10-00-FF"))
+        for (mac in listOf("", "02:00:5e:10:00", "02:00:5e:10:00:gg", "0200.5e10.00ff",
+            "00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "01:00:5e:10:00:ff")) {
+            assertNull(SamsungProtocol.mac(mac))
             assertThrows(IllegalArgumentException::class.java) { SamsungProtocol.wakePacket(mac) }
         }
     }

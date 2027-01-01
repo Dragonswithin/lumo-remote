@@ -17,7 +17,7 @@ function connect(tv, token) {
   return {socket, closed, next: () => events.length ? Promise.resolve(events.shift()) : new Promise(resolve => takers.push(resolve))};
 }
 
-test('a new phone gets a token after Allow and reconnects with it without a new one', async () => {
+test('a phone reuses its approval unless the TV renews it on reconnect', async () => {
   const tv = await startSamsung(null, 0);
   try {
     const first = connect(tv);
@@ -30,6 +30,12 @@ test('a new phone gets a token after Allow and reconnects with it without a new 
     assert.equal((await again.next()).data.token, undefined);
     again.socket.close();
     assert.deepEqual(tv.tokens(), [hello.data.token]);
+    tv.renewNext();
+    const refreshed = connect(tv,hello.data.token);
+    const {data} = await refreshed.next();
+    assert(data.token && data.token !== hello.data.token);
+    assert.deepEqual(tv.tokens(),[data.token]);
+    refreshed.socket.close();
   } finally { await tv.close(); }
 });
 
@@ -56,6 +62,41 @@ test('the Allow prompt can wait, be denied, and a forgotten phone is asked again
   } finally { await tv.close(); }
 });
 
+test('closing a prompt withdraws it and early keys cannot operate the TV', async () => {
+  const tv = await startSamsung(null,0);
+  try {
+    tv.prompt('wait');
+    const first = connect(tv);
+    await new Promise(resolve => first.socket.addEventListener('open',resolve,{once:true}));
+    assert.equal(tv.pending(),1);
+    first.socket.close();
+    await first.closed;
+    const next = connect(tv);
+    await new Promise(resolve => next.socket.addEventListener('open',resolve,{once:true}));
+    assert.equal(tv.pending(),1);
+    next.socket.send(command('ms.remote.control',{Cmd:'Click',DataOfCmd:'KEY_POWER',TypeOfRemote:'SendRemoteKey'}));
+    assert.equal((await next.next()).event,'ms.channel.unauthorized');
+    await next.closed;
+    assert.equal(tv.keys.length,0);
+    assert.equal(tv.info.device.PowerState,'on');
+  } finally { await tv.close(); }
+});
+
+test('the power key toggles only on a click', async () => {
+  const tv = await startSamsung(null,0);
+  try {
+    const phone = connect(tv);
+    await phone.next();
+    for (const [Cmd,state] of [['Press','on'],['Release','on'],['Click','standby'],['Click','on']]) {
+      phone.socket.send(command('ms.remote.control',{Cmd,DataOfCmd:'KEY_POWER',TypeOfRemote:'SendRemoteKey'}));
+      phone.socket.send(command('ms.channel.emit',{event:'ed.installedApp.get',to:'host'}));
+      assert.equal((await phone.next()).event,'ed.installedApp.get');
+      assert.equal(tv.info.device.PowerState,state);
+    }
+    phone.socket.close();
+  } finally { await tv.close(); }
+});
+
 test('a TV that takes no phone remotes ends the request without asking, even for a known phone', async () => {
   const tv = await startSamsung(null, 0);
   try {
@@ -79,6 +120,7 @@ test('keys, typing, the app list and launches are recorded, and unknown methods 
     const key = (Cmd, DataOfCmd) => command('ms.remote.control', {Cmd, DataOfCmd, Option:'false', TypeOfRemote:'SendRemoteKey'});
     phone.socket.send(key('Click', 'KEY_HOME'));
     phone.socket.send(key('Press', 'KEY_VOLUP'));
+    phone.socket.send(command('ms.channel.emit',{event:'custom.remote.textReceived',to:'broadcast'}));
     phone.socket.send(command('ms.remote.control', {Cmd: Buffer.from('Tést 1').toString('base64'), DataOfCmd:'base64', TypeOfRemote:'SendInputString'}));
     phone.socket.send(command('ms.remote.control', {TypeOfRemote:'SendInputEnd'}));
     phone.socket.send(command('ms.channel.emit', {event:'ed.installedApp.get', to:'host'}));
@@ -102,7 +144,7 @@ test('the device description names the model and says a token is needed', async 
   try {
     const info = await (await fetch(`http://127.0.0.1:${tv.port}/api/v2/`)).json();
     assert.equal(info.device.TokenAuthSupport, 'true');
-    assert.equal(info.device.modelName, 'QN00TEST');
+    assert.equal(info.device.modelName, 'QN58Q88TAFXZA');
     assert.equal((await fetch(`http://127.0.0.1:${tv.port}/other`)).status, 404);
   } finally { await tv.close(); }
 });

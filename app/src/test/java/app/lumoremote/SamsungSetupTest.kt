@@ -1,7 +1,7 @@
 /**
- * Checks adding a Samsung TV by address against in-memory fakes: recognition after SmartCast gives
- * no answer, the wait for Allow, what is saved, and every refusal. Synchronous JVM tests with a
- * private in-memory file. A SmartCast request to the Samsung TV after recognition fails the test.
+ * Checks Samsung discovery, moves, pairing by address, Allow, what is saved and every refusal.
+ * Synchronous JVM tests with a private in-memory file. A SmartCast request to the Samsung TV
+ * after recognition fails the test.
  */
 package app.lumoremote
 
@@ -26,14 +26,18 @@ class SamsungSetupTest {
     private val pins = mutableListOf<String?>()
     private var cancelled = 0
     private var smartCastRequests = 0
+    private val display = SetupDisplay()
+    private var hardware: String? = "02:00:5e:10:00:ff"
+    private var afterRead = {}
 
     private inner class Tv(private val pin: String?) : SamsungTv {
         override var seenFingerprint: String? = null
 
         override fun info(timeoutMs: Int): SamsungInfo {
-            if (!present) throw IOException()
+            if (!present || pin != null && pin != certificate) throw IOException()
             if (pin == null) seenFingerprint = certificate
-            return SamsungInfo("Den TV", "QN00TEST", "02:00:5e:10:00:ff")
+            afterRead()
+            return SamsungInfo("Den TV", "QN00TEST", hardware)
         }
 
         override fun appState(id: String, timeoutMs: Int) = error("Setup asks about no app.")
@@ -56,14 +60,14 @@ class SamsungSetupTest {
     }
 
     private val net =
-        object : SetupNetwork by SetupDisplay() {
+        object : SetupNetwork by display {
             override fun exchange(device: Endpoint, method: String, path: String, body: JSONObject?): DeviceReply {
                 smartCastRequests++
                 throw IOException()
             }
 
             override fun samsung(host: String, pin: String?): SamsungTv {
-                assertEquals(address, host)
+                assertTrue(host == address || display.discovered.any { it.host == host })
                 pins += pin
                 return Tv(pin)
             }
@@ -79,6 +83,101 @@ class SamsungSetupTest {
     }
 
     private fun message(action: () -> Unit) = assertThrows(Exception::class.java) { action() }.userMessage()
+
+    @Test
+    fun tvSearchAcceptsOnlySamsungAdvertisementsAndKeepsTheExistingSearchesSeparate() {
+        val samsung = listOf(RemoteService.SMART_VIEW, RemoteService.AIRPLAY)
+        assertEquals(listOf(RemoteService.DISPLAY) + samsung, RemoteService.forDevice(WifiDevice.TV, null))
+        assertEquals(samsung, RemoteService.forDevice(WifiDevice.TV, DeviceMaker.SAMSUNG))
+        assertEquals(listOf(RemoteService.DISPLAY), RemoteService.forDevice(WifiDevice.TV))
+        assertEquals(RemoteService.forDevice(WifiDevice.SOUNDBAR), RemoteService.forDevice(WifiDevice.SOUNDBAR, null))
+        val air = RemoteService.AIRPLAY
+        val attrs = mapOf("Manufacturer" to "samsung Electronics", "mdl" to "X1")
+        assertEquals("Den", air.label(47941, attrs, "Den"))
+        assertEquals("", air.advertisedModel(attrs))
+        assertNull(air.label(7000, emptyMap(), "Samsung TV"))
+        assertNull(air.label(7000, mapOf("manufacturer" to "Other"), "Den"))
+        assertEquals("Den", RemoteService.SMART_VIEW.label(8001, emptyMap(), "Den"))
+        for (source in samsung) {
+            assertNull(source.label(7000, attrs, "Soundbar"))
+            assertNull(source.label(7000, attrs, "Not\na label"))
+        }
+    }
+
+    @Test
+    fun selectingASamsungListingSkipsSmartCastAndOnlyAPinnedMatchIsMarkedPaired() {
+        val listing = DiscoveredDevice(address, "Den", TvSetupGuide.entries.first().number, DeviceMaker.SAMSUNG)
+        display.discovered = listOf(listing, listing, listing.copy(host = "192.0.2.1"))
+        val found = net.nearby("tv", store.snapshot()).single()
+        assertEquals(DeviceMaker.SAMSUNG, found.maker)
+        assertNull(found.guide)
+        assertNull(found.pairedId)
+        assertTrue(pins.isEmpty())
+        assertTrue(net.nearby("soundbar", store.snapshot()).isEmpty())
+        val wizard = setup()
+        val prompt = wizard.startTv(found.host, found.tvModel, found.name, found.maker)
+        assertTrue(prompt.confirmOnTv)
+        val id = wizard.saveSamsung(wizard.awaitSamsung(prompt.session))
+        pins.clear()
+        assertEquals(id, net.nearby("tv", store.snapshot()).single().pairedId)
+        assertEquals(listOf(certificate), pins)
+        certificate = "changed"
+        assertNull(net.nearby("tv", store.snapshot()).single().pairedId)
+        present = false
+        assertEquals(Guidance(R.string.issue_tv_not_found), message {
+            setup().startTv(found.host, "", maker = found.maker)
+        })
+        assertEquals(0, smartCastRequests)
+    }
+
+    @Test
+    fun movingRequiresOneLiveMatchingCertificateAndHardwareAddressWithoutSendingAToken() {
+        val id = pair()
+        val before = store.snapshot().rows("devices").single()
+        val other = "10.0.2.10"
+        val tv = DiscoveredDevice(other, "Moved", maker = DeviceMaker.SAMSUNG)
+        val probes = smartCastRequests
+        pins.clear()
+        var active = true
+        fun move() = net.reconnectDevice(store, id, address, id) { active }
+        display.discovered = listOf(tv.copy(maker = DeviceMaker.VIZIO), tv.copy(host = "192.0.2.2"))
+        assertNull(move())
+        assertTrue(pins.isEmpty())
+        display.discovered = listOf(tv, tv.copy(host = "10.0.2.11"))
+        assertNull(move())
+        display.discovered = listOf(tv)
+        hardware = "02:00:5e:10:00:01"
+        assertNull(move())
+        hardware = before.string("mac")
+        certificate = "changed"
+        assertNull(move())
+        certificate = before.string("pin")
+        afterRead = { active = false }
+        assertNull(move())
+        active = true
+        afterRead = {}
+        assertEquals(other, move())
+        assertTrue(pins.all { it == certificate })
+        assertEquals(probes, smartCastRequests)
+        assertEquals(1, names.size)
+        assertEquals(before.put("host", other).toString(), store.snapshot().rows("devices").single().toString())
+    }
+
+    @Test
+    fun anAbsentOrSharedHardwareAddressNeverMovesASavedTv() {
+        val id = pair()
+        display.discovered = listOf(DiscoveredDevice("10.0.2.12", "Moved", maker = DeviceMaker.SAMSUNG))
+        pins.clear()
+        store.update { state ->
+            val row = state.rows("devices").single()
+            state.getJSONArray("devices").put(row.copyJson().put("id", "other").put("host", "10.0.2.11"))
+        }
+        assertNull(net.reconnectDevice(store, id, address, id) { true })
+        store.update { it.rows("devices").first().remove("mac") }
+        assertNull(net.reconnectDevice(store, id, address, id) { true })
+        assertTrue(pins.isEmpty())
+        assertEquals(address, store.snapshot().rows("devices").first().string("host"))
+    }
 
     @Test
     fun aSamsungTvIsRecognisedPairedAndSavedWithoutSmartCastDefaults() {
@@ -140,10 +239,36 @@ class SamsungSetupTest {
     }
 
     @Test
+    fun restoringApprovalKeepsPinsAndChangesThePairingOnlyAfterAllow() {
+        val id = pair()
+        val app = SamsungApp("org.example.player", "Video", deepLink = false)
+        store.saveSamsungPin(id, app, true)
+        val before = store.snapshot()
+        val saved = before.rows("devices").single()
+        val tv = PairedDevice.read(saved)
+        val epoch = saved.string(BACKUP_PAIR)
+        val wizard = setup()
+        fun request() = wizard.startTv(address, "", maker = DeviceMaker.SAMSUNG).session
+        val refused = request()
+        answer = { throw RemoteException("Declined", "UNAUTHORIZED") }
+        assertEquals(Guidance(R.string.samsung_denied), message { wizard.awaitSamsung(refused) })
+        assertEquals(before.toString(), store.snapshot().toString())
+        answer = { "new-approval" }
+        val allowed = wizard.awaitSamsung(request())
+        assertEquals(tv, store.currentSamsung(tv, epoch))
+        assertEquals(id, wizard.saveSamsung(allowed))
+        assertNull(store.currentSamsung(tv, epoch))
+        assertEquals("new-approval", store.snapshot().rows("devices").single().string("auth"))
+        assertEquals(listOf(app), store.samsungPins(id))
+    }
+
+    @Test
     fun pairingAgainKeepsTheTvAndAChangedCertificateOrTwoMatchesAreRefused() {
         val id = pair()
+        val probes = smartCastRequests
         answer = { "87654321" }
         assertEquals(id, pair())
+        assertEquals(probes, smartCastRequests)
         assertEquals("87654321", store.snapshot().rows("devices").single().string("auth"))
         certificate = "other-cert"
         assertEquals(Guidance(R.string.issue_certificate_changed), message { setup().startTv(address, "") })
@@ -166,6 +291,31 @@ class SamsungSetupTest {
         val rows = store.snapshot().rows("devices")
         assertEquals(listOf("bar", id), rows.map { it.string("id") })
         assertEquals("p", rows[0].string("pin"))
+    }
+
+    @Test
+    fun aCancelledOrExpiredGrantCannotSaveOrReplaceANewPairing() {
+        var now = 1L
+        val wizard = DeviceSetup(net, store) { now }
+        val refused = Guidance(R.string.samsung_unanswered)
+        answer = { wizard.cancelSamsung(); "late" }
+        assertEquals(refused, message { pair(wizard) })
+        answer = { "granted" }
+        val first = wizard.awaitSamsung(wizard.startTv(address, "").session)
+        wizard.cancelSamsung()
+        assertEquals(refused, message { wizard.saveSamsung(first) })
+        val second = wizard.awaitSamsung(wizard.startTv(address, "").session)
+        now += 60_001
+        assertEquals(refused, message { wizard.saveSamsung(second) })
+        val expired = wizard.startTv(address, "")
+        now += 60_001
+        assertEquals(refused, message { wizard.awaitSamsung(expired.session) })
+        assertTrue(store.snapshot().rows("devices").isEmpty())
+        val current = wizard.awaitSamsung(wizard.startTv(address, "").session)
+        assertEquals(refused, message { wizard.saveSamsung(first) })
+        wizard.saveSamsung(current)
+        assertEquals(refused, message { wizard.saveSamsung(current) })
+        assertEquals("granted", store.snapshot().rows("devices").single().string("auth"))
     }
 
     @Test

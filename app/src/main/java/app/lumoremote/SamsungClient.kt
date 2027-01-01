@@ -78,6 +78,7 @@ internal class SamsungClient(private val host: String, pin: String?, private val
     private val tls = PinnedTls(pin)
 
     @Volatile private var waiting: Socket? = null
+    @Volatile private var cancelled = false
 
     init {
         require(isLanIpv4(host))
@@ -91,6 +92,7 @@ internal class SamsungClient(private val host: String, pin: String?, private val
         open(name, null, timeoutMs).use { it.token ?: throw RemoteException("Device gave no token.") }
 
     override fun cancel() {
+        cancelled = true
         runCatching { waiting?.close() }
     }
 
@@ -142,6 +144,8 @@ internal class SamsungClient(private val host: String, pin: String?, private val
         val plain = network.socketFactory.createSocket()
         waiting = plain
         try {
+            // Setup owns a single-use client. Cancel can arrive before its socket exists.
+            if (token == null && cancelled) throw RemoteException("Pairing cancelled.")
             plain.connect(InetSocketAddress(host, SamsungProtocol.PORT), CONNECT_TIMEOUT_MS)
             val secure = tls.socketFactory.createSocket(plain, host, SamsungProtocol.PORT, true) as SSLSocket
             secure.soTimeout = timeoutMs

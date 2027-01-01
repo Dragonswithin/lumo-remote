@@ -21,7 +21,7 @@ async function rotate(shell) {
 }
 
 // Moves, removes, restores and renames buttons on the remote itself.
-async function checkPinEditing({ui, until, tap, type, capture, hold, shell, center, labelMatches}) {
+async function checkPinEditing({ui, until, tap, touch, type, capture, hold, shell, center, labelMatches}) {
   const first = 'Open YouTube on TV', second = 'Open Prime Video on TV';
   const button = async label => until(label,async () => (await ui()).find(n => labelMatches(n,label,true)));
   const before = (a, b) => {
@@ -42,8 +42,13 @@ async function checkPinEditing({ui, until, tap, type, capture, hold, shell, cent
   await drag(first,second);
   await ordered(first,second);
   await tap('Unpin YouTube');
-  await until('YouTube removed',async () => !(await ui()).some(n => labelMatches(n,first,true)));
-  await tap('Undo');
+  // A second accessibility dump can outlast the snackbar on a busy software renderer.
+  const undo = await until('YouTube removed with Undo available',async () => {
+    const nodes = await ui();
+    return !nodes.some(n => labelMatches(n,first,true)) &&
+      nodes.find(n => n.enabled === 'true' && labelMatches(n,'Undo',true));
+  });
+  await touch(undo);
   await ordered(first,second);
   await tap('Edit YouTube');
   await type('Name on Remote','2',true);
@@ -64,7 +69,8 @@ export async function checkApps(context) {
     checkTvStandby} = context;
   await addShortcut();
   await tap('Installed apps');
-  await capture('installed-apps','Example app 44');
+  await capture('installed-apps','Open Example app 44 on TV');
+  assert(!(await ui()).some(n => n.text?.includes('unreadable app list')));
   await tap('Back');
   await tap('Web apps');
   await capture('web-apps','Streaming services');
@@ -77,7 +83,9 @@ export async function checkApps(context) {
   },90000);
   await scrollTo('Example app 8031',true);
   await scrollTo('Example app 8000',false);
-  // Casting is offered only once the TV reports the Google opt-in.
+  // Enable the simulated menu that supplies the Google opt-in reading before changing it.
+  const previous = devices.controls.active;
+  devices.controls.active = true;
   const optIn = devices.controls.tv['cast/google_privacy_policy'];
   assert.equal(optIn.VALUE,'FALSE');
   await addShortcut();
@@ -108,6 +116,8 @@ export async function checkApps(context) {
   await capture('confirm-cast','Remove Library?');
   await tap('Remove');
   await until('Library removed',async () => !(await ui()).some(n => n.text?.includes('Library')));
+  // Keep serving the Off reading while editing the two non-Cast destinations. Silencing
+  // this menu would mean “unknown” and offer a third destination in the editor.
   optIn.VALUE = 'FALSE';
   console.log('PASS: a Cast pin tries the paired receiver without launching a TV browser or Android Settings.');
   await addShortcut();
@@ -138,6 +148,7 @@ export async function checkApps(context) {
   await tap('Edit Requests');
   await capture('shortcut-destination','Phone browser');
   const destinations = await ui();
+  assert(!destinations.some(n => n.text === 'TV mode via Cast'),'The TV reported the opt-in was off');
   const bounds = label => destinations.find(n => n.text === label).bounds.match(/\d+/g).map(Number);
   const [,tvTop,,tvBottom] = bounds('TV web page');
   const [,phoneTop,,phoneBottom] = bounds('Phone browser');
@@ -146,10 +157,13 @@ export async function checkApps(context) {
   await tap('Remove');
   await capture('confirm-link','Remove Requests?');
   await tap('Cancel');
+  devices.controls.active = previous;
   await goRemote();
   await checkPinEditing(context);
   devices.requireTerms();
-  await context.goRemote();
+  // Leaving edit mode keeps the same page. Revisit Shortcuts to read the new TV terms status.
+  await shortcuts();
+  await goRemote();
   await checkTerms(context,tvLabel,phoneLabel);
   await checkTvAppSwitch(context,tvLabel,phoneLabel);
   await capture('pinned',phoneLabel);

@@ -123,7 +123,6 @@ internal fun SetupScreen(
                             if (model.pinExpired) stringResource(R.string.label_requesting_a_pin)
                             else stringResource(R.string.label_pairing_with_the_tv)
                         SetupStep.ALLOW -> stringResource(R.string.samsung_waiting)
-                        SetupStep.TV,
                         SetupStep.TV_HOTSPOT -> stringResource(R.string.label_requesting_a_pin)
                         SetupStep.BAR_HOTSPOT -> stringResource(R.string.waiting_device, device)
                         SetupStep.NETWORK ->
@@ -216,7 +215,7 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean, 
         onDispose(model::stopSearch)
     }
     SearchStatus(model, tv)
-    for (found in model.found.orEmpty()) key(found.host) {
+    for (found in model.found.orEmpty()) key(found.host, found.maker) {
         val shownAt = remember { SystemClock.uptimeMillis() }
         fun tap(action: () -> Unit) {
             if (SystemClock.uptimeMillis() - shownAt >= NEW_ROW_MS) action()
@@ -228,15 +227,15 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean, 
                 detail = stringResource(R.string.saved_address, found.host),
                 enabled = enabled,
             )
-            TextButton(onClick = { tap { model.connectAddress(found.host) } }, enabled = enabled) {
+            TextButton(onClick = { tap { model.connectAddress(found.host, found) } }, enabled = enabled) {
                 Text(stringResource(R.string.label_pair_again))
             }
         } else {
             SettingsLink(
                 found.name,
-                { tap { model.connectAddress(found.host) } },
+                { tap { model.connectAddress(found.host, found) } },
                 detail =
-                    if (tv)
+                    if (tv && found.maker == DeviceMaker.VIZIO)
                         stringResource(
                             R.string.label_with_detail,
                             found.host,
@@ -258,12 +257,7 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean, 
             enabled = enabled,
         )
     SetupWifiLink(model, enabled)
-    ManualAddress(
-        model,
-        enabled,
-        if (tv) stringResource(R.string.label_show_pin_on_tv)
-        else stringResource(R.string.label_connect_by_address),
-    )
+    ManualAddress(model, enabled, stringResource(R.string.label_connect_by_address))
 }
 
 @Composable

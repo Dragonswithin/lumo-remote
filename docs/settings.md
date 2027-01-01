@@ -1,16 +1,36 @@
 # Remote buttons and settings
 
-[Back to Lumo Remote](../README.md) · [TV](#tv) · [Soundbar](#soundbar) · [Volume and power](#volume-and-power) · [Groups](#optional-group-remote) · [Phone](#phone-preferences)
+[Back to Lumo Remote](../README.md) · [SmartCast and Lumo TV](#tv) · [Samsung TV](#samsung-tv-preview) · [Soundbar](#soundbar) · [Volume and power](#volume-and-power) · [Groups](#optional-group-remote) · [Phone](#phone-preferences)
 
 Tap the device name or swipe left or right to switch remotes. Choose an individual device to change
 its settings. If two devices share a model name, Lumo shows their network addresses to tell them apart.
 
-Tap the **grid** for [Shortcuts](apps.md), **?** for the button guide or the **gear** for Settings.
+Tap the **grid** for [Shortcuts](apps.md) or [Samsung TV apps](apps.md#samsung-tv-apps),
+**?** for the button guide or the **gear** for Settings.
+
+## Samsung TV preview
+
+After [pairing](setup.md#samsung-tv-preview), choose that TV by name. Only its remote shows
+**Source**, **Tools** and **Guide**. Tap **Source** and use the arrows and **OK** to choose
+an input on the TV. Tap or hold a direction, volume or playback key. The TV decides which
+keys work in the current app. Holding **Power** opens [Power options](#power-options).
+On wide screens, playback and apps sit beside the navigation pad.
+
+Turn on **Settings → Appearance → Show channel controls** for channel keys and a number pad.
+In landscape, the channel buttons move under **Source** if there’s too little room below the arrows.
+On that pad, **List** opens the TV’s channel list and **Previous channel** returns to the last station.
+The [Apps page](apps.md#samsung-tv-apps) lets you pin apps to this remote.
+Select a text field on the TV before using **Keyboard**. The text you type replaces the whole field.
+Tap **Done** to finish. The keyboard accepts up to 200 characters on one line.
+
+Volume changes in steps. The TV’s encrypted remote channel does not report its volume level,
+input list or picture settings. To wake a TV, Lumo needs the hardware address it supplied during
+pairing and the TV must support network wake in standby. Use the TV’s own remote if it stays asleep.
 
 ## TV
 
-The remote and its **?** guide show **PIC**, **Sleep timer** and **Screen Off** when the selected
-TV offers those controls on the current input. These buttons can change when you switch TVs or
+On SmartCast and Lumo TV, the remote and its **?** guide show **PIC**, **Sleep timer** and **Screen Off**
+when the TV offers them on the current input. These buttons can change when you switch TVs or
 inputs. If you turned the display off in Lumo, **Screen On** stays available to bring it back.
 
 **Tap a button to use it. Hold it to open its settings** without sending the usual command.
@@ -238,6 +258,10 @@ For example, create a **Bedroom** group with one TV and one soundbar. Select **B
 **Power on group** to wake just those two devices. Lumo shows which devices replied and remembers
 the selected group.
 
+In a group that includes a Samsung TV, Lumo reports which requests finished without errors.
+Check the result on each device. A Samsung TV has one power toggle, so **Power off** checks
+its state first and skips that key if the TV is asleep or its power state is unknown.
+
 Tap a saved group to rename it, change members or delete it. Devices can belong to several groups.
 Deleting a group keeps the pairings. Removing a device removes it from all groups and clears any
 empty group. Hiding the group remote keeps your groups on the phone.
@@ -248,6 +272,7 @@ Open **Settings → Feedback** or **? → Give feedback**. You can also reach Fe
 setup if you can’t pair. You can report an issue even if the TV is offline.
 
 1. Choose **TV report**, check the model number and pick **Worked**, **Partly** or **Didn’t work**.
+   For a Samsung TV, use the full model code on the label. A series name like S90D is too short.
    A short comment about which controls you tried helps us review the result. For ideas or other
    problems, choose **General feedback**. Leave private details out of your comments.
 2. If useful, turn on **Include diagnostic log**. This adds version and permission information
@@ -256,7 +281,7 @@ setup if you can’t pair. You can report an issue even if the TV is offline.
    to **support@lumotv.org**. Check the draft in your mail app and send it if you wish. Support
    will see your email address. **Copy report** also works without a mail app.
 
-After you use the TV remote on three different days, you may see a small question below the
+After you use a SmartCast or Lumo TV remote on three different days, you may see a small question below the
 controls. Lumo asks once on this phone for each model that this version hasn’t confirmed.
 Tap the question to give feedback or **×** to dismiss it. The manual options remain available.
 Reports are reviewed before any changes to the [model guide](tv-models.csv).

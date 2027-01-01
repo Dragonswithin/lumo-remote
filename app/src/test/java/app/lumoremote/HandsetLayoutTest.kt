@@ -159,6 +159,38 @@ class HandsetLayoutTest {
     }
 
     @Test
+    fun samsungKeepsFiveTransportKeysAndThreeFullHeightDirectionsInLandscape() {
+        for (dpi in listOf(240, 300, 320, 375, 400, 420, 440, 480, 560)) {
+            with(Density(dpi / 160f)) {
+                val key = 48.dp.roundToPx()
+                for (height in listOf(296.dp, 320.dp, 360.dp, 412.dp)) {
+                    for (width in listOf(384.dp, 544.dp, 560.dp, 680.dp, 840.dp)) {
+                        val layout = HandsetLayout(width, height, this, tv = true, channels = true)
+                        val content = width.roundToPx() - layout.horizontalPadding.roundToPx() * 4
+                        val controls = SamsungPadLayout(content.toDp(), layout, this)
+                        val left = content - layout.columnGap.roundToPx() - layout.navigationWidth.roundToPx()
+                        assertEquals(layout.split && left >= 5 * key, controls.split)
+                        assertEquals(controls.split && height == 296.dp, controls.channelsUnderSource)
+                        if (!controls.split) continue
+                        val rim = 3.dp.roundToPx() * 2
+                        assertTrue(controls.pad.diameter.roundToPx() >= 3 * key + rim)
+                        assertFalse(controls.pad.narrow)
+                        val edges = (layout.margin.roundToPx() + layout.inset.roundToPx()) * 2
+                        val rows = if (controls.channelsUnderSource) 2 else 3
+                        val fixed = edges + key * rows + layout.gap.roundToPx() + controls.gap.roundToPx() * (rows - 1)
+                        assertTrue(fixed + controls.pad.rowHeight.roundToPx() <= height.roundToPx())
+                        if (controls.channelsUnderSource) {
+                            val keyboard = 56.dp.roundToPx()
+                            val leftHeight = 4 * key + 2 * 1.dp.roundToPx() + keyboard + layout.gap.roundToPx() * 6
+                            assertTrue(edges + leftHeight <= height.roundToPx())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun roundedGapsAndRowsLeaveExactlyTheAvailablePixelsForThePad() {
         for (dpi in listOf(240, 300, 320, 375, 400, 420, 440, 480, 560)) {
             with(Density(dpi / 160f)) {

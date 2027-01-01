@@ -344,14 +344,25 @@ internal fun Modifier.discFace(): Modifier {
 }
 
 @Composable
-internal fun DirectionDisc(diameter: Dp, enabled: Boolean, press: (String) -> Unit) {
+internal fun DirectionDisc(
+    diameter: Dp,
+    enabled: Boolean,
+    press: (String) -> Unit,
+    hold: ((String) -> WhileHeld)? = null,
+) {
     Column(
         Modifier.size(diameter)
             .alpha(if (enabled) 1f else .35f)
             .discFace(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Arrow(stringResource(R.string.label_up), 0f, enabled, Modifier.fillMaxWidth().weight(1f)) {
+        Arrow(
+            stringResource(R.string.label_up),
+            0f,
+            enabled,
+            Modifier.fillMaxWidth().weight(1f),
+            hold?.invoke("up"),
+        ) {
             press("up")
         }
         Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -360,15 +371,19 @@ internal fun DirectionDisc(diameter: Dp, enabled: Boolean, press: (String) -> Un
                 -90f,
                 enabled,
                 Modifier.weight(1f).fillMaxHeight(),
+                hold?.invoke("left"),
             ) {
                 press("left")
             }
-            OkKey(Modifier.fillMaxHeight().aspectRatio(1f), enabled, CircleShape) { press("ok") }
+            OkKey(Modifier.fillMaxHeight().aspectRatio(1f), enabled, CircleShape, hold?.invoke("ok")) {
+                press("ok")
+            }
             Arrow(
                 stringResource(R.string.label_right),
                 90f,
                 enabled,
                 Modifier.weight(1f).fillMaxHeight(),
+                hold?.invoke("right"),
             ) {
                 press("right")
             }
@@ -378,6 +393,7 @@ internal fun DirectionDisc(diameter: Dp, enabled: Boolean, press: (String) -> Un
             180f,
             enabled,
             Modifier.fillMaxWidth().weight(1f),
+            hold?.invoke("down"),
         ) {
             press("down")
         }
@@ -390,12 +406,13 @@ private fun Arrow(
     rotation: Float,
     enabled: Boolean,
     modifier: Modifier,
+    hold: WhileHeld?,
     click: () -> Unit,
 ) {
     Box(
         modifier
             .focusRing()
-            .clickable(enabled = enabled, role = Role.Button, onClick = click)
+            .keyPress(enabled, click, hold)
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {

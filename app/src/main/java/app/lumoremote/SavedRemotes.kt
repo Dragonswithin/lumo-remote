@@ -81,9 +81,11 @@ internal fun SavedRemotes(
                     stringResource(R.string.removal_bar_effect, affected.joinToString { roster.label(it) })
                 else if (row.volume?.sync == true) stringResource(R.string.removal_tv_effect)
                 else ""
-            val pairing = stringResource(
-                if (row.kind == "tv") R.string.removal_pairing else R.string.removal_soundbar
-            )
+            val pairing = when {
+                row.maker == DeviceMaker.SAMSUNG -> stringResource(R.string.removal_samsung)
+                row.kind == "tv" -> stringResource(R.string.removal_pairing)
+                else -> stringResource(R.string.removal_soundbar)
+            }
             val groups = if (roster.groups.any { row.id in it.members }) stringResource(R.string.removal_groups) else ""
             ConfirmAction(
                 stringResource(R.string.confirm_remove_device),

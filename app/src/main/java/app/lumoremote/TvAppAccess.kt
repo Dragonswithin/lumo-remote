@@ -1,5 +1,5 @@
 /**
- * Gates app launches on the per-TV Lumo switch and the TV's read-only terms status. Workers use
+ * Gates SmartCast app launches on the per-TV Lumo switch and the TV's read-only terms status. Workers use
  * DeviceStore for both preferences and propagate save failures. A newly paired TV starts with the
  * switch off. Missing firmware support keeps the last known restriction. Lumo never writes this
  * terms choice to the TV. Google's terms on Lumo TV are another one, see LumoTvPrivacy. Over
@@ -63,7 +63,7 @@ internal class TvAppAccess(
     val choices = TvChoices(store)
 
     private fun paired(state: JSONObject, id: String): JSONObject =
-        state.rows("devices").firstOrNull { it.string("id") == id && it.string("kind") == "tv" }
+        state.rows("devices").firstOrNull { it.string("id") == id && it.smartCastTv() }
             ?: unavailable(Guidance(R.string.issue_remote_removed))
 
     fun device(choice: TvChoices.Choice, active: () -> Boolean = { true }) =

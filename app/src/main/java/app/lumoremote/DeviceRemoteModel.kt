@@ -251,6 +251,7 @@ internal class DeviceRemoteModel(app: Application) : PlaybackModel(app) {
     override fun leave() {
         forgetPointer()
         super.leave()
+        if (target == "all") run(RemoteWorker.GROUP, { endGroup() })
         useDay = null
         feedbackQuestion = null
         target = ""

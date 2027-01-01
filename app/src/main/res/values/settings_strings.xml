@@ -65,6 +65,7 @@
     <string name="power_no_bar">Pair a soundbar to turn it on and off with this TV.</string>
     <string name="power_no_tv">Pair a TV to turn it on and off with this soundbar.</string>
     <string name="power_reach">Lumo can only turn on a device that stays on your network while it’s off. If one doesn’t respond, turn off Eco Mode on the TV or Eco Power on the soundbar.</string>
+    <string name="samsung_power_reach">To turn on this TV, Lumo sends a wake-up packet on your home network. The TV must provide its hardware address and allow network wake in standby.</string>
     <string name="settings_app">App</string>
     <string name="settings_devices">Devices</string>
     <string name="settings_help">Help</string>
