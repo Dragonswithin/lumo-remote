@@ -452,6 +452,16 @@ The first item waits until Lumo TV is installed on a TV to test with.
   - **Bluetooth.** Not tried. That bar’s manual describes Bluetooth as an input for music. Changing the input
     disconnects the phone, so sound from the TV over the optical cable probably stops while the phone is connected.
     The manual names no settings over Bluetooth except the volume.
+- Media controls for what another app casts to a Chromecast, whether it is plugged into the TV or built in. On
+  December 31, 2026 a film cast from Streamyfin to a Chromecast showed no controls on the remote. `JellyfinTarget`
+  looks only for a player at the TV's own address or for the TV's own browser, and a Chromecast is neither. Jellyfin
+  can show what plays there, but it marked that session as not remotely controllable. Two parts are open:
+  - **Control.** Ask the Chromecast itself over the home network: its Cast status names the running app, and the media
+    channel of that app has the title, the position, pause, seek and stop. That should work for any app that uses the
+    standard media channel, without a Jellyfin key. `CastReceiver` already finds receivers and `CastSession` already
+    speaks to them, so far only for Lumo's own casts. Joining another app's session is not tried yet.
+  - **Which Chromecast belongs to which TV.** Nothing on the network says so. The owner could pick it once for a TV
+    input, and the remote would show its controls while that input is selected. Never guess between two receivers.
 
 ## Website
 
