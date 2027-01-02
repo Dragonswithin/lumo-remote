@@ -1,7 +1,8 @@
 /**
  * Lays out Samsung controls in one or two columns on the UI thread. The shared navigation disc
  * keeps its full hit targets and D-pad directions. This remote has no volume meter, picture mode
- * or sleep timer. The model sends commands and reports errors. No I/O or persistence.
+ * or sleep timer. The power button can open the wake address form or ask which power action to send.
+ * The model sends commands and reports errors. No I/O or persistence.
  */
 package app.lumoremote
 
@@ -14,8 +15,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -53,9 +59,37 @@ internal class SamsungPadLayout(width: Dp, layout: HandsetLayout, density: Densi
 }
 
 @Composable
-internal fun SamsungRemoteControls(model: SamsungRemoteModel, layout: HandsetLayout) {
+internal fun SamsungRemoteControls(model: SamsungRemoteModel, layout: HandsetLayout, needsAddress: Boolean) {
     val enabled = model.controlsEnabled
     val hold = { name: String -> WhileHeld(R.string.samsung_hold) { model.hold(name, it) } }
+    val navigate = LocalRemoteNavigation.current
+    val setupWake: (() -> Unit)? =
+        if (needsAddress) {
+            {
+                model.choosePower(null)
+                navigate(RemoteAction.POWER.route)
+            }
+        } else null
+
+    if (model.choosingPower) {
+        val cancel = { model.choosePower(null) }
+        AlertDialog(
+            onDismissRequest = cancel,
+            title = { Text(stringResource(R.string.samsung_choose_power)) },
+            text = {
+                Text(stringResource(R.string.samsung_power_unknown), Modifier.verticalScroll(rememberScrollState()))
+            },
+            confirmButton = {
+                TextButton(onClick = setupWake ?: { model.choosePower(DevicePower.ON) }) {
+                    Text(stringResource(if (needsAddress) R.string.samsung_setup_wake else R.string.label_try_power_on))
+                }
+                TextButton(onClick = { model.choosePower(DevicePower.OFF) }) {
+                    Text(stringResource(R.string.label_turn_off))
+                }
+            },
+            dismissButton = { TextButton(onClick = cancel) { Text(stringResource(R.string.label_cancel)) } },
+        )
+    }
 
     @Composable
     fun IconKey(label: Int, icon: Int, name: String) {
@@ -82,7 +116,7 @@ internal fun SamsungRemoteControls(model: SamsungRemoteModel, layout: HandsetLay
                     model.key(name)
                 }
             }
-            PowerKey(model.power, model.changingPower, checking = false, tv = true, model::togglePower)
+            PowerKey(model.power, model.changingPower, checking = false, tv = true, model::togglePower, setupWake)
         }
     }
 

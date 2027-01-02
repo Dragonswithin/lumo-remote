@@ -9,7 +9,7 @@ export async function dismissKeyboard(shell) {
     await shell('input','keyevent','BACK');
 }
 
-export function navigation({ui, labelMatches, center, shell, until, touch, scrollList, tap}) {
+export function navigation({pkg, ui, labelMatches, center, shell, until, touch, scrollList, tap}) {
   const hold = async (label, exact = true) => {
     const node = await until('enabled '+label, async () => (await ui()).find(n =>
       n.enabled === 'true' && labelMatches(n,label,exact)));
@@ -20,7 +20,11 @@ export function navigation({ui, labelMatches, center, shell, until, touch, scrol
   };
   const goRemote = async () => {
     for (let i=0; i<7; i++) {
-      const nodes = await ui();
+      // An empty frame between Power and the remote must not trigger another Back and exit the app.
+      const nodes = await until('Lumo Remote window',async () => {
+        const visible = (await ui()).filter(n => n.package === pkg);
+        return visible.some(n => n.text || n['content-desc']) && visible;
+      });
       // The grid opens Shortcuts on a SmartCast remote and Apps on a Samsung TV's.
       if (nodes.some(n => ['Shortcuts','Apps'].includes(n['content-desc'])) &&
         nodes.some(n => n['content-desc'] === 'Settings')) return;

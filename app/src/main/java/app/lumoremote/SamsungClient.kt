@@ -89,7 +89,7 @@ internal class SamsungClient(private val host: String, pin: String?, private val
         get() = tls.seenFingerprint
 
     override fun pair(name: String, timeoutMs: Int): String =
-        open(name, null, timeoutMs).use { it.token ?: throw RemoteException("Device gave no token.") }
+        open(name, null, timeoutMs).use { it.token ?: throw RemoteException("Device gave no token.", "NO_TOKEN") }
 
     override fun cancel() {
         cancelled = true

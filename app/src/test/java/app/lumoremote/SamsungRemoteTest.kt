@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -193,6 +194,8 @@ class SamsungRemoteTest {
 
     @Test
     fun powerComesFromTheTvsDescriptionAndPowerOnIsAWakePacket() {
+        assertNull(remote.power(tv))
+        info = { SamsungInfo("Den TV", "QN00TEST", null, DevicePower.ON) }
         assertEquals(DevicePower.ON, remote.power(tv))
         info = { SamsungInfo("Den TV", "QN00TEST", null, DevicePower.OFF) }
         assertEquals(DevicePower.OFF, remote.power(tv))
@@ -251,13 +254,14 @@ class SamsungRemoteTest {
         val address = "02:00:5E:10:00:FF"
         fun send(key: String, current: Boolean = true) = remote.group(tv, key, address) { current }
         assertEquals(Guidance(R.string.issue_tv_power), message { send("power-off") })
+        assertTrue(send("power-on"))
         info = { SamsungInfo("", "TV", null, DevicePower.OFF) }
         assertFalse(send("power-off"))
         assertTrue(send("power-on"))
         info = { throw IOException() }
         assertEquals(Guidance(R.string.issue_tv_power), message { send("power-off") })
         assertTrue(send("power-on"))
-        assertEquals(List(2) { address.lowercase() }, woken)
+        assertEquals(List(3) { address.lowercase() }, woken)
         assertEquals(Guidance(R.string.samsung_no_wake), message { remote.group(tv, "power-on", "") { true } })
         info = { SamsungInfo("", "TV", null, DevicePower.ON) }
         assertFalse(send("power-on"))

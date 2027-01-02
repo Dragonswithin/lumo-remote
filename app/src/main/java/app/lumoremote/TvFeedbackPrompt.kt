@@ -15,7 +15,7 @@ private val vizioCode = Regex(
 // A family name alone (such as S90D) cannot identify the set. Keep the full code for review.
 private val samsungCode = Regex(
     """(?:[UQ][AEN]|[GTK][QU])(?:[1-9][0-9]|1[0-2][0-9])""" +
-        """(?:[ABCDHJKMNQRST]U|[EHJK][HS]|LS|QN|[C-HJKMNPQRSTU])[0-9]{1,4}(?:[A-Z][A-Z0-9]{0,6})?"""
+        """(?:[ABCDHJKMNQRST]U|[EHJK][HS]|LS|QN|SF|[C-HJKMNPQRSTU])[0-9]{1,4}(?:[A-Z][A-Z0-9]{0,6})?"""
 )
 private val confirmedTvs = BuildConfig.CONFIRMED_TVS.split(',').toSet()
 

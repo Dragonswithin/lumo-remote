@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun SamsungAppsScreen(model: SamsungRemoteModel, lanAllowed: Boolean, navigate: (String) -> Unit) {
-    val notice = if (lanAllowed) model.power.tvControlsNotice else stringResource(R.string.tv_needs_access)
+    val notice = if (lanAllowed) model.power?.tvControlsNotice else stringResource(R.string.tv_needs_access)
     val ready = lanAllowed && model.controlsEnabled
     LaunchedEffect(model.target, ready) { if (ready) model.loadApps() }
     NativeSettingsPage(stringResource(R.string.shortcut_apps), back = { navigate("remote") }, scroll = false) {

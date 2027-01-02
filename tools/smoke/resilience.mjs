@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const localNetwork = 'android.permission.ACCESS_LOCAL_NETWORK';
 
-export async function checkAccess({shell, pkg, tap, capture, ui, until, api}) {
+export async function checkAccess({shell, pkg, tap, touch, capture, ui, until, api}) {
   if (api < 37) {
     // Android before 17 has no Nearby devices permission. Setup must search without asking.
     await until('search without a permission request', async () => (await ui()).some(n =>
@@ -22,6 +22,16 @@ export async function checkAccess({shell, pkg, tap, capture, ui, until, api}) {
   for (let i = 0; i < 2; i++) {
     await tap('Allow nearby devices');
     await tap('Don’t allow');
+    // Android can ignore a tap while the permission dialog is sliding into place on a cold boot.
+    // Retry only on the system's visible Deny button, and verify each return to the expected app screen.
+    const next = i === 0 ? 'Allow nearby devices' : 'Open app settings';
+    await until('return to '+next,async () => {
+      const nodes = await ui();
+      const deny = nodes.find(n => n.package?.endsWith('.permissioncontroller') &&
+        n.text === 'Don’t allow' && n.enabled === 'true');
+      if (deny) await touch(deny);
+      return !deny && nodes.some(n => n.package === pkg && n.text === next);
+    },60000);
   }
   await capture('access-help','Open app settings');
   await tap('Open app settings');

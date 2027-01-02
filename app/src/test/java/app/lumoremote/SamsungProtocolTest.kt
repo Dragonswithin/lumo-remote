@@ -202,7 +202,10 @@ class SamsungProtocolTest {
         val reply =
             """{"device":{"type":"Samsung SmartTV","name":" Den TV ","modelName":"QN00TEST",
                "wifiMac":"02:00:5e:10:00:ff","TokenAuthSupport":"true"},"name":"Den TV"}"""
-        assertEquals(SamsungInfo("Den TV", "QN00TEST", "02:00:5e:10:00:ff"), SamsungProtocol.info(reply))
+        val expected = SamsungInfo("Den TV", "QN00TEST", "02:00:5e:10:00:ff", advertisesToken = true)
+        assertEquals(expected, SamsungProtocol.info(reply))
+        assertEquals(expected, SamsungProtocol.info(reply.replace("\"true\"", "true")))
+        assertEquals(expected.copy(advertisesToken = false), SamsungProtocol.info(reply.replace("true", "false")))
         val wired =
             """{"device":{"type":"Samsung SmartTV","modelName":"QN00TEST","wifiMac":"none","PowerState":"standby"}}"""
         assertEquals(SamsungInfo("", "QN00TEST", null, DevicePower.OFF), SamsungProtocol.info(wired))
@@ -215,6 +218,30 @@ class SamsungProtocolTest {
             """{"device":{"type":"Other TV","modelName":"X1"}}""")) {
             assertThrows(RemoteException::class.java) { SamsungProtocol.info(other) }
         }
+    }
+
+    @Test
+    fun earlyModelDescriptionsDoNotNeedPowerMacNetworkOrOperatingSystemFields() {
+        val tv = json("type" to "Samsung SmartTV", "modelName" to "UE48JU6400")
+        fun read() = SamsungProtocol.info(json("device" to tv).toString())
+        assertEquals(SamsungInfo("", "UE48JU6400", null), read())
+        tv.put("modelName", "UE55LS003").put("model", "17_KANTM_UHD")
+            .put("TokenAuthSupport", "true").put("FrameTVSupport", "true")
+        val frame = SamsungInfo("", "UE55LS003", null, advertisesToken = true)
+        assertEquals(frame, read())
+        tv.put("PowerState", JSONObject.NULL).put("wifiMac", "none").put("networkType", "none")
+        assertEquals(frame, read())
+    }
+
+    @Test
+    fun aWakeAddressCanBeCopiedFromTheTvWithoutSeparatorsButCannotBeAnotherKindOfAddress() {
+        for (value in listOf("02005e1000ff", "02:00:5E:10:00:FF", "02-00-5e-10-00-ff"))
+            assertEquals("02:00:5e:10:00:ff", SamsungProtocol.wakeAddress(value))
+        for (bad in listOf(
+            "none", "null", "10.0.2.2", "Room TV", "000000000000", "FFFFFFFFFFFF", "01005e1000ff",
+            "02:00-5e:10:00:ff", "02005e1000f", "02005e1000ff0", "02005e1000fg", "02:00:5e:10:00:ff\n",
+        )) assertNull(bad, SamsungProtocol.wakeAddress(bad))
+        assertNull(SamsungProtocol.mac("02005e1000ff"))
     }
 
     @Test

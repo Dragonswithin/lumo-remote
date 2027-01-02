@@ -94,10 +94,15 @@ internal data class RemoteDevice(
     val maker: DeviceMaker = DeviceMaker.VIZIO,
     val powerOnOpen: Boolean = false,
     val powerWith: Set<String> = emptySet(),
+    val samsungWake: SamsungWake? = null,
 ) {
     /** False for a TV of another maker, which answers none of the SmartCast requests. */
     val smartCast
         get() = maker == DeviceMaker.VIZIO
+
+    /** Let the owner switch off a previous choice even after forgetting the wake address. */
+    val canEditPowerOnOpen
+        get() = powerOnOpen || samsungWake != SamsungWake.MISSING
 
     /** False until a TV that was set up over Bluetooth has been met on the home network. */
     val hasAddress
@@ -218,6 +223,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                 maker = maker,
                 powerOnOpen = row.optBoolean(POWER_ON_OPEN),
                 powerWith = powerPartners(state, row),
+                samsungWake = row.samsungWakeSource(),
             )
         }
     return DeviceRoster(

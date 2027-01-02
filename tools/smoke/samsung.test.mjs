@@ -97,6 +97,19 @@ test('the power key toggles only on a click', async () => {
   } finally { await tv.close(); }
 });
 
+test('a channel can connect without giving a new phone reusable approval', async () => {
+  const tv = await startSamsung(null, 0);
+  try {
+    tv.prompt('no-token');
+    const phone = connect(tv);
+    const hello = await phone.next();
+    assert.equal(hello.event, 'ms.channel.connect');
+    assert(!('token' in hello.data));
+    assert.equal(tv.tokens().length, 0);
+    phone.socket.close();
+  } finally { await tv.close(); }
+});
+
 test('a TV that takes no phone remotes ends the request without asking, even for a known phone', async () => {
   const tv = await startSamsung(null, 0);
   try {

@@ -2,7 +2,8 @@
  * Defines each paired device's power choices: whether opening Lumo turns it on, and which other
  * devices its Power button also controls. Both live in the device's row in remote.json, which
  * DeviceStore owns. A TV without a saved link follows its volume soundbar, and any other device
- * controls only itself. Links join a TV and a soundbar and hold pairing IDs.
+ * controls only itself. Links join a TV and a soundbar and hold pairing IDs. A manually entered
+ * Samsung wake address stays with the local pairing and out of backups and device recognition.
  *
  * PowerCopy carries the choices in the settings file under hashed device identities, because pairing
  * again gives a device a new ID. Loading fills in only choices this phone has not made. Everything here
@@ -16,8 +17,29 @@ import org.json.JSONObject
 internal const val POWER_ON_OPEN = "power_on_open"
 private const val POWER_WITH = "power_with"
 private const val MAX_POWER_DEVICES = 64
+internal const val SAMSUNG_WAKE_MAC = "samsung_wake_mac"
 
 private fun JSONObject.device(id: String) = rows("devices").singleOrNull { it.string("id") == id }
+
+/** The roster exposes only how to set up wake, never the address. */
+internal enum class SamsungWake { FROM_TV, ENTERED, MISSING }
+
+internal fun JSONObject.samsungWakeSource(): SamsungWake? = when {
+    string("maker") != DeviceMaker.SAMSUNG.saved || string("kind") != "tv" -> null
+    SamsungProtocol.mac(string("mac")) != null -> SamsungWake.FROM_TV
+    SamsungProtocol.mac(string(SAMSUNG_WAKE_MAC)) != null -> SamsungWake.ENTERED
+    else -> SamsungWake.MISSING
+}
+
+/** Only a wake request may fall back to the address entered in Power options. */
+internal fun JSONObject.samsungWakeMac(id: String): String {
+    val row = device(id) ?: return ""
+    return when (row.samsungWakeSource()) {
+        SamsungWake.FROM_TV -> row.string("mac")
+        SamsungWake.ENTERED -> row.string(SAMSUNG_WAKE_MAC)
+        else -> ""
+    }
+}
 
 /** The devices that [row]'s Power button also turns on and off. A removed device drops out. */
 internal fun powerPartners(state: JSONObject, row: JSONObject): Set<String> {

@@ -20,7 +20,16 @@ async function withRules({shell,identity}, check) {
 }
 
 export async function checkSamsungWake(context) {
-  const {tap,until,samsung} = context;
+  await expectSamsungWake(context,context.samsung.info.device.wifiMac,() => context.tap('TV power · Turn on'));
+  context.samsung.info.device.PowerState = 'on';
+  console.log('PASS: one complete Samsung wake-up packet, redirected only to the loopback fixture.');
+}
+
+/** Check the entire packet against the TV's address or the one copied into Power options. */
+export async function expectSamsungWake(context, mac, send) {
+  const {until} = context;
+  const address = mac.replaceAll(':','');
+  assert.match(address,/^[a-f0-9]{12}$/i);
   const receiver = createSocket('udp4');
   receiver.bind(0,'127.0.0.1');
   await once(receiver,'listening');
@@ -33,12 +42,10 @@ export async function checkSamsungWake(context) {
       await add('nat','OUTPUT',...owner,'-d','255.255.255.255','-p','udp','--dport','9',
         '-j','DNAT','--to-destination','10.0.2.2:'+port);
       await add('filter','OUTPUT',...owner,'-d','10.0.2.2','-p','udp','--dport',port,'-j','ACCEPT');
-      await tap('TV power · Turn on');
+      await send();
       await until('loopback wake-up packet',() => received.length);
-      const expected = Buffer.from('ff'.repeat(6)+'02005e1000ff'.repeat(16),'hex');
+      const expected = Buffer.from('ff'.repeat(6)+address.repeat(16),'hex');
       assert.deepEqual(received,[expected]);
-      samsung.info.device.PowerState = 'on';
-      console.log('PASS: one complete Samsung wake-up packet, redirected only to the loopback fixture.');
     });
   } finally {
     receiver.close();

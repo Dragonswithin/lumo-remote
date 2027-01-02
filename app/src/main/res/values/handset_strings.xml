@@ -16,6 +16,9 @@
     <string name="samsung_channels_short">List</string>
     <string name="samsung_channels">Channel list</string>
     <string name="samsung_hold">Hold on TV</string>
+    <string name="samsung_choose_power">Choose power action</string>
+    <string name="samsung_setup_wake">Set up wake</string>
+    <string name="samsung_power_unknown">This TV doesn’t report its power state. It uses one button for both actions, so choose “Turn off” only when you can see the TV is on.</string>
     <string name="guide_samsung">Tap Source to choose an input on the TV. Use the arrows and OK to select it. Hold a direction, volume or channel button to repeat. Some keys depend on your TV and the app that’s open.</string>
     <string name="key_exit">Exit</string>
     <string name="key_info">Info</string>

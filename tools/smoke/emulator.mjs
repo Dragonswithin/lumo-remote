@@ -8,6 +8,8 @@
 // Use LUMO_SMOKE_QUICK=1 with LUMO_SMOKE_ONLY=playbackLayout for the two portrait playback fixtures alone.
 // With LUMO_SMOKE_ONLY=samsung, LUMO_SMOKE_SAMSUNG_LAB points to a lumo-tv-emulator checkout. Its virtual
 // Samsung TV is the first paired remote. The default Samsung fixture adds a TV beside SmartCast.
+// LUMO_SMOKE_SAMSUNG_MODELS=all or a comma-separated list selects the lab's model-specific checks.
+// LUMO_SMOKE_SAMSUNG_REPLY selects a single local, redacted setup reply instead of a built-in model.
 // LUMO_SMOKE_HOLD keeps a failed emulator and its fixtures for that many seconds, or until a file
 // named "release" appears in the screenshots folder.
 import assert from 'node:assert/strict';
@@ -36,7 +38,7 @@ import { homePassword, networkNames, startDevices } from './devices.mjs';
 import { startPaired } from './pairedStart.mjs';
 import { checkPlaybackLayout, layoutHub } from './playbackLayout.mjs';
 import { startSamsung } from './samsung.mjs';
-import { startSamsungLab } from './samsungLab.mjs';
+import { samsungModels, startSamsungLab } from './samsungLab.mjs';
 import { checkSamsung } from './samsungChecks.mjs';
 import { jellyfinCertificate } from './trustStore.mjs';
 
@@ -46,6 +48,7 @@ const quick = process.env.LUMO_SMOKE_QUICK === '1';
 const lab = process.env.LUMO_SMOKE_SAMSUNG_LAB;
 assert(!lab || apk && !interactive && process.env.LUMO_SMOKE_ONLY === 'samsung',
   'Run the Samsung lab alone on a disposable emulator with an APK and LUMO_SMOKE_ONLY=samsung.');
+const models = samsungModels(lab,process.env.LUMO_SMOKE_SAMSUNG_MODELS);
 const hub = process.env.LUMO_SMOKE_ONLY === 'playbackLayout' ? layoutHub() : null;
 assert(!hub || quick, 'The playback layout check needs LUMO_SMOKE_QUICK=1.');
 assert(!mode || interactive, 'Unknown emulator option');
@@ -58,7 +61,11 @@ const port = interactive ? 5586 : 5584;
 const serial = 'emulator-' + port;
 const pkg = 'app.lumoremote';
 const temp = await mkdtemp(join(tmpdir(),'remote-smoke-'));
-const adb = async (...args) => (await exec(join(sdk,'platform-tools/adb'),['-s',serial,...args], { timeout:30000 })).stdout.trim();
+const adb = async (...args) => {
+  // Package Manager may still be starting when a cold AVD reports boot completion.
+  const timeout = args[0] === 'install' ? 120000 : 30000;
+  return (await exec(join(sdk,'platform-tools/adb'),['-s',serial,...args],{timeout})).stdout.trim();
+};
 let api = 37;
 const deviceShell = (...args) => adb('shell',...args);
 // Android 10 and 11 name the rotation command set-user-rotation and cannot report the current lock.
@@ -169,7 +176,8 @@ function center(node) {
 function touch(node) {
   return shell('input','tap',...center(node));
 }
-const {hold,goRemote,shortcuts,addShortcut,swipeGroup} = navigation({ui, labelMatches, center, shell, until, touch, scrollList, tap});
+const {hold,goRemote,shortcuts,addShortcut,swipeGroup} =
+  navigation({pkg, ui, labelMatches, center, shell, until, touch, scrollList, tap});
 async function checkTvStandby(phoneLabel, tvApp, phoneName, tvName) {
   await until('TV controls locked in standby', async () => {
     const nodes = await ui();
@@ -275,7 +283,7 @@ try {
   const webTls = await certificate(jellyfinCertificate,'-subj','/CN=Test Jellyfin',
     '-addext','subjectAltName=IP:10.0.2.2');
   devices = await startDevices(tls, interactive ? {tv:0,bar:0} : undefined, webTls, hub);
-  if (!interactive) samsung = lab ? await startSamsungLab(lab) : await startSamsung(tls);
+  if (!interactive) samsung = lab ? await startSamsungLab(lab,models[0]) : await startSamsung(tls);
   if (!interactive) {
     devices.setLink('bar', 'ethernet', true);
     if (apk && !quick) devices.requireTerms();
@@ -389,6 +397,19 @@ async function exerciseApp(context) {
   await until('emulator Wi-Fi connected',async () => (await shell('ip','-4','addr','show','wlan0')).includes('inet '),
     120000);
   if (hub) return checkPlaybackLayout(context,hub);
+  if (models.length) {
+    for (const [i,model] of models.entries()) {
+      if (i) {
+        await samsung.close();
+        context.samsung = samsung = await startSamsungLab(lab,model);
+      }
+      console.log('Samsung profile',i+1,'of',models.length,samsung.model);
+      await startTvSetup(context,i === 0);
+      await checkSamsung(context);
+    }
+    console.log('PASS: checked',models.length,'Lumo TV Emulator Samsung profiles on API',api);
+    return;
+  }
   if (lab) await startTvSetup(context);
   else if (quick) await startPaired(context);
   else await setUpDevices(context);
@@ -396,15 +417,17 @@ async function exerciseApp(context) {
 }
 
 // Start from a new install for both SmartCast and the Samsung remote lab.
-async function startTvSetup(context) {
+async function startTvSetup(context, checkPermission = true) {
   await shell('am','start','-W','-n',pkg+'/.MainActivity');
   // The first start after an install can take a while on a busy host.
   await until('setup choices',async () => (await ui()).some(n => n.text === 'Add a soundbar'),90000);
-  // Full screen starts with Android 11. Android 10 keeps its bars.
-  await systemBars(context,api < 30);
-  await capture('welcome','App privacy policy');
+  if (checkPermission) {
+    // Full screen starts with Android 11. Android 10 keeps its bars.
+    await systemBars(context,api < 30);
+    await capture('welcome','App privacy policy');
+  }
   await tap('Add a TV',false);
-  await checkAccess(context);
+  if (checkPermission) await checkAccess(context);
 }
 
 // Sets up and pairs both devices through the app's own screens, as a new user would.

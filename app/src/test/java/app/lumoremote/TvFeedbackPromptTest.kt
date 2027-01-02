@@ -42,13 +42,14 @@ class TvFeedbackPromptTest {
         for (model in listOf(
             "UN50AU8000FXZA", "UA50MU7000", "UE32K5600", "GQ65Q7FNG", "GU65TU7079UXZG", "QA65LS03BAWXXY",
             "QE55Q80TATXXC", "TQ50LS03FAUXXC", "QN50LS03BAGXZD", "QN65S90DAFXZA", "QN98QN90D", "UN100U8000F",
+            "KQ48SF90AEXKR", "UE55LS003", "UN55MU650D", "QN65S95HAFXZA", "TQ55S90DAEXXC", "UE48JU6400",
         )) {
             assertEquals(model, feedbackTvModel(model))
             assertEquals(model, feedbackTvModel(" samsung ${model.lowercase()} "))
             assertNull(unconfirmedTvModel(model))
         }
         for (value in listOf(
-            "Samsung TV", "S90D", "Samsung 1234", "QN00TEST", "Samsung D39-A9", "Vizio UN50AU8000FXZA",
+            "Samsung TV", "S90D", "KQ48SF", "Samsung 1234", "QN00TEST", "Samsung D39-A9", "Vizio UN50AU8000FXZA",
             "UN50AU8000FXZA upstairs", "QN65S90D\n", "QN65S90D\u202e", "QN65S90D 1234", "UN50123456789",
             "QN65S90DAFXZA123456789", "QE55Q80TATXXC#1234", "QN65S90D · address",
         )) assertNull(value, feedbackTvModel(value))

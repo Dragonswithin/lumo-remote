@@ -77,7 +77,8 @@ export async function startSamsung(tls, port = 8002) {
     let accepted = false;
     const accept = () => {
       accepted = true;
-      const fresh = granted && !renew ? undefined : randomBytes(4).readUInt32BE().toString();
+      const issueToken = granted ? renew : decision !== 'no-token';
+      const fresh = issueToken ? randomBytes(4).readUInt32BE().toString() : undefined;
       if (granted && renew) {
         tokens.delete(token);
         renew = false;
@@ -88,7 +89,7 @@ export async function startSamsung(tls, port = 8002) {
     const refuse = () => { send('ms.channel.unauthorized'); socket.end(Buffer.from([0x88, 0])); };
     // Owners report this from a set whose update stopped taking phone remotes. It asks nobody.
     if (decision === 'block') send('ms.channel.timeOut');
-    else if (granted || decision === 'allow') accept();
+    else if (granted || decision === 'allow' || decision === 'no-token') accept();
     else if (decision === 'deny') refuse();
     else {
       const decide = allowed => allowed ? accept() : refuse();
@@ -156,7 +157,7 @@ export async function startSamsung(tls, port = 8002) {
     // The phone's port for each reading of the description. One port means one shared connection.
     readings,
     tokens: () => [...tokens],
-    // 'allow', 'deny', 'block' or 'wait'. While waiting, answer() plays the owner's choice on the TV.
+    // 'allow', 'no-token', 'deny', 'block' or 'wait'. While waiting, answer() plays the owner's choice on the TV.
     prompt(mode) { decision = mode; },
     answer(allowed) { waiting.splice(0).forEach(decide => decide(allowed)); },
     pending: () => waiting.length,

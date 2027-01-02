@@ -341,6 +341,9 @@ The WebSocket handshake pins the certificate seen during setup. A refusal, an ex
 cancellation or a changed certificate leaves the saved remote alone. DeviceStore saves the token,
 pin, model and, when supplied, hardware address. A move to another address requires a unique
 match for the saved certificate and hardware address. Search uses no TV token.
+Some descriptions omit `TokenAuthSupport`. Lumo still tries the pinned channel. That flag
+only changes the explanation if the TV ends the request without granting access. Choosing
+**Deny** and accepting the connection without issuing a token each have their own message.
 
 **Controls.** [SamsungProtocol](../app/src/main/java/app/lumoremote/SamsungProtocol.kt)
 maps Lumo keys to the TV’s commands. The remote sends one click or a press and release on the
@@ -360,10 +363,16 @@ The optional `samsung_pins` array in that TV’s existing private device row hol
 and the native or deep-link launch choice. SmartCast shortcuts, catalog and backups stay separate.
 
 **Power and groups.** A wake request sends the TV’s hardware address in a Wake-on-LAN packet.
-A Samsung TV that supplies no usable address can still be controlled when on. Groups send
-one volume step to each member. Power off sends the Samsung toggle only after a fresh reading
-says the TV is on. A successful send does not confirm the resulting state. The group keeps
-SmartCast Eco Mode checks and individual failure messages.
+If the TV supplies no usable address, the owner can [enter one](settings.md#samsung-power-and-network-wake).
+DeviceStore keeps it in the optional `samsung_wake_mac` field. Only wake packets use this field,
+including linked and group wakes. Matching and automatic address changes still require the TV’s
+own `mac`. A new pairing that supplies a valid address removes the manual one.
+
+A TV that answers without `PowerState` can still take keys and app requests. Tapping **Power**
+offers a choice, since even a sleeping TV can answer HTTPS. Groups send one volume step to
+each member. Group power-off sends the Samsung toggle only after a fresh reading says the TV
+is on. A successful send does not confirm the resulting state. The group keeps SmartCast
+Eco Mode checks and individual failure messages.
 
 **Offline checks.** Build `assembleDebug` and `assembleDebugAndroidTest` in the same private
 scratch checkout. Run the Samsung section twice on an [isolated Android emulator](#verification).
@@ -381,6 +390,8 @@ node tools/smoke/emulator.mjs AVD_NAME app/build/outputs/apk/debug/app-debug.apk
 Both runs exercise a blocked request, Deny, Allow and reconnecting after a restart. The first
 adds a Samsung TV beside an existing SmartCast TV and soundbar. [The network fixture](../tools/smoke/samsung.mjs)
 checks the exact commands, pins, renewed approval, mixed groups and address recovery.
+It also omits the token capability flag, first connecting without a token and then issuing
+one after approval. Only the second attempt may save the TV.
 It previews a voluntary TV report for the selected model without opening email or sharing it.
 It also gives the paired display Lumo Hub, pauses Lumo Player and switches to Samsung.
 Pressing Play on the Samsung remote must leave Lumo Player paused.
@@ -396,13 +407,103 @@ removes the pairing from the phone without changing approvals on the TV.
 The virtual TV discards the approval and certificate when the test ends. Neither run verifies
 Samsung firmware or wake from physical standby.
 
-Both checks passed on Android 10, 11, 12, 12L, 13, 14, 15, 16 and 17 emulators.
+For 1.10.0 both checks passed on Android 10, 11, 12, 12L, 13, 14, 15, 16 and 17 emulators.
 The first-device check used the minified release build on every version. The mixed-device
 check also ran with that build on Android 10 and 17. Each release APK used for testing
 was a copy signed with a disposable emulator key. No physical phone or TV was used.
 
 On some Android versions, the shell can crop the last column at the system bars. In that case
 the test APK reads the original button bounds from the same accessibility tree.
+
+#### Samsung model profiles
+
+Lumo TV Emulator has 134 Samsung model descriptions for the remote lab. The
+[model list](tv-models.csv) links to the public examples used to build each reply.
+These examples describe the fields a TV can send. They do not confirm that Lumo Remote
+works on that physical TV. The emulator also has separate startup tests for TV software.
+Only the phone replies are counted below. The first two digits of the reported `device.model`
+give the software group year, which can differ from the TV’s model year. The last two
+columns count profiles that offer pairing and can overlap.
+
+| Software group | Total | Offer pairing | No power reading | No usable MAC |
+| --- | ---: | ---: | ---: | ---: |
+| 2015 | 15 | 0 | 0 | 0 |
+| 2016 | 10 | 0 | 0 | 0 |
+| 2017 | 24 | 24 | 24 | 9 |
+| 2018 | 12 | 12 | 12 | 1 |
+| 2019 | 15 | 15 | 0 | 0 |
+| 2020 | 16 | 16 | 0 | 1 |
+| 2021 | 13 | 13 | 1 | 0 |
+| 2022 | 11 | 11 | 0 | 1 |
+| 2023 | 6 | 6 | 0 | 0 |
+| 2024 | 6 | 6 | 0 | 0 |
+| 2025 | 5 | 5 | 0 | 0 |
+| 2026 | 1 | 1 | 0 | 0 |
+| **Total** | **134** | **109** | **37** | **12** |
+
+The [39 profiles missing one or both fields](settings.md#samsung-models-with-missing-power-or-wake-information)
+include 10 that supply neither power status nor a usable address. The lab restricts
+[25 other profiles](setup.md#discovery-only-samsung-profiles) to discovery. The phone must recognize the TV
+but save nothing. On actual TVs, the result of the encrypted handshake decides whether pairing succeeds.
+
+To exercise the model descriptions in the emulator’s `sim/samsung_sets.py`, run this third check.
+Replace `all` with comma-separated model codes to run a subset.
+
+```sh
+LUMO_SMOKE_SAMSUNG_LAB=/path/to/lumo-tv-emulator LUMO_SMOKE_ONLY=samsung \
+LUMO_SMOKE_SAMSUNG_MODELS=all \
+node tools/smoke/emulator.mjs AVD_NAME app/build/outputs/apk/debug/app-debug.apk
+```
+
+Each profile gets a new certificate and empty approvals. The app starts with no TV and connects
+by address. Discovery-only profiles must leave no pairing. For the rest, the test approves the
+phone, restarts the app, changes volume, opens Source and an app, and switches to standby. It
+checks the whole wake packet on loopback. When the TV gives no usable address, the test saves,
+forgets and replaces an address and checks that automatic wake stays off.
+The lab has no Wake-on-LAN receiver. All profiles share the same virtual remote and app behavior.
+These checks exercise the reported fields and the phone’s choices. They cannot verify TV firmware.
+
+The minified 1.11.0 preview builds passed all 134 profiles on an Android 17 emulator. Of these,
+109 paired, reconnected and passed the control, app, standby and wake-packet checks.
+The other 25 were recognized without saving a pairing or sending a key. The three batches
+used identical app code, resources and manifests. Each APK used a disposable test key.
+
+The following five cases also passed across Android 10, 11, 12, 12L, 13, 14, 15 and 16 emulators.
+
+| Model | What the check exercised |
+| --- | --- |
+| UN40KU6300 | Recognize the TV without saving a pairing |
+| UE55LS003 | Choose power and enter a wake address |
+| QN55QN90AAFXZA | Choose power and use the supplied address |
+| QN43LS03BDFXZA | Read power and enter a wake address |
+| QN65S95HAFXZA | Read power and use the supplied address |
+
+Android 10 also passed UE43KS7590 (discovery only), QA65Q7FAM (both fields missing)
+and QE75Q800TALXXN (8K profile with both fields present).
+The mixed-device run passed on Android 10 and 17. Switching to SmartCast or Lumo TV hid
+Samsung power options and pins. Samsung playback commands left Lumo Player paused. Android 17
+also passed the linked TV and soundbar power tests. These checks used no physical phone or TV.
+
+To test a model outside the list, use a Lumo TV Emulator checkout that supports
+`--samsung-reply`. In the same isolated setup, replace `LUMO_SMOKE_SAMSUNG_MODELS=all`
+with `LUMO_SMOKE_SAMSUNG_REPLY=/path/to/redacted-reply.json`. The emulator reads one local
+`/api/v2/` description of up to 64 KiB. It uses the model fields to simulate the reply and
+generates the device name and any usable address. A missing token flag selects its
+discovery-only behavior. This simulation cannot determine what a real TV would grant.
+
+Use synthetic or redacted data. Omit personal names, serial numbers, device IDs, network
+addresses and credentials. To preserve a usable `wifiMac` field, substitute a dummy address.
+Keep the file out of version control and test logs. No description file goes to the phone.
+An Android 17 emulator also passed the pairing, controls and wake checks with a synthetic
+reply outside the built-in list. This case is excluded from the model counts.
+
+In a separate check, a minified 1.11.0 preview build on an Android 17 emulator paired with the
+**UE55LS003** reply, which omits both power and the MAC address. After an app restart, pressing
+**Right** moved the offline **TV-3.0-32** Tizen development menu to Settings. **Left** returned
+to the menu. The check compared the guest display after each key. Lumo TV Emulator handled phone
+approval and forwarded the keys. Pairing with the retail TV remains unverified.
+
+#### Samsung apps and hardware reports
 
 To add a common app, look its number up in Samsung's app store first. The
 [store page](https://www.samsung.com/us/tvs/smart-tv/samsung-tv-apps-detail/?appId=111299001912)

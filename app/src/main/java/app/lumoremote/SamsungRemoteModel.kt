@@ -3,7 +3,8 @@
  * taps, holds, typed text, power and app requests the handset sends. Runs on the main thread. Keys and
  * typing stay in order on the key worker, while power readings, the app list and launches use
  * others. It polls the TV's power while either page is open and closes the TV's channel when both
- * are closed. Only the apps pinned to this TV are saved by DeviceStore on the mutation worker.
+ * are closed. If the TV omits power, ask which action to send. Only the apps pinned to this TV
+ * are saved by DeviceStore on the mutation worker.
  * A refused saved token offers pairing again. Other failures appear as the screen's message.
  */
 package app.lumoremote
@@ -17,7 +18,10 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
     var target by mutableStateOf("")
         private set
 
-    var power by mutableStateOf(DevicePower.UNKNOWN)
+    var power by mutableStateOf<DevicePower?>(DevicePower.UNKNOWN)
+        private set
+
+    var choosingPower by mutableStateOf(false)
         private set
 
     var unreachable by mutableStateOf(false)
@@ -30,7 +34,7 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         private set
 
     val controlsEnabled
-        get() = target.isNotEmpty() && power == DevicePower.ON && !changingPower && !removedByTv
+        get() = target.isNotEmpty() && (power == DevicePower.ON || power == null) && !changingPower && !removedByTv
 
     // The public power reading can still say On after the TV forgets this phone.
     private fun checkApproval(error: Throwable) {
@@ -103,6 +107,7 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         savingPins = false
         keyboard.clear()
         power = DevicePower.UNKNOWN
+        choosingPower = false
         unreachable = false
         changingPower = false
         removedByTv = false
@@ -116,6 +121,7 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         run(RemoteWorker.READ, { samsungPower(id) }, { main.postDelayed(poll, POLL_MS) }) {
             if (!changingPower) {
                 power = it
+                if (it != null) choosingPower = false
                 unreachable = it == DevicePower.UNKNOWN
             }
             main.postDelayed(poll, POLL_MS)
@@ -188,21 +194,40 @@ internal class SamsungRemoteModel(app: Application) : RemoteScreenModel(app) {
         }
     }
 
-    /** The TV confirms neither request, so the next power readings show whether it worked. */
+    /** On TVs without a reading even standby can answer HTTPS. Don't guess which command to send. */
     fun togglePower() {
-        if (changingPower || removedByTv) return
+        if (target.isEmpty() || changingPower || removedByTv) return
+        if (power == null) {
+            choosingPower = true
+            return
+        }
+        changePower(if (power == DevicePower.ON) DevicePower.OFF else DevicePower.ON)
+    }
+
+    fun choosePower(wanted: DevicePower?) {
+        if (!choosingPower) return
+        choosingPower = false
+        if (controlsEnabled && power == null && (wanted == DevicePower.ON || wanted == DevicePower.OFF))
+            changePower(wanted)
+    }
+
+    private fun changePower(wanted: DevicePower) {
         val id = target
-        val wanted = if (power == DevicePower.ON) DevicePower.OFF else DevicePower.ON
+        val active = operationActive()
         dismiss()
         changingPower = true
-        val settle = { main.postDelayed({ changingPower = false; readPower() }, SETTLE_MS); Unit }
         val linkFailed = linkedPowerFailed()
         run(
             RemoteWorker.KEY,
-            { requestSamsungPower(id, wanted, linkFailed) },
+            { if (active()) requestSamsungPower(id, wanted, linkFailed) },
             { showFailure(it); changingPower = false },
         ) {
-            settle()
+            main.postDelayed({
+                if (active()) {
+                    changingPower = false
+                    readPower()
+                }
+            }, SETTLE_MS)
         }
     }
 

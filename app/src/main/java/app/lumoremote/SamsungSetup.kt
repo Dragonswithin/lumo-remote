@@ -3,7 +3,8 @@
  * description, pins the certificate that first contact showed, waits while the owner chooses Allow
  * on the TV, and saves the pairing through DeviceStore. Calls block the setup worker, except
  * [cancel], which any thread may call to end the wait. A TV that says no, gives no answer or shows
- * a different certificate than a saved one is refused with a message. No SmartCast request is
+ * a different certificate than a saved one is refused with a message. A missing token capability
+ * changes the explanation only after an unsuccessful encrypted attempt. No SmartCast request is
  * sent, and nothing reaches the TV after a failed pairing.
  */
 package app.lumoremote
@@ -23,6 +24,7 @@ internal class SamsungSetup(
         val row: JSONObject,
         val tv: SamsungTv,
         val expires: Long,
+        val advertisesToken: Boolean,
     ) {
         val started = AtomicBoolean()
     }
@@ -54,7 +56,7 @@ internal class SamsungSetup(
         info.mac?.let { row.put("mac", it) }
         savedSamsung(store.snapshot(), row)
         val pinned = requireInputValue(net.samsung(host, pin)) { Guidance(R.string.issue_connect_lan) }
-        val next = Session(uid(), row, pinned, now() + ALLOW_TIMEOUT_MS)
+        val next = Session(uid(), row, pinned, now() + ALLOW_TIMEOUT_MS, info.advertisesToken)
         session.getAndSet(next)?.tv?.cancel()
         return PairingPrompt(next.token, host, info.model, false, next.expires, null, confirmOnTv = true)
     }
@@ -78,8 +80,14 @@ internal class SamsungSetup(
         } catch (error: Exception) {
             session.compareAndSet(prompt, null)
             if (error is RemoteException || error is SocketTimeoutException) {
-                val denied = (error as? RemoteException)?.result == "UNAUTHORIZED"
-                unavailable(Guidance(if (denied) R.string.samsung_denied else R.string.samsung_unanswered))
+                val result = (error as? RemoteException)?.result
+                val message = when {
+                    result == "UNAUTHORIZED" -> R.string.samsung_denied
+                    result == "NO_TOKEN" -> R.string.samsung_missing_token
+                    result == "UNANSWERED" && !prompt.advertisesToken -> R.string.samsung_legacy
+                    else -> R.string.samsung_unanswered
+                }
+                unavailable(Guidance(message))
             }
             throw error
         }
@@ -132,5 +140,6 @@ internal fun rememberSamsung(state: JSONObject, details: JSONObject): String {
                 state.getJSONArray("devices").put(it)
             }
     row.merge(details)
+    if (row.samsungWakeSource() == SamsungWake.FROM_TV) row.remove(SAMSUNG_WAKE_MAC)
     return row.getString("id").also { selectDevice(state, it) }
 }

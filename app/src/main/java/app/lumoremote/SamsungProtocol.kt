@@ -20,8 +20,14 @@ internal data class SamsungApp(val id: String, val name: String, val deepLink: B
 /** What a TV says about one app. An INSTALLED app may be open: some TVs do not say. */
 internal enum class SamsungAppState { MISSING, INSTALLED, HIDDEN, SHOWN }
 
-/** What a TV says about itself before pairing. The hardware address is what a wake-up packet needs. */
-internal data class SamsungInfo(val name: String, val model: String, val mac: String?, val power: DevicePower? = null)
+/** An absent power reading is distinct from standby. The token flag is a hint, never proof of approval. */
+internal data class SamsungInfo(
+    val name: String,
+    val model: String,
+    val mac: String?,
+    val power: DevicePower? = null,
+    val advertisesToken: Boolean = false,
+)
 
 internal enum class SamsungKeyAction(val wire: String) {
     CLICK("Click"),
@@ -232,13 +238,21 @@ internal object SamsungProtocol {
                 "" -> null
                 else -> DevicePower.UNKNOWN
             },
+            device.flag("TokenAuthSupport"),
         )
     }
 
-    /** Use only a unicast address from the TV itself. Some TVs report a placeholder when wired. */
+    /** Only a unicast address can identify a TV. Some TVs report a placeholder when wired. */
     fun mac(value: String): String? {
         if (!MAC.matches(value) || value.take(2).toInt(16) and 1 != 0) return null
         return value.lowercase().replace('-', ':').takeUnless { it == "00:00:00:00:00:00" }
+    }
+
+    /** Let the owner copy the TV's address with or without separators. For wake packets only. */
+    fun wakeAddress(input: String): String? {
+        if (input.length != 12 && input.length != 17 || ':' in input && '-' in input) return null
+        val address = if (input.length == 12) input.chunked(2).joinToString(":") else input
+        return mac(address)
     }
 
     /** Six bytes of 0xFF, then the TV's hardware address sixteen times. */

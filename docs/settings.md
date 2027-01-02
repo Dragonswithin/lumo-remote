@@ -24,8 +24,48 @@ Select a text field on the TV before using **Keyboard**. The text you type repla
 Tap **Done** to finish. The keyboard accepts up to 200 characters on one line.
 
 Volume changes in steps. The TV’s encrypted remote channel does not report its volume level,
-input list or picture settings. To wake a TV, Lumo needs the hardware address it supplied during
-pairing and the TV must support network wake in standby. Use the TV’s own remote if it stays asleep.
+input list or picture settings.
+
+### Samsung power and network wake
+
+If the TV answers without saying whether it’s on, you can still use
+the remote and **Apps**. Tap **Power** to choose **Try power on** or **Turn off**.
+If Lumo needs a MAC address first, you’ll see **Set up wake** in place of **Try power on**.
+Choose **Turn off** only when the screen is on. Samsung uses a toggle for that command.
+Group power-off skips the toggle when Lumo can’t verify the TV is on.
+
+To wake a Samsung TV, the TV must allow network wake in standby. Look for
+[Power On with Mobile](https://www.samsung.com/my/support/tv-audio-video/samsung-tv-is-offline-in-the-smartthings-app/)
+under **Network → Expert Settings** on the TV. Menu names vary. If the TV left out its
+hardware address during pairing, you can supply it.
+
+1. Choose **Set up wake** when prompted, or hold **Power** on that TV’s remote in Lumo.
+   Look for **Network wake**.
+2. On the TV, open **Settings → Support → About This TV**. Some older TVs call this menu
+   **Contact Samsung**. [Find the MAC address](https://www.samsung.com/ca/support/tv-audio-video/verify-network-status-on-your-samsung-tv/)
+   for the connection the TV uses, either wired or wireless.
+3. Enter the 12 digits and letters, with or without colons or dashes. Tap **Save wake address**.
+   If you change connections, use **Replace wake address**. **Forget wake address** removes it.
+   Once an address is available, you can enable **Turn on when Lumo opens**.
+
+Lumo uses an address you enter only for wake packets on your home network. It can’t use that
+address to identify a TV after the TV’s IP address changes. Use the TV’s own remote if it stays asleep.
+
+#### Samsung models with missing power or wake information
+
+These 39 [emulator profiles](development.md#samsung-model-profiles) show when the new options
+appear. Lumo follows the reply from your TV. The same model can send different information
+depending on its firmware and network connection.
+
+| What Lumo offers | Software group | Example model codes |
+| --- | --- | --- |
+| Power choice and MAC address field | 2017 | QA65Q7FAM, QE65Q8CAM, UA65MU6100, UA75MU7000, UE55LS003, UE55MU6220, UE55MU7000, UE55MU7052, UE65MU8009 |
+| Power choice and MAC address field | 2018 | UE43NU7405 |
+| Power choice only | 2017 | QE65Q9FAM, UA65MU7000, UE40MU6120, UE40MU6400, UE43LS003, UE49MU6400, UE55MU6100, UE55MU6179, UE55MU6400, UE65LS003, UE75MU6179, UN55MU6300, UN55MU650D, UN65MU800D, UN82MU8000 |
+| Power choice only | 2018 | QE55Q7FNA, UA50NU7090, UA82NU8000, UE32N5300, UE43LS03N, UE50NU7025, UE50NU7090, UE65NU7455, UE75NU7179, UN32N5300, UN55NU7100 |
+| Power choice only | 2021 | QN55QN90AAFXZA |
+| MAC address field only | 2020 | QE55LS03TAUXXC |
+| MAC address field only | 2022 | QN43LS03BDFXZA |
 
 ## TV
 

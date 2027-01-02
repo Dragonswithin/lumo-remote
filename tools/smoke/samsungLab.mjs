@@ -1,15 +1,35 @@
 // Run the local Lumo TV Emulator's actual Samsung phone receiver. The handset talks directly to
 // port 8002. The test pipe manages the virtual approval, picks the app behavior and reads state.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { expectSamsungWake } from './samsungNetwork.mjs';
 
-export async function startSamsungLab(checkout) {
-  const driver = fileURLToPath(new URL('./samsungLab.py',import.meta.url));
-  const child = spawn('python3',['-BEP',driver,checkout],{stdio:['pipe','pipe','inherit']});
+const driver = fileURLToPath(new URL('./samsungLab.py',import.meta.url));
+const localReply = '--reply';
+
+export function samsungModels(checkout, selection) {
+  const file = process.env.LUMO_SMOKE_SAMSUNG_REPLY;
+  if (!selection && !file) return [];
+  assert(checkout,'Select a Lumo TV Emulator checkout to test model profiles.');
+  if (file) {
+    assert(!selection,'Choose a Samsung reply file or built-in profiles.');
+    return [localReply];
+  }
+  const available = JSON.parse(execFileSync('python3',['-BEP',driver,checkout,'--models'],{encoding:'utf8'}));
+  const selected = selection === 'all' ? available : selection.split(',');
+  assert(selected.length && new Set(selected).size === selected.length,'Expected unique Samsung model codes.');
+  for (const model of selected) assert(available.includes(model),'Unknown Samsung profile '+model);
+  return selected;
+}
+
+export async function startSamsungLab(checkout, model) {
+  const args = ['-BEP',driver,checkout];
+  if (model) args.push(model);
+  const child = spawn('python3',args,{stdio:['pipe','pipe','inherit']});
   const done = new Promise(resolve => child.once('close',resolve));
   const lines = createInterface({input:child.stdout})[Symbol.asyncIterator]();
   const close = async () => {
@@ -31,9 +51,12 @@ export async function startSamsungLab(checkout) {
   };
   try {
     await once(child,'spawn');
-    assert.equal((await screen()).screen,'Home');
+    const initial = await screen();
+    assert.equal(initial.screen,'Home');
+    if (model === localReply) assert(initial.profile?.model,'A local reply must identify a Samsung model.');
+    else if (model) assert.equal(initial.profile.model,model);
     return {
-      port:8002, model:'SAMSUNG-REMOTE', screen, close,
+      port:8002, model:initial.profile?.model ?? 'SAMSUNG-REMOTE', profile:initial.profile, screen, close,
       prompt:screen, pending:async () => (await screen()).pending,
       answer:allow => screen(allow ? 'allow' : 'deny'),
     };
@@ -41,6 +64,85 @@ export async function startSamsungLab(checkout) {
     await close();
     throw error;
   }
+}
+
+/** An owner can correct or remove a wake address without changing the network identity of the TV. */
+async function enterWakeAddress({tap,type,until,goRemote,capture,ui,labelMatches},shows,row,mac) {
+  const automatic = async enabled => (await ui()).some(n =>
+    labelMatches(n,'Turn on when Lumo opens',true) && n.enabled === String(enabled));
+  const write = async (button,value) => {
+    await type('MAC address',value.replaceAll(':',''));
+    await tap(button);
+    await until('the wake address is saved separately',async () => (await row()).samsung_wake_mac === value);
+    assert(!('mac' in await row()),'A manual address cannot identify the paired TV');
+    await until('wake address controls',() => shows('Forget wake address'));
+    await until('automatic wake available after saving',() => automatic(true));
+    assert(!(await row()).power_on_open,'Adding an address must not opt the owner into automatic wake');
+  };
+  await capture('samsung-wake-address','MAC address');
+  await until('automatic wake disabled without an address',() => automatic(false));
+  assert(await shows('Add this TV’s MAC address'));
+  await write('Save wake address',mac);
+  await tap('Forget wake address');
+  await until('the manual address is removed',async () => !('samsung_wake_mac' in await row()));
+  await until('automatic wake disabled after forgetting the address',() => automatic(false));
+  await write('Save wake address','02:00:5e:10:00:fe');
+  await write('Replace wake address',mac);
+  await goRemote();
+}
+
+/** Every model starts with its own certificate, no phone pairing and the bench's actual discovery reply. */
+export async function checkSamsungProfile(context,shows,saved) {
+  const {samsung:{profile,screen},tap,until,capture} = context;
+  const row = async () => (await saved()).devices[0];
+  assert.equal((await row()).mac ?? null,profile.mac);
+  assert(!('samsung_wake_mac' in await row()));
+  const initial = await screen();
+  assert.equal(initial.approved,1);
+  await tap('Volume up');
+  await until('saved approval and volume key',async () => {
+    const s = await screen();
+    return s.connected && s.approved === 1 && s.volume === initial.volume+1;
+  });
+  await tap('Source');
+  await until('the input picker',async () => (await screen()).screen === 'Source');
+  await screen('list');
+  await tap('Apps');
+  await tap('Open YouTube on TV');
+  await until('the virtual TV opens the app',async () => (await screen()).screen === 'YouTube');
+  await tap('Back to Remote');
+  const choice = 'TV power · Choose power action';
+  const power = profile.power ? 'TV power · Turn off' : choice;
+  const mac = profile.mac ?? '02:00:5e:10:00:ff';
+  const enterAddress = () => enterWakeAddress(context,shows,row,mac);
+  await tap(power);
+  if (!profile.power) {
+    if (!profile.mac) {
+      await tap('Set up wake');
+      await enterAddress();
+      await tap(choice);
+    }
+    await until('a choice instead of an assumed power state',() => shows('Try power on'));
+    await capture('samsung-power-choice');
+    assert.equal((await screen()).screen,'YouTube','Opening the choice must not toggle the TV');
+    await tap('Turn off');
+  }
+  await until('the TV enters standby',async () => (await screen()).screen === 'Standby');
+  if (profile.power && !profile.mac) {
+    await tap('TV power · Set up wake');
+    await enterAddress();
+  }
+  await expectSamsungWake(context,mac,async () => {
+    if (profile.power) await tap('TV power · Turn on');
+    else {
+      await tap(choice);
+      await tap('Try power on');
+    }
+  });
+  // No wake receiver in this lab. A second toggle must never be used as a substitute.
+  assert.equal((await screen()).screen,'Standby');
+  console.log('PASS: Samsung profile',profile.model,'paired, reconnected, volume, source, app, standby and wake packet.',
+    profile.power ? 'Reported power.' : 'Power choice.',profile.mac ? 'TV address.' : 'Entered address.');
 }
 
 export async function checkSamsungLab(context,shows,saved) {

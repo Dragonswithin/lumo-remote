@@ -226,7 +226,18 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
 
     fun setPowerOnOpen(id: String, enabled: Boolean) {
         val current = roster?.current ?: return
-        if (current.id == id && current.powerOnOpen != enabled) updateRoster { powerOnOpen(id, enabled) }
+        if (current.id == id && current.canEditPowerOnOpen && current.powerOnOpen != enabled)
+            updateRoster { powerOnOpen(id, enabled) }
+    }
+
+    fun validWakeAddress(input: String) = SamsungProtocol.wakeAddress(input) != null
+
+    fun setWakeAddress(id: String, input: String?, saved: () -> Unit) {
+        val current = roster?.current ?: return
+        if (current.id != id || current.maker != DeviceMaker.SAMSUNG || current.samsungWake == SamsungWake.FROM_TV)
+            return
+        if (input != null && !validWakeAddress(input)) return
+        updateRoster(saved) { saveSamsungWake(id, input) }
     }
 
     fun setPowerPartner(id: String, partner: String, linked: Boolean) {

@@ -4,6 +4,7 @@
  * opt-in, the private Bluetooth address received over the pinned LAN connection. A TV set up
  * with its code has that address from the start and [NO_ADDRESS] until it is met on the network.
  * A Samsung TV row keeps its maker, token, hardware address and its own optional pinned apps.
+ * A wake address copied from the TV by the owner lives in a separate field for wake packets only.
  * Startup rejects unreadable data without exposing it or writing a partial migration. Edits are
  * serialized and published only after a successful atomic write.
  */
@@ -223,6 +224,17 @@ internal class DeviceStore(
         requireInput(string("selected") == id && row != null) { Guidance(R.string.issue_remote_changed) }
         PairedDevice.read(row).samsung()
         return row
+    }
+
+    fun saveSamsungWake(id: String, address: String?) = update { next ->
+        val row = next.selectedSamsung(id)
+        requireInput(row.samsungWakeSource() != SamsungWake.FROM_TV) { Guidance(R.string.issue_remote_changed) }
+        if (address == null) row.remove(SAMSUNG_WAKE_MAC)
+        else {
+            val mac = requireInputValue(SamsungProtocol.wakeAddress(address)) { Guidance(R.string.samsung_invalid_mac) }
+            row.put(SAMSUNG_WAKE_MAC, mac)
+        }
+        publicDevices(next)
     }
 
     private fun JSONObject.samsungPins() =

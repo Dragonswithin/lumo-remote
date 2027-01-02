@@ -3,7 +3,7 @@
 **Full control. No ads, no trackers, open source.**
 
 Lumo Remote is a free Android app for Vizio SmartCast TVs, TVs running Lumo TV and compatible
-soundbars. Version 1.10.0 expands the [Samsung TV preview](docs/setup.md#samsung-tv-preview).
+soundbars. Version 1.11.0 expands the [Samsung TV preview](docs/setup.md#samsung-tv-preview).
 Pick a TV to see its own remote. The remote buttons work over your home network.
 
 **[Join the Google Play test](https://lumotv.org/remote/test/)** · Needs Android 10 or newer and a Google Play account in the United States
@@ -14,15 +14,17 @@ Pick a TV to see its own remote. The remote buttons work over your home network.
 
 - **Vizio** — The M60-D1 and V555-H1 are confirmed. A tester reported partial support on the
   M75Q6-L4 with version 1.4.0. The other 228 Vizio models in the list are untested.
-- **Samsung** — Start with a Tizen TV from 2018 or later that accepts encrypted phone control.
-  [Check the model and firmware](docs/setup.md#which-samsung-tvs-to-try) before pairing.
-  We tested the preview with simulated TVs on Android 10 through 17 emulators. We’re looking
-  for the first reports from physical Samsung TVs.
+- **Samsung** — Try a Tizen TV that offers encrypted phone control, including 2017 MU, Q7F,
+  Q8C, Q9F and Frame LS003 sets. [Check the model and firmware](docs/setup.md#which-samsung-tvs-to-try)
+  before pairing. The [134 emulator profiles](docs/development.md#samsung-model-profiles)
+  cover TV software groups from 2015 through 2026. In the emulator, 109 paired and
+  [25 were discovered only](docs/setup.md#discovery-only-samsung-profiles).
+  We’re looking for the first reports from physical Samsung TVs.
 
 **Does Lumo work with your TV?** Open **Settings → Feedback** or **? → Give feedback** to
 [report your model and what worked](docs/settings.md#feedback). You can also report a failed pairing.
 
-[Google Play test](#google-play-test) · [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [New in 1.10.0](#new-in-version-1100) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
+[Google Play test](#google-play-test) · [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [New in 1.11.0](#new-in-version-1110) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 
 ## TV remote
 
@@ -110,6 +112,22 @@ See the [button and settings guide](docs/settings.md) for channel keys, typing a
 <p align="center">
   <a href="docs/screenshots/playing.png"><img src="docs/screenshots/playing.png" width="160" alt="Remote with a bar for the episode playing in Jellyfin, with its title, time, seek and pause buttons"></a>
 </p>
+
+## New in version 1.11.0
+
+- **Samsung power controls.** If a TV leaves out its power status, you can still use the
+  remote and **Apps**. Tap **Power** to choose what to do. Choose **Turn off** only when
+  the screen is on. Turning off a group skips TVs whose power status is unknown.
+- **Network wake.** If the TV leaves out its MAC address, hold **Power** to
+  [add a wake address](docs/settings.md#samsung-power-and-network-wake). Your TV must
+  support waking over the network. You can change or forget the address at any time.
+- **More models to try.** Check the [Samsung list](docs/setup.md#which-samsung-tvs-to-try),
+  including 2017 MU, QLED and Frame models. Setup explains when a TV answers but doesn’t
+  offer encrypted pairing. Samsung controls appear only on that TV’s remote.
+
+Please try pairing, reopening Lumo, using **Source** and launching an app. In
+**Settings → Feedback**, choose **TV report** and tell us your model and what worked.
+Reports of failed pairings help too. Leave out network addresses, serial numbers and codes.
 
 ## New in version 1.10.0
 

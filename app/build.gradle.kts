@@ -106,8 +106,8 @@ android {
         // Android 10 added the Wi-Fi request that joins a TV's or soundbar's setup network.
         minSdk = 29
         targetSdk = 37
-        versionCode = 24
-        versionName = "1.10.0"
+        versionCode = 25
+        versionName = "1.11.0"
 
         // The public model guide is the only source of confirmations. Ship just the model codes.
         val guide = providers.fileContents(rootProject.layout.projectDirectory.file("docs/tv-models.csv"))

@@ -1,5 +1,5 @@
 /**
- * Checks Samsung discovery, moves, pairing by address, Allow, what is saved and every refusal.
+ * Checks Samsung discovery, moves, pairing by address, Allow, wake addresses and every refusal.
  * Synchronous JVM tests with a private in-memory file. A SmartCast request to the Samsung TV
  * after recognition fails the test.
  */
@@ -28,6 +28,7 @@ class SamsungSetupTest {
     private var smartCastRequests = 0
     private val display = SetupDisplay()
     private var hardware: String? = "02:00:5e:10:00:ff"
+    private var advertisesToken = true
     private var afterRead = {}
 
     private inner class Tv(private val pin: String?) : SamsungTv {
@@ -37,7 +38,7 @@ class SamsungSetupTest {
             if (!present || pin != null && pin != certificate) throw IOException()
             if (pin == null) seenFingerprint = certificate
             afterRead()
-            return SamsungInfo("Den TV", "QN00TEST", hardware)
+            return SamsungInfo("Den TV", "QN00TEST", hardware, advertisesToken = advertisesToken)
         }
 
         override fun appState(id: String, timeoutMs: Int) = error("Setup asks about no app.")
@@ -180,6 +181,82 @@ class SamsungSetupTest {
     }
 
     @Test
+    fun aWakeAddressStaysLocalAndCannotIdentifyTheTvForAnAddressChange() {
+        hardware = null
+        val id = pair()
+        assertFalse(publicDevices(store.snapshot()).current!!.canEditPowerOnOpen)
+        store.update { setPowerOnOpen(it, id, true) }
+        val before = store.snapshot()
+        assertTrue(publicDevices(before).current!!.canEditPowerOnOpen)
+        assertEquals(SamsungWake.MISSING, publicDevices(before).current!!.samsungWake)
+        assertEquals("", before.samsungWakeMac(id))
+        assertEquals(Guidance(R.string.samsung_invalid_mac), message { store.saveSamsungWake(id, "none") })
+        assertEquals(Guidance(R.string.issue_remote_changed), message { store.saveSamsungWake("other", null) })
+        assertEquals(before.toString(), store.snapshot().toString())
+        val roster = store.saveSamsungWake(id, "02005E1000FF")
+        assertEquals(SamsungWake.ENTERED, roster.current!!.samsungWake)
+        assertTrue(roster.current!!.copy(powerOnOpen = false).canEditPowerOnOpen)
+        val saved = DeviceStore(file, { "phone" }, { null }, {}).snapshot()
+        assertFalse(saved.rows("devices").single().has("mac"))
+        assertEquals("02:00:5e:10:00:ff", saved.samsungWakeMac(id))
+        val preferences = PreferenceCopy.collect(saved)
+        assertFalse(preferences.empty)
+        assertEquals(PreferenceCopy.collect(before), preferences)
+        assertEquals(collectShortcuts(before), collectShortcuts(saved))
+        val other = "10.0.2.12"
+        val details = json("host" to other, "mac" to saved.samsungWakeMac(id), "pin" to certificate)
+        assertNull(savedSamsung(saved, details))
+        display.discovered = listOf(DiscoveredDevice(other, "Moved", maker = DeviceMaker.SAMSUNG))
+        hardware = saved.samsungWakeMac(id)
+        pins.clear()
+        assertNull(net.reconnectDevice(store, id, address, id) { true })
+        assertTrue(pins.isEmpty())
+        store.saveSamsungWake(id, "02-00-5e-10-00-01")
+        assertEquals("02:00:5e:10:00:01", store.snapshot().samsungWakeMac(id))
+        store.saveSamsungWake(id, null)
+        assertEquals(before.toString(), store.snapshot().toString())
+    }
+
+    @Test
+    fun anInvalidOrUnwrittenAddressCannotChangeTheWakeTarget() {
+        hardware = null
+        val id = pair()
+        store.update { it.rows("devices").single().put(SAMSUNG_WAKE_MAC, "FF:FF:FF:FF:FF:FF") }
+        assertEquals("", store.snapshot().samsungWakeMac(id))
+        assertEquals(SamsungWake.MISSING, publicDevices(store.snapshot()).current!!.samsungWake)
+        store.saveSamsungWake(id, "02005e100001")
+        file.fail = true
+        for (edit in listOf("02005e100002", null)) {
+            assertThrows(IOException::class.java) { store.saveSamsungWake(id, edit) }
+            assertEquals("02:00:5e:10:00:01", store.snapshot().samsungWakeMac(id))
+        }
+        assertEquals("02:00:5e:10:00:01", DeviceStore(file, { "phone" }, { null }, {}).snapshot().samsungWakeMac(id))
+    }
+
+    @Test
+    fun theTvsOwnAddressTakesPriorityAndRemovalForgetsTheWakeAddress() {
+        hardware = null
+        val id = pair()
+        store.saveSamsungWake(id, "02005e100001")
+        assertEquals(id, pair())
+        assertEquals("02:00:5e:10:00:01", store.snapshot().samsungWakeMac(id))
+        hardware = "02:00:5e:10:00:ff"
+        assertEquals(id, pair())
+        val state = store.snapshot()
+        assertEquals(SamsungWake.FROM_TV, publicDevices(state).current!!.samsungWake)
+        assertEquals(hardware, state.samsungWakeMac(id))
+        assertFalse(state.rows("devices").single().has(SAMSUNG_WAKE_MAC))
+        assertEquals(Guidance(R.string.issue_remote_changed), message { store.saveSamsungWake(id, "02005e100002") })
+        store.update { removeDevice(it, id) }
+        hardware = null
+        val next = pair()
+        store.saveSamsungWake(next, "02005e100002")
+        store.update { removeDevice(it, next) }
+        assertEquals("", store.snapshot().samsungWakeMac(next))
+        assertFalse(store.snapshot().toString().contains(SAMSUNG_WAKE_MAC))
+    }
+
+    @Test
     fun aSamsungTvIsRecognisedPairedAndSavedWithoutSmartCastDefaults() {
         val id = pair()
         val probes = smartCastRequests
@@ -211,6 +288,22 @@ class SamsungSetupTest {
         // The file loads again, and saving sent the TV no SmartCast request.
         assertEquals(1, DeviceStore(file, { "phone" }, { null }, {}).snapshot().rows("devices").size)
         assertEquals(probes, smartCastRequests)
+    }
+
+    @Test
+    fun aMissingTokenFlagExplainsAnUnansweredRequestButNeverBlocksAnEncryptedGrant() {
+        val wizard = setup()
+        advertisesToken = false
+        answer = { throw RemoteException("No Allow prompt.", "UNANSWERED") }
+        assertEquals(Guidance(R.string.samsung_legacy), message { pair(wizard) })
+        answer = { throw RemoteException("Deny.", "UNAUTHORIZED") }
+        assertEquals(Guidance(R.string.samsung_denied), message { pair(wizard) })
+        answer = { throw RemoteException("No token.", "NO_TOKEN") }
+        assertEquals(Guidance(R.string.samsung_missing_token), message { pair(wizard) })
+        assertTrue(store.snapshot().rows("devices").isEmpty())
+        answer = { "12345678" }
+        pair(wizard)
+        assertEquals("12345678", store.snapshot().rows("devices").single().string("auth"))
     }
 
     @Test

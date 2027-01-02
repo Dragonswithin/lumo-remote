@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { checkLandscape, guideInstruction } from './navigation.mjs';
 import { layoutHub } from './playbackLayout.mjs';
-import { checkSamsungLab } from './samsungLab.mjs';
+import { checkSamsungLab, checkSamsungProfile } from './samsungLab.mjs';
 import { checkSamsungMove, checkSamsungWake } from './samsungNetwork.mjs';
 
 export async function checkSamsung(context) {
@@ -17,10 +17,11 @@ export async function checkSamsung(context) {
   const shows = async text => (await ui()).some(n => [n.text, n['content-desc']].some(v => v?.includes(text)));
   const start = () => shell('am','start','-W','-n',pkg+'/.MainActivity');
   const first = !!samsung.screen;
+  const profile = samsung.profile;
   if (!first) await shell('am','force-stop',pkg);
   const before = (await saved()).devices;
   if (first) assert.equal(before.length,0);
-  else await own('cp',path,path+'.before-samsung');
+  if (!first || profile) await own('cp',path,path+'.before-samsung');
   try {
     if (!first) {
       await start();
@@ -45,18 +46,39 @@ export async function checkSamsung(context) {
     },90000);
     await type('TV IP address','10.0.2.2');
     devices.setPhoneNetwork('none');
-    await samsung.prompt('block');
+    if (!profile) await samsung.prompt('block');
     await tap('Connect by address');
-    // The app must not wait out its minute for a prompt that this TV never shows.
-    await until('a TV that ends the request is explained',() => shows('may not accept phone remotes'),30000);
-    await samsung.prompt('wait');
-    await tap('Try again');
-    await until('the TV offers a choice',() => samsung.pending(),60000);
-    await samsung.answer(false);
-    await until('the refusal is explained',() => shows('The TV refused Lumo Remote'),60000);
-    assert(await shows(samsung.model),'The Allow step should name the TV model');
-    assert.equal((await saved()).devices.length,before.length,'A refused TV must not be saved');
-    await tap('Try again');
+    if (profile?.discoveryOnly) {
+      await until('explain discovery without pairing',() => shows('didn’t offer encrypted pairing'));
+      assert(await shows(samsung.model));
+      const state = await samsung.screen();
+      assert(!state.pending && !state.connected && !state.approved);
+      assert.equal((await saved()).devices.length,0,'A discovery reply cannot approve a remote');
+      console.log('PASS: Samsung profile',samsung.model,'discovery only, no pairing or key.');
+      return;
+    }
+    if (!profile) {
+      // The app must not wait out its minute for a prompt that this TV never shows.
+      await until('a TV that ends the request is explained',() => shows('may not accept phone remotes'),30000);
+      await samsung.prompt('wait');
+      await tap('Try again');
+      await until('the TV offers a choice',() => samsung.pending(),60000);
+      await samsung.answer(false);
+      await until('the refusal is explained',() => shows('The TV refused Lumo Remote'),60000);
+      assert(await shows(samsung.model),'The Allow step should name the TV model');
+      assert.equal((await saved()).devices.length,before.length,'A refused TV must not be saved');
+      if (!first) {
+        // The capability flag can be absent for either result. Only an actual grant allows saving.
+        delete samsung.info.device.TokenAuthSupport;
+        samsung.prompt('no-token');
+        await tap('Try again');
+        await until('a channel without a token is explained',() => shows('without giving Lumo a pairing token'));
+        assert.equal((await saved()).devices.length,before.length,'The TV issued no reusable approval');
+        assert.equal(samsung.tokens().length,0);
+        samsung.prompt('wait');
+      }
+      await tap('Try again');
+    }
     await until('the TV shows its prompt',() => samsung.pending(),60000);
     assert(await shows('Waiting for Allow on the TV'));
     assert.equal((await saved()).devices.length,before.length,'Nothing is saved before Allow');
@@ -69,18 +91,23 @@ export async function checkSamsung(context) {
     assert.match(row.pin,/^[0-9a-f]{64}$/);
     assert(row.auth,'The TV must issue a pairing token');
     for (const absent of ['privacy_setup','serial','shortcuts']) assert(!(absent in row),absent+' belongs to SmartCast TVs');
-    await until('the saved TV is listed',() => shows(samsung.model));
+    const listed = await until('the saved TV is listed',async () => {
+      const labels = (await ui()).flatMap(n => [n.text,n['content-desc']]).filter(Boolean);
+      return labels.some(label => label.includes(samsung.model)) && labels;
+    });
     for (const hidden of ['TV pairing PIN','Review terms on TV','Verified private at setup'])
-      assert(!await shows(hidden),hidden+' is unavailable during Samsung setup');
+      assert(!listed.some(label => label.includes(hidden)),hidden+' is unavailable during Samsung setup');
     await tap('Open TV remote');
     await until('the paired TV is ready',() => shows('TV Home'));
     assert.equal((await saved()).setup_complete,true);
-    console.log('PASS: a Samsung TV is recognised by address, refused on Deny, and saved with its token after Allow.');
+    if (!profile)
+      console.log('PASS: a Samsung TV is recognised by address, refused on Deny, and saved with its token after Allow.');
 
     // The paired TV is selected, so a fresh start opens its remote.
     await shell('am','force-stop',pkg);
     const earlier = samsung.readings?.length;
     await start();
+    if (profile) return await checkSamsungProfile(context,shows,saved);
     if (first) return await checkSamsungLab(context,shows,saved);
     assert(samsung.tokens().includes(row.auth),'The saved token should be the one the TV handed out');
     assert(samsung.names.every(name => name === 'Lumo Remote'));
@@ -123,6 +150,7 @@ export async function checkSamsung(context) {
     await hold('TV power · Turn off');
     await until('network wake help on the Power page',() => shows('Lumo sends a wake-up packet'));
     assert(!await shows('Eco Mode'));
+    assert(!await shows('Save wake address'),'A TV-supplied address must not be editable');
     assert.equal(samsung.keys.length,beforePower,'Opening Power options should not switch off the TV');
     await goRemote();
     if (!(await saved()).show_channels) {
@@ -221,8 +249,9 @@ export async function checkSamsung(context) {
   } finally {
     await shell('am','force-stop',pkg);
     devices.setPhoneNetwork('home');
+    if (!first || profile) await own('mv',path+'.before-samsung',path);
     if (!first) {
-      await own('mv',path+'.before-samsung',path);
+      samsung.info.device.TokenAuthSupport = 'true';
       samsung.prompt('allow');
       await start();
     }
@@ -251,7 +280,7 @@ async function checkGuide({tap, until, shell, reveal, samsung: tv}, shows, samsu
 }
 
 async function checkMixedGroup(context, saved, shows) {
-  const {devices, samsung, tap, until, reveal, goRemote, capture, ui} = context;
+  const {devices, samsung, tap, hold, until, reveal, goRemote, capture, ui} = context;
   if (!(await saved()).show_all_devices) {
     await tap('Settings');
     await reveal('Show All devices remote',true);
@@ -274,8 +303,15 @@ async function checkMixedGroup(context, saved, shows) {
   await until('SmartCast handset restored',() => shows('CURRENT INPUT:'));
   const checkDisplay = async () => {
     const remote = await ui();
-    for (const label of ['Source','Tools','Guide','Open Browser on TV'])
+    for (const label of ['Source','Tools','Guide','Open Browser on TV','TV power · Choose power action',
+      'TV power · Set up wake'])
       assert(!remote.some(n => n.text === label || n['content-desc'] === label),label+' leaked onto the other TV');
+    await hold('TV power · Turn off');
+    await until('SmartCast power help',() => shows('Lumo can only turn on a device'));
+    const labels = (await ui()).map(n => n.text).filter(Boolean);
+    for (const hidden of ['Save wake address','Forget wake address','wake-up packet','MAC address'])
+      assert(!labels.some(text => text.includes(hidden)),hidden+' leaked into SmartCast Power settings');
+    await goRemote();
   };
   await checkDisplay();
   await checkGuide(context,shows,false);

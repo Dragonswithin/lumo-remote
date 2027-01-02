@@ -51,6 +51,11 @@ If the prompt disappears, tap **Try again**. A TV that never shows a prompt may 
 the phone or may lack support for this connection. If it asks on every connection, look for
 **Device Connection Manager → Access Notification → First Time Only** on the TV.
 
+Lumo explains when a TV responds but never offers this pairing method.
+Finding the TV is only the first step. Lumo still needs a token from the encrypted connection.
+If pairing succeeds but the TV omits power or its MAC address, see
+[Samsung power and network wake](settings.md#samsung-power-and-network-wake).
+
 If the TV forgets this phone, tap **Pair this device again to restore access** on the remote
 or in **Apps**, then choose **Allow** on the TV. This keeps your pinned apps.
 
@@ -64,14 +69,23 @@ to before removing the old pairing and adding it again.
 Look for the full model code and software version under **Settings → Support → About This TV**.
 You can also find the model code on the TV’s label. [Find the model year](https://www.samsung.com/au/support/tv-audio-video/what-model-year-is-your-samsung-tv/)
 and [check the model list](https://lumotv.org/remote/compatibility/#samsung).
-These are suggestions based on other remote apps. No physical Samsung TV is confirmed with Lumo yet.
+No physical Samsung TV is confirmed with Lumo yet. In the
+[emulator tests](development.md#samsung-model-profiles), 109 of 134 profiles paired and
+reconnected. Your TV must offer encrypted pairing and approve this phone.
+If your TV pairs but tapping **Power** opens a choice or asks for a MAC address, check
+[which models showed these options](settings.md#samsung-models-with-missing-power-or-wake-information).
 
 | TV | What to expect |
 | --- | --- |
-| 2018–2023 Tizen TVs | Good first candidates include the NU, RU, TU, AU, BU and CU series, QLED and The Frame. Try pairing and keys first. |
-| 2024 and newer | Worth trying if the TV accepts phone remotes. Some firmware versions refuse the encrypted connection. |
-| 2016–2017 | Mixed. Some support encrypted pairing. A TV that requires a legacy PIN or only offers port 8001 cannot pair. |
+| 2017 | Try MU, Q7F, Q8C, Q9F and first-generation Frame LS003 sets that offer **Allow**. They may leave out power status or the MAC address. |
+| 2018–2023 Tizen TVs | Good first candidates include the N, NU, RU, TU, AU, BU and CU series, QLED and The Frame. Try pairing and keys first. |
+| 2024 and newer | The lab includes OLED, QLED and Frame examples through 2026. Some firmware versions refuse the encrypted connection. |
+| 2016 | Mixed. A TV that requires a legacy PIN or only offers port 8001 cannot pair. |
 | 2015 and older, or non-smart TVs | Expect no support. Lumo does not use the older remote protocols or infrared. |
+
+Lumo can recognize the [25 discovery-only profiles](#discovery-only-samsung-profiles) below,
+but the emulator offers no phone approval for them. The [model list](tv-models.csv) includes
+the evidence for each example. Firmware and region matter even if the model number matches.
 
 Lumo reads the TV’s description over HTTPS, then asks for permission over an encrypted
 WebSocket on the same port. The TV must return a pairing token after **Allow**. A TV showing
@@ -81,6 +95,17 @@ a port on your router. The Frame’s Art Mode is outside this preview.
 Please [report](settings.md#feedback) your full model code, whether you saw **Allow**,
 which keys worked and whether you could reconnect. Leave out serial numbers, network addresses
 and pairing codes.
+
+##### Discovery-only Samsung profiles
+
+| Reported software group | Models that did not pair in the emulator |
+| --- | --- |
+| 2015 | UA75JU6400, UE32J6330, UE48J5500, UE48J6200, UE48J6300, UE48JU6400, UE48JU6500, UE48JU7000, UE50J6200, UE55JU6410, UE65F9000, UE65J6200, UE65JU6000, UE65JU6500, UN55JS8000 |
+| 2016 | UE40KU6075, UE43KS7590, UE43KU6079, UE49KS7000, UE55KS8005, UE55KS9000, UE55KU6072, UN40KU6300, UN55KU6290, UN65KU6300 |
+
+The year describes the TV software in the example. For instance, the older
+[UE65F9000](https://www.whathifi.com/samsung/ue65f9000/review) appears here because its
+[sample reply](https://github.com/mmende/homebridge-samsungtv-control2/issues/38) reports the 2015 group.
 
 ### What changes on the TV
 

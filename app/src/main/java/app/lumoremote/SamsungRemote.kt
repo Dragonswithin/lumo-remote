@@ -59,11 +59,10 @@ internal class SamsungRemote(
 
     private fun lock(id: String) = locks.computeIfAbsent(id) { Any() }
 
-    /** A reachable TV may omit power. Keep its handset usable, but never assume it is on for a group. */
-    fun power(device: PairedDevice, requireReading: Boolean = false): DevicePower =
+    /** Null means the TV answered without a power reading. Its keys still work, even though power is unknown. */
+    fun power(device: PairedDevice): DevicePower? =
         try {
             tv(device.samsung()).info(STATUS_TIMEOUT_MS).power
-                ?: if (requireReading) DevicePower.UNKNOWN else DevicePower.ON
         } catch (_: Exception) {
             DevicePower.UNKNOWN
         }
@@ -128,7 +127,7 @@ internal class SamsungRemote(
     /** False if already in the requested state. Never toggle standby or a TV with unknown power. */
     fun group(device: PairedDevice, key: String, mac: String, current: () -> Boolean): Boolean {
         requireInput(key in groupKeys) { Guidance(R.string.issue_group_action) }
-        val state = if (key.startsWith("power-")) power(device, requireReading = true) else null
+        val state = if (key.startsWith("power-")) power(device) else null
         requireInput(current()) { Guidance(R.string.issue_remote_changed) }
         when (key) {
             "power-on" -> {
@@ -136,8 +135,8 @@ internal class SamsungRemote(
                 wake(device, mac)
             }
             "power-off" -> {
-                checkDevice(state != DevicePower.UNKNOWN) { Guidance(R.string.issue_tv_power) }
                 if (state == DevicePower.OFF) return false
+                checkDevice(state == DevicePower.ON) { Guidance(R.string.issue_tv_power) }
                 press(device, key)
             }
             else -> press(device, key)

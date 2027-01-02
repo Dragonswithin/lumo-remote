@@ -139,7 +139,7 @@ internal fun DeviceRemoteScreen(
                             }
                         target != selected.id -> Text(stringResource(R.string.label_loading_remote))
                         removedByTv -> SettingsLink(stringResource(R.string.issue_pair_again), { navigate(PAIR_TV) })
-                        samsungTv -> SamsungRemoteControls(samsung, layout)
+                        samsungTv -> SamsungRemoteControls(samsung, layout, selected.samsungWake == SamsungWake.MISSING)
                         selected.kind == "tv" -> {
                             TvRemoteControls(
                                 model,
@@ -320,29 +320,37 @@ private fun HeaderArrow(next: Boolean, shell: RemoteShellModel) {
 internal fun PowerKey(model: DeviceRemoteModel, tv: Boolean) =
     PowerKey(model.power, model.changingPower || model.eco.waiting, model.checkingPower, tv, model::togglePower)
 
-/** One power key for every remote. The caller supplies the state and the action. A hold opens PowerScreen. */
+/** A null reading offers an explicit choice. A missing wake address leads to setup before sending anything. */
 @Composable
-internal fun PowerKey(power: DevicePower, changing: Boolean, checking: Boolean, tv: Boolean, toggle: () -> Unit) {
+internal fun PowerKey(
+    power: DevicePower?,
+    changing: Boolean,
+    checking: Boolean,
+    tv: Boolean,
+    toggle: () -> Unit,
+    setupWake: (() -> Unit)? = null,
+) {
     val device = stringResource(if (tv) R.string.device_tv else R.string.device_soundbar)
+    val setup = setupWake?.takeIf { power == DevicePower.OFF || power == DevicePower.UNKNOWN }
     val label =
-        when (power) {
-            DevicePower.ON -> stringResource(if (tv) R.string.label_turn_off else R.string.label_standby)
-            DevicePower.OFF -> stringResource(if (tv) R.string.label_turn_on else R.string.label_wake)
-            DevicePower.UNKNOWN ->
-                if (tv) stringResource(R.string.label_try_power_on)
-                else stringResource(R.string.label_check_power)
+        when {
+            setup != null -> stringResource(R.string.samsung_setup_wake)
+            power == null -> stringResource(R.string.samsung_choose_power)
+            power == DevicePower.ON -> stringResource(if (tv) R.string.label_turn_off else R.string.label_standby)
+            power == DevicePower.OFF -> stringResource(if (tv) R.string.label_turn_on else R.string.label_wake)
+            else -> stringResource(if (tv) R.string.label_try_power_on else R.string.label_check_power)
         }
     val tint =
         when (power) {
             DevicePower.ON -> MaterialTheme.colorScheme.secondary
             DevicePower.OFF -> MaterialTheme.colorScheme.error
-            DevicePower.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+            DevicePower.UNKNOWN, null -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         RoundKey(
             stringResource(R.string.power_action, device, label),
             !changing,
-            toggle,
+            setup ?: toggle,
             44.dp,
             hold = RemoteAction.POWER,
         ) {

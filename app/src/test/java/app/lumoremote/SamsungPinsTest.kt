@@ -35,6 +35,23 @@ class SamsungPinsTest {
     }
 
     @Test
+    fun wakeAddressesArePrivateToTheSelectedSamsungAndIgnoredOnSmartCast() {
+        store.saveSamsungWake("first", "02005e1000ff")
+        store.update { it.put("selected", "second") }
+        assertEquals("", store.snapshot().samsungWakeMac("second"))
+        assertThrows(Exception::class.java) { store.saveSamsungWake("first", null) }
+        store.update {
+            it.put("selected", "old")
+            it.rows("devices").last().put(SAMSUNG_WAKE_MAC, "02:00:5e:10:00:01")
+        }
+        assertNull(publicDevices(store.snapshot()).current!!.samsungWake)
+        assertTrue(publicDevices(store.snapshot()).current!!.canEditPowerOnOpen)
+        assertEquals("", store.snapshot().samsungWakeMac("old"))
+        assertThrows(Exception::class.java) { store.saveSamsungWake("old", "02005e1000ff") }
+        assertEquals("02:00:5e:10:00:ff", store.snapshot().samsungWakeMac("first"))
+    }
+
+    @Test
     fun eachTvKeepsItsOwnPinsWithoutChangingTheOtherRemotes() {
         val before = store.snapshot()
         assertTrue(store.samsungPins("first").isEmpty())

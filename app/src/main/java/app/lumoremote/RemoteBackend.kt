@@ -58,6 +58,8 @@ internal class RemoteBackend(private val appContext: Context) {
 
     fun samsungPower(target: String) = samsung.power(samsungTv(target))
 
+    fun saveSamsungWake(id: String, address: String?) = store.saveSamsungWake(id, address)
+
     fun samsungKey(target: String, key: String) = samsung.press(samsungTv(target), key)
 
     fun samsungHold(target: String, hold: SamsungHold) = samsung.hold(samsungTv(target), hold)
@@ -75,8 +77,7 @@ internal class RemoteBackend(private val appContext: Context) {
     /** Power on is a wake-up packet to the TV's hardware address. Power off is a key on the channel. */
     private fun switchSamsung(tv: PairedDevice, wanted: DevicePower) {
         if (wanted == DevicePower.OFF) return samsung.press(tv, wanted.command)
-        val mac = store.snapshot().rows("devices").first { it.string("id") == tv.id }.string("mac")
-        samsung.wake(tv, mac)
+        samsung.wake(tv, store.snapshot().samsungWakeMac(tv.id))
     }
 
     fun samsungType(target: String, text: String) = samsung.type(samsungTv(target), text)
@@ -149,7 +150,7 @@ internal class RemoteBackend(private val appContext: Context) {
     private fun linkedReading(device: PairedDevice): PowerReading {
         if (device.maker != DeviceMaker.SAMSUNG) return power.read(device)
         // A Samsung TV that is off usually stops answering.
-        val state = samsung.power(device, requireReading = true)
+        val state = samsung.power(device)
         return PowerReading(if (state == DevicePower.ON) DevicePower.ON else DevicePower.OFF)
     }
 
@@ -653,8 +654,7 @@ internal class RemoteBackend(private val appContext: Context) {
             return live.targetGroup == expected && member in live.members
         }
         return group.send(s.members, key, expected, samsungKey = { member ->
-            val mac = s.state.rows("devices").single { it.string("id") == member.id }.string("mac")
-            samsung.group(member, key, mac) { current(member) }
+            samsung.group(member, key, s.state.samsungWakeMac(member.id)) { current(member) }
         }) { member, wanted ->
             power.group(member, wanted) { current(member) }
         }
