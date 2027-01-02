@@ -3,28 +3,31 @@
 **Full control. No ads, no trackers, open source.**
 
 Lumo Remote is a free Android app for Vizio SmartCast TVs, TVs running Lumo TV and compatible
-soundbars. Version 1.11.0 expands the [Samsung TV preview](docs/setup.md#samsung-tv-preview).
+soundbars. You can also try the [Samsung TV preview](docs/setup.md#samsung-tv-preview).
 Pick a TV to see its own remote. The remote buttons work over your home network.
 
 **[Join the Google Play test](https://lumotv.org/remote/test/)** · Needs Android 10 or newer and a Google Play account in the United States
 
 **[Download Lumo Remote for Android 10 or newer](https://github.com/Dragonswithin/lumo-remote/releases/latest/download/Lumo-Remote.apk)** · [Release notes and checksum](https://github.com/Dragonswithin/lumo-remote/releases/latest)
 
+Look for **Lumo TV Labs** on Google Play and `app.lumoremote` in **Settings → About Lumo Remote**.
+The Play app and the APK from **Dragonswithin/lumo-remote** use the [same signing certificate](#build-and-verify).
+
 **[Check your TV model](https://dragonswithin.github.io/lumo-remote/)** · [Samsung guide](https://lumotv.org/remote/compatibility/#samsung) · [Model list and sources](docs/tv-models.csv)
 
 - **Vizio** — The M60-D1 and V555-H1 are confirmed. A tester reported partial support on the
   M75Q6-L4 with version 1.4.0. The other 228 Vizio models in the list are untested.
-- **Samsung** — Try a Tizen TV that offers encrypted phone control, including 2017 MU, Q7F,
+- **Samsung** — Try a Tizen TV that offers encrypted phone control, including 2017 M, MU, Q7F,
   Q8C, Q9F and Frame LS003 sets. [Check the model and firmware](docs/setup.md#which-samsung-tvs-to-try)
-  before pairing. The [145 emulator profiles](docs/development.md#samsung-model-profiles)
-  cover TV software groups from 2015 through 2026. In the emulator, 117 paired and
-  [28 were discovered only](docs/setup.md#discovery-only-samsung-profiles).
+  before pairing. The [166 emulator profiles](docs/development.md#samsung-model-profiles)
+  cover TV software groups from 2015 through 2026. In the emulator, 133 paired and
+  [33 were discovered only](docs/setup.md#discovery-only-samsung-profiles).
   We’re looking for the first reports from physical Samsung TVs.
 
 **Does Lumo work with your TV?** Open **Settings → Feedback** or **? → Give feedback** to
 [report your model and what worked](docs/settings.md#feedback). You can also report a failed pairing.
 
-[Google Play test](#google-play-test) · [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [New in 1.11.0](#new-in-version-1110) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
+[Google Play test](#google-play-test) · [Install](#install) · [Setup](#first-use) · [Controls](#controls) · [Jellyfin](#jellyfin-setup) · [New in 1.12.0](#new-in-version-1120) · [Privacy](#privacy) · [Website](https://lumotv.org/remote/)
 
 ## TV remote
 
@@ -47,7 +50,9 @@ The pictures on this page show a simulated TV and soundbar.
 **[Follow the tester steps](https://lumotv.org/remote/test/)** to install Lumo Remote from Google Play.
 Google asks for at least 12 testers who stay for 14 days in a row before the app can open to
 everyone there. You need a phone with Android 10 or newer and a Google Play account in the United
-States.
+States. The group’s owners and managers can see your email address.
+[Google shares some test data](https://support.google.com/googleplay/answer/7003180?hl=en)
+with the developer. Installing just the GitHub APK does not enroll you in the Play test.
 
 ## Install
 
@@ -74,14 +79,16 @@ If a SmartCast TV is stuck on the language screen after a reset,
 [start here without a remote](docs/setup.md#set-up-a-tv-without-a-remote).
 
 1. Open Lumo and choose **Add a TV** or **Add a soundbar**. Allow **Nearby devices** if Android asks.
-2. Tap your TV. On a SmartCast TV or Lumo TV, enter the four digits from the screen in Lumo.
+2. Tap your TV. On a SmartCast TV or Lumo TV, review the choice above the PIN field.
+   **Pair only** keeps the TV’s power and privacy settings. Entering digit four submits the PIN.
    On a compatible Samsung TV, choose **Allow** with the TV’s own remote.
    For a soundbar, tap **Save soundbar remote**.
 3. Tap **?** for the button guide. To add another device, open **Settings → Paired devices**.
 
-After saving a new SmartCast TV and confirming it is on, Lumo tries **Quick Start** for network wake and
-asks the TV to [limit ad tracking and turn off viewing data collection](docs/setup.md#what-changes-on-the-tv).
-Check what the TV confirmed in **Settings → TV privacy**. Google’s privacy opt-in is separate.
+If you choose **Pair and adjust**, Lumo tries **Quick Start** on the new TV and asks it to
+[limit ad tracking and turn off viewing data collection](docs/setup.md#what-changes-on-the-tv).
+Quick Start can increase standby power. Check what the TV confirmed in **Settings → TV privacy**.
+Google’s privacy opt-in is separate.
 
 [Pairing, Wi-Fi setup and connection help](docs/setup.md)
 
@@ -112,6 +119,18 @@ See the [button and settings guide](docs/settings.md) for channel keys, typing a
 <p align="center">
   <a href="docs/screenshots/playing.png"><img src="docs/screenshots/playing.png" width="160" alt="Remote with a bar for the episode playing in Jellyfin, with its title, time, seek and pause buttons"></a>
 </p>
+
+## New in version 1.12.0
+
+- **SmartCast setup** starts with **Pair only**. You decide whether Lumo changes the TV’s power
+  and privacy settings. Pairing a saved TV again keeps its choices.
+- **Samsung network wake** needs your permission on each TV, including ones paired before the update.
+  Hold **Power** and review [how network wake works](docs/settings.md#samsung-power-and-network-wake).
+  Normal buttons and turning the TV off still work without it.
+- **Samsung compatibility** has 21 more emulator results. The UE55MU6120 profile paired and
+  the UE55MU6172 profile stopped at discovery, even though both report the same 2017 platform.
+- **Saved remotes** now use Android Keystore encryption. Update in place to keep your pairings.
+  [Exported settings](docs/backups.md) are still readable. Keep them private and out of feedback.
 
 ## New in version 1.11.0
 
@@ -174,6 +193,8 @@ public versions.
 ## Privacy
 
 Pairing and remote buttons work over your home network without internet access or a Lumo account.
+Google Play adds an [installer check](https://support.google.com/googleplay/android-developer/answer/10183279?hl=en)
+that may require a connection after a long time offline. The direct GitHub APK has no Play installer check.
 The built-in TV app list works offline. Lumo asks before each optional U.S. catalog download.
 TV app and website icon downloads are separate [opt-in settings](docs/apps.md#app-downloads).
 Optional feedback opens a draft to **support@lumotv.org** in your email app. You review the
@@ -188,6 +209,11 @@ release in one folder and run `sha256sum -c Lumo-Remote.apk.sha256` there.
 With Android SDK Build Tools, run `apksigner verify --print-certs Lumo-Remote.apk`.
 The release signing certificate’s SHA-256 fingerprint is
 `48a0b6ccda6a341b38a09485e068f0195a97651b401db983f804853761e1b106`.
+
+For the latest public APK, `node tools/check-public-apk.mjs /path/to/Lumo-Remote.apk` checks
+the GitHub release digest, the signing certificate and the source commit inside the signed APK
+against the public tag. It needs GitHub CLI, Node.js, unzip and Android SDK Build Tools 37.0.0.
+Set `ANDROID_HOME` to the SDK directory. It does not install or upload the APK.
 
 Use JDK 21 and Android SDK Platform 37.1. Set the SDK location in Android Studio or in an untracked `local.properties`.
 From the repository root, build a debug APK with the included Gradle wrapper.

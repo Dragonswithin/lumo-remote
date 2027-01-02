@@ -2,9 +2,9 @@
  * Guides TV pairing, soundbar adoption and paired Wi-Fi changes. Each wizard owns expiring sessions
  * on a serial worker. The domain stores pairings and refreshes terms status. Failures leave the
  * current step available for retry and closing the wizard releases pending sessions. The selected
- * network and password draft live only in memory across rotations. A change of network, submission
- * or exit clears the password. Only fixed discovery and pairing results are available for an
- * optional feedback preview during this setup. The results never include entered values.
+ * network, current PIN's setup choice and password draft live only in memory across rotations.
+ * A change of network, submission or exit clears the password. A new PIN resets the setup choice.
+ * Optional feedback includes only fixed discovery and pairing results, never entered values.
  *
  * For a device not yet on home Wi-Fi, the wizard asks Android to join the device's setup Wi-Fi (see
  * `DeviceNetwork.requestSetupWifi`) and holds that network until the device accepts home Wi-Fi.
@@ -87,6 +87,14 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
 
     var accepted by mutableStateOf(false)
         private set
+
+    var adjustSettings by mutableStateOf(false)
+        private set
+
+    fun chooseAdjustment(adjust: Boolean) {
+        if (step == SetupStep.PIN && tv?.offerDefaults == true && !busy && !pinExpired && !accepted)
+            adjustSettings = adjust
+    }
 
     private val expirePin = Runnable {
         pinExpired = true
@@ -290,6 +298,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
         ) {
             diagnostics.record(RemoteCheck.PIN_REQUEST)
             tv = it
+            adjustSettings = false
             accepted = false
             if (it.confirmOnTv) return@work awaitAllow(it.session)
             move(SetupStep.PIN)
@@ -336,9 +345,11 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
     fun saveTv(pin: String) {
         if (busy || pinExpired || step != SetupStep.PIN) return
         if (accepted && pin.isNotEmpty() || !accepted && !SmartCastProtocol.isValidPin(pin)) return
-        val token = tv?.session ?: return
-        if (tv?.hotspot == true) {
-            work({ domain().pairTvForWifi(token, pin) }) {
+        val prompt = tv ?: return
+        val token = prompt.session
+        val adjust = prompt.offerDefaults && adjustSettings
+        if (prompt.hotspot) {
+            work({ domain().pairTvForWifi(token, pin, adjust) }) {
                 move(SetupStep.NETWORK)
                 scan()
             }
@@ -349,7 +360,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
             {
                 val wizard = domain()
                 try {
-                    backend.finishTv(wizard, token, pin)
+                    backend.finishTv(wizard, token, pin, adjust)
                     backend.roster()
                 } catch (failure: Exception) {
                     retry = wizard.canRetrySave(token)
@@ -565,6 +576,7 @@ internal class SetupModel(app: Application) : ScreenWorkerModel(app, worker) {
             session = null
         }
         tv = null
+        adjustSettings = false
         bar = null
         savedTvToken = null
         savedTvId = null

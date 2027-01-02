@@ -1,12 +1,13 @@
 /**
- * Owns remote.json, handset preferences, legacy migrations and the phone pairing ID. Access on
+ * Owns encrypted remote.json, handset preferences, legacy migrations and the phone pairing ID. Access on
  * workers. Each SmartCast TV row also keeps its screen-off request, last input and, only after
  * opt-in, the private Bluetooth address received over the pinned LAN connection. A TV set up
  * with its code has that address from the start and [NO_ADDRESS] until it is met on the network.
  * A Samsung TV row keeps its maker, token, hardware address and its own optional pinned apps.
- * A wake address copied from the TV by the owner lives in a separate field for wake packets only.
- * Startup rejects unreadable data without exposing it or writing a partial migration. Edits are
- * serialized and published only after a successful atomic write.
+ * The owner's wake address and permission to broadcast live with that TV, outside settings backups.
+ * Startup validates legacy JSON before encrypting and verifies the staged record with Android
+ * Keystore before replacing it. Edits are serialized and published only after a successful write.
+ * Neither startup nor normal edits fall back to writing cleartext on the phone.
  */
 package app.lumoremote
 
@@ -23,6 +24,7 @@ import org.json.JSONTokener
 internal class UnreadableRemotes : IOException()
 
 private const val SCREEN_OFF_INPUT = "screen_off_input"
+private const val INSTALLATION_ID = "installation_id"
 
 internal class DeviceStore(
     private val file: SavedFile,
@@ -31,6 +33,7 @@ internal class DeviceStore(
     private val clearLegacy: () -> Unit,
     private val legacyHome: () -> Boolean = { false },
     private val updated: () -> Unit = {},
+    private val protection: RemoteEncryption? = null,
 ) {
     private constructor(
         context: Context,
@@ -38,10 +41,7 @@ internal class DeviceStore(
         updated: () -> Unit,
     ) : this(
         PrivateFile(File(context.filesDir, "remote.json")),
-        {
-            prefs.getString("device_id", null)
-                ?: UUID.randomUUID().toString().also { prefs.edit { putString("device_id", it) } }
-        },
+        { prefs.getString("device_id", null) ?: UUID.randomUUID().toString() },
         {
             if (
                 listOf("host", "auth_token", "cert_pin").all { prefs.getString(it, null) != null }
@@ -57,7 +57,7 @@ internal class DeviceStore(
         },
         {
             prefs.edit {
-                listOf("host", "port", "cert_pin", "auth_token", "device_name").forEach {
+                listOf("host", "port", "cert_pin", "auth_token", "device_name", "device_id").forEach {
                     remove(it)
                 }
             }
@@ -65,6 +65,7 @@ internal class DeviceStore(
         },
         { context.getSharedPreferences("monitor", Context.MODE_PRIVATE).getBoolean("home", false) },
         updated,
+        RemoteEncryption(::remoteKey),
     )
 
     constructor(
@@ -72,7 +73,12 @@ internal class DeviceStore(
         updated: () -> Unit,
     ) : this(context, context.getSharedPreferences("tv_pairing", Context.MODE_PRIVATE), updated)
 
-    fun deviceId() = phoneId()
+    @Synchronized fun deviceId() = state.string(INSTALLATION_ID).ifEmpty(phoneId)
+
+    init {
+        // The unprotected adapter is only for in-memory domain fixtures.
+        require(file !is PrivateFile || protection != null)
+    }
 
     private var state = load()
 
@@ -84,11 +90,21 @@ internal class DeviceStore(
                 } catch (_: FileNotFoundException) {
                     null
                 }
-            val saved = if (bytes == null) JSONObject() else decode(bytes)
-            var changed = false
+            // Only a JSON object can be a legacy record. Never retry a decryption failure as JSON.
+            val legacy = bytes == null || bytes.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()
+            val saved = when {
+                bytes == null -> JSONObject()
+                legacy || protection == null -> decode(bytes)
+                else -> protection.read(bytes, ::decode)
+            }
+            val upgrade = protection != null && legacy
+            val initialId by lazy(phoneId)
+            if (upgrade) saved.put(INSTALLATION_ID, initialId)
+            if (protection != null) require((saved.opt(INSTALLATION_ID) as? String)?.isNotBlank() == true)
+            var changed = upgrade
             if (!saved.has("devices")) {
                 if (bytes == null)
-                    previousPairing()?.let { saved.merge(it).put("device_id", phoneId()) }
+                    previousPairing()?.let { saved.merge(it).put("device_id", initialId) }
                 migratePairings(saved)
                 changed = true
             }
@@ -111,6 +127,8 @@ internal class DeviceStore(
             }
             val identities = mutableSetOf<String>()
             for (row in saved.rows("devices")) {
+                // No old file can grant permission for a broadcast.
+                if (upgrade) row.remove(SAMSUNG_WAKE_ALLOWED)
                 val peer = PairedDevice.read(row)
                 require(peer.id.isNotBlank() && peer.id != "all" && identities.add(peer.id))
                 require(peer.endpoint.host.isNotBlank() && peer.endpoint.port in 1..65535)
@@ -120,12 +138,27 @@ internal class DeviceStore(
             }
             saved.validateGroups(identities)
             if (saved.recoverGroupSelection()) changed = true
-            if (changed) file.replaceVerified(saved.toString().toByteArray())
+            if (changed) persist(saved, upgrade)
             clearLegacy()
             return saved
         } catch (_: Exception) {
             // Android's JSON exceptions can include the entire input, including API keys.
             throw UnreadableRemotes()
+        }
+    }
+
+    private fun persist(record: JSONObject, upgrade: Boolean = false) {
+        val clear = record.toString().toByteArray()
+        if (protection == null) return file.replaceVerified(clear)
+        try {
+            val sealed = protection.encrypt(clear)
+            if (upgrade) {
+                file.upgrade(sealed) { staged -> protection.read(staged) { check(it.contentEquals(clear)) } }
+            } else file.replaceVerified(sealed)
+        } catch (_: Exception) {
+            throw IOException("Could not save remotes.")
+        } finally {
+            clear.fill(0)
         }
     }
 
@@ -226,13 +259,25 @@ internal class DeviceStore(
         return row
     }
 
+    fun allowSamsungWake(id: String, allowed: Boolean) = update { next ->
+        val row = next.selectedSamsung(id)
+        requireInput(!allowed || row.samsungWakeSource() != SamsungWake.MISSING) {
+            Guidance(R.string.samsung_no_wake)
+        }
+        if (allowed) row.put(SAMSUNG_WAKE_ALLOWED, true) else row.remove(SAMSUNG_WAKE_ALLOWED)
+        publicDevices(next)
+    }
+
+    /** The owner chose Save and allow wake, Replace and allow wake or Forget wake address. */
     fun saveSamsungWake(id: String, address: String?) = update { next ->
         val row = next.selectedSamsung(id)
         requireInput(row.samsungWakeSource() != SamsungWake.FROM_TV) { Guidance(R.string.issue_remote_changed) }
-        if (address == null) row.remove(SAMSUNG_WAKE_MAC)
-        else {
+        if (address == null) {
+            row.remove(SAMSUNG_WAKE_MAC)
+            row.remove(SAMSUNG_WAKE_ALLOWED)
+        } else {
             val mac = requireInputValue(SamsungProtocol.wakeAddress(address)) { Guidance(R.string.samsung_invalid_mac) }
-            row.put(SAMSUNG_WAKE_MAC, mac)
+            row.put(SAMSUNG_WAKE_MAC, mac).put(SAMSUNG_WAKE_ALLOWED, true)
         }
         publicDevices(next)
     }
@@ -437,7 +482,7 @@ internal class DeviceStore(
     private fun <T> write(change: (JSONObject) -> T): T {
         val next = state.copyJson()
         val result = change(next)
-        file.replaceVerified(next.toString().toByteArray())
+        persist(next)
         state = next
         return result
     }

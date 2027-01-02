@@ -1,7 +1,9 @@
 // Exercise release selection and signer reporting with synthetic tool output. No APK is signed or installed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkSigningSource, identity, packagedPolicy, releaseOutput, scansCodes, signing } from './release-record.mjs';
+import {
+  checkRevision, checkSigningSource, identity, packagedPolicy, releaseOutput, scansCodes, signing,
+} from './release-record.mjs';
 
 const apk = { type: 'SINGLE', versionCode: 7, versionName: '1.0.0', outputFile: 'app-release.apk' };
 const metadata = {
@@ -14,6 +16,17 @@ const badge = [
   "application-label:'Lumo Remote'",
   "launchable-activity: name='app.lumoremote.MainActivity'  label='' icon=''",
 ].join('\n');
+
+test('the signed APK must carry exactly the release tag’s Git commit and no local paths', () => {
+  const commit = 'fe'.repeat(20);
+  const metadata = 'repositories {\n  system: GIT\n  local_root_path: "$PROJECT_DIR"\n  revision: "' + commit + '"\n}\n';
+  checkRevision(metadata, commit);
+  assert.throws(() => checkRevision(metadata, 'ab'.repeat(20)), /revision/);
+  for (const bad of ['', metadata + metadata, metadata.replace('GIT', 'other'),
+    metadata.replace('$PROJECT_DIR', '/local'), metadata.replace(commit, commit.slice(1))]) {
+    assert.throws(() => checkRevision(bad, commit), /revision/);
+  }
+});
 
 test('sign a new release or its exact tag, never local changes under a published version', () => {
   const gradle = '    versionName = "1.2.3"\n';

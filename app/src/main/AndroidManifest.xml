@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Join a TV's or soundbar's setup Wi-Fi from the setup wizard, after the user picks it in Android's prompt. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
-    <!-- Pair and control SmartCast equipment on Android 17 and later. -->
+    <!-- Find, pair, reconnect and control TVs and soundbars on the home network, including optional network wake. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Optional control of a paired Lumo TV when Wi-Fi is unavailable. No scanning or advertising. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />

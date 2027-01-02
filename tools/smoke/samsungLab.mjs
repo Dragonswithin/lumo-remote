@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { expectSamsungWake } from './samsungNetwork.mjs';
+import { switchState } from './resilience.mjs';
 
 const driver = fileURLToPath(new URL('./samsungLab.py',import.meta.url));
 const localReply = '--reply';
@@ -67,36 +68,45 @@ export async function startSamsungLab(checkout, model) {
 }
 
 /** An owner can correct or remove a wake address without changing the network identity of the TV. */
-async function enterWakeAddress({tap,type,until,goRemote,capture,ui,labelMatches},shows,row,mac) {
+async function enterWakeAddress({tap,type,until,goRemote,capture,ui,labelMatches},shows,mac) {
   const automatic = async enabled => (await ui()).some(n =>
     labelMatches(n,'Turn on when Lumo opens',true) && n.enabled === String(enabled));
   const write = async (button,value) => {
     await type('MAC address',value.replaceAll(':',''));
     await tap(button);
-    await until('the wake address is saved separately',async () => (await row()).samsung_wake_mac === value);
-    assert(!('mac' in await row()),'A manual address cannot identify the paired TV');
     await until('wake address controls',() => shows('Forget wake address'));
     await until('automatic wake available after saving',() => automatic(true));
-    assert(!(await row()).power_on_open,'Adding an address must not opt the owner into automatic wake');
+    const nodes = await ui();
+    assert.equal(switchState(nodes,'Allow network wake'),'true');
+    assert.equal(switchState(nodes,'Turn on when Lumo opens'),'false');
   };
   await capture('samsung-wake-address','MAC address');
   await until('automatic wake disabled without an address',() => automatic(false));
   assert(await shows('Add this TV’s MAC address'));
-  await write('Save wake address',mac);
+  await write('Save and allow wake',mac);
   await tap('Forget wake address');
-  await until('the manual address is removed',async () => !('samsung_wake_mac' in await row()));
+  await until('the manual address is removed',() => shows('Save and allow wake'));
   await until('automatic wake disabled after forgetting the address',() => automatic(false));
-  await write('Save wake address','02:00:5e:10:00:fe');
-  await write('Replace wake address',mac);
+  await write('Save and allow wake','02:00:5e:10:00:fe');
+  await write('Replace and allow wake',mac);
   await goRemote();
 }
 
+/** A TV-supplied address can identify the TV without giving it permission to broadcast. */
+export async function allowNetworkWake({tap,ui,until,labelMatches},shows) {
+  const automatic = async enabled => (await ui()).some(n =>
+    labelMatches(n,'Turn on when Lumo opens',true) && n.enabled === String(enabled));
+  await until('a network wake decision',() => shows('Other devices on your home network can read it'));
+  assert(await automatic(false),'Automatic power requires permission to broadcast');
+  for (const allowed of [true,false,true]) {
+    await tap('Allow network wake');
+    await until('automatic wake follows the permission',() => automatic(allowed));
+  }
+}
+
 /** Every model starts with its own certificate, no phone pairing and the bench's actual discovery reply. */
-export async function checkSamsungProfile(context,shows,saved) {
+export async function checkSamsungProfile(context,shows) {
   const {samsung:{profile,screen},tap,until,capture} = context;
-  const row = async () => (await saved()).devices[0];
-  assert.equal((await row()).mac ?? null,profile.mac);
-  assert(!('samsung_wake_mac' in await row()));
   const initial = await screen();
   assert.equal(initial.approved,1);
   await tap('Volume up');
@@ -114,7 +124,12 @@ export async function checkSamsungProfile(context,shows,saved) {
   const choice = 'TV power · Choose power action';
   const power = profile.power ? 'TV power · Turn off' : choice;
   const mac = profile.mac ?? '02:00:5e:10:00:ff';
-  const enterAddress = () => enterWakeAddress(context,shows,row,mac);
+  const enterAddress = () => enterWakeAddress(context,shows,mac);
+  if (profile.mac) {
+    await context.hold(power);
+    await allowNetworkWake(context,shows);
+    await context.goRemote();
+  }
   await tap(power);
   if (!profile.power) {
     if (!profile.mac) {
@@ -145,7 +160,7 @@ export async function checkSamsungProfile(context,shows,saved) {
     profile.power ? 'Reported power.' : 'Power choice.',profile.mac ? 'TV address.' : 'Entered address.');
 }
 
-export async function checkSamsungLab(context,shows,saved) {
+export async function checkSamsungLab(context,shows,stamp) {
   const {samsung:{screen}, tap, until, shell, type, capture, ui, labelMatches, center, reveal} = context;
   const expect = async (description,predicate) => until('Samsung lab '+description,async () => {
     const state = await screen();
@@ -220,7 +235,7 @@ export async function checkSamsungLab(context,shows,saved) {
   await capture('samsung-lab-remote');
   const repair = 'Pair this device again to restore access.';
   for (const action of ['TV Home','Apps']) {
-    const [before] = (await saved()).devices;
+    const before = await stamp();
     const forgotten = await screen('forget');
     assert(!forgotten.connected && !forgotten.approved);
     await tap(action);
@@ -232,17 +247,17 @@ export async function checkSamsungLab(context,shows,saved) {
     assert(await shows('Waiting for Allow on the TV'));
     await screen('allow');
     await until('renewed pairing saved',() => shows('Open TV remote'));
-    const devices = (await saved()).devices;
-    assert.equal(devices.length,1);
-    assert.equal(devices[0].id,before.id);
-    assert(devices[0].auth && devices[0].auth !== before.auth);
-    assert.deepEqual(devices[0].samsung_pins,before.samsung_pins);
+    assert.notEqual(await stamp(),before,'Re-pairing must save the new approval');
     await tap('Open TV remote');
     await until('native pin still on this remote',() => shows('Open Internet on TV'));
     await press('TV Home',s => s.screen === 'Home' && s.connected && s.approved === 1);
   }
   console.log('PASS: revoked approval on the handset and Apps requires Allow again and preserves the same TV and pins.');
   await press('TV power · Turn off',s => s.screen === 'Standby' && !s.connected);
+  await until('standby without wake permission',() => shows('TV power · Set up wake'));
+  await tap('TV power · Set up wake');
+  await allowNetworkWake(context,shows);
+  await context.goRemote();
   await until('standby on the handset',() => shows('TV power · Turn on'));
   console.log('PASS: all three virtual app modes, the native pin, playback, seeking, Stop and TV standby.');
   await tap('Settings');
@@ -252,7 +267,7 @@ export async function checkSamsungLab(context,shows,saved) {
   await until('local removal explains the lost buttons',() => shows('removes the app buttons pinned'));
   assert(!await shows('TV settings backups'));
   await tap('Remove');
-  await until('no phone pairing left',async () => !(await saved()).devices.length);
+  await until('no phone pairing left',async () => await shows('Add a TV') && !(await shows('Remove from this phone')));
   assert.equal((await screen()).approved,1);
   console.log('PASS: removing the remote deletes its local pairing and leaves TV approvals alone.');
 }

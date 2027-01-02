@@ -6,7 +6,8 @@
     <string name="app_privacy_title">App privacy policy</string>
     <string name="about_detail">App privacy policy, version and connection help</string>
     <string name="app_version">Lumo Remote %1$s (build %2$d)</string>
-    <string name="about_compatibility">An independent remote for compatible Vizio SmartCast TVs and soundbars. Vizio does not make or endorse Lumo Remote.</string>
+    <string name="about_publisher">Lumo TV Labs · %1$s</string>
+    <string name="about_compatibility">Lumo Remote is an independent open-source project. No TV manufacturer makes or endorses this app.</string>
     <string name="help_title">Can’t connect?</string>
     <string name="local_help">Turn the device on. Check that your phone and device share a network. A wired connection is fine. Allow Nearby devices if Android asks. For a new device, use its setup Wi-Fi from Paired devices.</string>
     <string name="back">Back</string>

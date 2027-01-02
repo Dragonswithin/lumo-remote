@@ -6,6 +6,8 @@
 // LUMO_SMOKE_QUICK=1 skips the setup flow and starts with a paired TV and soundbar. Use it while
 // working on the closing sections. Only a run without it checks setup, pairing and groups.
 // Use LUMO_SMOKE_QUICK=1 with LUMO_SMOKE_ONLY=playbackLayout for the two portrait playback fixtures alone.
+// LUMO_SMOKE_ONLY=pairOnly starts with a new install and checks that the TV keeps its original settings.
+// LUMO_SMOKE_ONLY=upgrade with LUMO_SMOKE_UPGRADE_FROM pointing to the previous APK tests an in-place update.
 // With LUMO_SMOKE_ONLY=samsung, LUMO_SMOKE_SAMSUNG_LAB points to a lumo-tv-emulator checkout. Its virtual
 // Samsung TV is the first paired remote. The default Samsung fixture adds a TV beside SmartCast.
 // LUMO_SMOKE_SAMSUNG_MODELS=all or a comma-separated list selects the lab's model-specific checks.
@@ -30,7 +32,7 @@ import { checkGroups } from './groupChecks.mjs';
 import {
   checkAccess, checkChannels, checkKeys, checkFocus, checkFullScreen, checkLayout, checkDamagedFile,
   checkHandset, checkSyncPause, checkWifiRetry, dismissFullScreenTip, systemBars, waitForSystemApp,
-  checkPlacement,
+  checkPlacement, checkPrivacy,
 } from './resilience.mjs';
 import { startAccessPoints } from './accessPoints.mjs';
 import { checkMovedDevices } from './discovery.mjs';
@@ -40,6 +42,7 @@ import { checkPlaybackLayout, layoutHub } from './playbackLayout.mjs';
 import { startSamsung } from './samsung.mjs';
 import { samsungModels, startSamsungLab } from './samsungLab.mjs';
 import { checkSamsung } from './samsungChecks.mjs';
+import { checkUpgrade } from './upgrade.mjs';
 import { jellyfinCertificate } from './trustStore.mjs';
 
 const [avd, apk, mode] = process.argv.slice(2);
@@ -50,6 +53,10 @@ assert(!lab || apk && !interactive && process.env.LUMO_SMOKE_ONLY === 'samsung',
   'Run the Samsung lab alone on a disposable emulator with an APK and LUMO_SMOKE_ONLY=samsung.');
 const models = samsungModels(lab,process.env.LUMO_SMOKE_SAMSUNG_MODELS);
 const hub = process.env.LUMO_SMOKE_ONLY === 'playbackLayout' ? layoutHub() : null;
+const pairOnly = process.env.LUMO_SMOKE_ONLY === 'pairOnly';
+const upgrade = process.env.LUMO_SMOKE_ONLY === 'upgrade';
+const previous = process.env.LUMO_SMOKE_UPGRADE_FROM;
+assert(!upgrade || previous && apk && !quick && !interactive, 'Supply a previous APK and a replacement for an upgrade.');
 assert(!hub || quick, 'The playback layout check needs LUMO_SMOKE_QUICK=1.');
 assert(!mode || interactive, 'Unknown emulator option');
 assert(!interactive || apk, 'Supply a debug APK for the interactive wizard.');
@@ -286,7 +293,7 @@ try {
   if (!interactive) samsung = lab ? await startSamsungLab(lab,models[0]) : await startSamsung(tls);
   if (!interactive) {
     devices.setLink('bar', 'ethernet', true);
-    if (apk && !quick) devices.requireTerms();
+    if (apk && !quick && !pairOnly && !upgrade) devices.requireTerms();
     else devices.saveTestWifi('tv');
   }
   // Use the same RAM for the wizard and the automated cold boot. A small AVD can lose the
@@ -322,7 +329,7 @@ try {
     // This is a fresh setup test. A disposable image can contain a build signed by another test key.
     const installed = (await shell('pm','list','packages',pkg)).split(/\r?\n/);
     if (installed.includes('package:'+pkg)) await adb('uninstall',pkg);
-    await adb('install','--no-streaming',apk);
+    await adb('install','--no-streaming',upgrade ? previous : apk);
   }
   assert.match(await shell('pm','path',pkg),/^package:/);
   if (!apk) {
@@ -397,6 +404,11 @@ async function exerciseApp(context) {
   await until('emulator Wi-Fi connected',async () => (await shell('ip','-4','addr','show','wlan0')).includes('inet '),
     120000);
   if (hub) return checkPlaybackLayout(context,hub);
+  if (upgrade) {
+    await startTvSetup(context);
+    return checkUpgrade(context,apk,openPinByAddress);
+  }
+  if (pairOnly) return checkPairOnly(context);
   if (models.length) {
     for (const [i,model] of models.entries()) {
       if (i) {
@@ -430,6 +442,54 @@ async function startTvSetup(context, checkPermission = true) {
   if (checkPermission) await checkAccess(context);
 }
 
+async function checkSetupDefault() {
+  await until('pairing defaults to leaving the TV alone', async () =>
+    (await ui()).some(n => n.text.includes('Keep the TV’s power and privacy settings')));
+}
+
+async function chooseSetupSettings() {
+  await checkSetupDefault();
+  await tap('Pair and adjust');
+  await until('power and privacy changes explained before the PIN', async () =>
+    (await ui()).some(n => n.text.includes('standby power') && n.text.includes('Limit Ad Tracking')));
+  await reveal('TV pairing PIN',true);
+}
+
+async function openPinByAddress() {
+  await tap('Enter IP address');
+  await type('TV IP address','10.0.2.2');
+  await tap('Connect by address');
+}
+
+async function checkPairOnly(context) {
+  const before = {...devices.settings};
+  assert.equal(devices.panel().powerMode,'Eco Mode');
+  await startTvSetup(context);
+  await openPinByAddress();
+  await checkSetupDefault();
+  await reveal('TV pairing PIN',true);
+  await capture('pair-only');
+  await type('TV pairing PIN','0123',false,false);
+  await until('TV pairing saved without applying changes',async () => {
+    const nodes = await ui();
+    return nodes.some(n => n.text === 'Open TV remote') &&
+      !nodes.some(n => /Retry setup settings|Verified private at setup|network wake/.test(n.text));
+  });
+  await tap('Open TV remote');
+  for (const restart of [false,true]) {
+    if (restart) {
+      await shell('am','force-stop',pkg);
+      await shell('am','start','-W','-n',pkg+'/.MainActivity');
+    }
+    await until('paired SmartCast controls',async () => (await ui()).some(n =>
+      labelMatches(n,'Menu',true) && n.enabled === 'true'));
+    assert(devices.panel().paired);
+    assert.equal(devices.panel().powerMode,'Eco Mode');
+    assert.deepEqual(devices.settings,before);
+  }
+  console.log('PASS: default PIN pairing and restart kept Eco Mode and all TV privacy settings.');
+}
+
 // Sets up and pairs both devices through the app's own screens, as a new user would.
 async function setUpDevices(context) {
   await startTvSetup(context);
@@ -459,11 +519,12 @@ async function setUpDevices(context) {
     await shell('input','keyevent','BACK');
     await until('TV PIN form', async () => (await ui()).some(n => n.text === 'TV pairing PIN'));
     await shell('wm','user-rotation','lock','1');
-    await until('PIN in landscape', async () => (await ui()).some(n => n.text === 'TV pairing PIN'));
+    await until('setup choices in landscape', async () => (await ui()).some(n => n.text === 'Pair only'));
     await shell('wm','user-rotation','lock','0');
     await until('PIN after rotation', async () => (await ui()).some(n => n.text === 'TV pairing PIN'));
     await dismissKeyboard(shell);
     await capture('tv-pin');
+    await chooseSetupSettings();
     await type('TV pairing PIN','012');
     const pin = (await ui()).find(n => n.class === 'android.widget.EditText');
     assert(pin?.password === 'true' && !pin.text.includes('012'),'Partial PIN exposed to accessibility');
@@ -473,6 +534,7 @@ async function setUpDevices(context) {
     await tap('Request new PIN');
     await until('replacement PIN request', () => devices.pairing.length >= 3);
     assert.deepEqual(devices.pairing, ['/pairing/start','/pairing/cancel','/pairing/start']);
+    await chooseSetupSettings();
     await type('TV pairing PIN','0123',false,false); // Four digits submit the PIN.
     await checkWifiRetry(context,networkNames.home);
     await type('Wi-Fi password',homePassword);
@@ -494,9 +556,8 @@ async function setUpDevices(context) {
     await type('TV IP address','10.0.2.2');
     await tap('Check address');
   } else {
-    await tap('Enter IP address');
-    await type('TV IP address','10.0.2.2');
-    await tap('Connect by address');
+    await openPinByAddress();
+    await chooseSetupSettings();
     await type('TV pairing PIN','0123',false,false); // Four digits pair and save the TV.
   }
   if (apk) await checkSetupTerms(context);
@@ -504,7 +565,7 @@ async function setUpDevices(context) {
   await until('three privacy readbacks',async () =>
     (await ui()).some(n => [n.text,n['content-desc']].some(v => v?.includes('Verified private at setup · 3 of 3'))));
   await capture('tv-connected');
-  assert.equal(devices.panel().powerMode,'Quick Start', 'Pairing should enable network wake');
+  assert.equal(devices.panel().powerMode,'Quick Start', 'Pair and adjust should enable network wake');
   assert.deepEqual(devices.settings,{smart_interactivity:'Off',limit_ad_tracking:'On',ad_replacement:'Off'});
   if (!(await ui()).some(n => n.text === 'Add another device')) await scrollList(false);
   await tap('Add another device');
@@ -658,7 +719,7 @@ async function checkSections(context) {
     inputs, handset: checkHandset, keyboard, keys: checkKeys, focus: checkFocus, channels: checkChannels,
     navigation: checkNavigation, soundbar: checkSoundbar, linkedPower: checkLinkedPower,
     fullScreen: checkFullScreen, placement: checkPlacement, apps: checkApps, settings: checkSettings, controls: checkControls,
-    players: checkPlayers, home: checkHome, layout: checkLayout, damagedFile: checkDamagedFile,
+    players: checkPlayers, home: checkHome, privacy: checkPrivacy, layout: checkLayout, damagedFile: checkDamagedFile,
     moved: checkMovedDevices, samsung: checkSamsung,
   };
   const only = process.env.LUMO_SMOKE_ONLY?.split(',');

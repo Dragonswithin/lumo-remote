@@ -4,7 +4,7 @@
  * opens the Lumo TV project page only when the user taps the link in a model's setup note.
  * Search results appear above setup Wi-Fi as they arrive, and a new row ignores taps for a moment
  * so it cannot take one meant for the button it pushed down. Only non-secret UI choices survive
- * recreation. The ViewModel verifies inputs, reports failures and owns pairing.
+ * recreation. Each new PIN defaults to pairing alone. The ViewModel verifies inputs and owns pairing.
  */
 package app.lumoremote
 
@@ -215,6 +215,7 @@ private fun ChooseDevice(model: SetupModel, enabled: Boolean, visible: Boolean, 
         onDispose(model::stopSearch)
     }
     SearchStatus(model, tv)
+    if (tv) SettingsNote(stringResource(R.string.tv_pairing_id))
     for (found in model.found.orEmpty()) key(found.host, found.maker) {
         val shownAt = remember { SystemClock.uptimeMillis() }
         fun tap(action: () -> Unit) {
@@ -326,6 +327,8 @@ private fun AllowOnTv(model: SetupModel, enabled: Boolean) {
 @Composable
 private fun PinForm(model: SetupModel, enabled: Boolean) {
     val code = remember(model.tv?.session) { TextFieldState() }
+    val offerDefaults = model.tv?.offerDefaults == true
+    val adjust = model.adjustSettings
     val pin = code.text.toString()
     val focus = remember { FocusRequester() }
     val expired = model.pinExpired
@@ -338,7 +341,8 @@ private fun PinForm(model: SetupModel, enabled: Boolean) {
         }
     }
     LaunchedEffect(model.tv?.session, enabled, accepted) {
-        if (enabled && !expired && !accepted) focus.requestFocus()
+        // Keep the choice visible before the keyboard takes up the screen on a new pairing.
+        if (!offerDefaults && enabled && !expired && !accepted) focus.requestFocus()
     }
     Text(
         stringResource(
@@ -351,6 +355,14 @@ private fun PinForm(model: SetupModel, enabled: Boolean) {
         SettingsNote(stringResource(R.string.pin_accepted_retry))
         SetupButton(stringResource(R.string.retry_pairing_save), enabled) { model.saveTv("") }
         return
+    }
+    if (offerDefaults && !expired) {
+        val pairOnly = stringResource(R.string.setup_pair_only)
+        val change = stringResource(R.string.setup_pair_adjust)
+        SettingsChoices(listOf(pairOnly, change), if (adjust) change else pairOnly, enabled) {
+            model.chooseAdjustment(it == change)
+        }
+        SettingsNote(stringResource(if (adjust) R.string.tv_private_setup_detail else R.string.tv_pair_only_detail))
     }
     if (!model.busy) {
         if (!expired) Text(stringResource(R.string.pin_prompt))
@@ -384,15 +396,6 @@ private fun PinForm(model: SetupModel, enabled: Boolean) {
         SettingsNote(stringResource(R.string.tv_pin_retry))
         if (model.tvWifi) SettingsNote(stringResource(R.string.hotspot_expired))
     }
-    SettingsNote(stringResource(R.string.tv_private_setup))
-    var details by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { details = !details }) {
-        Text(
-            if (details) stringResource(R.string.label_hide_privacy_details)
-            else stringResource(R.string.label_which_settings)
-        )
-    }
-    if (details) SettingsNote(stringResource(R.string.tv_private_setup_detail))
 }
 
 @Composable

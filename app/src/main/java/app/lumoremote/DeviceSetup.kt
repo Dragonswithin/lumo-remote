@@ -1,7 +1,7 @@
 /**
  * Coordinates expiring setup sessions on workers. Hotspot provisioning stays on the selected Wi-Fi.
  * TV pairing checks terms and seeds the Home input when needed. Only a saved, powered-on new TV
- * can receive defaults. DeviceStore saves verified home LAN pairings. Model-specific setup
+ * can receive settings chosen before PIN entry. DeviceStore saves verified home LAN pairings. Model-specific setup
  * guidance stays in the pairing session.
  * Moving a saved device preserves its ID and volume routes.
  * [SamsungSetup] handles Samsung announcements directly and manual addresses with no SmartCast answer.
@@ -47,6 +47,7 @@ internal class DeviceSetup(
         val details: Television,
         val hotspot: SetupHotspot?,
         var auth: String? = null,
+        var adjustSettings: Boolean = false,
         val previous: String?,
         val challengeType: Any,
         val challengeToken: Any,
@@ -176,6 +177,7 @@ internal class DeviceSetup(
             wifi != null,
             session.expires,
             details.guide,
+            offerDefaults = previous == null,
         )
     }
 
@@ -229,7 +231,7 @@ internal class DeviceSetup(
         return requestChallenge(session.details, session.hotspot, session.previous)
     }
 
-    private fun authenticateTv(token: String, code: String, hotspot: Boolean): TvSession {
+    private fun authenticateTv(token: String, code: String, hotspot: Boolean, adjustSettings: Boolean): TvSession {
         val session =
             tv?.takeIf { it.token == token && it.expires > now() }
                 ?: unavailable(Guidance(R.string.issue_pairing_expired))
@@ -258,14 +260,16 @@ internal class DeviceSetup(
             requireInput(auth is String && auth.isNotEmpty()) {
                 Guidance(R.string.issue_pairing_token)
             }
+            // Preserve the choice made with the accepted PIN across save retries and the Wi-Fi handoff.
+            session.adjustSettings = adjustSettings && session.previous == null
             session.auth = auth
         }
         return session
     }
 
     @Synchronized
-    fun pairTvForWifi(token: String, code: String) {
-        val session = authenticateTv(token, code, true)
+    fun pairTvForWifi(token: String, code: String, adjustSettings: Boolean = false) {
+        val session = authenticateTv(token, code, true, adjustSettings)
         val hotspot = checkNotNull(session.hotspot)
         val details = session.details
         wireless =
@@ -282,13 +286,13 @@ internal class DeviceSetup(
     }
 
     @Synchronized
-    fun finishTv(token: String, code: String): String {
+    fun finishTv(token: String, code: String, adjustSettings: Boolean = false): String {
         completed
             ?.takeIf { it.token == token && it.expires > now() }
             ?.let {
                 return it.id
             }
-        val session = authenticateTv(token, code, false)
+        val session = authenticateTv(token, code, false, adjustSettings)
         val id = saveTv(session, session.details, session.previous)
         completed = Completed(token, id, session.expires)
         tv = null
@@ -308,8 +312,10 @@ internal class DeviceSetup(
         requireInput(matching(store.snapshot(), "tv", row)?.toString() == previous) {
             Guidance(R.string.issue_active_pairing_changed)
         }
-        // Commit the pairing before the first optional TV change. Repeat pairing is read-only.
-        row.put("privacy_setup", if (previous == null) json("deferred" to true) else device.setupPrivacy(false))
+        // Pair only never schedules a later write. Repeat pairing only reads the current choices.
+        val adjust = previous == null && session.adjustSettings
+        if (adjust) row.put("privacy_setup", json("deferred" to true))
+        else if (previous != null) row.put("privacy_setup", device.setupPrivacy(false))
         val terms = device.readTvTerms()
         val saved = store.update { state ->
             requireInput(budget?.current() != false && matching(state, "tv", row)?.toString() == previous) {
@@ -326,7 +332,7 @@ internal class DeviceSetup(
                     }
             }
         }
-        if (previous == null) {
+        if (adjust) {
             // A failed status write leaves the saved pairing and explicit retry intact.
             runCatching {
                 applySetupDefaults(store, transport, saved, row.string(BACKUP_PAIR)) { budget?.current() != false }

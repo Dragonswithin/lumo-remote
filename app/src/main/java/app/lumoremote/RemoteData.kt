@@ -95,6 +95,7 @@ internal data class RemoteDevice(
     val powerOnOpen: Boolean = false,
     val powerWith: Set<String> = emptySet(),
     val samsungWake: SamsungWake? = null,
+    val wakeAllowed: Boolean = false,
 ) {
     /** False for a TV of another maker, which answers none of the SmartCast requests. */
     val smartCast
@@ -102,7 +103,7 @@ internal data class RemoteDevice(
 
     /** Let the owner switch off a previous choice even after forgetting the wake address. */
     val canEditPowerOnOpen
-        get() = powerOnOpen || samsungWake != SamsungWake.MISSING
+        get() = powerOnOpen || samsungWake == null || wakeAllowed
 
     /** False until a TV that was set up over Bluetooth has been met on the home network. */
     val hasAddress
@@ -224,6 +225,7 @@ internal fun publicDevices(state: JSONObject): DeviceRoster {
                 powerOnOpen = row.optBoolean(POWER_ON_OPEN),
                 powerWith = powerPartners(state, row),
                 samsungWake = row.samsungWakeSource(),
+                wakeAllowed = row.allowsSamsungWake(),
             )
         }
     return DeviceRoster(

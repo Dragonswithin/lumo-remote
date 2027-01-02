@@ -21,7 +21,8 @@ const picture = join(scratch, 'setup-code.png');
 /** `content` is the code in hex, "text:" and another code's text, or "screen:" and a TV picture. */
 export async function draw(name, content) {
   const file = join(scratch, `setup-${name}.png`);
-  await exec('java', ['-cp', process.env.ZXING_JAR, here('./SetupPicture.java'), file, content]);
+  await exec('java', ['-Djava.awt.headless=true', '-cp', process.env.ZXING_JAR,
+    here('./SetupPicture.java'), file, content]);
   return file;
 }
 export const show = name => copyFile(join(scratch, `setup-${name}.png`), picture);
@@ -80,7 +81,36 @@ export const until = async (label, check, limit = 20000) => {
   for (const end = Date.now() + limit; Date.now() < end; await delay(50)) if (await check()) return;
   throw Error('Timeout waiting for ' + label);
 };
-export const saved = async () => JSON.parse(await shell('run-as', pkg, 'cat', 'files/remote.json').catch(() => '') || '{}').devices ?? [];
+/** Compare opaque files on the disposable emulator. Never ask the app for its saved credentials. */
+export async function pairingStamp() {
+  assert.equal(await shell('getprop', 'ro.kernel.qemu'), '1');
+  const file = 'files/remote.json';
+  assert.equal(await shell('run-as', pkg, 'head', '-c', '11', file), 'LumoRemote\x01');
+  const stamp = (await shell('run-as', pkg, 'sha256sum', file)).split(' ')[0];
+  assert.match(stamp, /^[0-9a-f]{64}$/);
+  return stamp;
+}
+
+/** The code fixture has at most one TV, always offline. A Bluetooth row means NO_ADDRESS. */
+export async function saved() {
+  await pairingStamp();
+  await stopApp();
+  await startApp();
+  const first = await see(/^(Settings|Add a TV)$/);
+  if (matches(first, 'Settings')) {
+    await tap('Settings');
+    await scrollTo('Paired devices');
+    await see('Add a TV');
+  }
+  const rows = (await ui()).filter(n => matches(n, / · Open remote$/));
+  if (!rows.length) {
+    await see('Connect your first device');
+    return {count: 0};
+  }
+  assert.equal(rows.length, 1);
+  assert(matches(rows[0], /Bluetooth( · Active)? · Open remote$/));
+  return {count: 1, host: '0.0.0.0'};
+}
 
 export const startApp = () => shell('am', 'start', '-W', '-n', pkg + '/.MainActivity');
 export const stopApp = () => shell('am', 'force-stop', pkg);

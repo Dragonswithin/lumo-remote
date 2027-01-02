@@ -48,6 +48,7 @@ class SamsungPinsTest {
         assertTrue(publicDevices(store.snapshot()).current!!.canEditPowerOnOpen)
         assertEquals("", store.snapshot().samsungWakeMac("old"))
         assertThrows(Exception::class.java) { store.saveSamsungWake("old", "02005e1000ff") }
+        assertThrows(Exception::class.java) { store.allowSamsungWake("old", true) }
         assertEquals("02:00:5e:10:00:ff", store.snapshot().samsungWakeMac("first"))
     }
 

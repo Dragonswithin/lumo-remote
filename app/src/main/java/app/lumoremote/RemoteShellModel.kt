@@ -232,6 +232,13 @@ internal class RemoteShellModel(app: Application) : RemoteScreenModel(app) {
 
     fun validWakeAddress(input: String) = SamsungProtocol.wakeAddress(input) != null
 
+    fun setWakeAllowed(id: String, allowed: Boolean) {
+        val current = roster?.current ?: return
+        if (current.id != id || current.maker != DeviceMaker.SAMSUNG || current.wakeAllowed == allowed) return
+        if (allowed && current.samsungWake == SamsungWake.MISSING) return
+        updateRoster { allowSamsungWake(id, allowed) }
+    }
+
     fun setWakeAddress(id: String, input: String?, saved: () -> Unit) {
         val current = roster?.current ?: return
         if (current.id != id || current.maker != DeviceMaker.SAMSUNG || current.samsungWake == SamsungWake.FROM_TV)

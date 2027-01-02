@@ -9,6 +9,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 internal fun InputStream.limited(
     limit: Int,
@@ -42,6 +44,12 @@ internal interface SavedFile {
     fun read(): ByteArray
 
     fun replace(bytes: ByteArray)
+
+    /** Validate a replacement before committing a one-way format change. */
+    fun upgrade(bytes: ByteArray, verify: (ByteArray) -> Unit) {
+        verify(bytes)
+        replaceVerified(bytes)
+    }
 }
 
 /** Verify critical state before publishing it or relying on a recovery copy for a device edit. */
@@ -62,4 +70,23 @@ internal class PrivateFile(path: File) : SavedFile {
         }
 
     override fun replace(bytes: ByteArray) = atomic.writeBytes(bytes)
+
+    /** Check the bytes and the new key on disk while the previous file is still untouched. */
+    override fun upgrade(bytes: ByteArray, verify: (ByteArray) -> Unit) {
+        val target = atomic.baseFile
+        val candidate = File(target.parentFile, target.name + ".upgrade")
+        val stage = PrivateFile(candidate)
+        try {
+            stage.replaceVerified(bytes)
+            verify(stage.read())
+            Files.move(
+                candidate.toPath(),
+                target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } finally {
+            stage.atomic.delete()
+        }
+    }
 }

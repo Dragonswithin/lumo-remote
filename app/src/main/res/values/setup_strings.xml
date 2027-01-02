@@ -36,7 +36,6 @@
     <string name="label_first_device">Connect your first device</string>
     <string name="label_enter_ip_address">Enter IP address</string>
     <string name="label_hide_pin_help">Hide PIN help</string>
-    <string name="label_hide_privacy_details">Hide privacy details</string>
     <string name="label_hide_setup_help">Hide setup help</string>
     <string name="label_im_on_the_soundbars_wifi">I’m on the soundbar’s Wi-Fi</string>
     <string name="label_join_network">Join network</string>
@@ -75,7 +74,6 @@
     <string name="label_tv_ip_address">TV IP address</string>
     <string name="label_tv_pairing_pin">TV pairing PIN</string>
     <string name="label_manual_wifi">Use Wi-Fi settings instead</string>
-    <string name="label_which_settings">Which settings?</string>
     <string name="label_wifi_password">Wi-Fi password</string>
     <string name="manual_bar_hotspot_hint">Join the soundbar’s setup Wi-Fi, then return here. Lumo will try to connect automatically.</string>
     <string name="manual_tv_hotspot_hint">Join the TV’s setup Wi-Fi, then return to Lumo. If the PIN field hasn’t opened, tap Show PIN on TV.</string>
@@ -89,7 +87,7 @@
     <string name="password_for_network">Password for %1$s</string>
     <string name="password_retry">Enter the password again to retry.</string>
     <string name="pin_expired">That PIN has expired. Tap Request new PIN.</string>
-    <string name="pin_prompt">Look for a 4-digit PIN on the TV screen. Enter it here to pair. No code? Tap Request new PIN.</string>
+    <string name="pin_prompt">Enter the PIN on your TV. The fourth digit submits it.</string>
     <string name="privacy_review">Not private at setup · %1$s</string>
     <string name="privacy_unverified">Not confirmed at setup · %1$s</string>
     <string name="privacy_unsupported">Unavailable on this TV · %1$s</string>
@@ -128,15 +126,18 @@
     <string name="tv_network_chooser">Tap Connect to TV and choose the TV’s Wi-Fi, often named VIZIOCastDisplay followed by a code. Lumo asks the TV to show a PIN automatically.</string>
     <string name="tv_pin_retry">If a PIN appears, use it. If the TV blocks a new request, wait about a minute for the previous code to clear, then tap Request new PIN.</string>
     <string name="tv_setup_prompts">If the TV joins your home Wi-Fi during setup, go back one screen and tap the TV to request a PIN.</string>
-    <string name="tv_private_setup">After saving a new TV, Lumo checks that it’s on before trying Quick Start and private settings.</string>
-    <string name="tv_private_setup_detail">Quick Start lets you wake the TV from your phone. Lumo asks supported TVs to turn off Viewing Data and Ad Replacement and turn on Limit Ad Tracking. Check the results under TV privacy. Pairing a saved TV again leaves these choices alone.</string>
+    <string name="tv_pairing_id">When you request a PIN, the TV receives the name Lumo Remote and a random ID this app uses across TVs.</string>
+    <string name="setup_pair_only">Pair only</string>
+    <string name="setup_pair_adjust">Pair and adjust</string>
+    <string name="tv_pair_only_detail">Keep the TV’s power and privacy settings. You can change them later in Settings.</string>
+    <string name="tv_private_setup_detail">Lumo will try Quick Start so you can wake the TV from your phone. This can increase standby power. Lumo will also try to turn off Viewing Data and Ad Replacement and turn on Limit Ad Tracking.</string>
     <string name="waiting_device">Waiting for the %1$s to answer…</string>
     <string name="waiting_network">Waiting for the %1$s’s network…</string>
     <string name="wifi_reconnect">Reconnect to %1$s</string>
     <string name="wired_setup_help">You can also connect the %1$s to your router with Ethernet and go back to search.</string>
     <string name="pin_accepted_retry">The TV accepted the PIN, but the phone couldn’t save the remote. Retry before the session expires.</string>
     <string name="retry_pairing_save">Retry save</string>
-    <string name="setup_defaults_deferred">Setup changes are pending. Turn the TV on to check and apply Quick Start and private settings.</string>
+    <string name="setup_defaults_deferred">Turn the TV on to retry Quick Start and the privacy changes. Quick Start can increase standby power. Lumo will try to turn off Viewing Data and Ad Replacement and turn on Limit Ad Tracking.</string>
     <string name="setup_retry_defaults">Retry setup settings</string>
     <string name="setup_quick_verified">Quick Start confirmed</string>
     <string name="setup_quick_unavailable">Quick Start unavailable on this TV</string>

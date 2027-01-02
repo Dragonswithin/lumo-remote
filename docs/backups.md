@@ -39,8 +39,11 @@ select the first mode and tap **Save a copy now**, then repeat for the second.
 
 ## Keep copies outside Lumo
 
-On either backup page, tap **Save copies to a file** and choose a location in Android’s file picker,
-such as a cloud folder. One file holds:
+**Keep the export private.** Lumo writes readable JSON. Anyone with the file can see its contents.
+Check that your shortcuts contain no private invitation or sign-in links. Never attach the file to feedback.
+
+On either backup page, tap **Save copies to a file** and choose a location in Android’s file picker.
+If you choose a cloud drive, that service receives the file. The export contains all of the following.
 
 - every saved TV and soundbar copy, including input names
 - your **Shortcuts**, with their web addresses
@@ -50,7 +53,9 @@ such as a cloud folder. One file holds:
   bottom, Show channel controls, Show All devices remote, Auto dim with its brightness, and Full screen
 - each device’s [power options](settings.md#power-options)
 
-It never holds pairing codes, passwords or API keys. The counts show all three kinds even if there are none.
+Lumo omits saved passwords, PINs, pairing tokens, Jellyfin API keys, Samsung wake addresses and
+permission to broadcast them. Removing a pairing keeps the saved copies. Delete them separately.
+The counts show all three kinds even if there are none.
 Lumo leaves out a shortcut whose address it can’t use, such as one with `http://` or a password in it, and
 says how many. Fix it with the pencil under **Shortcuts**, then save the file again.
 Files saved by version 1.3.1 or earlier hold TV and soundbar copies only.

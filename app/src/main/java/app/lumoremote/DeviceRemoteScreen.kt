@@ -139,7 +139,7 @@ internal fun DeviceRemoteScreen(
                             }
                         target != selected.id -> Text(stringResource(R.string.label_loading_remote))
                         removedByTv -> SettingsLink(stringResource(R.string.issue_pair_again), { navigate(PAIR_TV) })
-                        samsungTv -> SamsungRemoteControls(samsung, layout, selected.samsungWake == SamsungWake.MISSING)
+                        samsungTv -> SamsungRemoteControls(samsung, layout, needsWakeSetup = !selected.wakeAllowed)
                         selected.kind == "tv" -> {
                             TvRemoteControls(
                                 model,

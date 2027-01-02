@@ -1,7 +1,8 @@
 /**
  * Renders the form for a new website and the shortcut dialogs on the UI thread. AppsModel keeps
  * private drafts in memory, validates before saving and reports field and storage errors. The address
- * field keeps the text as typed, while the draft holds the cleaned-up address. No I/O runs here.
+ * field keeps the text as typed and warns about readable exports. The draft holds the cleaned-up
+ * address. No I/O runs here.
  */
 package app.lumoremote
 
@@ -131,6 +132,7 @@ private fun ShortcutFields(model: AppsModel, entry: CustomShortcut) {
     )
     ShortcutAddressField(entry, enabled, problems.address != null) { model.edit(entry.copy(url = it)) }
     problems.address?.let { StatusMessage(it.text()) }
+    SettingsNote(stringResource(R.string.shortcut_export_notice))
     SettingsNote(
         stringResource(
             when (entry.opens) {

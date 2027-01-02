@@ -22,6 +22,22 @@ The [privacy policy](../PRIVACY.md) lists network destinations and local data. T
 that policy and the [license](../LICENSE) for offline reading. Keep credentials, addresses, raw
 device reports and local configuration out of commits and public issues.
 
+### Saved remote data
+
+Starting in 1.12.0, DeviceStore encrypts the complete contents of `remote.json` using
+[Android Keystore](https://developer.android.com/privacy-and-security/keystore).
+[RemoteEncryption](../app/src/main/java/app/lumoremote/RemoteEncryption.kt) uses
+[AES-256-GCM](https://developer.android.com/privacy-and-security/cryptography), a fresh 12-byte IV
+from the provider and a 128-bit authentication tag. The format header is authenticated.
+The key stays on the device. This covers saved pairings and Jellyfin keys. Manual [settings
+exports](backups.md), the separate settings archives, artwork and the app catalog remain separate.
+
+On first open, DeviceStore validates the legacy JSON, migrates any legacy preferences and includes
+the random installation ID. It reloads the Keystore key and checks the staged file against the
+intended record before an atomic rename. Only a successful upgrade can clear old credentials
+and the ID from preferences. A failed read or authentication check stops startup with a retry option.
+No replacement key is generated for encrypted data. Avoid downgrades because old versions read only JSON.
+
 ## Supporting another TV
 
 - Add advice specific to a model in [TvSetupGuide](../app/src/main/java/app/lumoremote/TvSetupGuide.kt).
@@ -83,6 +99,16 @@ They require no paired hardware.
   soundbar. Use it while working on a closing section. A run without it is still needed for setup,
   pairing and groups. The `players` section needs an emulator image with root access, because the
   simulated Jellyfin server uses HTTPS and its certificate has to be trusted first.
+- `LUMO_SMOKE_ONLY=pairOnly` checks a fresh PIN pairing, Eco Mode, all three TV privacy settings
+  and a restart. The full setup flow opts into adjustments, requests another PIN, checks that the
+  choice resets and then verifies the changes on the simulated TV.
+- `LUMO_SMOKE_QUICK=1 LUMO_SMOKE_ONLY=privacy` checks the export warning, feedback defaults,
+  publisher, package ID and offline policy. It never saves an export or shares a report.
+- `LUMO_SMOKE_ONLY=upgrade LUMO_SMOKE_UPGRADE_FROM=/path/to/previous.apk` pairs both TV types on
+  1.11.0 before updating in place to the APK passed to the runner. Both files need the same signer.
+  In disposable storage, sign copies with one disposable emulator key. The check exercises
+  a failed first write, byte-for-byte preservation of the old file, retry, encrypted storage,
+  saved approvals and an older automatic wake preference.
 - The offline casting check also runs on an emulator: install both APKs, then
   `adb shell am instrument -w app.lumoremote.test/app.lumoremote.testing.TvPageCheck`. It needs a
   WebView that can mute a page. The Android 15, 16 and 17 images have one. Older images stop at
@@ -93,6 +119,32 @@ They require no paired hardware.
   debug-only checks. Both require instrumentation and are excluded from public phone testing.
 - The [Cast test notes](cast-reference.md#verification-and-limits) cover both isolated receivers
   and a [physical TV and soundbar check](cast-reference.md#physical-receiver-test).
+
+### Upgrading from 1.11.0 to 1.12.0
+
+The [upgrade check](../tools/smoke/upgrade.mjs) passed on Android 10, 11, 12, 12L, 13, 14, 15,
+16 and 17 emulators. Each test paired a SmartCast TV and a Samsung TV on 1.11.0 and installed
+the minified update over it. Both copies used the same disposable emulator key. Only local
+simulators were reachable. On Android 15 the first attempt timed out during the original
+SmartCast pairing. A fresh run completed every step.
+
+On every version the first write was deliberately blocked. The previous file stayed byte-for-byte
+intact and the installation ID remained available. Retry completed the upgrade. Both TVs still
+accepted commands after a restart without a new PIN or approval. An older automatic wake choice
+stayed paused and the listener received no wake packet. The check also tried unreadable records
+in both formats and verified recovery. These tests do not exercise a physical phone’s Keystore.
+
+On Android 17, **Pair only** preserved Eco Mode and all three simulated SmartCast privacy settings
+across a restart. A mixed group delivered one volume command per device. After wake permission
+was revoked, **Power on all** still reached both SmartCast devices without broadcasting the Samsung
+address. Switching to SmartCast and Lumo TV hid the Samsung controls and pins. Samsung playback
+left Lumo Player paused. The separate debug-only Bluetooth code setup check passed all 20 steps.
+
+The key timing check on Android 17 missed its two-second limit once under heavy host load.
+With fewer simultaneous emulators, setup, volume sync and all four timing checks passed
+at the original limit. While the simulated TV held its current input reply, the three
+arrow keys arrived 28, 38 and 56 ms after the ADB input command started. These timings
+describe one emulator run. They do not measure the response time of a physical TV.
 
 ### Setup coverage
 
@@ -315,9 +367,18 @@ For a physical phone, install from Google Play or download the published GitHub 
 Before a direct install, run `node tools/check-public-apk.mjs /path/to/Lumo-Remote.apk`
 on the build host. It uses GitHub CLI to read the latest public release, compares
 the file size and SHA-256 digest, and verifies the pinned certificate with Android
-SDK Build Tools 37.0.0. It never sends the APK or connects to a phone. A different
+SDK Build Tools 37.0.0. It also compares the signed APK’s embedded Git revision with the public
+tag’s commit. This binds the revision to the APK signer. Independently rebuilding the tag
+also checks what the source produces. The tool never sends the APK or connects to a phone. A different
 APK can share the same version number and signer. If verification fails, stop the
 install and check the release.
+
+The APK signer authenticates the revision recorded by the Android build. A Git signature
+on the tag is a separate check. For a signed tag, use the maintainer’s established Git
+signing identity and verify it with `git verify-tag vX.Y.Z` against the published key.
+Keep the Android signing key dedicated to Android releases. Preserve published tags.
+
+Review the [Google Play privacy and local network declarations](play-privacy.md) with every release.
 
 ### Build verification
 
@@ -336,7 +397,11 @@ It follows the packaged network configuration and rejects cleartext exceptions. 
 record under `app/build/reports/release/` named for the APK’s SHA-256 digest.
 
 The verifier also checks the APK for private files and common signs of embedded personal data.
-Run `node tools/check-release-privacy.mjs PATH_TO_BUNDLE` on the Play bundle before uploading.
+Before uploading, run `node tools/check-release-privacy.mjs PATH_TO_BUNDLE PATH_TO_APK`.
+Both checks look for every paragraph of this revision’s privacy policy in the packaged resources.
+The second argument also checks that the Play bundle matches the verified GitHub APK’s compiled
+code, app assets and embedded Git revision. Packaging, generated optimization profiles and signing
+can differ. The check covers the submitted bundle, before Google’s processing.
 Review the actual changes as well. A pattern check cannot identify every possible private value.
 Check for `app.lumoremote`, **Lumo Remote**, the intended version and revision, a clean working
 tree and a verified signer before distributing any APK. Test the verifier with
@@ -387,7 +452,10 @@ confirmed visible, Lumo also tries the remote channel while the same TV is selec
 The optional `samsung_pins` array in that TV’s existing private device row holds app IDs, labels
 and the native or deep-link launch choice. SmartCast shortcuts, catalog and backups stay separate.
 
-**Power and groups.** A wake request sends the TV’s hardware address in a Wake-on-LAN packet.
+**Power and groups.** A wake request broadcasts the TV’s hardware address in a Wake-on-LAN packet.
+The device row needs an explicit boolean `samsung_wake_allowed` before direct, linked, automatic
+or group wake can send a packet. Upgrades start with permission off. Settings exports carry neither
+the permission nor the address. Disabling wake pauses any existing automatic power-on choice.
 If the TV supplies no usable address, the owner can [enter one](settings.md#samsung-power-and-network-wake).
 DeviceStore keeps it in the optional `samsung_wake_mac` field. Only wake packets use this field,
 including linked and group wakes. Matching and automatic address changes still require the TV’s
@@ -415,6 +483,9 @@ node tools/smoke/emulator.mjs AVD_NAME app/build/outputs/apk/debug/app-debug.apk
 Both runs exercise a blocked request, Deny, Allow and reconnecting after a restart. The first
 adds a Samsung TV beside an existing SmartCast TV and soundbar. [The network fixture](../tools/smoke/samsung.mjs)
 checks the exact commands, pins, renewed approval, mixed groups and address recovery.
+After a successful wake it revokes permission on that TV and tries **Power on all** with
+the TV in standby. Both SmartCast devices should still respond. The Samsung TV should
+stay in standby without a wake packet.
 It also omits the token capability flag, first connecting without a token and then issuing
 one after approval. Only the second attempt may save the TV.
 It previews a voluntary TV report for the selected model without opening email or sharing it.
@@ -442,7 +513,7 @@ the test APK reads the original button bounds from the same accessibility tree.
 
 #### Samsung model profiles
 
-The 1.11.0 checks used 145 Samsung model descriptions in Lumo TV Emulator. The
+The combined checks cover 166 Samsung model descriptions in Lumo TV Emulator. The
 [model list](tv-models.csv) links to the public examples used to build each reply.
 These examples describe the fields a TV can send. They do not confirm that Lumo Remote
 works on that physical TV. The emulator also has separate startup tests for TV software.
@@ -452,26 +523,28 @@ columns count profiles that offer pairing and can overlap.
 
 | Software group | Total | Offer pairing | No power reading | No usable MAC |
 | --- | ---: | ---: | ---: | ---: |
-| 2015 | 17 | 0 | 0 | 0 |
-| 2016 | 11 | 0 | 0 | 0 |
-| 2017 | 24 | 24 | 24 | 9 |
-| 2018 | 12 | 12 | 12 | 1 |
-| 2019 | 17 | 17 | 0 | 0 |
-| 2020 | 18 | 18 | 0 | 1 |
+| 2015 | 18 | 0 | 0 | 0 |
+| 2016 | 14 | 0 | 0 | 0 |
+| 2017 | 30 | 29 | 29 | 9 |
+| 2018 | 16 | 16 | 16 | 2 |
+| 2019 | 18 | 18 | 0 | 0 |
+| 2020 | 21 | 21 | 0 | 1 |
 | 2021 | 16 | 16 | 1 | 0 |
-| 2022 | 12 | 12 | 0 | 1 |
+| 2022 | 15 | 15 | 0 | 3 |
 | 2023 | 6 | 6 | 0 | 0 |
 | 2024 | 6 | 6 | 0 | 0 |
 | 2025 | 5 | 5 | 0 | 0 |
 | 2026 | 1 | 1 | 0 | 0 |
-| **Total** | **145** | **117** | **37** | **12** |
+| **Total** | **166** | **133** | **46** | **15** |
 
-The [39 profiles missing one or both fields](settings.md#samsung-models-with-missing-power-or-wake-information)
-include 10 that supply neither power status nor a usable address. The lab restricts
-[28 other profiles](setup.md#discovery-only-samsung-profiles) to discovery. The phone must recognize the TV
+The [50 profiles missing one or both fields](settings.md#samsung-models-with-missing-power-or-wake-information)
+include 11 that supply neither power status nor a usable address. The lab restricts
+[33 other profiles](setup.md#discovery-only-samsung-profiles) to discovery. The phone must recognize the TV
 but save nothing. On actual TVs, the result of the encrypted handshake decides whether pairing succeeds.
 
-To exercise the model descriptions in the emulator’s `sim/samsung_sets.py`, run this third check.
+Run `python3 -BEP tools/smoke/samsungLab.py /path/to/lumo-tv-emulator --check-guide` to flag
+new profiles or changes to pairing, power readings or wake addresses in the model list.
+This reads only the built-in descriptions. To exercise them on Android, run this third check.
 Replace `all` with comma-separated model codes to run a subset.
 
 ```sh
@@ -483,19 +556,36 @@ node tools/smoke/emulator.mjs AVD_NAME app/build/outputs/apk/debug/app-debug.apk
 Each profile gets a new certificate and empty approvals. The app starts with no TV and connects
 by address. Discovery-only profiles must leave no pairing. For the rest, the test approves the
 phone, restarts the app, changes volume, opens Source and an app, and switches to standby. It
-checks the whole wake packet on loopback. When the TV gives no usable address, the test saves,
-forgets and replaces an address and checks that automatic wake stays off.
+checks the whole wake packet on loopback. With a TV-supplied address, the test allows,
+revokes and grants wake permission again, checking availability of automatic wake at each step.
+When the TV gives no usable address, the test saves, forgets and replaces an address
+and checks that automatic wake stays off.
 The lab has no Wake-on-LAN receiver. All profiles share the same virtual remote and app behavior.
 These checks exercise the reported fields and the phone’s choices. They cannot verify TV firmware.
 
-On an Android 17 emulator, 117 profiles paired, reconnected and passed the control, app,
-standby and wake-packet checks. Lumo recognized the other 28 without saving a pairing or
+In the first 145 checks for 1.11.0 on an Android 17 emulator, 117 profiles paired,
+reconnected and passed the control, app, standby and wake-packet checks.
+Lumo recognized the other 28 without saving a pairing or
 sending a key. We ran 134 profiles in three batches on minified preview builds signed with
 disposable keys. The signed 1.11.0 release APK passed 11 more profiles, including eight that
 paired and three that only answered discovery. The extra results change no on-device
 confirmations. The app reads only confirmed model codes from the list at build time.
 
-The following five cases also passed across Android 10, 11, 12, 12L, 13, 14, 15 and 16 emulators.
+For 1.12.0 we repeated the original 145 profiles and checked 21 more. All 166 passed on
+Android 17 emulators with minified builds signed using disposable keys. Of these, 133 paired
+and reconnected. The remaining 33 stopped at discovery. No physical Samsung TV was used.
+One QE55LS03RAUXZG run stopped after volume up when Android reported an unresponsive app
+under heavy host load. The same profile passed twice on fresh emulators with fewer running at once.
+
+Of the 21 additional profiles, 16 paired and reconnected.
+UE40JU6510, UE32K5579, UE32K5600, UE65KS8090 and
+UE55MU6172 stopped at discovery without a saved pairing or a key press. UE55MU6120
+paired even though it reported the same 2017 platform as UE55MU6172. For a quick check
+that covers every combination of missing power status and missing MAC address, run
+UE55MU7000, UN55NU7100, QN43LS03BDFXZA and QN65Q90TAFXZA.
+The first three passed on both Android 10 and Android 17 emulators.
+
+The following five cases also passed for 1.11.0 on Android 10, 11, 12, 12L, 13, 14, 15 and 16 emulators.
 
 | Model | What the check exercised |
 | --- | --- |

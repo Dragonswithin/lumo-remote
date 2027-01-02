@@ -22,6 +22,7 @@ const next = (options, current) => options[(options.indexOf(current) + 1) % opti
 // The TV and soundbar share a certificate that Lumo pins. Jellyfin has its own, because Lumo accepts only
 // one that Android trusts.
 export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tls, hub) {
+  const lastHost = {tv:'',bar:''};
   const tvInputs = ['HDMI-1', 'HDMI-2', 'HDMI-3', 'Antenna', 'SmartCast'];
   if (hub) tvInputs.push('Lumo Hub');
   const boundPorts = {};
@@ -502,6 +503,9 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
           req.socket.destroy();
           return;
         }
+        // A monitor read proves that the remote found the new LAN address, beyond its initial probe.
+        if (req.url !== '/state/device/deviceinfo' && !req.url.includes('serial_number'))
+          lastHost[bar ? 'bar' : 'tv'] = req.headers.host.split(':')[0];
         let result;
         try {
           const chunks = [];
@@ -530,7 +534,7 @@ export async function startDevices(tls, ports = {tv:7345, bar:9000}, webTls = tl
     }
     players = await startPlayers(servers, webTls);
   } catch (e) { for (const server of servers) server.close(); throw e; }
-  return { ports:boundPorts, keys, pairing, settings, picture, hdmiColor, sizes, launched, tvAudio, barAudio, barNames,
+  return { ports:boundPorts, lastHost, keys, pairing, settings, picture, hdmiColor, sizes, launched, tvAudio, barAudio, barNames,
     audioWrites, controls, timers, selectSource, get screenOffRequests() { return screenOffRequests; }, ...players,
     panel() {
       return {tvPower, barPower, source, powerMode, paired:Boolean(pairedPhone),

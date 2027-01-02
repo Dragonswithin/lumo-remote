@@ -102,6 +102,7 @@ export async function checkApps(context) {
   const launches = devices.launched.length;
   await type('Name','Library');
   await type('Web address','https://fixture.invalid/library');
+  await reveal('Save shortcut',true);
   await tap('Save shortcut');
   await tap('Cast Library in TV mode');
   await capture('cast-unavailable','Use Android’s display picker (picture only)');
@@ -122,6 +123,7 @@ export async function checkApps(context) {
   console.log('PASS: a Cast pin tries the paired receiver without launching a TV browser or Android Settings.');
   await addShortcut();
   await tap('TV web page');
+  await reveal('Settings exports include the full link.');
   await tap('Save shortcut');
   await capture('shortcut-errors','Enter a name.');
   await type('Name','Cinema');
@@ -206,6 +208,7 @@ export async function checkPlayers(context) {
     await enterAddress('Web address the TV opens','https://media.example.org/web/',page);
     if (name === 'One') await rotate(shell);
     await reveal(page,true);
+    await reveal('Settings exports include both addresses.');
     await reveal('Create an API key',true);
     await enterAddress('Server address the phone uses','https://media.example.org',server);
     await reveal('API key',true);

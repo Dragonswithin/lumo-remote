@@ -156,8 +156,12 @@ class PortParityTest {
 
     @Test
     fun tvHotspotRequiresPinAndVerifiesTheSameTvOnHomeWifiBeforeSaving() {
+        for (adjust in listOf(false, true)) verifyHotspotPairing(adjust)
+    }
+
+    private fun verifyHotspotPairing(adjust: Boolean) {
         val display = SetupDisplay()
-        val state = store()
+        val state = DeviceStore(MemoryFile(), { "phone" }, { null }, {})
         val gateway = "192.0.2.1"
         val home = "192.0.2.8"
         var onHotspot = true
@@ -250,13 +254,14 @@ class PortParityTest {
         val start = setup.startHotspotTv()
         assertEquals(gateway, start.host)
         assertTrue(start.hotspot)
+        assertTrue(start.offerDefaults)
         assertThrows(IllegalStateException::class.java) {
             setup.pairTvForWifi(start.session, "8888")
         }
         assertThrows(IllegalArgumentException::class.java) {
             setup.joinNetwork(start.session, "Home", "example-only")
         }
-        setup.pairTvForWifi(start.session, "0123")
+        setup.pairTvForWifi(start.session, "0123", adjust)
         assertEquals("Eco Mode", display.powerMode)
         time += 95_000
         assertEquals(
@@ -289,8 +294,9 @@ class PortParityTest {
         assertEquals(home, saved.string("host"))
         assertEquals(display.pin, saved.string("pin"))
         assertEquals("fixture-token", saved.string("auth"))
-        assertEquals("Quick Start", display.powerMode)
-        assertEquals("Off", display.viewing)
+        assertEquals(if (adjust) "Quick Start" else "Eco Mode", display.powerMode)
+        assertEquals(if (adjust) "Off" else "On", display.viewing)
+        assertEquals(adjust, saved.has("privacy_setup"))
         assertFalse(state.snapshot().toString().contains("example-only"))
     }
 
@@ -311,7 +317,7 @@ class PortParityTest {
             val state = DeviceStore(MemoryFile(), { "phone" }, { null }, {})
             val setup = DeviceSetup(tv, state) { 1000 }
             val prompt = setup.startTv("192.0.2.8", "")
-            setup.finishTv(prompt.session, "0123")
+            setup.finishTv(prompt.session, "0123", adjustSettings = true)
             assertTrue(tv.paths.indexOf(INPUT + "s") < tv.paths.indexOf("/state/device/power_mode"))
             assertTrue(tv.paths.indexOf("/state/device/power_mode") <
                 tv.paths.indexOf("/menu_native/static/tv_settings/system"))
@@ -337,7 +343,7 @@ class PortParityTest {
         val token = start.session
         assertThrows(IllegalStateException::class.java) { setup.finishTv(token, "0000") }
         tv.authenticate = false
-        assertThrows(RemoteException::class.java) { setup.finishTv(token, "0123") }
+        assertThrows(RemoteException::class.java) { setup.finishTv(token, "0123", adjustSettings = true) }
         assertTrue(store.snapshot().rows("devices").isEmpty())
         tv.authenticate = true
         val saved = setup.finishTv(token, "0123")

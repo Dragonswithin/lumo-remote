@@ -25,6 +25,8 @@ internal data class PairingPrompt(
     val guide: TvSetupGuide?,
     /** A Samsung TV asks its owner to choose Allow on the TV. There is no PIN to enter. */
     val confirmOnTv: Boolean = false,
+    /** Only a first SmartCast pairing can offer optional power and privacy changes. */
+    val offerDefaults: Boolean = false,
 )
 
 internal data class SoundbarPrompt(

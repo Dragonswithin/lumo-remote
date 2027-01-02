@@ -122,6 +122,21 @@ export function packagedPolicy(manifest, resources, xml, withCodes = false) {
   return { permissions, exported: exported.map(name), allowBackup: false, cleartextTrafficPermitted: false };
 }
 
+// AGP embeds the commit in the signed APK. A checkout without Git metadata cannot establish it.
+export function checkRevision(text, expectedRevision) {
+  const expected = 'repositories { system: GIT local_root_path: "$PROJECT_DIR" revision: "' + expectedRevision + '" }';
+  if (!/^[0-9a-f]{40}$/.test(expectedRevision) || text.trim().replace(/\s+/g, ' ') !== expected) {
+    throw new Error('APK source revision is missing or does not match the release commit.');
+  }
+}
+
+export function checkApkRevision(path, expectedRevision) {
+  const text = execFileSync('unzip', ['-p', path, 'META-INF/version-control-info.textproto'], {
+    encoding: 'utf8', maxBuffer: 4096, timeout: 10000,
+  });
+  checkRevision(text, expectedRevision);
+}
+
 // Run before Gradle so a local edit cannot be signed as a release we already shipped.
 export function checkSigningSource(gradle, revision, dirty, taggedRevision) {
   if (dirty) throw new Error('Sign only a clean checkout of the public release source.');
@@ -168,6 +183,7 @@ function build() {
   const policy = packagedPolicy(xml('AndroidManifest.xml'), dump('resources'), xml, withCodes);
   const signer = signing(apk, spawnSync(join(tools, 'apksigner'),
     ['verify', '--verbose', '--print-certs', path], { encoding: 'utf8' }), expectedSigner);
+  if (expectedSigner) checkApkRevision(path, revision);
   if (digest() !== sha256 || read('git', 'rev-parse', 'HEAD') !== revision || (expectedSigner && dirty())) {
     throw new Error('APK or source revision changed during verification.');
   }

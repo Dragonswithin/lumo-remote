@@ -47,11 +47,12 @@ export async function startSamsung(tls, port = 8002) {
   const tokens = new Set();
   const waiting = [];
   const sockets = new Set();
-  let decision = 'allow', newer = false, renew = false, front = '';
+  let decision = 'allow', newer = false, renew = false, front = '', lastHost = '';
   const info = {device: {type:'Samsung SmartTV', name:'Test Samsung TV', modelName:'QN58Q88TAFXZA',
     wifiMac:'02:00:5e:10:00:ff', TokenAuthSupport:'true', PowerState:'on'}, name:'Test Samsung TV', version:'2.0.25'};
   const server = (tls ? https : http).createServer(tls ?? {}, (req, res) => {
     if (req.method === 'GET' && req.url === '/api/v2/') {
+      lastHost = req.headers.host.split(':')[0];
       readings.push(req.socket.remotePort);
       return res.setHeader('Content-Type','application/json').end(JSON.stringify(info));
     }
@@ -156,6 +157,7 @@ export async function startSamsung(tls, port = 8002) {
     port: server.address().port, model:info.device.modelName, keys, typed, launched, names, info,
     // The phone's port for each reading of the description. One port means one shared connection.
     readings,
+    lastHost: () => lastHost,
     tokens: () => [...tokens],
     // 'allow', 'no-token', 'deny', 'block' or 'wait'. While waiting, answer() plays the owner's choice on the TV.
     prompt(mode) { decision = mode; },

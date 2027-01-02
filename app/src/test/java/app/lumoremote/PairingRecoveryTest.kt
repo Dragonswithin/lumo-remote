@@ -17,6 +17,44 @@ class PairingRecoveryTest {
     private val setup = DeviceSetup(display, store) { time }
 
     @Test
+    fun pairOnlyNeverChangesSettingsOrQueuesChangesEvenWhenPowerIsUnknown() {
+        for (power in listOf(1, 0, null)) {
+            val tv = SetupDisplay().apply { this.power = power }
+            val state = DeviceStore(MemoryFile(), { "phone" }, { null }, {})
+            val wizard = DeviceSetup(tv, state) { time }
+            val first = wizard.startTv("screen", "")
+            assertTrue(first.offerDefaults)
+            val id = wizard.finishTv(first.session, "0123")
+            val row = selectedDeviceRecord(state.snapshot(), id)
+            assertFalse(row.has("privacy_setup"))
+            assertNull(publicDevices(state.snapshot()).current?.privacy)
+            assertThrows(IllegalArgumentException::class.java) {
+                applySetupDefaults(state, tv, id, row.string(BACKUP_PAIR)) { true }
+            }
+            assertEquals("Eco Mode", tv.powerMode)
+            assertEquals("On", tv.viewing)
+            assertEquals(0, tv.writes + tv.modeWrites)
+        }
+    }
+
+    @Test
+    fun saveRetryCannotReplaceTheChoiceMadeWithTheAcceptedPin() {
+        for (adjust in listOf(true, false)) {
+            val tv = SetupDisplay()
+            val disk = MemoryFile()
+            val state = DeviceStore(disk, { "phone" }, { null }, {})
+            val wizard = DeviceSetup(tv, state) { time }
+            val token = wizard.startTv("screen", "").session
+            disk.fail = true
+            assertThrows(IOException::class.java) { wizard.finishTv(token, "0123", adjust) }
+            disk.fail = false
+            wizard.finishTv(token, "", !adjust)
+            assertEquals(if (adjust) 1 else 0, tv.modeWrites)
+            assertEquals(if (adjust) 1 else 0, tv.writes)
+        }
+    }
+
+    @Test
     fun acceptedPinCanRetrySavingWithoutAnotherPinAfterStorageRecovers() {
         val token = setup.startTv("screen", "").session
         file.fail = true
@@ -37,7 +75,7 @@ class PairingRecoveryTest {
     fun expirationAfterFailedVerificationAllowsFreshChallengeAndDiscardsAcceptedSession() {
         val prompt = setup.startTv("screen", "")
         display.authenticate = false
-        assertThrows(RemoteException::class.java) { setup.finishTv(prompt.session, "0123") }
+        assertThrows(RemoteException::class.java) { setup.finishTv(prompt.session, "0123", adjustSettings = true) }
         assertTrue(setup.canRetrySave(prompt.session))
         assertEquals(0, display.modeWrites + display.writes)
         display.authenticate = true
@@ -49,6 +87,7 @@ class PairingRecoveryTest {
         assertThrows(IllegalStateException::class.java) { setup.finishTv(prompt.session, "0123") }
         assertThrows(IllegalArgumentException::class.java) { setup.finishTv(next.session, "") }
         setup.finishTv(next.session, "0123")
+        assertEquals(0, display.writes + display.modeWrites)
         assertEquals(2, display.paths.count { it == "/pairing/pair" })
         assertEquals(1, publicDevices(store.snapshot()).devices.size)
     }
@@ -62,7 +101,7 @@ class PairingRecoveryTest {
             }
             val state = DeviceStore(MemoryFile(), { "phone" }, { null }, {})
             val wizard = DeviceSetup(tv, state) { time }
-            val id = wizard.finishTv(wizard.startTv("screen", "").session, "0123")
+            val id = wizard.finishTv(wizard.startTv("screen", "").session, "0123", adjustSettings = true)
             assertEquals(0, tv.writes + tv.modeWrites)
             assertTrue(publicDevices(state.snapshot()).activeTv?.privacy?.deferred == true)
             val epoch = selectedDeviceRecord(state.snapshot(), id).string(BACKUP_PAIR)
@@ -98,7 +137,7 @@ class PairingRecoveryTest {
                 if (dropPower && reads > 1) tv.power = 0
                 if (!dropPower) disk.fail = true
             }
-            val id = wizard.finishTv(wizard.startTv("screen", "").session, "0123")
+            val id = wizard.finishTv(wizard.startTv("screen", "").session, "0123", adjustSettings = true)
             val expected = if (dropPower) 0 else 1
             assertEquals(expected, tv.modeWrites)
             assertEquals(expected, tv.writes)
@@ -117,13 +156,14 @@ class PairingRecoveryTest {
 
     @Test
     fun repeatPairingNeverChangesDeliberateEcoPrivacyOrTvAppChoices() {
-        fun pair() = setup.finishTv(setup.startTv("screen", "").session, "0123")
-        val id = pair()
+        val id = setup.finishTv(setup.startTv("screen", "").session, "0123", adjustSettings = true)
         assertFalse(publicDevices(store.snapshot()).activeTv!!.appsEnabled)
         TvAppAccess(store, display).setEnabled(id, true)
         display.powerMode = "Eco Mode"
         display.viewing = "On"
-        assertEquals(id, pair())
+        val repeat = setup.startTv("screen", "")
+        assertFalse(repeat.offerDefaults)
+        assertEquals(id, setup.finishTv(repeat.session, "0123", adjustSettings = true))
         assertTrue(publicDevices(store.snapshot()).activeTv!!.appsEnabled)
         assertEquals("Eco Mode", display.powerMode)
         assertEquals("On", display.viewing)

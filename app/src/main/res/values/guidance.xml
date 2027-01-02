@@ -177,13 +177,13 @@
     <string name="samsung_no_app">This TV does not have that app. Add it from the TV’s Home screen first.</string>
     <string name="samsung_no_key">This Samsung TV has no such key.</string>
     <string name="samsung_typing_characters">That edit was not sent. Enter a single line without control characters.</string>
-    <string name="samsung_no_wake">Lumo needs this TV’s MAC address to wake it. Hold Power on its remote in Lumo to add the address, or use the TV’s own remote.</string>
+    <string name="samsung_no_wake">Network wake is off for this TV. Hold Power on its remote in Lumo to allow wake or add a missing MAC address.</string>
     <string name="samsung_invalid_mac">Enter the TV’s 12 hexadecimal digits, with or without colons or dashes.</string>
     <string name="samsung_not_let_in">The TV did not let Lumo connect. Make sure it is on. If it asks for permission every time, open Device Connection Manager in the TV’s settings and set Access Notification to First Time Only.</string>
     <string name="samsung_unanswered">The TV did not let Lumo connect. Make sure it is on, tap Try again, then choose Allow on the TV. If the TV shows no message, its software may not accept phone remotes.</string>
     <string name="saved_check_preset">Mode %1$s was saved. Could not confirm restoration of the starting preset. Check %2$s on the TV.</string>
     <string name="saved_check_setting">Mode %1$s was saved. Check the value of %2$s on the TV.</string>
-    <string name="saved_remotes_unreadable">Lumo couldn’t read your saved remotes. Try again.</string>
+    <string name="saved_remotes_unreadable">Lumo couldn’t open your saved remotes. Unlock the phone, check for free space and try again. Clearing app storage would erase your pairings.</string>
     <string name="saved_verify_changes">Mode %1$s was saved. Lumo couldn’t verify all changes. Check the mode on the TV.</string>
     <string name="secure_connection_failed">Couldn’t verify the secure connection. Check that you chose the right device or server.</string>
     <string name="soundbar_setup_unresponsive">The soundbar did not answer on its setup Wi-Fi.\n\n1. Unplug the soundbar’s power cord. Wait 30 seconds, then plug it back in.\n2. If the soundbar stays off, press Power once. When its setup Wi-Fi reappears, reconnect your phone to it.\n3. Return here and tap Connect to soundbar.</string>

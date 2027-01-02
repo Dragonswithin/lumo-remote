@@ -17,7 +17,7 @@ import {promisify} from 'node:util';
 import {createHash, X509Certificate} from 'node:crypto';
 import {startDevices} from './devices.mjs';
 import {
-  api, back, draw, here, hits, keep, offline, online, openScan, ready, saved, scratch, scrollTo, see, shell, show,
+  api, back, draw, here, hits, keep, offline, online, openScan, pairingStamp, ready, saved, scratch, scrollTo, see, shell, show,
   startApp, stopApp, tap, texts, ui, until,
 } from './setupPhone.mjs';
 import {codeBytes, SetupRules, startSetupTv} from './setupTv.mjs';
@@ -98,6 +98,7 @@ try {
   // The whole flow has to work on a phone without any network.
   await offline();
   await step('camera and Nearby devices are asked for only after Scan Code', () => openScan(() => keep('add')));
+  const initial = await pairingStamp();
   await step('another QR code keeps the camera open', async () => {
     await see(texts.code_other);
     await see(texts.code_point);
@@ -197,7 +198,7 @@ try {
     await see(texts.code_lost);
   });
   assert.equal(rules.phones.size, 0);
-  assert.equal((await saved()).length, 0);
+  assert.equal(await pairingStamp(), initial, 'A failed attempt must not change saved remotes');
   await step('Allow, with a busy TV and the answer to FINISH lost once', async () => {
     rules.showCode(secret);
     await attempt();
@@ -210,11 +211,8 @@ try {
     await see(texts.code_ready);
     await keep('ready');
     assert.deepEqual(seen.filter(line => line.startsWith('FINISH')), ['FINISH:PAIRED', 'FINISH:BUSY', 'FINISH:PAIRED']);
-    const [tv, ...others] = await saved();
-    assert.equal(others.length, 0);
-    assert.equal(tv.host, '0.0.0.0');
-    assert.equal(tv.auth, phone().key);
-    assert.equal(tv.pin, createHash('sha256').update(der).digest('hex'));
+    assert.notEqual(await pairingStamp(), initial);
+    await see(/ · Bluetooth$/);
     // The app claims the key on the same link, before the viewer opens the remote.
     assert(phone().finished);
     assert.deepEqual(seen.slice(seen.lastIndexOf('FINISH:PAIRED') + 1).slice(0, 1), ['SUCCESS']);
@@ -292,11 +290,12 @@ try {
     assert.equal(phone().key, old);
     rules.answer(true);
     await see(texts.code_ready);
-    const rows = await saved();
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0].auth, phone().key);
-    assert.notEqual(rows[0].auth, old);
+    assert.notEqual(phone().key, old);
     assert(phone().finished && !phone().earlier);
+    assert.deepEqual(await saved(), {count: 1, host: '0.0.0.0'});
+    seen = [];
+    await tap(/Bluetooth( · Active)? · Open remote$/);
+    await until('the new approval works after restart', () => seen.includes('SUCCESS'), 30000);
   });
   console.log(`PASS ${steps.length} steps on API ${api}`);
 } catch (error) {

@@ -1,6 +1,6 @@
 /**
  * Shows one device's power options, reached by holding its Power button or from Settings: turning on
- * when Lumo opens, linked devices and an optional wake address for a Samsung TV that supplied none.
+ * when Lumo opens, linked devices and per-TV permission for Samsung wake broadcasts.
  * The draft stays in memory on the main thread. RemoteShellModel saves each choice on its worker
  * and reports errors. The page sends nothing to a device, so it also works in standby or offline.
  * Bluetooth temporarily disables linked power.
@@ -33,11 +33,20 @@ internal fun PowerScreen(
     NativeSettingsPage(stringResource(R.string.power_options), back, backLabel = backLabel) {
         StatusMessage(shell.message)
         DirectoryGroup(roster.label(device)) {
+            if (device.samsungWake != null && !needsAddress) {
+                PreferenceSwitch(
+                    stringResource(R.string.samsung_wake_allow),
+                    stringResource(R.string.samsung_wake_notice),
+                    device.wakeAllowed,
+                    !shell.switching,
+                ) { shell.setWakeAllowed(device.id, it) }
+            }
             PreferenceSwitch(
                 stringResource(R.string.power_on_open),
                 stringResource(
                     when {
                         needsAddress -> R.string.samsung_wake_needed
+                        device.samsungWake != null && !device.wakeAllowed -> R.string.samsung_wake_off
                         tv -> R.string.power_on_open_tv
                         else -> R.string.power_on_open_bar
                     }
@@ -71,6 +80,7 @@ private fun WakeAddress(device: RemoteDevice, shell: RemoteShellModel) {
     val valid = shell.validWakeAddress(draft)
     DirectoryGroup(stringResource(R.string.samsung_wake_address)) {
         SettingsNote(stringResource(if (saved) R.string.samsung_wake_saved else R.string.samsung_wake_help))
+        if (!saved) SettingsNote(stringResource(R.string.samsung_wake_notice))
         OutlinedTextField(
             value = draft,
             onValueChange = { if (it.length <= 32) draft = it },

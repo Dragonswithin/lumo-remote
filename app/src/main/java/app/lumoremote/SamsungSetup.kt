@@ -139,6 +139,9 @@ internal fun rememberSamsung(state: JSONObject, details: JSONObject): String {
             ?: json("id" to uid(), "kind" to "tv").also {
                 state.getJSONArray("devices").put(it)
             }
+    // A new TV-supplied address must not inherit consent for a different manual wake address.
+    val reported = SamsungProtocol.mac(details.string("mac"))
+    if (reported != null && reported != state.samsungWakeMac(row.getString("id"))) row.remove(SAMSUNG_WAKE_ALLOWED)
     row.merge(details)
     if (row.samsungWakeSource() == SamsungWake.FROM_TV) row.remove(SAMSUNG_WAKE_MAC)
     return row.getString("id").also { selectDevice(state, it) }

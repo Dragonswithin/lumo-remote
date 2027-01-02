@@ -4,6 +4,7 @@
  * DeviceStore owns. A TV without a saved link follows its volume soundbar, and any other device
  * controls only itself. Links join a TV and a soundbar and hold pairing IDs. A manually entered
  * Samsung wake address stays with the local pairing and out of backups and device recognition.
+ * Permission to broadcast a TV address is local to that pairing and is never restored from a file.
  *
  * PowerCopy carries the choices in the settings file under hashed device identities, because pairing
  * again gives a device a new ID. Loading fills in only choices this phone has not made. Everything here
@@ -18,6 +19,7 @@ internal const val POWER_ON_OPEN = "power_on_open"
 private const val POWER_WITH = "power_with"
 private const val MAX_POWER_DEVICES = 64
 internal const val SAMSUNG_WAKE_MAC = "samsung_wake_mac"
+internal const val SAMSUNG_WAKE_ALLOWED = "samsung_wake_allowed"
 
 private fun JSONObject.device(id: String) = rows("devices").singleOrNull { it.string("id") == id }
 
@@ -31,9 +33,16 @@ internal fun JSONObject.samsungWakeSource(): SamsungWake? = when {
     else -> SamsungWake.MISSING
 }
 
-/** Only a wake request may fall back to the address entered in Power options. */
+/** Old pairings and imported power preferences do not grant permission to broadcast. */
+internal fun JSONObject.allowsSamsungWake() =
+    opt(SAMSUNG_WAKE_ALLOWED) == true && when (samsungWakeSource()) {
+        SamsungWake.FROM_TV, SamsungWake.ENTERED -> true
+        else -> false
+    }
+
+/** The single gate for individual, linked, automatic and group wake requests. */
 internal fun JSONObject.samsungWakeMac(id: String): String {
-    val row = device(id) ?: return ""
+    val row = device(id)?.takeIf { it.allowsSamsungWake() } ?: return ""
     return when (row.samsungWakeSource()) {
         SamsungWake.FROM_TV -> row.string("mac")
         SamsungWake.ENTERED -> row.string(SAMSUNG_WAKE_MAC)

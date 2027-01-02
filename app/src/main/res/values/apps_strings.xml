@@ -160,6 +160,7 @@
     <string name="cast_unreported">This TV doesn’t report Google’s privacy opt-in. If casting doesn’t start, check the privacy choices in the TV’s own menu.</string>
     <string name="cast_own_site">Cast your own website</string>
     <string name="cast_suggested">Suggested sites</string>
-    <string name="tv_opener_hint">Opens in the TV’s own browser. Leave out passwords and API keys.</string>
-    <string name="phone_opener_hint">Opens on this phone, even when the TV is off. Leave out passwords and API keys.</string>
+    <string name="shortcut_export_notice">Settings exports include the full link. Leave out passwords, keys and private sign-in links.</string>
+    <string name="tv_opener_hint">Opens in the TV’s own browser.</string>
+    <string name="phone_opener_hint">Opens on this phone, even when the TV is off.</string>
 </resources>

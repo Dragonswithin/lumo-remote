@@ -79,6 +79,7 @@ class SamsungSetupTest {
     private fun pair(wizard: DeviceSetup = setup()): String {
         val prompt = wizard.startTv(address, "")
         assertTrue(prompt.confirmOnTv)
+        assertFalse(prompt.offerDefaults)
         assertEquals("QN00TEST", prompt.model)
         return wizard.saveSamsung(wizard.awaitSamsung(prompt.session))
     }
@@ -181,10 +182,45 @@ class SamsungSetupTest {
     }
 
     @Test
+    fun theTvsAddressNeedsLocalConsentEvenWithRestoredPowerPreferences() {
+        val id = pair()
+        val first = store.snapshot()
+        val remote = publicDevices(first).current!!
+        assertEquals(SamsungWake.FROM_TV, remote.samsungWake)
+        assertFalse(remote.wakeAllowed)
+        assertFalse(remote.canEditPowerOnOpen)
+        assertEquals("", first.samsungWakeMac(id))
+        assertEquals(Guidance(R.string.issue_remote_changed), message { store.allowSamsungWake("other", true) })
+        store.allowSamsungWake(id, true)
+        assertEquals(hardware, store.snapshot().samsungWakeMac(id))
+        assertTrue(publicDevices(store.snapshot()).current!!.canEditPowerOnOpen)
+        assertEquals(PreferenceCopy.collect(first), PreferenceCopy.collect(store.snapshot()))
+        assertEquals(id, pair())
+        assertEquals(hardware, store.snapshot().samsungWakeMac(id))
+        store.allowSamsungWake(id, false)
+        val original = store.snapshot()
+        store.allowSamsungWake(id, true)
+        store.update { setPowerOnOpen(it, id, true) }
+        val copy = PowerCopy.collect(store.snapshot())
+        assertFalse(copy.merge(first)) // A different pairing has a different backup identity.
+        assertTrue(copy.merge(original))
+        assertTrue(publicDevices(original).current!!.powerOnOpen)
+        assertEquals("", original.samsungWakeMac(id))
+        store.allowSamsungWake(id, false)
+        val restored = DeviceStore(file, { "phone" }, { null }, {}).snapshot()
+        assertEquals("", restored.samsungWakeMac(id))
+        assertEquals(SamsungWake.FROM_TV, publicDevices(restored).current!!.samsungWake)
+        assertTrue(publicDevices(restored).current!!.canEditPowerOnOpen)
+        restored.rows("devices").single().put(SAMSUNG_WAKE_ALLOWED, "true")
+        assertEquals("", restored.samsungWakeMac(id))
+    }
+
+    @Test
     fun aWakeAddressStaysLocalAndCannotIdentifyTheTvForAnAddressChange() {
         hardware = null
         val id = pair()
         assertFalse(publicDevices(store.snapshot()).current!!.canEditPowerOnOpen)
+        assertEquals(Guidance(R.string.samsung_no_wake), message { store.allowSamsungWake(id, true) })
         store.update { setPowerOnOpen(it, id, true) }
         val before = store.snapshot()
         assertTrue(publicDevices(before).current!!.canEditPowerOnOpen)
@@ -214,7 +250,11 @@ class SamsungSetupTest {
         store.saveSamsungWake(id, "02-00-5e-10-00-01")
         assertEquals("02:00:5e:10:00:01", store.snapshot().samsungWakeMac(id))
         store.saveSamsungWake(id, null)
-        assertEquals(before.toString(), store.snapshot().toString())
+        val after = store.snapshot()
+        assertEquals(publicDevices(before), publicDevices(after))
+        assertFalse(after.rows("devices").single().has(SAMSUNG_WAKE_MAC))
+        assertFalse(after.rows("devices").single().has(SAMSUNG_WAKE_ALLOWED))
+        assertEquals("", after.samsungWakeMac(id))
     }
 
     @Test
@@ -244,7 +284,10 @@ class SamsungSetupTest {
         assertEquals(id, pair())
         val state = store.snapshot()
         assertEquals(SamsungWake.FROM_TV, publicDevices(state).current!!.samsungWake)
-        assertEquals(hardware, state.samsungWakeMac(id))
+        assertEquals("", state.samsungWakeMac(id))
+        assertFalse(publicDevices(state).current!!.wakeAllowed)
+        store.allowSamsungWake(id, true)
+        assertEquals(hardware, store.snapshot().samsungWakeMac(id))
         assertFalse(state.rows("devices").single().has(SAMSUNG_WAKE_MAC))
         assertEquals(Guidance(R.string.issue_remote_changed), message { store.saveSamsungWake(id, "02005e100002") })
         store.update { removeDevice(it, id) }

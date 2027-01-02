@@ -50,6 +50,7 @@ internal fun AboutLink(compact: Boolean = false) {
                                 BuildConfig.VERSION_CODE,
                             )
                         )
+                        Text(stringResource(R.string.about_publisher, BuildConfig.APPLICATION_ID))
                         Text(stringResource(R.string.about_compatibility))
                     }
                     SettingsLink(stringResource(R.string.app_privacy_title), { policy = true })

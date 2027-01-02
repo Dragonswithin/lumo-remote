@@ -321,7 +321,7 @@ export async function checkFocus(context) {
 }
 
 // Match a preference to its enclosing switch even if another checked switch is on screen.
-function switchState(nodes, label) {
+export function switchState(nodes, label) {
   const text = nodes.find(n => n.text === label);
   if (!text) return undefined;
   const [x,y] = text.bounds.match(/\d+/g).map(Number);
@@ -630,6 +630,33 @@ async function checkAutoDim(context) {
   }
 }
 
+// Review the notices without exporting a file or handing feedback to any other app.
+export async function checkPrivacy({tap, reveal, capture, shell, until, ui, pkg}) {
+  await tap('Settings');
+  await reveal('TV settings backups',true);
+  await tap('TV settings backups');
+  await reveal('Keep this file private.');
+  await reveal('Save copies to a file',true);
+  await tap('Back to Settings');
+  await reveal('Feedback',true);
+  await tap('Feedback');
+  await reveal('Never attach a settings backup.');
+  const log = 'Include diagnostic log';
+  await reveal(log,true);
+  await until('diagnostics start off',async () => switchState(await ui(),log) === 'false');
+  await tap('Close');
+  await reveal('About Lumo Remote',true);
+  await tap('About Lumo Remote');
+  await capture('about','App privacy policy');
+  assert((await ui()).some(n => n.text === 'Lumo TV Labs · '+pkg));
+  await tap('App privacy policy');
+  await capture('privacy','Data stored on your phone');
+  await reveal('with a key held by Android Keystore');
+  await shell('input','keyevent','BACK','BACK');
+  await tap('Back to Remote');
+  console.log('PASS: export warning, optional feedback, publisher, package and offline privacy policy.');
+}
+
 export async function checkLayout(context) {
   const {shell, tap, ui, capture, reveal, labelMatches, until, pkg, scrollList, api} = context;
   await checkAutoDim(context);
@@ -676,14 +703,6 @@ export async function checkLayout(context) {
     else await shell('settings','put','system','font_scale',original);
     await shell('wm','size','reset');
   }
-  await tap('Settings');
-  await reveal('About Lumo Remote',true);
-  await tap('About Lumo Remote');
-  await capture('about','App privacy policy');
-  await tap('App privacy policy');
-  await capture('privacy','Data stored on your phone');
-  await shell('input','keyevent','BACK','BACK');
-  await tap('Back to Remote');
   // Only Android 17 and newer can take local network access away from a paired remote.
   if (api < 37) return;
   await shell('am','force-stop',pkg);
@@ -700,21 +719,24 @@ export async function checkDamagedFile({shell, adb, pkg, identity, temp, tap, ca
   await shell('am','force-stop',pkg);
   const target = '/data/data/'+pkg+'/files/remote.json';
   const marker = 'synthetic-private-marker';
-  const broken = '{"auth":"'+marker+'",';
   const source = join(temp,'broken.json');
-  await writeFile(source,broken);
-  await adb('push',source,'/data/local/tmp/broken.json');
   const own = (...args) => shell('su',identity,...args);
+  assert.equal(await own('head','-c','11',target),'LumoRemote\x01');
   await own('mv',target,target+'.saved');
   try {
-    await own('cp','/data/local/tmp/broken.json',target);
-    await shell('am','start','-W','-n',pkg+'/.MainActivity');
-    await capture('safe-retry','Try again');
-    assert(!JSON.stringify(await ui()).includes(marker));
-    assert(!((await shell('logcat','-d','-t','500')).includes(marker)));
-    assert((await own('cat',target)) === broken,'Damaged data was replaced');
+    for (const broken of ['{"auth":"'+marker+'",','LumoRemote\x01'+marker.repeat(3)]) {
+      await shell('am','force-stop',pkg);
+      await writeFile(source,broken);
+      await adb('push',source,'/data/local/tmp/broken.json');
+      await own('cp','/data/local/tmp/broken.json',target);
+      await shell('am','start','-W','-n',pkg+'/.MainActivity');
+      await capture('safe-retry','Try again');
+      assert(!JSON.stringify(await ui()).includes(marker));
+      assert(!((await shell('logcat','-d','-t','500')).includes(marker)));
+      assert((await own('cat',target)) === broken,'Damaged data was replaced');
+    }
   } finally { await own('mv',target+'.saved',target); }
   await tap('Try again');
   await capture('recovered','TV power · Turn off');
-  console.log('PASS: large text, narrow screen, offline policy, permission recovery and safe startup retry.');
+  console.log('PASS: unreadable legacy and encrypted records stayed private and intact, and retry recovered the remote.');
 }

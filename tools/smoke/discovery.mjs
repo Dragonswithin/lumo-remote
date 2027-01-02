@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
 
 const helper = 'app.lumoremote.test';
 const apk = fileURLToPath(new URL('../../app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk',import.meta.url));
@@ -43,9 +42,6 @@ export async function checkMovedDevices({adb, shell, pkg, identity, devices, ui,
   const publish = await startPublisher(adb,shell,api);
   const path = '/data/data/'+pkg+'/files/remote.json';
   const own = (...args) => shell('su',identity,...args);
-  const saved = async () => JSON.parse(await own('cat',path));
-  const tv = state => state.devices.find(row => row.kind === 'tv');
-  const bar = state => state.devices.find(row => row.kind === 'soundbar');
   const start = () => shell('am','start','-W','-n',pkg+'/.MainActivity');
   const visible = async label => (await ui()).some(n => n['content-desc'] === label || n.text === label);
   const previous = devices.pairing.length;
@@ -59,36 +55,29 @@ export async function checkMovedDevices({adb, shell, pkg, identity, devices, ui,
   for (const ip of new Set(local))
     await rules('-I','INPUT','-p','udp','--dport','5353','-s',ip,'-j','ACCEPT');
 
-  async function disconnect(row, port, silent = false) {
-    assert.equal(row.host,'10.0.2.2');
-    assert.equal(row.port ?? 9000,port);
+  async function disconnect(kind, silent = false) {
+    const port = devices.ports[kind];
+    const host = devices.lastHost[kind];
+    assert.equal(host,'10.0.2.2');
     for (const ip of new Set(local))
       await rules('-t','nat','-I','OUTPUT',...owner,'-d',ip,'-p','tcp','--dport',String(port),
-        '-j','DNAT','--to-destination',row.host+':'+port);
+        '-j','DNAT','--to-destination',host+':'+port);
     // Also block existing pooled connections. A silent loss outlasts the TV's volume poll.
-    await rules('-I','OUTPUT',...owner,'-p','tcp','--dport',String(port),'-m','conntrack','--ctorigdst',row.host,
+    await rules('-I','OUTPUT',...owner,'-p','tcp','--dport',String(port),'-m','conntrack','--ctorigdst',host,
       '-j',...(silent ? ['DROP'] : ['REJECT','--reject-with','tcp-reset']));
   }
-  async function verifyMove(before, device, timeout = 30000) {
-    const after = await until('automatic '+device(before).kind+' address change',async () => {
-      const state = await saved();
-      return local.includes(device(state).host) && state;
-    },timeout);
-    device(before).host = device(after).host;
-    assert(isDeepStrictEqual(before,after),'The move must change only the device address');
-  }
+  const verifyMove = (kind,timeout = 30000) => until('automatic '+kind+' address change',
+    () => local.includes(devices.lastHost[kind]),timeout);
 
   const connected = () => visible('TV power · Turn off');
   await until('TV connected before the address change',connected);
-  const before = await saved();
-  assert.equal(tv(before).id,before.selected);
-  assert.equal(bar(before).serial,'fixture-b');
-  await disconnect(tv(before),devices.ports.tv);
+  await disconnect('tv');
   await until('old TV address unavailable',() => visible('TV power · Try power on'));
   await publish(true,false);
-  await verifyMove(before,tv);
+  await verifyMove('tv');
   await until('remote recovered without another PIN',connected);
   await shell('am','force-stop',pkg);
+  await publish(false,false);
   await start();
   await until('new address survives restart',connected);
   console.log('PASS: automatic TV rediscovery after an address change, saved remote and restart.');
@@ -97,20 +86,16 @@ export async function checkMovedDevices({adb, shell, pkg, identity, devices, ui,
   await tap('Next remote');
   const barReady = () => visible('Soundbar power · Standby');
   await until('soundbar ready',barReady);
-  const direct = await saved();
-  assert.equal(bar(direct).id,direct.selected);
   await own('cp',path,path+'.before-move');
   await tap('Previous remote');
   // The meter reads its level out as a state description, which uiautomator dumps leave out.
-  // Its presence shows the route, and the saved address shows that the soundbar came back. The
+  // Its presence shows the route, and requests at the new address prove the bar came back. The
   // longer wait covers the silent timeout that used to show as a meter without a reading.
   const meter = () => visible('Volume · Soundbar');
   await until('TV soundbar meter before outage',meter);
-  const linked = await saved();
-  assert.equal(tv(linked).id,linked.selected);
-  await disconnect(bar(linked),devices.ports.bar,true);
+  await disconnect('bar',true);
   await publish(true,true);
-  await verifyMove(linked,bar,60000);
+  await verifyMove('bar',60000);
   await until('soundbar meter kept without switching remotes',meter);
   assert(await connected());
   console.log('PASS: linked soundbar rediscovery after a silent timeout while TV controls stay connected.');
@@ -118,13 +103,15 @@ export async function checkMovedDevices({adb, shell, pkg, identity, devices, ui,
   await publish(true,false);
   await shell('am','force-stop',pkg);
   await own('mv',path+'.before-move',path);
+  devices.lastHost.bar = '';
   await start();
   await until('old soundbar address unavailable',() =>
     visible('Soundbar unavailable. Check its power and network connection.'));
   await publish(true,false,true);
-  await verifyMove(direct,bar);
+  await verifyMove('bar');
   await until('soundbar controls recovered',barReady);
   await shell('am','force-stop',pkg);
+  await publish(false,false);
   await start();
   await until('saved soundbar address survives restart',barReady);
   assert.equal(devices.pairing.length,previous);

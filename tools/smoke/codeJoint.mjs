@@ -84,12 +84,9 @@ const orders = {
       if (Date.now() >= end) return {ok: false, shown: words};
     }
   },
-  async saved() {
-    const rows = await saved();
-    return {count: rows.length, host: rows[0]?.host};
-  },
+  saved,
   async open() {
-    await tap('Open TV remote');
+    await tap(/^(Open TV remote|.*Bluetooth( · Active)? · Open remote)$/);
     await see(/^Volume up$/i, 40000);
     return {ok: true};
   },

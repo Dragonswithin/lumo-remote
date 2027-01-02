@@ -59,12 +59,12 @@ internal class SamsungPadLayout(width: Dp, layout: HandsetLayout, density: Densi
 }
 
 @Composable
-internal fun SamsungRemoteControls(model: SamsungRemoteModel, layout: HandsetLayout, needsAddress: Boolean) {
+internal fun SamsungRemoteControls(model: SamsungRemoteModel, layout: HandsetLayout, needsWakeSetup: Boolean) {
     val enabled = model.controlsEnabled
     val hold = { name: String -> WhileHeld(R.string.samsung_hold) { model.hold(name, it) } }
     val navigate = LocalRemoteNavigation.current
     val setupWake: (() -> Unit)? =
-        if (needsAddress) {
+        if (needsWakeSetup) {
             {
                 model.choosePower(null)
                 navigate(RemoteAction.POWER.route)
@@ -81,7 +81,8 @@ internal fun SamsungRemoteControls(model: SamsungRemoteModel, layout: HandsetLay
             },
             confirmButton = {
                 TextButton(onClick = setupWake ?: { model.choosePower(DevicePower.ON) }) {
-                    Text(stringResource(if (needsAddress) R.string.samsung_setup_wake else R.string.label_try_power_on))
+                    val label = if (needsWakeSetup) R.string.samsung_setup_wake else R.string.label_try_power_on
+                    Text(stringResource(label))
                 }
                 TextButton(onClick = { model.choosePower(DevicePower.OFF) }) {
                     Text(stringResource(R.string.label_turn_off))

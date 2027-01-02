@@ -1,14 +1,22 @@
 # Privacy policy for Lumo Remote
 
-Last updated January 1, 2027
+Last updated January 2, 2027
 
-Lumo Remote collects no personal information automatically. The app contains no analytics, ads, crash reporting, or tracking SDK. You can use the remote without an account.
+Lumo TV Labs publishes Lumo Remote (app.lumoremote). The app sends no personal information automatically to Lumo TV Labs. It contains no ads, analytics, crash reporting or tracking SDK. You can use the remote without a Lumo account.
 
 ## Data stored on your phone
 
-Pairing sends commands directly between your phone and the device you choose on your local network. Your phone stores paired-device addresses, models, serial numbers, certificate fingerprints, TV authorization tokens, preferences, and cached app listings and artwork in app-private storage. Lumo uses the serial number and certificate to recognize a SmartCast device when its local address changes. Android backup is disabled for this data. Remove a device in Paired devices to delete its saved pairing. Clearing app storage deletes all local data. The TV may retain its own authorized-device entry, which you can remove in its settings.
+Your phone stores paired-device addresses, models, serial numbers, certificate fingerprints, authorization tokens, preferences and cached app listings and artwork in app-private storage. Android backup and device transfers are disabled for this data. Lumo sends a pairing token only to the paired TV that issued it. It checks the TV’s certificate on later connections. Lumo uses a SmartCast device’s serial number and certificate to recognize it when its local address changes.
 
-For a Samsung TV, Lumo saves the hardware address the TV provides. It uses that address with the certificate to recognize the TV and can use the address to wake it. If the TV provides no usable address, you can enter its MAC address in **Power options**. Lumo saves the address you enter privately on this phone and uses it only to send wake-up packets on your home network. It stays out of settings backups. Choose **Forget wake address** or remove the pairing to delete it.
+Starting with version 1.12.0, Lumo encrypts the saved remote file, including TV tokens, Jellyfin API keys, shortcuts and the installation ID, with a key held by Android Keystore. The upgrade runs on your phone and checks the encrypted copy before replacing the old file. If it can’t complete, the original remains available for another attempt. Older app versions cannot open the encrypted file.
+
+To request a SmartCast or Lumo TV PIN, Lumo sends the TV the name **Lumo Remote** and a random ID for this app installation, even if you never enter the PIN. The same ID helps each of those TVs recognize the remote. Samsung pairing uses the app name and the TV’s own approval flow.
+
+Lumo saves the hardware address (MAC address) a Samsung TV reports and uses it with the certificate to recognize that TV. If the TV provides no usable address, you can enter one in **Power options**. Lumo uses an address you enter only to wake that TV. Choose **Forget wake address** to remove it. Removing the pairing deletes either kind of address.
+
+To wake a Samsung TV, Lumo broadcasts its MAC address without encryption. Other devices on your home network can read it. In version 1.11.0, waking the TV can send this broadcast without a separate permission switch.
+
+**Starting with version 1.12.0, Samsung network wake is off by default for each TV**, including TVs you already paired. Choose **Allow network wake** or **Save and allow wake** only on a network you trust. This choice covers direct, group, linked and automatic power-on. Turn off **Allow network wake** to stop broadcasts. Settings backups cannot grant this permission.
 
 If you turn on **Control without Wi-Fi** for a paired TV running Lumo TV, the app saves that TV’s Bluetooth address and channel number in app-private storage. It gets them from the TV over your home network. Turn the switch off in **Settings → Control without Wi-Fi** to remove those details while keeping your Wi-Fi pairing.
 
@@ -22,7 +30,17 @@ If a TV reports that its SmartCast terms are pending, Lumo remembers this with t
 
 Google’s privacy opt-in is separate from the SmartCast terms. The remote, Shortcuts and Cast Settings read it from the selected TV. Lumo sends your opt-in only to that TV and only after you review the policy and explicitly confirm. This may allow the TV to share data with Google. Lumo cannot undo the choice. Lumo keeps the review in memory and excludes both choices from settings backups and restores.
 
-TV and soundbar settings backups stay on this phone unless you save them to a file. They include the model, a hashed device identifier, the time, the active TV input when available and supported settings such as picture adjustments, soundbar tuning, custom input names and privacy choices. They exclude credentials, PINs and pairing tokens. When automatic backups are on, Lumo saves copies while you use the remote. Lumo can also save a copy before a reset. It saves recovery copies before a restore or a temporary picture adjustment needed to create a mode, even if automatic backups are off. Copies survive removal of a pairing. From the selected remote, open Settings and choose TV settings backups or Soundbar settings backups. You can turn automatic copies off for that device and delete saved copies. Only after you confirm a restore does Lumo send the selected settings to the paired TV or soundbar you choose. The destination can be another device of the same type and model. If you choose **Save copies to a file**, Lumo writes every saved TV and soundbar copy, your shortcuts with their web addresses, each TV’s pinned buttons, your app settings, such as the theme, dimming and each device’s power options under its hashed identifier, and your Jellyfin server addresses, including any extra TV addresses, to the location you pick in Android’s file picker, such as a folder on your phone or a cloud drive. That service then holds the file under its own privacy practices. Lumo never uploads it itself, and the file contains no API keys, passwords, PINs or pairing tokens. **Load copies from a file** reads only the file you pick and adds its copies, shortcuts, pinned buttons and app settings to this phone.
+## Settings backups and exported files
+
+TV and soundbar settings backups stay on this phone unless you save them to a file. They include the model, a hashed device identifier, the time, the active TV input when available and supported settings such as picture adjustments, soundbar tuning, custom input names and privacy choices. They exclude dedicated credential fields, PINs and pairing tokens.
+
+When automatic backups are on, Lumo saves copies while you use the remote. Lumo can also save a copy before a reset. It saves recovery copies before a restore or a temporary picture adjustment needed to create a mode, even if automatic backups are off. Copies survive removal of a pairing. From the selected remote, open Settings and choose TV settings backups or Soundbar settings backups. You can turn automatic copies off for that device and delete saved copies. Only after you confirm a restore does Lumo send the selected settings to the paired TV or soundbar you choose. The destination can be another device of the same type and model.
+
+**Save copies to a file** creates a readable, unencrypted JSON file. It includes every saved TV and soundbar copy, full shortcut URLs, supported pinned buttons, app settings such as theme and dimming, power choices under hashed device identifiers, and Jellyfin server and player addresses. Lumo omits saved API key and password fields, PINs, pairing tokens and wake addresses. A link or name you enter can still contain private information. Keep secrets out of links and names. Keep the file private and never attach it to feedback.
+
+Android’s file picker lets you choose a local folder or a storage provider such as a cloud drive. That provider handles the file under its own privacy practices. Lumo never uploads it itself. **Load copies from a file** reads only the file you pick and adds its copies, shortcuts, pinned buttons and app settings to this phone. Removing a pairing, clearing app storage or uninstalling Lumo leaves exported files in place. Delete them where you saved them.
+
+## Other preferences on this phone
 
 Auto dim uses the phone’s light sensor while you use Lumo. The app saves your on or off preference and the dark-room brightness you choose. It never stores or sends light readings or changes your phone’s system brightness setting. You can turn Auto dim off in Settings → Appearance.
 
@@ -42,11 +60,25 @@ Review the exact text before sharing. **Open email draft** passes it to your ema
 
 If you send email, support receives your message and sender address to respond, investigate issues and review compatibility. Only the TV model and compatibility result are intended for the public model guide. Reports do not automatically change that guide.
 
+## Delete your data
+
+**Support email.** Lumo TV Labs deletes support emails and the sender addresses they contain **within 90 days after the issue closes**. To request earlier deletion, write to support@lumotv.org from the address you used. Give the approximate date or subject. You do not need the app installed. Leave out passwords, addresses for devices on your network, backup files and pairing codes. Deleting a message does not remove a model number and compatibility result already published without your identity.
+
+**Saved remotes.** In **Settings → Paired devices**, remove the device from this phone to delete its pairing, including its token and any saved wake address. The installation ID and local settings backups remain. The TV may keep its own authorized-device entry. You can remove that entry in the TV’s settings.
+
+**All local data.** Clear Lumo Remote’s storage in Android settings or uninstall the app to delete its private data, including pairings, the installation ID, local backups and saved Jellyfin keys. You will need to pair again. Lumo TV Labs cannot access or erase those items remotely. Delete exported files separately wherever you saved them.
+
+## Google Play and the tester group
+
+When you join the Google Group for the Play test, its owners and managers can see your membership and email address. Google says it collects and shares some device, usage and event information with the developer during beta testing. You can leave the test on the Play testing page and leave the group separately in Google Groups.
+
+Google Play adds an installer check that may need internet access after a long period offline. The direct APK from Dragonswithin/lumo-remote on GitHub skips Play enrollment and this check. Pairing and remote controls use your local connection.
+
 ## Network destinations
 
 The app contacts the following destinations for the features you use.
 
-- **Local network** — discovery advertises a service query and listens for compatible TVs and soundbars. Pairing and controls communicate with the device you select. Turning on a Samsung TV sends a wake-up packet with that TV’s hardware address to every device on your local network. A Wi-Fi password entered during TV or soundbar setup is sent only to the selected device and is never saved by the app.
+- **Local network** — Discovery sends a service query and listens for compatible TVs and soundbars. Pairing and controls communicate with the device you select. Samsung network wake broadcasts the TV’s MAC address as described above. A Wi-Fi password entered during TV or soundbar setup is sent only to the selected device and is never saved by the app.
 - **Bluetooth control** — On Android 14 or newer, Lumo can use Nearby devices access to connect directly to the selected Lumo TV when Wi-Fi is unavailable. This requires your opt-in for that TV. Lumo checks the TV’s saved certificate before sending the pairing token and controls over the encrypted connection. It closes the connection when you leave the app, turn off the screen or switch devices. Lumo does not scan for Bluetooth devices, advertise your phone or request location access.
 - **scfs.vizio.com** — The built-in app list works offline. Only when you confirm a download does the phone request the U.S. app list and launch instructions from Vizio. Vizio can see your public IP address. Lumo sends no pairing credentials or viewing history. There are no automatic catalog updates.
 - **image-api-prod.smartcasttv.com** — TV app icon downloads are off by default. If enabled, viewing apps or pins can request icons from this server, which sees your public IP address and the images requested. Clear downloads in App download settings removes the downloaded list and saved artwork and turns off both icon download options.
@@ -63,7 +95,9 @@ Internet and local network destinations receive ordinary network information, in
 
 ## TV privacy settings
 
-After saving a new pairing and confirming the TV is on, Lumo asks supported TVs to turn off Viewing Data and Ad Replacement and turn on Limit Ad Tracking. Some TVs do not support or confirm every change. If power is uncertain, setup leaves the changes pending. Check the result in Settings → TV privacy. Setup never opts you in to Google’s privacy policy.
+Starting with version 1.12.0, SmartCast setup defaults to **Pair only**. This keeps the TV’s power and privacy settings. To change them, choose **Pair and adjust** before entering the PIN. The fourth digit submits the PIN. Version 1.11.0 tries these changes automatically for a new pairing.
+
+When adjusting settings, Lumo saves the pairing and checks that the TV is on before trying Quick Start, turning off Viewing Data and Ad Replacement, and turning on Limit Ad Tracking where supported. Quick Start can increase standby power. Some TVs cannot confirm every change. If power is uncertain, you can retry the changes later. Check the result in Settings → TV privacy. Pairing a saved TV again leaves its settings alone. Setup never opts you in to Google’s privacy policy.
 
 A TV that runs Lumo TV has none of these three. If Google Chromecast is installed there, TV privacy shows whether you accepted Google’s terms, and Chromecast stays off until you do. Lumo sends your acceptance to the TV only after you confirm it, and you can withdraw it on the same page. Usage statistics and crash reports to Google are a separate switch that starts off.
 

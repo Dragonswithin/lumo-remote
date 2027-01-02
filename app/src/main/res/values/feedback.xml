@@ -17,7 +17,7 @@
     <string name="feedback_note">Your feedback</string>
     <string name="feedback_controls">Which controls did you try?</string>
     <string name="feedback_idea">What went wrong or could be better?</string>
-    <string name="feedback_privacy">Leave out names, addresses, passwords, PINs and keys.</string>
+    <string name="feedback_privacy">Leave out names, addresses, serial numbers, private links, passwords, PINs and keys. Never attach a settings backup.</string>
     <string name="feedback_include_log">Include diagnostic log</string>
     <string name="feedback_log_detail">App and Android versions, Nearby devices permission and recent check results. No raw logs or identifiers.</string>
     <string name="feedback_log_local">App and Android versions and Nearby devices permission only.</string>

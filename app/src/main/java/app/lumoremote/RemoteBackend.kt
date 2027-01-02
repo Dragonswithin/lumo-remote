@@ -60,6 +60,8 @@ internal class RemoteBackend(private val appContext: Context) {
 
     fun saveSamsungWake(id: String, address: String?) = store.saveSamsungWake(id, address)
 
+    fun allowSamsungWake(id: String, allowed: Boolean) = store.allowSamsungWake(id, allowed)
+
     fun samsungKey(target: String, key: String) = samsung.press(samsungTv(target), key)
 
     fun samsungHold(target: String, hold: SamsungHold) = samsung.hold(samsungTv(target), hold)
@@ -535,8 +537,8 @@ internal class RemoteBackend(private val appContext: Context) {
     fun requestSetupWifi(manual: Boolean, state: (SetupWifiEvent) -> Unit) =
         net.requestSetupWifi(manual, state)
 
-    fun finishTv(setup: DeviceSetup, token: String, code: String) =
-        synchronized(settingsLock) { setup.finishTv(token, code) }
+    fun finishTv(setup: DeviceSetup, token: String, code: String, adjustSettings: Boolean) =
+        synchronized(settingsLock) { setup.finishTv(token, code, adjustSettings) }
 
     fun codeTv(code: SetupCode) = store.codeTv(code)
 
@@ -595,7 +597,9 @@ internal class RemoteBackend(private val appContext: Context) {
         val s = Selection(store.snapshot())
         if (s.bluetooth()) return
         links.open(
-            s.state.rows("devices").filter { it.optBoolean(POWER_ON_OPEN) }.map {
+            s.state.rows("devices").filter {
+                it.optBoolean(POWER_ON_OPEN) && (it.samsungWakeSource() == null || it.allowsSamsungWake())
+            }.map {
                 PowerLinks.Opening(PairedDevice.read(it), s.partners(it.getString("id")))
             }
         ) { !s.bluetooth() }
@@ -651,7 +655,9 @@ internal class RemoteBackend(private val appContext: Context) {
         groupChannels = channels
         fun current(member: PairedDevice): Boolean {
             val live = selection("all")
-            return live.targetGroup == expected && member in live.members
+            if (live.targetGroup != expected || member !in live.members) return false
+            return key != "power-on" || member.maker != DeviceMaker.SAMSUNG ||
+                live.state.samsungWakeMac(member.id) == s.state.samsungWakeMac(member.id)
         }
         return group.send(s.members, key, expected, samsungKey = { member ->
             samsung.group(member, key, s.state.samsungWakeMac(member.id)) { current(member) }

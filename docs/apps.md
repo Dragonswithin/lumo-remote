@@ -174,7 +174,9 @@ may stop working until you download that list again.
 Open **Add shortcut** and choose **TV web page**, **Phone browser** or **TV mode via Cast**.
 Enter a name, then the domain and path, or paste a full address. **Web address** starts with `https://`.
 TV pages, phone links and Cast pages require HTTPS. Edit any older HTTP links before opening them.
-Leave passwords and API keys out of links. Choose whether to pin the button, then tap **Save shortcut**.
+[Settings exports](backups.md#keep-copies-outside-lumo) include the full link in readable text.
+Leave out passwords, API keys, sign-in links and private invitations.
+Choose whether to pin the button, then tap **Save shortcut**.
 
 Lumo TV can open its installed Web apps. It cannot yet open an arbitrary web address.
 On a Lumo TV remote, saved TV pages say **Not on Lumo TV yet** and **TV web page** is

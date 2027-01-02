@@ -25,6 +25,8 @@ internal fun SavedRemotes(
     if (complete) {
         Text("${active.model} · ${active.place}")
         if (!active.hasAddress) StatusMessage(stringResource(R.string.code_ready))
+        if (active.samsungWake != null && !active.wakeAllowed)
+            SettingsNote(stringResource(R.string.samsung_wake_setup_hint))
         TvTermsHelp(
             active,
             rememberTermsGuide(active, model::updateTerms, model::checkTerms),

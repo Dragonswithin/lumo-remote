@@ -4,9 +4,11 @@ The virtual TV and the encrypted phone protocol belong to the emulator checkout.
 An optional model or local setup reply uses the desktop's model reader and pairing limits.
 Only test choices and a redacted description of its screen travel over stdio.
 Closing stdin discards the private receiver, certificate and approvals.
+The guide check reads built-in profiles and project documentation without opening a receiver.
 """
 
 from contextlib import ExitStack
+import csv
 import json
 import os
 from pathlib import Path
@@ -29,6 +31,35 @@ def selected_device(model):
         return samsung_sets.from_file(Path(os.environ["LUMO_SMOKE_SAMSUNG_REPLY"]))
     except ValueError:
         raise SystemExit("Choose a Samsung setup reply with model, group, network type and resolution.") from None
+
+
+def check_guide():
+    """Report new or changed lab cases. A lab result cannot confirm a physical TV."""
+    from sim.samsung_sets import BY_MODEL, address_kind
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    with (docs / "tv-models.csv").open(encoding="utf-8", newline="") as source:
+        cases = {
+            row["Model"]: row["Why this model is listed"]
+            for row in csv.DictReader(source)
+            if row["Series"].startswith("Samsung ") and
+            any(value.endswith("#samsung-model-profiles") for value in row.values())
+        }
+    changed = set(cases) ^ set(BY_MODEL)
+    for model in cases.keys() & BY_MODEL.keys():
+        device = BY_MODEL[model]
+        note = cases[model]
+        if device.token:
+            fields = device.info(False)["device"]
+            expected = (True, not device.power, address_kind(fields) != "synthetic")
+            described = ("Encrypted pairing and keys worked in the emulator." in note,
+                         "profile omits power status" in note, "entered MAC address" in note)
+            if described != expected:
+                changed.add(model)
+        elif "Discovery only in the emulator." not in note:
+            changed.add(model)
+    if changed:
+        raise SystemExit("Review Samsung compatibility results for " + ", ".join(sorted(changed)))
+    print(f"Matched {len(cases)} Samsung profiles to the model list.")
 
 
 def run(stack, model):
@@ -76,6 +107,9 @@ def run(stack, model):
 
 
 if __name__ == "__main__":
+    if sys.argv[2:] == ["--check-guide"]:
+        check_guide()
+        sys.exit(0)
     if sys.argv[2:] == ["--models"]:
         from sim.samsung_sets import BY_MODEL
         print(json.dumps(list(BY_MODEL)))

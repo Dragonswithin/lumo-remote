@@ -26,14 +26,26 @@ on the **M75Q6-L4** with version 1.4.0. Samsung testing is open.
    access, tap **Open app settings → Permissions → Nearby devices → Allow**.
 3. Lumo searches for about 15 seconds. Tap your device’s name. If it’s missing, tap **Search again**
    or **Enter IP address**. Use the address from your router and tap **Connect by address**.
-4. For a SmartCast or Lumo TV, type the four digits on the TV screen into Lumo. Pairing starts
-   with the fourth digit. For a [Samsung TV](#samsung-tv-preview), choose **Allow** on the TV.
+4. For a SmartCast or Lumo TV, review [the setup choice](#what-changes-on-the-tv) before entering
+   the PIN from the TV. The fourth digit submits it. For a [Samsung TV](#samsung-tv-preview), choose **Allow** on the TV.
    For a soundbar, tap **Save soundbar remote**.
 5. Open the remote or choose **Add another device**. If **Review terms on TV** appears, you
    can skip it and still use HDMI, volume and the regular remote buttons.
 
 To switch remotes, tap the device name or swipe left or right. If two devices have the same model name,
 check the address beside each one.
+
+### Updating a phone with saved remotes
+
+Install the update over your existing app. When you first open version 1.12.0, Lumo encrypts your
+saved remote file using Android Keystore. It checks a copy before replacing the original.
+Your pairings, Jellyfin connections and shortcuts should carry over without asking for new keys.
+Once the upgrade succeeds, older versions can’t read the file.
+
+If Lumo can’t open your remotes, unlock the phone, make sure it has free space and tap **Try again**.
+Keep the app installed. Clearing storage or uninstalling erases your local data. If Android permanently
+loses the encryption key, Lumo TV Labs cannot recover it. You would need to pair again and set up
+any Jellyfin connections again. [Settings exports](backups.md) leave out pairing tokens and API keys.
 
 ### Samsung TV preview
 
@@ -70,22 +82,25 @@ Look for the full model code and software version under **Settings → Support �
 You can also find the model code on the TV’s label. [Find the model year](https://www.samsung.com/au/support/tv-audio-video/what-model-year-is-your-samsung-tv/)
 and [check the model list](https://lumotv.org/remote/compatibility/#samsung).
 No physical Samsung TV is confirmed with Lumo yet. In the
-[emulator tests](development.md#samsung-model-profiles), 117 of 145 profiles paired and
+[emulator tests](development.md#samsung-model-profiles), 133 of 166 profiles paired and
 reconnected. Your TV must offer encrypted pairing and approve this phone.
 If your TV pairs but tapping **Power** opens a choice or asks for a MAC address, check
 [which models showed these options](settings.md#samsung-models-with-missing-power-or-wake-information).
 
 | TV | What to expect |
 | --- | --- |
-| 2017 | Try MU, Q7F, Q8C, Q9F and first-generation Frame LS003 sets that offer **Allow**. They may leave out power status or the MAC address. |
+| 2017 | Try M, MU, Q7F, Q8C, Q9F and first-generation Frame LS003 sets that offer **Allow**. They may leave out power status or the MAC address. |
 | 2018–2023 Tizen TVs | Good first candidates include the N, NU, RU, TU, AU, BU and CU series, QLED and The Frame. Try pairing and keys first. |
 | 2024 and newer | The lab includes OLED, QLED and Frame examples through 2026. Some firmware versions refuse the encrypted connection. |
 | 2016 | Mixed. A TV that requires a legacy PIN or only offers port 8001 cannot pair. |
 | 2015 and older, or non-smart TVs | Expect no support. Lumo does not use the older remote protocols or infrared. |
 
-Lumo can recognize the [28 discovery-only profiles](#discovery-only-samsung-profiles) below,
-but the emulator offers no phone approval for them. The [model list](tv-models.csv) includes
-the evidence for each example. Firmware and region matter even if the model number matches.
+The [33 discovery-only profiles](#discovery-only-samsung-profiles) below identify themselves
+without approving a remote. Even two TVs on the same platform can differ. In the 2017 examples,
+[UE55MU6120](https://community.home-assistant.io/t/samsung-smart-tv-no-control/32914?page=9)
+paired in the emulator and [UE55MU6172](https://community.home-assistant.io/t/control-newer-samsung-tvs/29895?page=2)
+stopped at discovery. The [model list](tv-models.csv) includes the evidence for each example.
+Firmware and region matter even if the model number matches.
 
 Lumo reads the TV’s description over HTTPS, then asks for permission over an encrypted
 WebSocket on the same port. The TV must return a pairing token after **Allow**. A TV showing
@@ -100,8 +115,9 @@ and pairing codes.
 
 | Reported software group | Models that did not pair in the emulator |
 | --- | --- |
-| 2015 | UA75JU6400, UE32J6330, UE43J5500, UE48J5500, UE48J6200, UE48J6300, UE48JU6400, UE48JU6500, UE48JU7000, UE50J6200, UE55JU6410, UE55JU7000, UE65F9000, UE65J6200, UE65JU6000, UE65JU6500, UN55JS8000 |
-| 2016 | UE40KU6075, UE43KS7590, UE43KU6079, UE49KS7000, UE55KS8005, UE55KS9000, UE55KU6072, UE65KS8005, UN40KU6300, UN55KU6290, UN65KU6300 |
+| 2015 | UA75JU6400, UE32J6330, UE40JU6510, UE43J5500, UE48J5500, UE48J6200, UE48J6300, UE48JU6400, UE48JU6500, UE48JU7000, UE50J6200, UE55JU6410, UE55JU7000, UE65F9000, UE65J6200, UE65JU6000, UE65JU6500, UN55JS8000 |
+| 2016 | UE32K5579, UE32K5600, UE40KU6075, UE43KS7590, UE43KU6079, UE49KS7000, UE55KS8005, UE55KS9000, UE55KU6072, UE65KS8005, UE65KS8090, UN40KU6300, UN55KU6290, UN65KU6300 |
+| 2017 | UE55MU6172 |
 
 The year describes the TV software in the example. For instance, the older
 [UE65F9000](https://www.whathifi.com/samsung/ue65f9000/review) appears here because its
@@ -109,12 +125,20 @@ The year describes the TV software in the example. For instance, the older
 
 ### What changes on the TV
 
-These setup changes apply to SmartCast devices. Samsung pairing leaves the TV’s settings alone.
+New SmartCast pairings start with **Pair only**, including when the TV is joining your Wi-Fi.
+Lumo keeps the TV’s power mode and privacy settings. This is also what happens when you pair
+a saved TV again. Samsung pairing leaves the TV’s settings alone.
 
-If the TV accepted the PIN but the phone could not finish saving, tap **Retry save**.
-After the session expires, request a new PIN.
+Choose **Pair and adjust** before typing the PIN if you want Lumo to try these changes.
 
-Lumo saves the pairing and checks that the TV is on before trying **Quick Start** for a new TV.
+- **Quick Start** lets the phone wake the TV over the network and can increase standby power.
+- On supported TVs, Lumo asks to turn **Viewing Data** and **Ad Replacement** off and
+  **Limit Ad Tracking** on. The setup summary shows what the TV confirmed.
+
+If the TV accepted the PIN but the phone could not finish saving, **Retry save** keeps the
+choice made with that PIN. Requesting a new PIN starts again with **Pair only**.
+
+Lumo saves the pairing and checks that the TV is on before applying the optional changes.
 If power cannot be confirmed, turn on the TV and choose **Retry setup settings** on the setup
 summary or under **Paired devices** for the active TV. Repeat pairing preserves Eco Mode.
 To change it later, hold **Menu** and choose **System → Power Mode**.
@@ -122,10 +146,6 @@ To change it later, hold **Menu** and choose **System → Power Mode**.
 If the TV is in Eco Mode when you turn it off from its remote page, Lumo warns that it may not be able
 to turn the TV back on. You can turn Eco Mode off in that message. Turning off a group or
 **All devices** shows one message that names the TVs in Eco Mode.
-
-The first time you pair a TV, Lumo also asks it to turn **Viewing Data** and **Ad Replacement** off
-and **Limit Ad Tracking** on. The setup summary shows which changes the TV confirmed. Pairing a TV
-that’s still saved on this phone checks those choices and leaves them in place.
 
 Open **Settings → TV privacy** to review the values, change an individual setting or tap
 **Apply private settings**. **Reset advertising ID** is a separate action.

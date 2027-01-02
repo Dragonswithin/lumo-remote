@@ -1,11 +1,11 @@
 // Check an Android download against GitHub's latest public release and the project certificate.
-// Only GitHub release metadata is requested. No upload, device access, signing or installation.
+// Only public release and tag metadata is requested. No upload, device access, signing or installation.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { signing } from './release-record.mjs';
+import { checkApkRevision, signing } from './release-record.mjs';
 
 const repository = 'Dragonswithin/lumo-remote';
 const certificate = '48a0b6ccda6a341b38a09485e068f0195a97651b401db983f804853761e1b106';
@@ -35,7 +35,12 @@ function check() {
   const verification = spawnSync(join(sdk, 'build-tools', '37.0.0', 'apksigner'),
     ['verify', '--verbose', '--print-certs', path], { encoding: 'utf8', timeout: 30000 });
   const { tag, sha256 } = publishedApk(release, bytes, verification);
+  const revision = execFileSync('gh', [
+    'api', 'repos/' + repository + '/commits/refs/tags/' + tag, '--jq', '.sha',
+  ], { encoding: 'utf8', timeout: 30000 }).trim();
+  checkApkRevision(path, revision);
   if (!readFileSync(path).equals(bytes)) throw new Error('APK changed during verification.');
+  console.log('Verified signed APK source revision ' + revision);
   console.log(`Verified public Lumo Remote ${tag}, SHA-256 ${sha256}`);
 }
 
