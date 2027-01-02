@@ -1,7 +1,7 @@
 // Exercise release selection and signer reporting with synthetic tool output. No APK is signed or installed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { identity, packagedPolicy, releaseOutput, scansCodes, signing } from './release-record.mjs';
+import { checkSigningSource, identity, packagedPolicy, releaseOutput, scansCodes, signing } from './release-record.mjs';
 
 const apk = { type: 'SINGLE', versionCode: 7, versionName: '1.0.0', outputFile: 'app-release.apk' };
 const metadata = {
@@ -14,6 +14,21 @@ const badge = [
   "application-label:'Lumo Remote'",
   "launchable-activity: name='app.lumoremote.MainActivity'  label='' icon=''",
 ].join('\n');
+
+test('sign a new release or its exact tag, never local changes under a published version', () => {
+  const gradle = '    versionName = "1.2.3"\n';
+  const lookup = tag => {
+    assert.equal(tag, 'v1.2.3');
+    return 'released';
+  };
+  checkSigningSource(gradle, 'candidate', false, () => '');
+  checkSigningSource(gradle, 'released', false, lookup);
+  assert.throws(() => checkSigningSource(gradle, 'changed', false, lookup), /different commit/);
+  assert.throws(() => checkSigningSource(gradle, 'released', true, lookup), /clean checkout/);
+  for (const invalid of ['', gradle + gradle, 'versionName = "custom"']) {
+    assert.throws(() => checkSigningSource(invalid, 'released', false, lookup), /version name/);
+  }
+});
 
 test('only one release artifact can be selected', () => {
   assert.equal(releaseOutput(metadata), apk);

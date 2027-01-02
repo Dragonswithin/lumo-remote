@@ -285,7 +285,7 @@ use and 50 ms after. A separate slow swipe delivered 108 updates in 6.1 seconds 
 
 The release uses R8 and resource shrinking. With no signing variables set, `assembleRelease` produces
 an unsigned APK. Distribution requires a dedicated keystore outside the repository.
-Use a fresh Git clone for a reproducible release. A linked worktree can omit the revision from
+Use a fresh Git clone with release tags for a reproducible release. A linked worktree can omit the revision from
 the APK, and incremental Compose compilation can change the resulting bytecode. Compare the APK
 from a second fresh clone of the same commit before publishing.
 Direct APKs omit the optional [Google Play dependency metadata](https://developer.android.com/build/dependencies#dependency-info-play)
@@ -302,20 +302,44 @@ Set all four variables in the private build environment.
 The build rejects Android debug credentials. Keep keystores, signing passwords, APKs, build output
 and `local.properties` out of Git. A local build does not create a public release.
 
+### One public build
+
+Publish the APK and Play bundle from the same clean revision. The upload key and
+delivery formats differ, but each channel ships the same features. Never personalize
+a build for one phone. Pairings, server settings and shortcuts come from setup on
+the phone. Keep test builds in disposable storage. Check the changes and commit
+messages for personal data and private session links before pushing.
+
+For a physical phone, install from Google Play or download the published GitHub APK.
+Before a direct install, run `node tools/check-public-apk.mjs /path/to/Lumo-Remote.apk`
+on the build host. It uses GitHub CLI to read the latest public release, compares
+the file size and SHA-256 digest, and verifies the pinned certificate with Android
+SDK Build Tools 37.0.0. It never sends the APK or connects to a phone. A different
+APK can share the same version number and signer. If verification fails, stop the
+install and check the release.
+
+### Build verification
+
 Use only the APK listed in `app/build/outputs/apk/release/output-metadata.json`. Old files in
 `dist/historical/` can have the same version and a different app ID. Keep them out of distribution.
 
-With Node.js and Android SDK Build Tools 37.0.0 under `ANDROID_HOME`, run
+Install Node.js and `unzip`, and set `ANDROID_HOME` to an SDK with Build Tools 37.0.0. Run
 `node tools/release-record.mjs` for an unsigned build. For a signed build, pass the expected
 release certificate’s SHA-256 fingerprint as the sole argument (64 hex digits without separators).
-The command builds the release and checks its metadata, package, launcher, SDKs and signature.
+Before signing, the verifier requires a clean checkout and refuses a version whose local
+release tag points to another revision. Fetch the public tags before building. The command
+builds the release and checks its metadata, package, launcher, SDKs and signature.
 It checks the compiled manifest for the expected permissions, private services and disabled backup.
 The camera is only expected while `codeSetupInReleases` in `app/build.gradle.kts` is `true`.
 It follows the packaged network configuration and rejects cleartext exceptions. It writes a local
 record under `app/build/reports/release/` named for the APK’s SHA-256 digest.
+
+The verifier also checks the APK for private files and common signs of embedded personal data.
+Run `node tools/check-release-privacy.mjs PATH_TO_BUNDLE` on the Play bundle before uploading.
+Review the actual changes as well. A pattern check cannot identify every possible private value.
 Check for `app.lumoremote`, **Lumo Remote**, the intended version and revision, a clean working
 tree and a verified signer before distributing any APK. Test the verifier with
-`node --test tools/release-record.test.mjs`.
+`node --test tools/*.test.mjs`.
 
 ## Roadmap
 

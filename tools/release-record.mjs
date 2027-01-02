@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkArchive } from './check-release-privacy.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const expected = 'app.lumoremote';
@@ -121,6 +122,17 @@ export function packagedPolicy(manifest, resources, xml, withCodes = false) {
   return { permissions, exported: exported.map(name), allowBackup: false, cleartextTrafficPermitted: false };
 }
 
+// Run before Gradle so a local edit cannot be signed as a release we already shipped.
+export function checkSigningSource(gradle, revision, dirty, taggedRevision) {
+  if (dirty) throw new Error('Sign only a clean checkout of the public release source.');
+  const names = [...gradle.matchAll(/^\s*versionName\s*=\s*"(\d+\.\d+\.\d+)"\s*$/gm)];
+  if (names.length !== 1) throw new Error('Expected one release version name.');
+  const released = taggedRevision('v' + names[0][1]);
+  if (released && released !== revision) {
+    throw new Error('This version already has a release tag on a different commit.');
+  }
+}
+
 function build() {
   const expectedSigner = process.argv[2];
   if (process.argv.length > 3 || (expectedSigner !== undefined && !/^[0-9a-f]{64}$/i.test(expectedSigner))) {
@@ -133,6 +145,14 @@ function build() {
   const revision = read('git', 'rev-parse', 'HEAD');
   const dirty = () => read('git', 'status', '--porcelain').length !== 0;
   const startedDirty = dirty();
+  const gradle = readFileSync(join(root, 'app/build.gradle.kts'), 'utf8');
+  if (process.env.REMOTE_RELEASE_STORE_FILE && !expectedSigner) {
+    throw new Error('Provide the expected certificate fingerprint for a signed build.');
+  }
+  if (expectedSigner) {
+    checkSigningSource(gradle, revision, startedDirty, tag =>
+      read('git', 'tag', '--list', tag) && read('git', 'rev-parse', '--verify', 'refs/tags/' + tag + '^{commit}'));
+  }
   execFileSync('./gradlew', ['assembleRelease'], { cwd: root, stdio: 'inherit' });
   const folder = join(root, 'app/build/outputs/apk/release');
   const apk = releaseOutput(JSON.parse(readFileSync(join(folder, 'output-metadata.json'), 'utf8')));
@@ -140,14 +160,15 @@ function build() {
   if (realpathSync(path) !== path) throw new Error('Unexpected release artifact location.');
   const digest = () => createHash('sha256').update(readFileSync(path)).digest('hex');
   const sha256 = digest();
+  checkArchive(path);
   const dump = (...args) => read(join(tools, 'aapt2'), 'dump', ...args, path);
   const xml = file => dump('xmltree', '--file', file);
   const info = identity(apk, dump('badging'));
-  const withCodes = scansCodes(readFileSync(join(root, 'app/build.gradle.kts'), 'utf8'));
+  const withCodes = scansCodes(gradle);
   const policy = packagedPolicy(xml('AndroidManifest.xml'), dump('resources'), xml, withCodes);
   const signer = signing(apk, spawnSync(join(tools, 'apksigner'),
     ['verify', '--verbose', '--print-certs', path], { encoding: 'utf8' }), expectedSigner);
-  if (digest() !== sha256 || read('git', 'rev-parse', 'HEAD') !== revision) {
+  if (digest() !== sha256 || read('git', 'rev-parse', 'HEAD') !== revision || (expectedSigner && dirty())) {
     throw new Error('APK or source revision changed during verification.');
   }
   const record = {

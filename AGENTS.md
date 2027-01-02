@@ -165,6 +165,12 @@ No behaviour changes during the refactor unless Ken approves them.
 
 ## 7a. Public release
 
+- **One public release.** GitHub and the Google Play tester track ship the same
+  app from the same clean commit. Never make an owner-only build, ship personal
+  defaults or sign an unpublished change as an existing release. Keep test
+  builds in disposable scratch. Protect signing material and build records.
+  Review the commits to be pushed for local paths, credentials, personal
+  identifiers and links to private agent sessions, including commit messages.
 - **No personal data in source or defaults.** No Ken-specific URLs, servers,
   device models, IPs, names or keys in code, defaults, comments, tests or the
   README. Ship no author-specific default shortcuts. New installs start
@@ -205,6 +211,11 @@ No behaviour changes during the refactor unless Ken approves them.
 - Use the project owner's physical Android 17 phone for device tests on Android 17. Verify
   the target before running a device command. If the phone is unavailable, leave the device
   check pending. Never run disposable-device setup, reset or data-clearing scripts on the phone.
+- Install only the published app on the owner's phone, through Google Play or the
+  latest GitHub release. For a direct install, first run
+  `node tools/check-public-apk.mjs PATH_TO_APK` and use that exact verified file.
+  Never install a locally modified, preview or debug build on the phone. Keep
+  unpublished changes as source until they are ready for public release.
 - An emulator may run only the `tools/smoke` scripts and the offline instrumentation checks
   against the loopback simulators: on Android 10 to 16, which the phone cannot run, and on
   Android 17 as their baseline. Never point an emulator at a real TV, soundbar or Jellyfin
