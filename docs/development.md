@@ -51,8 +51,9 @@ They require no paired hardware.
   [Soundbar tests](../app/src/test/java/app/lumoremote/SoundbarBackupsTest.kt) cover the separate
   soundbar archive. [Group tests](../app/src/test/java/app/lumoremote/DeviceGroupsTest.kt) cover
   membership and selection.
-- For device checks on Android 17, use the designated physical phone. Verify the target before
-  running any device command.
+- For Android 17 device checks, use the [published release](#one-public-build) on the
+  designated physical phone. Verify the target before running any device command.
+  Keep debug builds and instrumentation packages off this phone.
 - Android 10 to 16 are checked on emulators, which the phone cannot stand in for. After
   `./gradlew assembleDebug assembleDebugAndroidTest`, run
   `node tools/smoke/emulator.mjs AVD_NAME app/build/outputs/apk/debug/app-debug.apk`. It boots a
@@ -87,9 +88,9 @@ They require no paired hardware.
   WebView that can mute a page. The Android 15, 16 and 17 images have one. Older images stop at
   Lumo's request to update Android System WebView, as an outdated phone would. The check counts
   audio frames in real time, so a busy host can miss its thresholds. Run it again by itself.
-- The [read-only menu audit](smartcast.md#optional-read-only-audit) compares device permissions.
-  The [picture comparison](picture-compatibility.md#repeat-the-comparison) has an optional active
-  test that changes inputs and picture settings. Review its warnings first.
+- The [read-only menu audit](smartcast.md#optional-read-only-audit) and
+  [picture comparison](picture-compatibility.md#repeat-the-comparison) document earlier
+  debug-only checks. Both require instrumentation and are excluded from public phone testing.
 - The [Cast test notes](cast-reference.md#verification-and-limits) cover both isolated receivers
   and a [physical TV and soundbar check](cast-reference.md#physical-receiver-test).
 

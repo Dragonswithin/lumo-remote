@@ -106,6 +106,10 @@ observed above. The [local menu reference](smartcast.md) explains how Lumo reads
 
 ## Repeat the comparison
 
+**Developer reference only.** These instructions describe how the measurements were made.
+Keep the [public release](development.md#one-public-build) on the designated phone.
+Do not run this procedure or install either debug package on that phone.
+
 **The default check only reads settings. The optional active runs change picture modes, latency
 and potentially the input.** [Save your settings](backups.md) before an active run.
 

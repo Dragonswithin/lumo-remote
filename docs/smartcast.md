@@ -110,6 +110,9 @@ typing `RESET` on the selected device’s confirmation screen.
 
 ### Optional read-only audit
 
+**Developer reference only.** This procedure requires a debug app and a test helper.
+Keep both off the designated phone, which uses the [public release](development.md#one-public-build).
+
 [SettingsMap](../app/src/androidTest/java/app/lumoremote/testing/SettingsMap.kt) runs on a
 paired Android 17 debug installation with the matching test APK. It skips a device type
 unless there is exactly one pairing of that type. The transport permits menu GET requests
