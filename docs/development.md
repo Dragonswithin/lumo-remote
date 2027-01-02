@@ -417,7 +417,7 @@ the test APK reads the original button bounds from the same accessibility tree.
 
 #### Samsung model profiles
 
-Lumo TV Emulator has 134 Samsung model descriptions for the remote lab. The
+The 1.11.0 checks used 145 Samsung model descriptions in Lumo TV Emulator. The
 [model list](tv-models.csv) links to the public examples used to build each reply.
 These examples describe the fields a TV can send. They do not confirm that Lumo Remote
 works on that physical TV. The emulator also has separate startup tests for TV software.
@@ -427,23 +427,23 @@ columns count profiles that offer pairing and can overlap.
 
 | Software group | Total | Offer pairing | No power reading | No usable MAC |
 | --- | ---: | ---: | ---: | ---: |
-| 2015 | 15 | 0 | 0 | 0 |
-| 2016 | 10 | 0 | 0 | 0 |
+| 2015 | 17 | 0 | 0 | 0 |
+| 2016 | 11 | 0 | 0 | 0 |
 | 2017 | 24 | 24 | 24 | 9 |
 | 2018 | 12 | 12 | 12 | 1 |
-| 2019 | 15 | 15 | 0 | 0 |
-| 2020 | 16 | 16 | 0 | 1 |
-| 2021 | 13 | 13 | 1 | 0 |
-| 2022 | 11 | 11 | 0 | 1 |
+| 2019 | 17 | 17 | 0 | 0 |
+| 2020 | 18 | 18 | 0 | 1 |
+| 2021 | 16 | 16 | 1 | 0 |
+| 2022 | 12 | 12 | 0 | 1 |
 | 2023 | 6 | 6 | 0 | 0 |
 | 2024 | 6 | 6 | 0 | 0 |
 | 2025 | 5 | 5 | 0 | 0 |
 | 2026 | 1 | 1 | 0 | 0 |
-| **Total** | **134** | **109** | **37** | **12** |
+| **Total** | **145** | **117** | **37** | **12** |
 
 The [39 profiles missing one or both fields](settings.md#samsung-models-with-missing-power-or-wake-information)
 include 10 that supply neither power status nor a usable address. The lab restricts
-[25 other profiles](setup.md#discovery-only-samsung-profiles) to discovery. The phone must recognize the TV
+[28 other profiles](setup.md#discovery-only-samsung-profiles) to discovery. The phone must recognize the TV
 but save nothing. On actual TVs, the result of the encrypted handshake decides whether pairing succeeds.
 
 To exercise the model descriptions in the emulator’s `sim/samsung_sets.py`, run this third check.
@@ -463,10 +463,12 @@ forgets and replaces an address and checks that automatic wake stays off.
 The lab has no Wake-on-LAN receiver. All profiles share the same virtual remote and app behavior.
 These checks exercise the reported fields and the phone’s choices. They cannot verify TV firmware.
 
-The minified 1.11.0 preview builds passed all 134 profiles on an Android 17 emulator. Of these,
-109 paired, reconnected and passed the control, app, standby and wake-packet checks.
-The other 25 were recognized without saving a pairing or sending a key. The three batches
-used identical app code, resources and manifests. Each APK used a disposable test key.
+On an Android 17 emulator, 117 profiles paired, reconnected and passed the control, app,
+standby and wake-packet checks. Lumo recognized the other 28 without saving a pairing or
+sending a key. We ran 134 profiles in three batches on minified preview builds signed with
+disposable keys. The signed 1.11.0 release APK passed 11 more profiles, including eight that
+paired and three that only answered discovery. The extra results change no on-device
+confirmations. The app reads only confirmed model codes from the list at build time.
 
 The following five cases also passed across Android 10, 11, 12, 12L, 13, 14, 15 and 16 emulators.
 

@@ -70,7 +70,7 @@ Look for the full model code and software version under **Settings → Support �
 You can also find the model code on the TV’s label. [Find the model year](https://www.samsung.com/au/support/tv-audio-video/what-model-year-is-your-samsung-tv/)
 and [check the model list](https://lumotv.org/remote/compatibility/#samsung).
 No physical Samsung TV is confirmed with Lumo yet. In the
-[emulator tests](development.md#samsung-model-profiles), 109 of 134 profiles paired and
+[emulator tests](development.md#samsung-model-profiles), 117 of 145 profiles paired and
 reconnected. Your TV must offer encrypted pairing and approve this phone.
 If your TV pairs but tapping **Power** opens a choice or asks for a MAC address, check
 [which models showed these options](settings.md#samsung-models-with-missing-power-or-wake-information).
@@ -83,7 +83,7 @@ If your TV pairs but tapping **Power** opens a choice or asks for a MAC address,
 | 2016 | Mixed. A TV that requires a legacy PIN or only offers port 8001 cannot pair. |
 | 2015 and older, or non-smart TVs | Expect no support. Lumo does not use the older remote protocols or infrared. |
 
-Lumo can recognize the [25 discovery-only profiles](#discovery-only-samsung-profiles) below,
+Lumo can recognize the [28 discovery-only profiles](#discovery-only-samsung-profiles) below,
 but the emulator offers no phone approval for them. The [model list](tv-models.csv) includes
 the evidence for each example. Firmware and region matter even if the model number matches.
 
@@ -100,8 +100,8 @@ and pairing codes.
 
 | Reported software group | Models that did not pair in the emulator |
 | --- | --- |
-| 2015 | UA75JU6400, UE32J6330, UE48J5500, UE48J6200, UE48J6300, UE48JU6400, UE48JU6500, UE48JU7000, UE50J6200, UE55JU6410, UE65F9000, UE65J6200, UE65JU6000, UE65JU6500, UN55JS8000 |
-| 2016 | UE40KU6075, UE43KS7590, UE43KU6079, UE49KS7000, UE55KS8005, UE55KS9000, UE55KU6072, UN40KU6300, UN55KU6290, UN65KU6300 |
+| 2015 | UA75JU6400, UE32J6330, UE43J5500, UE48J5500, UE48J6200, UE48J6300, UE48JU6400, UE48JU6500, UE48JU7000, UE50J6200, UE55JU6410, UE55JU7000, UE65F9000, UE65J6200, UE65JU6000, UE65JU6500, UN55JS8000 |
+| 2016 | UE40KU6075, UE43KS7590, UE43KU6079, UE49KS7000, UE55KS8005, UE55KS9000, UE55KU6072, UE65KS8005, UN40KU6300, UN55KU6290, UN65KU6300 |
 
 The year describes the TV software in the example. For instance, the older
 [UE65F9000](https://www.whathifi.com/samsung/ue65f9000/review) appears here because its

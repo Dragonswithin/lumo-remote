@@ -16,9 +16,9 @@ Pick a TV to see its own remote. The remote buttons work over your home network.
   M75Q6-L4 with version 1.4.0. The other 228 Vizio models in the list are untested.
 - **Samsung** — Try a Tizen TV that offers encrypted phone control, including 2017 MU, Q7F,
   Q8C, Q9F and Frame LS003 sets. [Check the model and firmware](docs/setup.md#which-samsung-tvs-to-try)
-  before pairing. The [134 emulator profiles](docs/development.md#samsung-model-profiles)
-  cover TV software groups from 2015 through 2026. In the emulator, 109 paired and
-  [25 were discovered only](docs/setup.md#discovery-only-samsung-profiles).
+  before pairing. The [145 emulator profiles](docs/development.md#samsung-model-profiles)
+  cover TV software groups from 2015 through 2026. In the emulator, 117 paired and
+  [28 were discovered only](docs/setup.md#discovery-only-samsung-profiles).
   We’re looking for the first reports from physical Samsung TVs.
 
 **Does Lumo work with your TV?** Open **Settings → Feedback** or **? → Give feedback** to
